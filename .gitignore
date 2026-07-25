@@ -1,6 +1,7 @@
 .claude
 .agents/
 .codex/
+.worktrees/
 CI_HARNESS_PLAYBOOK.md
 
 # Dependencies
