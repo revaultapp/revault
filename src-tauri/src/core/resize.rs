@@ -13,7 +13,7 @@ use crate::core::compression::{
     detect_format, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, OutputFormat,
     QualityPreset,
 };
-use crate::core::image_io::{checked_size, ext_lowercase, open_image, write_preserving_timestamps};
+use crate::core::image_io::{checked_size, open_image, write_preserving_timestamps};
 use crate::core::privacy;
 
 fn encode_jpeg_mozjpeg(
@@ -250,7 +250,8 @@ fn build_output_path(
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
-    let ext = ext_lowercase(path).unwrap_or_else(|| "jpg".to_string());
+    // Must match the encoder resize_image picks, not the input's extension.
+    let ext = detect_format(path).ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
@@ -464,6 +465,21 @@ mod tests {
         assert!(results[1].output_path.ends_with("photo_resized_2.png"));
         assert!(Path::new(&results[0].output_path).exists());
         assert!(Path::new(&results[1].output_path).exists());
+    }
+
+    #[test]
+    fn resize_output_extension_matches_encoded_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("scan.bmp");
+        image::RgbImage::new(40, 30).save(&input).unwrap();
+
+        let paths = vec![input.to_string_lossy().to_string()];
+        let results = resize_batch(&paths, 20, 15, ResizeMode::Fit, None, None, false, None);
+
+        assert!(results[0].error.is_none(), "{:?}", results[0].error);
+        assert!(results[0].output_path.ends_with("scan_resized.jpg"));
+        let bytes = fs::read(&results[0].output_path).unwrap();
+        assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]));
     }
 
     #[test]

@@ -193,6 +193,17 @@ pub enum OutputFormat {
     Avif,
 }
 
+impl OutputFormat {
+    pub(crate) fn ext(self) -> &'static str {
+        match self {
+            OutputFormat::Jpeg => "jpg",
+            OutputFormat::Png => "png",
+            OutputFormat::Webp => "webp",
+            OutputFormat::Avif => "avif",
+        }
+    }
+}
+
 pub fn detect_format(path: &str) -> OutputFormat {
     match ext_lowercase(path).as_deref() {
         Some("png") => OutputFormat::Png,
@@ -662,12 +673,7 @@ fn resolve_output_path_reserved(
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
-    let ext = match fmt {
-        OutputFormat::Jpeg => "jpg",
-        OutputFormat::Png => "png",
-        OutputFormat::Webp => "webp",
-        OutputFormat::Avif => "avif",
-    };
+    let ext = fmt.ext();
     let canonical_dir = output_dir
         .map(crate::core::paths::validate_output_dir)
         .transpose()?;
