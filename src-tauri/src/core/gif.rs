@@ -140,6 +140,9 @@ fn gifski_filename() -> &'static str {
 }
 
 pub fn gifski_binary_path(app_data_dir: &Path) -> Result<PathBuf, String> {
+    // Dev/test-only override: a release binary must never exec a path taken
+    // from the process environment (same gate as REVAULT_PDFIUM_PATH).
+    #[cfg(debug_assertions)]
     if let Ok(p) = std::env::var("REVAULT_GIFSKI_PATH") {
         let pb = PathBuf::from(p);
         if pb.is_file() {
