@@ -112,6 +112,16 @@ describe("video store", () => {
     expect(mockInvoke).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back to defaults when persisted settings are outside the allowlist", async () => {
+    localStorage.setItem("video_mode", JSON.stringify("organize"));
+    localStorage.setItem("gif_settings", JSON.stringify({ startSec: 0, endSec: 3, fps: 60, width: 480, quality: 80 }));
+    localStorage.setItem("audio_extract_settings", JSON.stringify({ format: "flac", bitrateKbps: 192 }));
+    const { videoMode, gifSettings, audioSettings } = await import("./video");
+    expect(get(videoMode)).toBe("compress");
+    expect(get(gifSettings).fps).toBe(15);
+    expect(get(audioSettings).format).toBe("auto");
+  });
+
   it("videoMode persists to localStorage", async () => {
     const { videoMode } = await import("./video");
     expect(get(videoMode)).toBe("compress");
@@ -394,6 +404,17 @@ describe("video store", () => {
       "trim_video",
       expect.objectContaining({ privacy: "full", outputDir: "/dest" }),
     );
+  });
+
+  it("compressVideoFile reports a missing input with the localized message", async () => {
+    mockInvoke.mockRejectedValueOnce(new Error("No such file or directory (os error 2)"));
+    const { videoFiles, compressVideoFile } = await import("./video");
+    const file = { path: "/gone.mp4", name: "gone.mp4", status: "idle" as const, originalSize: 0, progress: 0, fps: 0, speed: 0 };
+    videoFiles.set([file]);
+
+    await compressVideoFile(file, "Balanced", null);
+
+    expect(get(videoFiles)[0].error).toBe("File not found: /gone.mp4");
   });
 
   it("trimVideoFile error path sets error state", async () => {

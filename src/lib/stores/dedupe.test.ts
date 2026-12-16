@@ -7,10 +7,12 @@ import {
   isScanning,
   scanError,
   scanProgress,
+  scanComplete,
   totalFound,
   cancelScan,
   clearResults,
   scanForDuplicates,
+  wastedBytes,
 } from "./dedupe";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -75,6 +77,7 @@ describe("dedupe store", () => {
     // 3 files in group - 1 = 2 duplicates
     expect(get(totalFound)).toBe(2);
     expect(get(duplicateGroups)).toHaveLength(1);
+    expect(get(scanComplete)).toBe(true);
   });
 
   it("passes a requestId and ignores progress for other requests", async () => {
@@ -165,5 +168,34 @@ describe("dedupe store", () => {
     expect(get(duplicateGroups)).toEqual([]);
     expect(get(totalFound)).toBe(0);
     expect(get(isScanning)).toBe(false);
+    expect(get(scanComplete)).toBe(false);
+  });
+
+  it("clearResults during a scan cancels the backend scan", async () => {
+    mockInvoke.mockImplementation((command) =>
+      command === "find_duplicates" ? new Promise(() => {}) : Promise.resolve(null),
+    );
+
+    void scanForDuplicates(["/some/folder"]);
+    await Promise.resolve();
+    clearResults();
+
+    expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan");
+    expect(get(isScanning)).toBe(false);
+  });
+
+  it("wastedBytes keeps the largest file and skips deleted duplicates", () => {
+    const group = {
+      hash: "g",
+      distance: 0,
+      max_distance: 0,
+      files: [
+        { path: "small", size: 10, modified: 0 },
+        { path: "big", size: 50, modified: 0 },
+        { path: "mid", size: 20, modified: 0 },
+      ],
+    };
+    expect(wastedBytes(group, new Set())).toBe(30);
+    expect(wastedBytes(group, new Set(["mid"]))).toBe(10);
   });
 });

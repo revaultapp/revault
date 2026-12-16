@@ -10,6 +10,7 @@
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import type { BaseFile } from "$lib/types";
+  import { runWithConcurrency } from "$lib/utils";
   import { t } from "$lib/stores/locale.svelte";
 
   let thumbnails = $state<Record<string, string>>({});
@@ -36,6 +37,7 @@
     actionLabel: string;
     onaction: () => void;
     actionLoading?: boolean;
+    actionDisabled?: boolean;
     actionSuccess?: boolean;
     headerText: string;
     headerSub?: Snippet;
@@ -59,6 +61,7 @@
     actionLabel,
     onaction,
     actionLoading = false,
+    actionDisabled = false,
     actionSuccess = false,
     headerText,
     headerSub,
@@ -76,32 +79,34 @@
     placeholderIcon = "image",
   }: Props = $props();
 
+  // The action button unmounts while processing; move focus to the results heading when they appear.
+  let focusHeadingOnMount = false;
+  $effect(() => {
+    if (isProcessing) focusHeadingOnMount = true;
+  });
+  function focusAfterRun(el: HTMLElement) {
+    if (!focusHeadingOnMount) return;
+    focusHeadingOnMount = false;
+    el.focus();
+  }
+
   $effect(() => {
     if (!showThumbnails) return;
-    // Track paths submitted in this effect run so stale responses are discarded.
-    // When files changes, a new effect run begins and a fresh Set is used.
-    const submitted = new Set<string>();
-    for (const file of files) {
-      if (thumbnails[file.path] !== undefined) continue;
-      thumbnails[file.path] = ""; // mark as loading
-      submitted.add(file.path);
-      invoke<string>("generate_thumbnail", { path: file.path })
-        .then((src) => {
-          // Only write if this path is still in the current files list.
-          // A path can be stale when files changes (e.g., user removes files
-          // before their thumbnails load) or when the component unmounts.
-          if (submitted.has(file.path)) {
-            thumbnails[file.path] = src;
-          }
-        })
-        .catch(() => {
-          if (submitted.has(file.path)) {
-            thumbnails[file.path] = "error";
-          }
-        });
-    }
+    const pending = files.map((f) => f.path).filter((path) => thumbnails[path] === undefined);
+    for (const path of pending) thumbnails[path] = ""; // mark as loading
+    // Bounded: a 500-file drop must not fire 500 decodes at once.
+    runWithConcurrency(pending, async (path) => {
+      try {
+        thumbnails[path] = await invoke<string>("generate_thumbnail", { path });
+      } catch {
+        thumbnails[path] = "error";
+      }
+    });
   });
 </script>
+
+<!-- Persistent so the result summary is announced when processing ends; progress milestones come from ProgressRing. -->
+<p class="visually-hidden" role="status">{files.length > 0 && !isProcessing ? headerText : ""}</p>
 
 {#if files.length === 0}
   <div style="height: 100%" out:fade={{ duration: rm ? 0 : 150 }}>
@@ -129,7 +134,7 @@
   >
     <div class="header">
       <div class="header-left">
-        <h2>{headerText}</h2>
+        <h2 tabindex="-1" {@attach focusAfterRun}>{headerText}</h2>
         {#if headerSub}{@render headerSub()}{/if}
       </div>
       <div class="header-actions">
@@ -185,6 +190,7 @@
         <Button
           class="action-btn"
           loading={actionLoading}
+          disabled={actionDisabled}
           success={actionSuccess}
           onclick={onaction}
         >{actionLabel}</Button>
@@ -194,6 +200,8 @@
 {/if}
 
 <style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
   .tool-view {
     display: flex;
     flex-direction: column;

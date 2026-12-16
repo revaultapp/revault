@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { activity } from "./activity";
 import { savings } from "./savings";
 import { history } from "./history";
-import { persisted, persistedWithGlobalDefault, withListener } from "$lib/utils";
+import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault, withListener } from "$lib/utils";
 import {
   defaultOutputDir,
   defaultVideoPreset,
@@ -12,6 +12,7 @@ import {
   isVideoPreset,
   isPrivacyMode,
 } from "./settings";
+import { t } from "./locale.svelte";
 
 // ── FFmpeg availability ───────────────────────────────────────────────────────
 
@@ -126,7 +127,7 @@ export const videoPreset = persistedWithGlobalDefault<VideoPreset>(
   defaultVideoPreset,
   isVideoPreset,
 );
-export const videoOutputDir = persisted<string | null>("video_output_dir", null);
+export const videoOutputDir = persisted<string | null>("video_output_dir", null, isStringOrNull);
 export const resolvedVideoOutputDir = derived(
   [videoOutputDir, defaultOutputDir],
   ([$out, $def]) => $out ?? $def,
@@ -318,7 +319,7 @@ export async function compressVideoFile(
   } catch (err) {
     let msg = String(err);
     if (msg.includes("os error 2") || msg.includes("No such file")) {
-      msg = `File not found: ${file.path}`;
+      msg = t("video.fileNotFound", { path: file.path });
     }
     const isCancelled = msg.includes("cancelled");
     videoFiles.update((all) =>
@@ -355,7 +356,9 @@ export type GifSettings = {
   quality: number;
 };
 
-export const videoMode = persisted<VideoMode>("video_mode", "compress");
+export const videoMode = persisted<VideoMode>("video_mode", "compress", oneOf("compress", "gif", "trim", "audio"));
+
+const isFiniteNumber = (v: unknown) => Number.isFinite(v);
 
 export const gifSettings = persisted<GifSettings>("gif_settings", {
   startSec: 0,
@@ -363,6 +366,10 @@ export const gifSettings = persisted<GifSettings>("gif_settings", {
   fps: 15,
   width: 480,
   quality: 80,
+}, (v) => {
+  const s = v as Partial<GifSettings> | null;
+  return !!s && oneOf(10, 15, 24)(s.fps) && oneOf(320, 480, 640, 720, 1080)(s.width) &&
+    isFiniteNumber(s.quality) && isFiniteNumber(s.startSec) && isFiniteNumber(s.endSec);
 });
 
 export interface GifResult {
@@ -524,6 +531,9 @@ export interface VideoTrimResult {
 export const trimSettings = persisted<TrimSettings>("trim_settings", {
   startSec: 0,
   endSec: 5,
+}, (v) => {
+  const s = v as Partial<TrimSettings> | null;
+  return !!s && isFiniteNumber(s.startSec) && isFiniteNumber(s.endSec);
 });
 
 export const trimState = writable<"idle" | "trimming" | "done" | "error">("idle");
@@ -577,6 +587,9 @@ export interface AudioExtractResult {
 export const audioSettings = persisted<AudioSettings>("audio_extract_settings", {
   format: "auto",
   bitrateKbps: 192,
+}, (v) => {
+  const s = v as Partial<AudioSettings> | null;
+  return !!s && oneOf("auto", "mp3")(s.format) && oneOf(128, 192, 320)(s.bitrateKbps);
 });
 
 export const audioState = writable<"idle" | "extracting" | "done" | "error">("idle");

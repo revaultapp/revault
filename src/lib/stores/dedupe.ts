@@ -1,6 +1,6 @@
 import { writable, get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
-import { persisted, withListener } from "$lib/utils";
+import { oneOf, persisted, withListener } from "$lib/utils";
 
 export interface DuplicateFile {
   path: string;
@@ -28,13 +28,15 @@ export interface ScanProgress {
   phase: string;
 }
 
-export const scanMode = persisted<"exact" | "similar">("dedupe-scan-mode", "exact");
+export const scanMode = persisted<"exact" | "similar">("dedupe-scan-mode", "exact", oneOf("exact", "similar"));
 
 export const duplicateGroups = writable<DuplicateGroup[]>([]);
 export const isScanning = writable(false);
 export const totalFound = writable(0);
 export const scanError = writable<string | null>(null);
 export const scanProgress = writable<ScanProgress | null>(null);
+// True only after a scan finished successfully: lets the UI tell "no duplicates" from "not scanned / cancelled".
+export const scanComplete = writable(false);
 
 let scanRequestId = 0;
 
@@ -50,6 +52,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
   totalFound.set(0);
   scanError.set(null);
   scanProgress.set(null);
+  scanComplete.set(false);
 
   try {
     // Progress events from Rust — scoped to this call via the request id.
@@ -71,6 +74,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     const total = result.groups.reduce((acc, g) => acc + g.files.length - 1, 0);
     duplicateGroups.set(result.groups);
     totalFound.set(total);
+    scanComplete.set(true);
   } catch (err) {
     if (requestId !== scanRequestId) return;
     scanError.set(String(err));
@@ -95,10 +99,19 @@ export async function cancelScan() {
 }
 
 export function clearResults() {
+  // The backend refuses a new scan while one runs, so stop it rather than just ignoring its result.
+  if (get(isScanning)) void cancelScan();
   scanRequestId++;
   isScanning.set(false);
   duplicateGroups.set([]);
   totalFound.set(0);
   scanError.set(null);
   scanProgress.set(null);
+  scanComplete.set(false);
+}
+
+/** Bytes reclaimable in a group: every file but the largest (the kept original), minus files already deleted. */
+export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number {
+  const [, ...dupes] = [...group.files].sort((a, b) => b.size - a.size);
+  return dupes.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
 }

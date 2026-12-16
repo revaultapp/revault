@@ -1,6 +1,5 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openPath } from "@tauri-apps/plugin-opener";
   import { invoke } from "@tauri-apps/api/core";
   import {
     CircleCheck, CircleAlert, X, FolderOpen, Trash2,
@@ -16,7 +15,7 @@
   import DropZone from "./DropZone.svelte";
   import Button from "./Button.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { browseOutputDir, formatBytes } from "$lib/utils";
+  import { browseOutputDir, formatBytes, runWithConcurrency } from "$lib/utils";
   import { activity } from "$lib/stores/activity";
   import { history } from "$lib/stores/history";
   import { savings } from "$lib/stores/savings";
@@ -87,6 +86,7 @@
 
   async function startProcess() {
     if ($files.length === 0) return;
+    revealError = "";
     await processPdfs($resolvedOutputDir, $stripMetadata, $compressStreams, $compressImages);
     const doneCount = $summary.done;
     if (doneCount > 0) {
@@ -113,9 +113,18 @@
     }
   }
 
+  let revealError = $state("");
+
+  // reveal_pdf_output instead of the opener plugin's openPath, which the capability does not grant.
   async function openOutputFolder() {
-    const dir = $resolvedOutputDir ?? ($files[0]?.path ? $files[0].path.substring(0, $files[0].path.lastIndexOf($files[0].path.includes('/') ? '/' : '\\')) : null);
-    if (dir) await openPath(dir);
+    const output = $files.find((f) => f.outputPath)?.outputPath;
+    if (!output) return;
+    revealError = "";
+    try {
+      await revealPdfOutput(output);
+    } catch (e) {
+      revealError = String(e);
+    }
   }
 
   let targetPct = $derived(
@@ -183,13 +192,11 @@
   let imageThumbs = $state<Record<string, string>>({});
   const requestedThumbs = new Set<string>();
   $effect(() => {
-    for (const f of $imageFiles) {
-      if (requestedThumbs.has(f.path)) continue;
-      requestedThumbs.add(f.path);
-      invoke<string>("generate_thumbnail", { path: f.path })
-        .then((uri) => { imageThumbs[f.path] = uri; })
-        .catch(() => {});
-    }
+    const pending = $imageFiles.map((f) => f.path).filter((path) => !requestedThumbs.has(path));
+    for (const path of pending) requestedThumbs.add(path);
+    runWithConcurrency(pending, (path) =>
+      invoke<string>("generate_thumbnail", { path }).then((uri) => { imageThumbs[path] = uri; }, () => {}),
+    );
   });
 
   async function browseImageFiles() {
@@ -278,13 +285,11 @@
   let p2iThumbs = $state<Record<string, string>>({});
   const requestedP2iThumbs = new Set<string>();
   $effect(() => {
-    for (const path of $p2iResults) {
-      if (requestedP2iThumbs.has(path)) continue;
-      requestedP2iThumbs.add(path);
-      invoke<string>("generate_thumbnail", { path })
-        .then((uri) => { p2iThumbs[path] = uri; })
-        .catch(() => {});
-    }
+    const pending = $p2iResults.filter((path) => !requestedP2iThumbs.has(path));
+    for (const path of pending) requestedP2iThumbs.add(path);
+    runWithConcurrency(pending, (path) =>
+      invoke<string>("generate_thumbnail", { path }).then((uri) => { p2iThumbs[path] = uri; }, () => {}),
+    );
   });
 
   function handleP2iAdd(paths: string[]) {
@@ -337,6 +342,7 @@
             <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
               {t("pdf.openOutputFolder")}
             </button>
+            {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
           {/if}
         {/snippet}
 
@@ -854,6 +860,12 @@
   .open-folder-btn {
     margin-left: 8px;
     font-size: 12px;
+  }
+
+  .reveal-error {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--danger-text);
   }
 
   .toggle-hint {

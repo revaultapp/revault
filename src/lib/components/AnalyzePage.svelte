@@ -11,8 +11,8 @@
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { duplicateGroups, isScanning, totalFound, scanError, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode } from "$lib/stores/dedupe";
-  import { formatBytes } from "$lib/utils";
+  import { type DuplicateGroup, duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode, wastedBytes } from "$lib/stores/dedupe";
+  import { formatBytes, runWithConcurrency } from "$lib/utils";
   import { activity } from "$lib/stores/activity";
   import { t } from "$lib/stores/locale.svelte";
 
@@ -72,48 +72,56 @@
     };
   });
 
+  function remaining(g: DuplicateGroup) {
+    return g.files.filter((f) => !deletedPaths.has(f.path)).length;
+  }
+
+  // A group stops being a duplicate group once only its original is left.
+  let visibleGroups = $derived($duplicateGroups.filter((g) => remaining(g) > 1));
+
   let totalWastedSpace = $derived(
-    $duplicateGroups.reduce((acc, group) => {
-      const sorted = [...group.files].sort((a, b) => b.size - a.size);
-      const originals = sorted.slice(1);
-      return acc + originals.reduce((a, f) => a + f.size, 0);
-    }, 0)
+    visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0)
   );
 
-  let visibleGroups = $derived(
-    $duplicateGroups.filter((g) =>
-      g.files.some((f) => !deletedPaths.has(f.path))
-    )
-  );
+  let groupsTitle = $derived.by(() => {
+    const count = visibleGroups.length;
+    if ($scanMode === "similar") {
+      return count === 1 ? t("analyze.groupsFoundSimilarOne", { count }) : t("analyze.groupsFoundSimilarOther", { count });
+    }
+    return count === 1 ? t("analyze.groupsFoundDuplicateOne", { count }) : t("analyze.groupsFoundDuplicateOther", { count });
+  });
 
   let visibleFileCount = $derived(
-    visibleGroups.reduce((acc, g) => acc + g.files.length, 0)
+    visibleGroups.reduce((acc, g) => acc + remaining(g), 0)
   );
 
   // Lazily fetch thumbnails only for files inside expanded groups (collapsed
-  // groups don't need one yet). Same stale-response guard as ToolShell.
+  // groups don't need one yet), bounded like ToolShell.
   $effect(() => {
-    const submitted = new Set<string>();
-    for (const group of visibleGroups) {
-      if (!expandedGroups.has(group.hash)) continue;
-      for (const file of group.files) {
-        if (thumbnails[file.path] !== undefined) continue;
-        thumbnails[file.path] = ""; // mark as loading
-        submitted.add(file.path);
-        invoke<string>("generate_thumbnail", { path: file.path })
-          .then((src) => {
-            if (submitted.has(file.path)) {
-              thumbnails[file.path] = src;
-            }
-          })
-          .catch(() => {
-            if (submitted.has(file.path)) {
-              thumbnails[file.path] = "error";
-            }
-          });
+    const pending = visibleGroups
+      .filter((group) => expandedGroups.has(group.hash))
+      .flatMap((group) => group.files.map((f) => f.path))
+      .filter((path) => thumbnails[path] === undefined);
+    for (const path of pending) thumbnails[path] = ""; // mark as loading
+    runWithConcurrency(pending, async (path) => {
+      try {
+        thumbnails[path] = await invoke<string>("generate_thumbnail", { path });
+      } catch {
+        thumbnails[path] = "error";
       }
-    }
+    });
   });
+
+  // Scan/Cancel buttons unmount while scanning; move focus to the outcome heading when it appears.
+  let focusHeadingOnMount = false;
+  $effect(() => {
+    if ($isScanning) focusHeadingOnMount = true;
+  });
+  function focusAfterScan(el: HTMLElement) {
+    if (!focusHeadingOnMount) return;
+    focusHeadingOnMount = false;
+    el.focus();
+  }
 
   let progressPct = $derived(
     $scanProgress && $scanProgress.total > 0
@@ -206,6 +214,19 @@
   }
 </script>
 
+<p class="visually-hidden" role="status">
+  {$scanComplete ? ($duplicateGroups.length > 0 ? groupsTitle : t("analyze.noDuplicatesTitle")) : ""}
+</p>
+
+{#snippet errorBanner()}
+  {#if $scanError}
+    <div class="error-banner" role="alert">
+      <span class="error-text">{$scanError}</span>
+      <button class="error-dismiss" onclick={() => scanError.set(null)} aria-label={t("analyze.dismissErrorAriaLabel")}>×</button>
+    </div>
+  {/if}
+{/snippet}
+
 {#if selectedFolders.length === 0}
   <div class="empty-view">
     <div class="folder-drop-zone" class:dragging={isDragging}>
@@ -272,9 +293,14 @@
 {:else if $duplicateGroups.length === 0}
   <div class="empty-view">
     <div class="no-dupes">
+      {@render errorBanner()}
       <Search size={40} strokeWidth={1.5} />
-      <p class="no-dupes-title">{t("analyze.noDuplicatesTitle")}</p>
-      <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
+      {#if $scanComplete}
+        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>{t("analyze.noDuplicatesTitle")}</p>
+        <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
+      {:else}
+        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>{t("analyze.readyToScanTitle")}</p>
+      {/if}
       <div class="folders-added">
         {#each selectedFolders as folder (folder)}
           <span class="folder-chip">
@@ -286,32 +312,17 @@
       </div>
       <Button onclick={startScan}>
         <Search size={14} />
-        {t("analyze.rescan")}
+        {$scanComplete ? t("analyze.rescan") : t("analyze.scan")}
       </Button>
     </div>
   </div>
 {:else}
   <div class="results-view">
-    {#if $scanError}
-      <div class="error-banner" role="alert">
-        <span class="error-text">{$scanError}</span>
-        <button class="error-dismiss" onclick={() => scanError.set(null)} aria-label={t("analyze.dismissErrorAriaLabel")}>×</button>
-      </div>
-    {/if}
+    {@render errorBanner()}
     <div class="header">
       <div class="header-left">
         <div class="title-row">
-          <h2>
-            {#if $scanMode === "similar"}
-              {visibleGroups.length === 1
-                ? t("analyze.groupsFoundSimilarOne", { count: visibleGroups.length })
-                : t("analyze.groupsFoundSimilarOther", { count: visibleGroups.length })}
-            {:else}
-              {visibleGroups.length === 1
-                ? t("analyze.groupsFoundDuplicateOne", { count: visibleGroups.length })
-                : t("analyze.groupsFoundDuplicateOther", { count: visibleGroups.length })}
-            {/if}
-          </h2>
+          <h2 tabindex="-1" {@attach focusAfterScan}>{groupsTitle}</h2>
           <span class="mode-tag">{$scanMode === "similar" ? t("analyze.modeTagSimilar") : t("analyze.modeTagExact")}</span>
         </div>
         <span class="sub">{t("analyze.filesWastedSummary", { count: visibleFileCount, size: formatBytes(totalWastedSpace) })}</span>
@@ -348,7 +359,7 @@
     <div class="groups-list">
       {#each visibleGroups as group (group.hash)}
         {@const sortedFiles = [...group.files].sort((a, b) => b.size - a.size)}
-        {@const wasted = sortedFiles.slice(1).reduce((a, f) => a + f.size, 0)}
+        {@const wasted = wastedBytes(group, deletedPaths)}
         {@const isExpanded = expandedGroups.has(group.hash)}
         <div
           class="group-card"
@@ -417,6 +428,8 @@
 {/if}
 
 <style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
   .empty-view {
     display: flex;
     align-items: center;
@@ -744,7 +757,7 @@
   .wasted-badge {
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
     padding: 2px 8px;
     border-radius: 4px;
@@ -837,7 +850,7 @@
   .original-tag {
     font-size: 11px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
     padding: 2px 8px;
     border-radius: 4px;

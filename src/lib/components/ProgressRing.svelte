@@ -3,6 +3,7 @@
   import { cubicOut } from 'svelte/easing';
   import { CheckCircle } from '@lucide/svelte';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { untrack } from 'svelte';
 
   interface Props {
     targetPct: number;
@@ -13,11 +14,8 @@
 
   const circumference = 2 * Math.PI * 54;
   let displayPct = $state(0);
-  let rafId = $state(0);
 
   $effect(() => {
-    if (rafId) cancelAnimationFrame(rafId);
-
     const target = targetPct;
 
     if (target === 0) {
@@ -36,18 +34,32 @@
       currentRafId = requestAnimationFrame(tick);
     }
 
-    tick();
-    rafId = currentRafId;
+    // Start on the next frame: running tick() here would make the effect read and write displayPct, re-triggering itself.
+    currentRafId = requestAnimationFrame(tick);
 
     return () => cancelAnimationFrame(currentRafId);
   });
 
   let offset = $derived(circumference - (displayPct / 100) * circumference);
   let isComplete = $derived(displayPct >= 99.9);
+  // Announce at 25% steps only; the label is read at the step, not tracked, so per-file label changes stay silent.
+  let milestone = $derived(Math.min(100, Math.floor(targetPct / 25) * 25));
+  let announcement = $derived.by(() => {
+    const pct = milestone;
+    return untrack(() => `${label} · ${pct}%`);
+  });
 </script>
 
 <div class="progress-screen">
-  <div class="circle-wrap" class:complete={isComplete}>
+  <div
+    class="circle-wrap"
+    class:complete={isComplete}
+    role="progressbar"
+    aria-label={label}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.round(targetPct)}
+  >
     <svg width="180" height="180" viewBox="0 0 120 120">
       <circle cx="60" cy="60" r="54" fill="none" stroke="var(--navy-bg)" stroke-width="6" />
       <circle
@@ -77,6 +89,7 @@
   {#if sublabel}
     <p class="progress-saved">{sublabel}</p>
   {/if}
+  <p class="visually-hidden" role="status">{announcement}</p>
 </div>
 
 <style>
@@ -169,9 +182,11 @@
     color: var(--text-secondary);
   }
 
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
   .progress-saved {
     font-size: 13px;
     font-weight: 500;
-    color: var(--accent);
+    color: var(--accent-text);
   }
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { onMount, onDestroy } from "svelte";
+  import { onMount } from "svelte";
   import { Upload } from "@lucide/svelte";
   import { fade } from "svelte/transition";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "$lib/types";
@@ -34,10 +34,9 @@
   let isInvalid = $state(false);
   let dropTimer: ReturnType<typeof setTimeout>;
   let invalidTimer: ReturnType<typeof setTimeout>;
-  let unlisten: (() => void) | undefined;
 
-  onMount(async () => {
-    unlisten = await getCurrentWebviewWindow().onDragDropEvent((event) => {
+  onMount(() => {
+    const unlisten = getCurrentWebviewWindow().onDragDropEvent((event) => {
       if (event.payload.type === "over") {
         isDragging = true;
       } else if (event.payload.type === "drop") {
@@ -65,15 +64,18 @@
           clearTimeout(dropTimer);
           isInvalid = true;
           clearTimeout(invalidTimer);
-          invalidTimer = setTimeout(() => { isInvalid = false; }, 400);
+          // Long enough to read; the shake itself is a one-shot 400ms animation.
+          invalidTimer = setTimeout(() => { isInvalid = false; }, 3000);
         }
       } else {
         isDragging = false;
       }
     });
+    // Unlisten via the promise so a listener registered after unmount is still removed.
+    return () => {
+      unlisten.then((fn) => fn());
+    };
   });
-
-  onDestroy(() => unlisten?.());
 
   async function browseFiles() {
     const selected = await open({
@@ -128,9 +130,11 @@
         <span class="tag">{tag}</span>
       {/each}
     </div>
-    {#if isInvalid}
-      <p class="invalid-msg" transition:fade={{ duration: 200 }}>{t("dropZone.formatNotSupported")}</p>
-    {/if}
+    <p class="invalid-msg" role="alert">
+      {#if isInvalid}
+        <span transition:fade={{ duration: 200 }}>{t("dropZone.formatNotSupported")}</span>
+      {/if}
+    </p>
   </div>
 </div>
 

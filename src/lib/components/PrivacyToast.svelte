@@ -15,18 +15,19 @@
   let durOut = $derived(prefersReducedMotion.current ? 0 : 250);
 </script>
 
-{#if visible}
-  <div
-    class="privacy-chip"
-    in:fly={{ y: 10, duration: dur, easing: cubicOut }}
-    out:fade={{ duration: durOut }}
-    role="status"
-    aria-live="polite"
-  >
-    <Shield size={14} strokeWidth={2} />
-    <span>{message}</span>
-  </div>
-{/if}
+<!-- The live region stays mounted; only its content toggles, so AT announces it. -->
+<div role="status" aria-live="polite">
+  {#if visible}
+    <div
+      class="privacy-chip"
+      in:fly={{ y: 10, duration: dur, easing: cubicOut }}
+      out:fade={{ duration: durOut }}
+    >
+      <Shield size={14} strokeWidth={2} />
+      <span>{message}</span>
+    </div>
+  {/if}
+</div>
 
 <style>
   .privacy-chip {
@@ -42,7 +43,7 @@
     background: var(--bg-card);
     border: 1px solid rgba(16, 216, 122, 0.25);
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(16, 216, 122, 0.1);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 13px;
     font-weight: 600;
     pointer-events: none;

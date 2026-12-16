@@ -1,9 +1,9 @@
 import { writable, derived } from "svelte/store";
 import type { BaseFile } from "$lib/types";
-import { persisted } from "$lib/utils";
+import { isStringOrNull, persisted } from "$lib/utils";
 import { defaultOutputDir } from "./settings";
 
-export const outputDir = persisted<string | null>("revault-privacy-outputDir", null);
+export const outputDir = persisted<string | null>("revault-privacy-outputDir", null, isStringOrNull);
 export const resolvedOutputDir = derived(
   [outputDir, defaultOutputDir],
   ([$out, $def]) => $out ?? $def,

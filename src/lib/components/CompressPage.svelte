@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openPath } from "@tauri-apps/plugin-opener";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "./ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
@@ -69,6 +69,7 @@
   async function startCompression() {
     const currentFiles = $files;
     if (currentFiles.length === 0) return;
+    revealError = "";
     isCompressing.set(true);
     const fmt = $format;
     const gps = $stripGps;
@@ -133,9 +134,18 @@
     return t("compress.sameSize");
   }
 
+  let revealError = $state("");
+
+  // revealItemInDir is granted by opener:default; openPath is not, and was silently denied.
   async function openOutputFolder() {
-    const dir = $resolvedOutputDir ?? ($files[0]?.path ? $files[0].path.substring(0, $files[0].path.lastIndexOf($files[0].path.includes('/') ? '/' : '\\')) : null);
-    if (dir) await openPath(dir);
+    const output = $files.find((f) => f.outputPath)?.outputPath;
+    if (!output) return;
+    revealError = "";
+    try {
+      await revealItemInDir(output);
+    } catch (e) {
+      revealError = String(e);
+    }
   }
 
   let compressSuccess = $state(false);
@@ -161,13 +171,17 @@
     const currentFormat = $format;
     const estimateId = ++currentEstimateId;
 
-    estimateSavings(currentFiles, currentPreset, currentFormat).then((result) => {
-      // Only use result if this is still the latest estimate
-      if (estimateId !== currentEstimateId) return;
-      if (currentFiles.length > 0) {
-        savingsEstimate = result;
-      }
-    });
+    // Debounced: each estimate runs real sample compressions in Rust, and files/preset change in bursts.
+    const timer = setTimeout(() => {
+      estimateSavings(currentFiles, currentPreset, currentFormat).then((result) => {
+        // Only use result if this is still the latest estimate
+        if (estimateId !== currentEstimateId) return;
+        if (currentFiles.length > 0) {
+          savingsEstimate = result;
+        }
+      });
+    }, 300);
+    return () => clearTimeout(timer);
   });
 
   // Derived banner from real estimate
@@ -233,6 +247,7 @@
       <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
         {t("compress.openOutputFolder")}
       </button>
+      {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
     {/if}
   {/snippet}
 
@@ -385,6 +400,12 @@
   .open-folder-btn {
     margin-left: 8px;
     font-size: 12px;
+  }
+
+  .reveal-error {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--danger-text);
   }
 
   /* Estimate card — the pre-compression savings preview, the app's signature

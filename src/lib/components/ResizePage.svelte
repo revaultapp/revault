@@ -12,7 +12,7 @@
   import {
     files, isResizing, outputDir, resolvedOutputDir, resizeMode, width, height, summary,
     upscaleWarning, upscaleCount,
-    addFiles, removeFile, clearFiles, willUpscale,
+    addFiles, removeFile, clearFiles, willUpscale, isValidDimension, MAX_DIMENSION,
     type ResizeMode,
   } from "$lib/stores/resize";
 
@@ -56,6 +56,8 @@
         : t("common.imagesSelectedOther", { count: $files.length })
   );
 
+  let dimensionsValid = $derived(isValidDimension($width) && isValidDimension($height));
+
   let modeLabel = $derived($resizeMode === "Fit" ? t("resize.modeFit") : t("resize.modeExact"));
 
   let modeOptions = $derived<[ResizeMode, string][]>([
@@ -90,7 +92,7 @@
 
   async function startResize() {
     const currentFiles = $files;
-    if (currentFiles.length === 0) return;
+    if (currentFiles.length === 0 || !dimensionsValid) return;
     const w = $width;
     const h = $height;
     const mode = $resizeMode;
@@ -144,6 +146,7 @@
   onclear={clearFiles}
   actionLabel={$files.length > 1 ? t("resize.actionButtonAll") : t("resize.actionButton")}
   onaction={startResize}
+  actionDisabled={!dimensionsValid}
   {headerText}
 >
   {#snippet headerSub()}
@@ -211,9 +214,9 @@
   <div class="control-group">
     <span class="label">{t("resize.sizeLabel")}</span>
     <div class="dimension-inputs">
-      <input type="number" min="1" max="10000" bind:value={$width} aria-label={t("resize.widthAriaLabel")} />
+      <input type="number" min="1" max={MAX_DIMENSION} step="1" bind:value={$width} aria-invalid={!isValidDimension($width)} aria-label={t("resize.widthAriaLabel")} />
       <span class="dim-sep">×</span>
-      <input type="number" min="1" max="10000" bind:value={$height} aria-label={t("resize.heightAriaLabel")} />
+      <input type="number" min="1" max={MAX_DIMENSION} step="1" bind:value={$height} aria-invalid={!isValidDimension($height)} aria-label={t("resize.heightAriaLabel")} />
     </div>
   </div>
   <div class="control-group">
@@ -312,6 +315,10 @@
     background: var(--navy-bg);
     color: var(--text-primary);
     text-align: center;
+  }
+
+  .dimension-inputs input[aria-invalid="true"] {
+    border-color: var(--danger);
   }
 
   .dim-sep {

@@ -32,6 +32,11 @@ function readPersisted<T>(key: string, fallback: T, validate?: (v: unknown) => b
  * longer exists after a refactor) so they fall back to `initial` instead of
  * reaching the IPC boundary and dying as a serde error.
  */
+/** Allowlist validator for `persisted`: accepts only the listed values. */
+export const oneOf = (...values: readonly unknown[]) => (v: unknown) => values.includes(v);
+export const isStringOrNull = (v: unknown) => v === null || typeof v === "string";
+export const isBoolean = (v: unknown) => typeof v === "boolean";
+
 export function persisted<T>(
   key: string,
   initial: T,

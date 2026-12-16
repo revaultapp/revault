@@ -2,7 +2,7 @@ import { writable, derived } from "svelte/store";
 import type { Readable } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import type { BaseFile } from "$lib/types";
-import { persisted } from "$lib/utils";
+import { isStringOrNull, persisted } from "$lib/utils";
 import { defaultOutputDir } from "./settings";
 
 export type FileStatus = "pending" | "resizing" | "done" | "error";
@@ -22,7 +22,7 @@ export interface ResizeFile extends BaseFile {
 
 export const files = writable<ResizeFile[]>([]);
 export const isResizing = writable(false);
-export const outputDir = persisted<string | null>("resize-output-dir", null);
+export const outputDir = persisted<string | null>("resize-output-dir", null, isStringOrNull);
 export const resolvedOutputDir = derived(
   [outputDir, defaultOutputDir],
   ([$out, $def]) => $out ?? $def,
@@ -30,6 +30,14 @@ export const resolvedOutputDir = derived(
 export const resizeMode = writable<ResizeMode>("Fit");
 export const width = writable(1920);
 export const height = writable(1080);
+
+/** Mirrors Rust core's MAX_IMAGE_DIMENSION; resize targets above it are rejected. */
+export const MAX_DIMENSION = 8192;
+
+/** Rust takes width/height as u32; the number inputs can yield null or decimals. */
+export function isValidDimension(n: number | null): boolean {
+  return Number.isInteger(n) && n! >= 1 && n! <= MAX_DIMENSION;
+}
 
 export function willUpscale(
   file: Pick<ResizeFile, "originalWidth" | "originalHeight">,

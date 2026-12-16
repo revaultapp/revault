@@ -878,6 +878,7 @@
                   min="1"
                   max="100"
                   class="quality-slider"
+                  aria-label={t("video.qualityLabel")}
                   value={$gifSettings.quality}
                   oninput={(e) => gifSettings.update(s => ({ ...s, quality: parseInt((e.target as HTMLInputElement).value) }))}
                 />
@@ -1276,7 +1277,7 @@
   .status-pct {
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1636,7 +1637,7 @@
   .gif-progress-pct {
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
 

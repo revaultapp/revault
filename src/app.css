@@ -9,7 +9,9 @@
 
   --text-primary: #0a0f1a;
   --text-secondary: #1e3a5f;
-  --text-muted: #7b8da6;
+  /* Darkened from #7b8da6 (3.39:1 on white) at the same OKLCH hue/chroma:
+     5.51:1 on --bg-card, 4.95:1 on --bg-main, 4.62:1 on --navy-bg. */
+  --text-muted: #596a82;
   /* Dark ink, not white: #10D87A is a high-luminance green, so white text on it
      is only 1.89:1 (fails WCAG AA). #0c0f0e gives 10.20:1 on --accent and
      6.64:1 on --accent-hover (color-mix darkens it) — both clear AA (4.5:1). */
@@ -105,13 +107,9 @@
      8.18:1 / 6.42:1 — comfortably clears AA even for normal-size button text. */
   --chart-hero-a: #12c176;
   --chart-hero-b: #0aab5e;
-  /* --text-muted (#7b8da6) is only 3.39:1 on --bg-card white — fails AA for
-     the small numeric tick/label text used throughout the chart components
-     (axis ticks, month labels, legend labels, tooltip sub-text, card titles).
-     #5c6b64 is a green-tinted gray (same family as the locked-dark chrome's
-     --chrome-text-muted) darkened enough to clear 5.61:1. Use --chart-tick
-     for that specific small-text role; --text-muted is still fine for
-     larger/less critical muted text elsewhere. */
+  /* Green-tinted gray for the small numeric tick/label text in the chart
+     components (axis ticks, month labels, legend labels, tooltip sub-text,
+     card titles): 5.61:1 on --bg-card white. */
   --chart-tick: #5c6b64;
 
   --duration-fast: 0.1s;
@@ -125,7 +123,9 @@
   /* Chrome tokens — always dark, never redefined in [data-theme="dark"] */
   --chrome-bg: #0c0f0e;
   --chrome-text-primary: #e4e8e6;
-  --chrome-text-muted: #5a6b63;
+  /* Lightened from #5a6b63 (3.41:1) at the same hue: 5.13:1 on --chrome-bg,
+     4.62:1 on the hover state layer. */
+  --chrome-text-muted: #76887f;
   --chrome-border: #1e2824;
   --chrome-hover-bg: rgba(255, 255, 255, 0.05);
   --chrome-active-bg: rgba(255, 255, 255, 0.03);
@@ -140,7 +140,9 @@
 
   --text-primary: #e4e8e6;
   --text-secondary: #8f9e97;
-  --text-muted: #5a6b63;
+  /* Same value as --chrome-text-muted: 5.35:1 on --bg-main, 5.13:1 on
+     --bg-card, 4.74:1 on --navy-bg (was #5a6b63, 3.41:1 on --bg-card). */
+  --text-muted: #76887f;
 
   --border: #1e2824;
   --toggle-off: #2a3530;
@@ -181,8 +183,7 @@
   --chart-hatch-bg: rgba(255, 255, 255, 0.025);
   --chart-hero-a: #1af395;
   --chart-hero-b: #0a9d5c;
-  /* --text-muted (#5a6b63) is only 3.41:1 on dark --bg-card — fails AA for
-     small chart tick/label text. #8a978f clears 6.33:1. */
+  /* Chart tick/label text: 6.33:1 on dark --bg-card. */
   --chart-tick: #8a978f;
 }
 
