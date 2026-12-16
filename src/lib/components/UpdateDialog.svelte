@@ -58,7 +58,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape" && $updateStatus === "available") postpone();
+    if (event.key === "Escape" && visible && $updateStatus === "available") postpone();
   }
 </script>
 

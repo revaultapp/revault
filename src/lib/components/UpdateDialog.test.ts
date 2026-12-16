@@ -20,6 +20,10 @@ describe("UpdateDialog accessibility contract", () => {
     expect(settingsSource).not.toMatch(/class="version-copy"[^>]*aria-live/);
   });
 
+  it("only handles Escape while the dialog is visible", () => {
+    expect(source).toMatch(/event\.key === "Escape" && visible &&/);
+  });
+
   it("exposes update, later, retry, and restart actions", () => {
     expect(source).toContain("updates.download");
     expect(source).toContain("updates.defer");
