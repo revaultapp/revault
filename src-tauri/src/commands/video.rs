@@ -1,5 +1,5 @@
 use revault_core::cancel::CancelSlot;
-use revault_core::video;
+use revault_core::{tools, video};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -115,7 +115,7 @@ pub async fn cancel_video_compress() -> Result<(), String> {
 
 #[tauri::command]
 pub async fn check_ffmpeg() -> bool {
-    tauri::async_runtime::spawn_blocking(video::ffmpeg_is_available)
+    tauri::async_runtime::spawn_blocking(tools::ffmpeg::ffmpeg_is_available)
         .await
         .unwrap_or(false)
 }
@@ -130,7 +130,7 @@ struct FfmpegDownloadProgress {
 #[tauri::command]
 pub async fn reveal_video_output(path: String) -> Result<(), String> {
     let path = path.clone();
-    tauri::async_runtime::spawn_blocking(move || video::reveal_in_file_manager(&path))
+    tauri::async_runtime::spawn_blocking(move || tools::reveal_in_file_manager(&path))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -138,7 +138,7 @@ pub async fn reveal_video_output(path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn download_ffmpeg(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        video::download_ffmpeg(move |downloaded, total| {
+        tools::ffmpeg::download_ffmpeg(move |downloaded, total| {
             let percent = if total > 0 {
                 (downloaded as f32 / total as f32 * 100.0).min(100.0)
             } else {

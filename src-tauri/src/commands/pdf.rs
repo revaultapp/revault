@@ -9,7 +9,7 @@ static PDF_RENDER_CANCEL: CancelSlot = CancelSlot::new();
 
 #[tauri::command]
 pub async fn reveal_pdf_output(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || revault_core::video::reveal_in_file_manager(&path))
+    tauri::async_runtime::spawn_blocking(move || revault_core::tools::reveal_in_file_manager(&path))
         .await
         .map_err(|e| e.to_string())?
 }

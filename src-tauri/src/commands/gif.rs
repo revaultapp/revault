@@ -1,5 +1,6 @@
 use revault_core::cancel::CancelSlot;
 use revault_core::gif;
+use revault_core::tools::gifski;
 use serde_json::json;
 use tauri::{Emitter, Manager};
 
@@ -48,7 +49,7 @@ pub fn estimate_gif_size(options: gif::GifOptions) -> Result<u64, String> {
 #[tauri::command]
 pub async fn check_gifski(app: tauri::AppHandle) -> Result<bool, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || gif::check_gifski(&app_data))
+    tauri::async_runtime::spawn_blocking(move || gifski::check_gifski(&app_data))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -62,7 +63,7 @@ pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), String> {
     })?;
     let app_for_emit = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        gif::download_and_install(&app_data, move |done, total| {
+        gifski::download_and_install(&app_data, move |done, total| {
             let _ = app_for_emit.emit(
                 "gifski-download-progress",
                 json!({
