@@ -69,6 +69,7 @@
   async function startCompression() {
     const currentFiles = $files;
     if (currentFiles.length === 0) return;
+    revealError = "";
     isCompressing.set(true);
     const fmt = $format;
     const gps = $stripGps;

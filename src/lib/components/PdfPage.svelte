@@ -86,6 +86,7 @@
 
   async function startProcess() {
     if ($files.length === 0) return;
+    revealError = "";
     await processPdfs($resolvedOutputDir, $stripMetadata, $compressStreams, $compressImages);
     const doneCount = $summary.done;
     if (doneCount > 0) {
