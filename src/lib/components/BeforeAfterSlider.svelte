@@ -17,8 +17,10 @@
   let container: HTMLDivElement | undefined = $state();
   let closeButton: HTMLButtonElement | undefined = $state();
 
+  // Not `autofocus`: Svelte only applies it when <body> has focus, so a keyboard-opened dialog stayed unfocused.
   onMount(() => {
     const opener = document.activeElement as HTMLElement | null;
+    closeButton?.focus();
     return () => opener?.focus();
   });
 
@@ -58,8 +60,7 @@
     <div class="slider-header">
       <span class="slider-title">{t("beforeAfterSlider.title")}</span>
       <span class="slider-savings">{t("beforeAfterSlider.savings", { pct: savings })}</span>
-      <!-- svelte-ignore a11y_autofocus -->
-      <button class="slider-close" bind:this={closeButton} onclick={onclose} autofocus>{t("beforeAfterSlider.close")}</button>
+      <button class="slider-close" bind:this={closeButton} onclick={onclose}>{t("beforeAfterSlider.close")}</button>
     </div>
     <div class="slider-container" bind:this={container}
       role="slider" tabindex="0"
