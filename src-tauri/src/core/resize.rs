@@ -13,7 +13,9 @@ use crate::core::compression::{
     detect_format, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, OutputFormat,
     QualityPreset,
 };
-use crate::core::image_io::{checked_size, ext_lowercase, open_image, write_preserving_timestamps};
+use crate::core::image_io::{
+    checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
+};
 use crate::core::privacy;
 
 fn encode_jpeg_mozjpeg(
@@ -120,6 +122,13 @@ pub fn resize_image(
 ) -> Result<ResizeResult, Box<dyn std::error::Error>> {
     if width == 0 || height == 0 {
         return Err("target width and height must be greater than zero".into());
+    }
+    // Trust boundary: an IPC caller could ask for a 100000x100000 canvas.
+    if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
+        return Err(format!(
+            "target size must be at most {MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}"
+        )
+        .into());
     }
     crate::core::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
@@ -250,7 +259,8 @@ fn build_output_path(
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
-    let ext = ext_lowercase(path).unwrap_or_else(|| "jpg".to_string());
+    // Must match the encoder resize_image picks, not the input's extension.
+    let ext = detect_format(path).ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
@@ -382,6 +392,29 @@ mod tests {
     }
 
     #[test]
+    fn resize_rejects_oversized_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("test.png");
+        let output = dir.path().join("test_resized.png");
+        create_test_png(input.to_str().unwrap(), 40, 30);
+
+        let Err(err) = resize_image(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            MAX_IMAGE_DIMENSION + 1,
+            100,
+            &ResizeMode::Exact,
+            None,
+            false,
+        ) else {
+            panic!("oversized target must be rejected");
+        };
+
+        assert!(err.to_string().contains("at most"));
+        assert!(!output.exists());
+    }
+
+    #[test]
     fn resize_invalid_path_returns_error() {
         let result = resize_image(
             "/nonexistent/img.png",
@@ -464,6 +497,21 @@ mod tests {
         assert!(results[1].output_path.ends_with("photo_resized_2.png"));
         assert!(Path::new(&results[0].output_path).exists());
         assert!(Path::new(&results[1].output_path).exists());
+    }
+
+    #[test]
+    fn resize_output_extension_matches_encoded_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("scan.bmp");
+        image::RgbImage::new(40, 30).save(&input).unwrap();
+
+        let paths = vec![input.to_string_lossy().to_string()];
+        let results = resize_batch(&paths, 20, 15, ResizeMode::Fit, None, None, false, None);
+
+        assert!(results[0].error.is_none(), "{:?}", results[0].error);
+        assert!(results[0].output_path.ends_with("scan_resized.jpg"));
+        let bytes = fs::read(&results[0].output_path).unwrap();
+        assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]));
     }
 
     #[test]

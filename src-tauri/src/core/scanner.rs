@@ -21,11 +21,13 @@ pub struct ScanResult {
 
 fn collect_files(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(dir)?.flatten() {
-        let ft = entry.file_type()?;
+        let Ok(ft) = entry.file_type() else { continue };
         if ft.is_file() {
             out.push(entry.path());
         } else if ft.is_dir() && recursive {
-            collect_files(&entry.path(), true, out)?;
+            // An unreadable subfolder (permissions, dead mount) must not abort
+            // the whole scan; only the root's errors are fatal.
+            let _ = collect_files(&entry.path(), true, out);
         }
     }
     Ok(())
@@ -127,6 +129,28 @@ mod tests {
 
         let recursive = scan_folder(dir.path().to_str().unwrap(), true).unwrap();
         assert_eq!(recursive.images.len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_skips_unreadable_subfolder() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("top.png"), b"top").unwrap();
+        let locked = dir.path().join("locked");
+        fs::create_dir(&locked).unwrap();
+        fs::write(locked.join("hidden.png"), b"hidden").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&locked).is_ok() {
+            // Running as root: permissions don't block reads, nothing to test.
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+
+        let result = scan_folder(dir.path().to_str().unwrap(), true);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(result.unwrap().images.len(), 1);
     }
 
     #[test]

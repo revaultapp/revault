@@ -1,5 +1,6 @@
 use base64::Engine;
-use image::ImageReader;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageReader};
 use memmap2::Mmap;
 use std::fs::{self, File};
 use std::io::BufReader;
@@ -100,15 +101,40 @@ fn decode_jxl(path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Err
     }
 }
 
-pub fn open_image(path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
+pub(crate) fn exif_orientation(path: &str) -> Orientation {
+    fn inner(path: &str) -> Option<Orientation> {
+        let file = fs::File::open(path).ok()?;
+        let exif = exif::Reader::new()
+            .read_from_container(&mut BufReader::new(file))
+            .ok()?;
+        let field = exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?;
+        Orientation::from_exif(field.value.get_uint(0)? as u8)
+    }
+    inner(path).unwrap_or(Orientation::NoTransforms)
+}
+
+/// Decodes and applies EXIF orientation, so every consumer (compress,
+/// convert, resize, thumbnails, dedupe) sees the image upright: encoders
+/// never copy the Exif tag that would otherwise rotate it on display.
+pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>> {
     match ext_lowercase(path).as_deref() {
-        Some("heic") | Some("heif") => crate::core::heic::decode_heic(path),
+        Some("heic") | Some("heif") => {
+            // Native decoders return raw pixels; orientation lives in the Exif.
+            let mut img = crate::core::heic::decode_heic(path)?;
+            img.apply_orientation(exif_orientation(path));
+            Ok(img)
+        }
+        // jxl-oxide applies container orientation during render.
         Some("jxl") => decode_jxl(path),
         _ => {
             let file = fs::File::open(path)?;
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
-            Ok(reader.decode()?)
+            let mut decoder = reader.into_decoder()?;
+            let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+            let mut img = DynamicImage::from_decoder(decoder)?;
+            img.apply_orientation(orientation);
+            Ok(img)
         }
     }
 }
@@ -154,11 +180,22 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
     if ext == "heic" || ext == "heif" {
-        let img = crate::core::heic::decode_heic(path)?;
+        let img = open_image(path)?;
         return Ok((img.width(), img.height()));
     }
-    let (w, h) = image::image_dimensions(path)?;
-    Ok((w, h))
+    let mut decoder = ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    // Report the upright size open_image will produce.
+    let swapped = matches!(
+        decoder.orientation().unwrap_or(Orientation::NoTransforms),
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    );
+    Ok(if swapped { (h, w) } else { (w, h) })
 }
 
 #[cfg(test)]
@@ -215,6 +252,26 @@ mod tests {
         image::RgbaImage::new(100, 200).save(&path).unwrap();
         let (w, h) = read_dimensions(path.to_str().unwrap()).unwrap();
         assert_eq!((w, h), (100, 200));
+    }
+
+    #[test]
+    fn exif_rotated_jpeg_decodes_and_compresses_upright() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rotated.jpg");
+        image::RgbImage::new(40, 20).save(&path).unwrap();
+        let mut md = little_exif::metadata::Metadata::new();
+        md.set_tag(little_exif::exif_tag::ExifTag::Orientation(vec![6u16]));
+        md.write_to_file(&path).unwrap();
+        let p = path.to_str().unwrap();
+
+        // Orientation 6 = Rotate90: 40x20 stored, 20x40 displayed.
+        let img = open_image(p).unwrap();
+        assert_eq!((img.width(), img.height()), (20, 40));
+        assert_eq!(read_dimensions(p).unwrap(), (20, 40));
+
+        let out = dir.path().join("out.jpg");
+        crate::core::compression::compress_jpeg(p, out.to_str().unwrap(), 10.0).unwrap();
+        assert_eq!(image::image_dimensions(&out).unwrap(), (20, 40));
     }
 
     #[test]

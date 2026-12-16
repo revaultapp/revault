@@ -137,6 +137,16 @@ pub fn get_ffmpeg_path() -> PathBuf {
     ffmpeg_sidecar::paths::ffmpeg_path()
 }
 
+/// Reaps ffmpeg and turns a non-zero exit into an error: ffmpeg can fail
+/// (killed, disk full, muxer error) without logging at Error level.
+pub(crate) fn wait_ffmpeg(child: &mut ffmpeg_sidecar::child::FfmpegChild) -> Result<(), String> {
+    match child.wait() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(status) => Err(format!("ffmpeg exited with {status}")),
+        Err(e) => Err(format!("ffmpeg wait failed: {e}")),
+    }
+}
+
 pub(crate) fn parse_time_to_secs(time: &str) -> Option<f64> {
     let parts: Vec<&str> = time.split(':').collect();
     if parts.len() != 3 {
@@ -615,9 +625,9 @@ pub fn compress_video(
     })();
     // Always reap the child — success, error, or cancel-kill — to avoid
     // zombie ffmpeg processes (the PR #71 bug class).
-    let _ = child.wait();
+    let exit = wait_ffmpeg(&mut child);
 
-    if let Err(e) = encode_result {
+    if let Err(e) = encode_result.and(exit) {
         let _ = std::fs::remove_file(&temp_output);
         return Err(e);
     }
@@ -752,19 +762,26 @@ pub fn trim_video(
         .output(&temp_output_str);
 
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let mut ffmpeg_errors: Vec<String> = Vec::new();
-    for event in child.iter().map_err(|e| e.to_string())? {
-        if let FfmpegEvent::Log(level, msg) = event {
-            use ffmpeg_sidecar::event::LogLevel;
-            if matches!(level, LogLevel::Fatal | LogLevel::Error) {
-                ffmpeg_errors.push(msg);
+    let trim_result: Result<(), String> = (|| {
+        let mut ffmpeg_errors: Vec<String> = Vec::new();
+        for event in child.iter().map_err(|e| e.to_string())? {
+            if let FfmpegEvent::Log(level, msg) = event {
+                use ffmpeg_sidecar::event::LogLevel;
+                if matches!(level, LogLevel::Fatal | LogLevel::Error) {
+                    ffmpeg_errors.push(msg);
+                }
             }
         }
-    }
-    let _ = child.wait();
-    if !ffmpeg_errors.is_empty() {
+        if !ffmpeg_errors.is_empty() {
+            return Err(ffmpeg_errors.join("; "));
+        }
+        Ok(())
+    })();
+    // Reap on every path, including an iter() failure, so no zombie remains.
+    let exit = wait_ffmpeg(&mut child);
+    if let Err(e) = trim_result.and(exit) {
         let _ = std::fs::remove_file(&temp_output);
-        return Err(ffmpeg_errors.join("; "));
+        return Err(e);
     }
     if !temp_output.exists() {
         return Err("FFmpeg produced no output — trim likely failed".to_string());
@@ -1054,9 +1071,9 @@ pub fn extract_audio(
     })();
     // Always reap the child — success, error, or cancel-kill — to avoid
     // zombie ffmpeg processes (the PR #71 bug class).
-    let _ = child.wait();
+    let exit = wait_ffmpeg(&mut child);
 
-    if let Err(e) = encode_result {
+    if let Err(e) = encode_result.and(exit) {
         let _ = std::fs::remove_file(&temp_output);
         return Err(e);
     }
@@ -1422,6 +1439,15 @@ mod tests {
             .to_string();
         assert_eq!(result, expected);
         assert_eq!(std::fs::read(&existing).unwrap(), b"existing");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wait_ffmpeg_reports_non_zero_exit() {
+        let mut failing = FfmpegCommand::new_with_path("false").spawn().unwrap();
+        assert!(wait_ffmpeg(&mut failing).unwrap_err().contains("exited"));
+        let mut ok = FfmpegCommand::new_with_path("true").spawn().unwrap();
+        assert!(wait_ffmpeg(&mut ok).is_ok());
     }
 
     #[test]

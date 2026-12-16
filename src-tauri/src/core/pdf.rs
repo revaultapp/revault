@@ -324,6 +324,9 @@ pub fn split_pdf(
                 .filter(|n| *n < start || *n > end)
                 .collect();
             sub.delete_pages(&to_delete);
+            // delete_pages only unlinks the page dicts; prune drops their now
+            // unreachable content/images so other pages don't leak into the part.
+            sub.prune_objects();
             let mut buffer = Vec::new();
             sub.save_to(&mut buffer)?;
             std::fs::write(&output, &buffer)?;
@@ -339,6 +342,7 @@ pub fn split_pdf(
                 let mut sub = Document::load(input)?;
                 let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
                 sub.delete_pages(&to_delete);
+                sub.prune_objects();
                 let mut buffer = Vec::new();
                 sub.save_to(&mut buffer)?;
                 std::fs::write(&output, &buffer)?;
@@ -457,17 +461,6 @@ struct PdfPageImage {
     is_jpeg: bool,
 }
 
-fn read_exif_orientation(path: &str) -> Orientation {
-    fn inner(path: &str) -> Option<Orientation> {
-        let file = std::fs::File::open(path).ok()?;
-        let mut reader = std::io::BufReader::new(file);
-        let exif = exif::Reader::new().read_from_container(&mut reader).ok()?;
-        let field = exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?;
-        Orientation::from_exif(field.value.get_uint(0)? as u8)
-    }
-    inner(path).unwrap_or(Orientation::NoTransforms)
-}
-
 fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
     if !img.color().has_alpha() {
         return img.into_rgb8();
@@ -561,15 +554,8 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
 
 fn prepare_page_image(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     match ext_lowercase(path).as_deref() {
-        Some("heic") | Some("heif") => {
-            let mut img = crate::core::heic::decode_heic(path)?;
-            // The native decoders return raw pixels; orientation lives in the
-            // container's EXIF and must be applied here.
-            img.apply_orientation(read_exif_orientation(path));
-            reencode_as_jpeg(img)
-        }
-        // jxl-oxide applies container orientation during render.
-        Some("jxl") => reencode_as_jpeg(open_image(path)?),
+        // open_image applies EXIF orientation for both.
+        Some("heic" | "heif" | "jxl") => reencode_as_jpeg(open_image(path)?),
         _ => prepare_via_image_crate(path),
     }
 }
@@ -704,9 +690,14 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
                     if img.origin_dict.get(b"SMask").is_ok() {
                         return None;
                     }
+                    // Only a bare JPEG stream: a filter chain or DecodeParms
+                    // (e.g. ColorTransform) would no longer describe new bytes.
+                    if img.origin_dict.get(b"DecodeParms").is_ok() {
+                        return None;
+                    }
                     img.filters.as_ref().map(|f| (img.id, f.clone()))
                 })
-                .filter(|(_, filters)| filters.iter().any(|f| f == "DCTDecode"))
+                .filter(|(_, filters)| filters == &["DCTDecode"])
                 .collect(),
             Err(_) => continue,
         };
@@ -722,12 +713,16 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
                 None => continue,
             };
 
-            if let Ok(new_bytes) = crate::core::compression::compress_jpeg_data(&jpeg_bytes, 78.0) {
+            if let Ok((new_bytes, w, h)) =
+                crate::core::compression::compress_jpeg_data(&jpeg_bytes, 78.0)
+            {
                 if let Some(obj) = doc.objects.get_mut(&obj_id) {
                     if let Ok(stream) = obj.as_stream_mut() {
                         let len = new_bytes.len();
                         stream.content = new_bytes;
                         stream.dict.set("Length", Object::Integer(len as i64));
+                        stream.dict.set("Width", Object::Integer(w as i64));
+                        stream.dict.set("Height", Object::Integer(h as i64));
                         count += 1;
                     }
                 }
@@ -1017,6 +1012,55 @@ mod tests {
     }
 
     #[test]
+    fn compress_images_keeps_grayscale_and_updates_dimensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        let output = dir.path().join("out.pdf");
+        let (w, h) = (2400usize, 100usize);
+        let pixels: Vec<u8> = (0..w * h).map(|i| (i % w % 256) as u8).collect();
+        let mut cinfo = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_GRAYSCALE);
+        cinfo.set_size(w, h);
+        cinfo.set_quality(100.0);
+        let mut cinfo = cinfo.start_compress(Vec::new()).unwrap();
+        cinfo.write_scanlines(&pixels).unwrap();
+        let gray_jpeg = cinfo.finish().unwrap();
+
+        let mut doc = pdf_with_jpeg_image(&gray_jpeg, w as i64, h as i64);
+        let image_id = doc
+            .objects
+            .iter()
+            .find(|(_, o)| o.as_stream().is_ok())
+            .map(|(id, _)| *id)
+            .unwrap();
+        doc.get_object_mut(image_id)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .dict
+            .set("ColorSpace", "DeviceGray");
+        fs::write(&input, save_doc(&mut doc)).unwrap();
+
+        let opts = PdfOptions {
+            strip_metadata: false,
+            compress_streams: false,
+            compress_images: true,
+        };
+        process_pdf(input.to_str().unwrap(), output.to_str().unwrap(), opts).unwrap();
+
+        let out_doc = Document::load(output.to_str().unwrap()).unwrap();
+        let stream = out_doc.get_object(image_id).unwrap().as_stream().unwrap();
+        let int = |k: &[u8]| stream.dict.get(k).unwrap().as_i64().unwrap();
+        assert_eq!((int(b"Width"), int(b"Height")), (1920, 80));
+        assert_eq!(
+            stream.dict.get(b"ColorSpace").unwrap().as_name().unwrap(),
+            b"DeviceGray"
+        );
+        let decoded = image::load_from_memory(&stream.content).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::L8);
+        assert_eq!((decoded.width(), decoded.height()), (1920, 80));
+    }
+
+    #[test]
     fn batch_deduplicates_output_paths() {
         let dir = tempfile::tempdir().unwrap();
 
@@ -1135,6 +1179,42 @@ mod tests {
         assert_eq!(outputs.len(), 1);
         let out_doc = Document::load(&outputs[0]).unwrap();
         assert_eq!(out_doc.get_pages().len(), 3);
+    }
+
+    #[test]
+    fn split_parts_do_not_carry_other_pages_content() {
+        let mut doc = multi_page_pdf(2);
+        let pages: Vec<_> = doc.get_pages().values().copied().collect();
+        for (n, page_id) in pages.iter().enumerate() {
+            let content = format!("BT (PAGE-{}-SECRET) Tj ET", n + 1).into_bytes();
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content));
+            doc.get_dictionary_mut(*page_id)
+                .unwrap()
+                .set("Contents", content_id);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("doc.pdf");
+        fs::write(&input, save_doc(&mut doc)).unwrap();
+        let has = |path: &str, needle: &[u8]| {
+            fs::read(path)
+                .unwrap()
+                .windows(needle.len())
+                .any(|w| w == needle)
+        };
+
+        let range = split_pdf(
+            input.to_str().unwrap(),
+            SplitMode::Range { start: 1, end: 1 },
+            None,
+        )
+        .unwrap();
+        let each = split_pdf(input.to_str().unwrap(), SplitMode::EachPage, None).unwrap();
+
+        assert!(has(&range[0], b"PAGE-1-SECRET"));
+        assert!(!has(&range[0], b"PAGE-2-SECRET"));
+        assert!(!has(&each[0], b"PAGE-2-SECRET"));
+        assert!(has(&each[1], b"PAGE-2-SECRET"));
+        assert!(!has(&each[1], b"PAGE-1-SECRET"));
     }
 
     #[test]

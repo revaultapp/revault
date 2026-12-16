@@ -1,5 +1,6 @@
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::ImageEncoder;
+use image::metadata::Orientation;
+use image::{ImageDecoder, ImageEncoder};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -8,8 +9,8 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use crate::core::image_io::{
-    checked_size, decode_limits, decode_rgb, ext_lowercase, open_image, read_file_mmap_or_default,
-    write_preserving_timestamps,
+    checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase, open_image,
+    read_file_mmap_or_default, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
 };
 
 #[derive(Serialize)]
@@ -193,6 +194,17 @@ pub enum OutputFormat {
     Avif,
 }
 
+impl OutputFormat {
+    pub(crate) fn ext(self) -> &'static str {
+        match self {
+            OutputFormat::Jpeg => "jpg",
+            OutputFormat::Png => "png",
+            OutputFormat::Webp => "webp",
+            OutputFormat::Avif => "avif",
+        }
+    }
+}
+
 pub fn detect_format(path: &str) -> OutputFormat {
     match ext_lowercase(path).as_deref() {
         Some("png") => OutputFormat::Png,
@@ -232,11 +244,21 @@ fn decode_input_rgb(
 
     // Try mozjpeg direct decode (better quality) — falls back to image crate
     let jpeg_result = read_jpeg_bytes(input_path).ok().and_then(|input| {
-        if !input.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        // mozjpeg ignores EXIF orientation; rotated photos take the open_image
+        // path, which applies it.
+        if !input.starts_with(&[0xFF, 0xD8, 0xFF])
+            || exif_orientation(input_path) != Orientation::NoTransforms
+        {
             return None;
         }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let dinfo = mozjpeg::Decompress::with_markers(mozjpeg::ALL_MARKERS).from_mem(&input)?;
+            // Same decompression-bomb cap as decode_limits(); the image crate
+            // fallback then rejects the file with its limits error.
+            let max = MAX_IMAGE_DIMENSION as usize;
+            if dinfo.width() > max || dinfo.height() > max {
+                return Err(format!("image exceeds {max}x{max} pixels").into());
+            }
             let mut rgb = dinfo.rgb()?;
             let w = rgb.width();
             let h = rgb.height();
@@ -666,12 +688,7 @@ fn resolve_output_path_reserved(
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
-    let ext = match fmt {
-        OutputFormat::Jpeg => "jpg",
-        OutputFormat::Png => "png",
-        OutputFormat::Webp => "webp",
-        OutputFormat::Avif => "avif",
-    };
+    let ext = fmt.ext();
     let canonical_dir = output_dir
         .map(crate::core::paths::validate_output_dir)
         .transpose()?;
@@ -750,7 +767,9 @@ fn compress_single(
         Ok(mut r) => {
             if strip_gps && r.error.is_none() {
                 if let Err(e) = crate::core::privacy::strip_gps_in_place(&r.output_path) {
-                    eprintln!("warning: GPS strip failed for {}: {}", path, e);
+                    // Fail closed: never leave a file the user asked to be GPS-free.
+                    let _ = std::fs::remove_file(&r.output_path);
+                    return CompressionResult::err(path, format!("GPS could not be removed: {e}"));
                 } else if let Ok(meta) = std::fs::metadata(&r.output_path) {
                     r.compressed_size = meta.len();
                 }
@@ -761,13 +780,23 @@ fn compress_single(
     }
 }
 
+/// Re-encodes a PDF-embedded JPEG and returns `(bytes, width, height)`; the
+/// caller must update /Width and /Height since large images are downsampled.
+/// The component count is preserved (gray stays gray) so the stream still
+/// matches its /ColorSpace; CMYK or 16-bit JPEGs are refused.
 pub(crate) fn compress_jpeg_data(
     data: &[u8],
     quality: f32,
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+) -> Result<(Vec<u8>, u32, u32), Box<dyn std::error::Error>> {
     let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
     reader.limits(decode_limits());
-    let img = reader.decode()?;
+    let decoder = reader.into_decoder()?;
+    let gray = match decoder.original_color_type() {
+        image::ExtendedColorType::L8 => true,
+        image::ExtendedColorType::Rgb8 => false,
+        other => return Err(format!("cannot safely re-encode {other:?} JPEG").into()),
+    };
+    let img = image::DynamicImage::from_decoder(decoder)?;
 
     // Downsample if largest dimension exceeds 1920px (covers 300 DPI scans)
     let img = {
@@ -783,16 +812,23 @@ pub(crate) fn compress_jpeg_data(
         }
     };
 
-    let rgb = img.to_rgb8();
+    let (w, h) = (img.width(), img.height());
+    let pixels = if gray {
+        img.into_luma8().into_raw()
+    } else {
+        img.into_rgb8().into_raw()
+    };
 
     // Use mozjpeg on non-Windows, image crate on Windows
     #[cfg(not(target_os = "windows"))]
-    {
+    let encoded = {
         use std::panic::catch_unwind;
-        let (w, h) = rgb.dimensions();
-        let pixels = rgb.into_raw();
-        let encoded = catch_unwind(|| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-            let mut comp = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+        catch_unwind(|| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let mut comp = mozjpeg::Compress::new(if gray {
+                mozjpeg::ColorSpace::JCS_GRAYSCALE
+            } else {
+                mozjpeg::ColorSpace::JCS_RGB
+            });
             comp.set_size(w as usize, h as usize);
             comp.set_quality(quality);
             comp.set_optimize_coding(true);
@@ -800,25 +836,26 @@ pub(crate) fn compress_jpeg_data(
             comp.write_scanlines(&pixels)?;
             Ok(comp.finish()?)
         })
-        .map_err(|payload| format!("mozjpeg panicked: {}", panic_message(&payload)))??;
-
-        if encoded.len() < data.len() {
-            Ok(encoded)
-        } else {
-            Err("re-encoded is not smaller".into())
-        }
-    }
+        .map_err(|payload| format!("mozjpeg panicked: {}", panic_message(&payload)))??
+    };
 
     #[cfg(target_os = "windows")]
-    {
+    let encoded = {
         use image::codecs::jpeg::JpegEncoder;
-        let mut buf = Vec::new();
-        JpegEncoder::new_with_quality(&mut buf, quality as u8).encode_image(&rgb)?;
-        if buf.len() < data.len() {
-            Ok(buf)
+        let color = if gray {
+            image::ExtendedColorType::L8
         } else {
-            Err("re-encoded is not smaller".into())
-        }
+            image::ExtendedColorType::Rgb8
+        };
+        let mut buf = Vec::new();
+        JpegEncoder::new_with_quality(&mut buf, quality as u8).encode(&pixels, w, h, color)?;
+        buf
+    };
+
+    if encoded.len() < data.len() {
+        Ok((encoded, w, h))
+    } else {
+        Err("re-encoded is not smaller".into())
     }
 }
 
@@ -874,6 +911,51 @@ mod tests {
                 || err.to_string().to_lowercase().contains("dimension"),
             "expected a limits error, got: {err}"
         );
+    }
+
+    #[test]
+    fn compress_jpeg_rejects_oversized_dimensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("huge.jpg");
+        let output = dir.path().join("huge_out.jpg");
+        create_test_jpeg(input.to_str().unwrap(), 9000, 4, 90.0);
+
+        let result = compress_jpeg(input.to_str().unwrap(), output.to_str().unwrap(), 75.0);
+
+        assert!(result.is_err());
+        assert!(!output.exists());
+    }
+
+    #[test]
+    fn compress_png_with_strip_gps_drops_xmp_location() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("map.png");
+        create_test_png(input.to_str().unwrap(), 64, 64);
+        let mut png = img_parts::png::Png::from_bytes(fs::read(&input).unwrap().into()).unwrap();
+        png.chunks_mut().insert(
+            1,
+            img_parts::png::PngChunk::new(
+                *b"iTXt",
+                img_parts::Bytes::from_static(
+                    b"XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta><exif:GPSLatitude>40,26N</exif:GPSLatitude></x:xmpmeta>",
+                ),
+            ),
+        );
+        fs::write(&input, png.encoder().bytes()).unwrap();
+
+        let results = compress_batch(
+            &[input.to_str().unwrap().to_string()],
+            QualityPreset::Balanced,
+            None,
+            None,
+            "_compressed",
+            true,
+        );
+
+        assert!(results[0].error.is_none(), "{:?}", results[0].error);
+        let out = fs::read(&results[0].output_path).unwrap();
+        assert!(!out.windows(11).any(|w| w == b"GPSLatitude"));
+        image::load_from_memory(&out).unwrap();
     }
 
     #[test]

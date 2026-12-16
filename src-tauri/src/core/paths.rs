@@ -66,9 +66,20 @@ pub fn temporary_output_path(
 /// and removes the temp file. Refuses to clobber an existing final file.
 /// `label` names the thing being moved in error messages (e.g. "GIF" / "output").
 pub fn install_temp_output(temp_path: &Path, final_path: &Path, label: &str) -> Result<(), String> {
-    match std::fs::hard_link(temp_path, final_path) {
-        Ok(()) => std::fs::remove_file(temp_path)
-            .map_err(|e| format!("Failed to clean temporary {}: {}", label, e)),
+    let installed = std::fs::hard_link(temp_path, final_path).or_else(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            return Err(e);
+        }
+        claim_and_rename(temp_path, final_path)
+    });
+    match installed {
+        // After the rename fallback the temp is already gone.
+        Ok(()) => match std::fs::remove_file(temp_path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("Failed to clean temporary {}: {}", label, e))
+            }
+            _ => Ok(()),
+        },
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             let _ = std::fs::remove_file(temp_path);
             Err(format!(
@@ -81,6 +92,19 @@ pub fn install_temp_output(temp_path: &Path, final_path: &Path, label: &str) -> 
             Err(format!("Failed to move {} into place: {}", label, e))
         }
     }
+}
+
+/// Fallback for filesystems without hard links (exFAT, FAT32, some SMB
+/// shares): `create_new` claims the name atomically (still no clobber), then
+/// the temp is renamed over our own empty placeholder.
+fn claim_and_rename(temp_path: &Path, final_path: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(final_path)?;
+    std::fs::rename(temp_path, final_path).inspect_err(|_| {
+        let _ = std::fs::remove_file(final_path);
+    })
 }
 
 /// Canonicalizes `dir` and verifies it exists and is a directory. Shared by
@@ -220,6 +244,23 @@ mod tests {
 
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new");
         assert!(!temp.exists());
+    }
+
+    #[test]
+    fn claim_and_rename_moves_and_never_clobbers() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join(".out.tmp");
+        let final_path = dir.path().join("out.mp4");
+        fs::write(&temp, b"new").unwrap();
+
+        claim_and_rename(&temp, &final_path).unwrap();
+        assert_eq!(fs::read(&final_path).unwrap(), b"new");
+        assert!(!temp.exists());
+
+        fs::write(&temp, b"newer").unwrap();
+        let err = claim_and_rename(&temp, &final_path).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&final_path).unwrap(), b"new");
     }
 
     #[test]
