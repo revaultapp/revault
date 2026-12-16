@@ -281,6 +281,59 @@ fn selective_gps_strip_removes_exif_and_xmp_gps_but_keeps_make() {
     }
 }
 
+/// ImageIO cannot write the Windows Explorer XP tags, so they are added to a
+/// copy of the ImageIO export with little_exif, as Explorer stores them:
+/// BYTE arrays of UTF-16LE text in IFD0.
+#[test]
+fn selective_author_strip_removes_windows_xp_tags_and_free_text() {
+    use little_exif::exif_tag::ExifTag;
+    use little_exif::ifd::ExifTagGroup;
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("xp.jpg");
+    fs::copy(fixture("photo_gps_iptc.jpg"), &input).unwrap();
+    let mut meta = little_exif::metadata::Metadata::new_from_path(&input).unwrap();
+    let xp: Vec<u8> = "Test Author\0"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    for tag in 0x9c9b..=0x9c9f {
+        meta.set_tag(ExifTag::UnknownINT8U(
+            xp.clone(),
+            tag,
+            ExifTagGroup::GENERIC,
+        ));
+    }
+    meta.set_tag(ExifTag::ImageDescription("Test Author".into()));
+    meta.set_tag(ExifTag::UserComment(b"ASCII\0\0\0Test Author".to_vec()));
+    meta.write_to_file(&input).unwrap();
+
+    let free_text = [0x9c9b, 0x9c9c, 0x9c9d, 0x9c9e, 0x9c9f, 0x010e, 0x9286];
+    let tags = |path: &Path| -> Vec<u16> {
+        read_exif(&fs::read(path).unwrap())
+            .unwrap()
+            .fields()
+            .map(|f| f.tag.number())
+            .collect()
+    };
+    let before = tags(&input);
+    assert!(free_text.iter().all(|t| before.contains(t)), "{before:x?}");
+
+    let out = dir.path().join("out.jpg");
+    let opts = StripOptions {
+        gps: false,
+        device: false,
+        datetime: false,
+        author: true,
+    };
+    strip_metadata_selective(input.to_str().unwrap(), out.to_str().unwrap(), opts).unwrap();
+    let after = tags(&out);
+    assert!(!free_text.iter().any(|t| after.contains(t)), "{after:x?}");
+    assert!(
+        after.contains(&0x010f),
+        "Make must survive an author-only strip"
+    );
+}
+
 #[test]
 fn selective_non_gps_strip_works_on_webp_exif_plus_xmp() {
     use exif::{In, Tag};

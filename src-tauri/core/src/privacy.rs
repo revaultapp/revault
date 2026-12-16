@@ -573,9 +573,13 @@ const DATETIME_EXIF_TAG_IDS: &[u16] = &[
     0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9290, 0x9291, 0x9292,
 ];
 
-/// Author tag hex IDs: Artist in GENERIC, Copyright in GENERIC
-const AUTHOR_GENERIC_TAG_IDS: &[u16] = &[0x013b, 0x8298];
-const AUTHOR_EXIF_TAG_IDS: &[u16] = &[];
+/// Author and personal free text: ImageDescription, Artist, Copyright and the
+/// UTF-16 XPTitle/XPComment/XPAuthor/XPKeywords/XPSubject that Windows
+/// Explorer writes in GENERIC; UserComment in EXIF.
+const AUTHOR_GENERIC_TAG_IDS: &[u16] = &[
+    0x010e, 0x013b, 0x8298, 0x9c9b, 0x9c9c, 0x9c9d, 0x9c9e, 0x9c9f,
+];
+const AUTHOR_EXIF_TAG_IDS: &[u16] = &[0x9286];
 
 fn remove_tags_by_group(
     metadata: &mut little_exif::metadata::Metadata,
