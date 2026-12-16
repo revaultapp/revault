@@ -519,6 +519,17 @@ pub fn strip_selective_batch(
         .collect()
 }
 
+fn has_gps(path: &str) -> bool {
+    fs::File::open(path)
+        .ok()
+        .and_then(|f| {
+            Reader::new()
+                .read_from_container(&mut BufReader::new(f))
+                .ok()
+        })
+        .is_some_and(|exif| exif.fields().any(|f| f.tag.context() == exif::Context::Gps))
+}
+
 /// Strip only GPS metadata from a file in-place (used by compression flow).
 pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
     crate::core::paths::validate_input_path(path, false)
@@ -528,9 +539,13 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
     let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(file_path)?);
 
     let mut metadata = match Metadata::new_from_path(file_path) {
-        // File has no parseable metadata — nothing to strip
-        Err(_) => return Ok(()),
         Ok(m) => m,
+        // little_exif also errors when there is no Exif at all; only GPS it
+        // cannot reach is a leak the caller must report.
+        Err(e) if has_gps(path) => {
+            return Err(format!("GPS found but could not be removed: {e}").into())
+        }
+        Err(_) => return Ok(()),
     };
 
     use little_exif::ifd::ExifTagGroup;
@@ -809,6 +824,18 @@ mod tests {
         assert!(exif_after
             .get_field(Tag::GPSLatitudeRef, In::PRIMARY)
             .is_none());
+    }
+
+    #[test]
+    fn strip_gps_in_place_errors_when_gps_is_unreachable() {
+        let dir = tempfile::tempdir().unwrap();
+        // little_exif refuses the extension, kamadak-exif still finds the GPS.
+        let path = dir.path().join("gps_thumb.bmp");
+        fs::write(&path, jpeg_with_gps_in_thumbnail_ifd()).unwrap();
+
+        let err = strip_gps_in_place(path.to_str().unwrap()).unwrap_err();
+
+        assert!(err.to_string().contains("GPS"));
     }
 
     #[test]

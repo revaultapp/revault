@@ -763,7 +763,9 @@ fn compress_single(
         Ok(mut r) => {
             if strip_gps && r.error.is_none() {
                 if let Err(e) = crate::core::privacy::strip_gps_in_place(&r.output_path) {
-                    eprintln!("warning: GPS strip failed for {}: {}", path, e);
+                    // Fail closed: never leave a file the user asked to be GPS-free.
+                    let _ = std::fs::remove_file(&r.output_path);
+                    return CompressionResult::err(path, format!("GPS could not be removed: {e}"));
                 } else if let Ok(meta) = std::fs::metadata(&r.output_path) {
                     r.compressed_size = meta.len();
                 }
