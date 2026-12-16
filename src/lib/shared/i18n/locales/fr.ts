@@ -368,9 +368,9 @@ export const fr: Dictionary = {
     privacySmart: "Recommandé",
     privacyGpsOnly: "Localisation uniquement",
     privacyFull: "Maximum",
-    privacyTooltipOff: "Conserve la vidéo telle quelle, avec toutes ses informations d'origine.",
+    privacyTooltipOff: "Conserve le fichier tel quel, avec toutes ses informations d'origine.",
     privacyTooltipSmart:
-      "Efface le lieu d'enregistrement de la vidéo et le modèle du téléphone, mais conserve la date.",
+      "Efface le lieu d'enregistrement et le modèle du téléphone, mais conserve la date.",
     privacyTooltipGpsOnly:
       "Supprime uniquement la localisation. Conserve la date, l'appareil photo et les autres détails.",
     privacyTooltipFull:

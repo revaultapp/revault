@@ -360,9 +360,8 @@ export const en = {
     privacySmart: "Recommended",
     privacyGpsOnly: "Location only",
     privacyFull: "Maximum",
-    privacyTooltipOff: "Keeps the video as-is, with all its original information.",
-    privacyTooltipSmart:
-      "Erases where the video was recorded and the phone model, but keeps the date.",
+    privacyTooltipOff: "Keeps the file as-is, with all its original information.",
+    privacyTooltipSmart: "Erases the recording location and the phone model, but keeps the date.",
     privacyTooltipGpsOnly: "Only removes the location. Keeps date, camera, and other details.",
     privacyTooltipFull:
       "Erases everything: location, date, camera, and any other trace of the device.",

@@ -365,8 +365,8 @@ export const pt: Dictionary = {
     privacySmart: "Recomendado",
     privacyGpsOnly: "Só localização",
     privacyFull: "Máximo",
-    privacyTooltipOff: "Mantém o vídeo como está, com todas as informações originais.",
-    privacyTooltipSmart: "Apaga onde o vídeo foi gravado e o modelo do celular, mas mantém a data.",
+    privacyTooltipOff: "Mantém o arquivo como está, com todas as informações originais.",
+    privacyTooltipSmart: "Apaga o local da gravação e o modelo do celular, mas mantém a data.",
     privacyTooltipGpsOnly: "Remove apenas a localização. Mantém data, câmera e outros detalhes.",
     privacyTooltipFull:
       "Apaga tudo: localização, data, câmera e qualquer outro rastro do dispositivo.",
