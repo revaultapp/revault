@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::image_io::{
     checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase, open_image,
-    read_file_mmap_or_default, write_preserving_timestamps,
+    read_file_mmap_or_default, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
 };
 
 #[derive(Serialize)]
@@ -253,6 +253,12 @@ fn decode_input_rgb(
         }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let dinfo = mozjpeg::Decompress::with_markers(mozjpeg::ALL_MARKERS).from_mem(&input)?;
+            // Same decompression-bomb cap as decode_limits(); the image crate
+            // fallback then rejects the file with its limits error.
+            let max = MAX_IMAGE_DIMENSION as usize;
+            if dinfo.width() > max || dinfo.height() > max {
+                return Err(format!("image exceeds {max}x{max} pixels").into());
+            }
             let mut rgb = dinfo.rgb()?;
             let w = rgb.width();
             let h = rgb.height();
@@ -899,6 +905,19 @@ mod tests {
                 || err.to_string().to_lowercase().contains("dimension"),
             "expected a limits error, got: {err}"
         );
+    }
+
+    #[test]
+    fn compress_jpeg_rejects_oversized_dimensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("huge.jpg");
+        let output = dir.path().join("huge_out.jpg");
+        create_test_jpeg(input.to_str().unwrap(), 9000, 4, 90.0);
+
+        let result = compress_jpeg(input.to_str().unwrap(), output.to_str().unwrap(), 75.0);
+
+        assert!(result.is_err());
+        assert!(!output.exists());
     }
 
     #[test]
