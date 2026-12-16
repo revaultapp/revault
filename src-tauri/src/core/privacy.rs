@@ -188,6 +188,11 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
     let file = fs::File::open(path)?;
     let exif = match Reader::new().read_from_container(&mut BufReader::new(&file)) {
         Ok(e) => e,
+        // Any other error means Exif may be there but unreadable; reporting
+        // "no metadata" would be a false all-clear, so surface it instead.
+        Err(e) if !matches!(e, exif::Error::NotFound(_)) => {
+            return Err(format!("metadata could not be read, file may not be clean: {e}").into())
+        }
         Err(_) => {
             return Ok(MetadataResult {
                 path: path.to_string(),
@@ -663,6 +668,20 @@ mod tests {
         let result = read_metadata(path.to_str().unwrap()).unwrap();
         assert!(!result.has_metadata);
         assert!(result.gps.is_none());
+    }
+
+    #[test]
+    fn read_metadata_reports_unreadable_exif_instead_of_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("broken.jpg");
+        let mut data = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x0C];
+        data.extend(b"Exif\0\0XXXX");
+        data.extend([0xFF, 0xD9]);
+        fs::write(&path, data).unwrap();
+
+        let err = read_metadata(path.to_str().unwrap()).unwrap_err();
+
+        assert!(err.to_string().contains("could not be read"));
     }
 
     #[test]
