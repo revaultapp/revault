@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::image_io::{
     checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase, open_image,
-    read_file_mmap_or_default, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
+    read_file_mmap_or_default, write_preserving_timestamps, MAX_IMAGE_ALLOC,
 };
 
 #[derive(Serialize)]
@@ -253,11 +253,11 @@ fn decode_input_rgb(
         }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let dinfo = mozjpeg::Decompress::with_markers(mozjpeg::ALL_MARKERS).from_mem(&input)?;
-            // Same decompression-bomb cap as decode_limits(); the image crate
-            // fallback then rejects the file with its limits error.
-            let max = MAX_IMAGE_DIMENSION as usize;
-            if dinfo.width() > max || dinfo.height() > max {
-                return Err(format!("image exceeds {max}x{max} pixels").into());
+            // Decompression-bomb cap on the RGB buffer, like decode_limits()'s
+            // max_alloc. Not a per-side cap: 45+ MP camera photos and phone
+            // panoramas exceed 8192 px on one side and must still compress.
+            if dinfo.width() as u64 * dinfo.height() as u64 * 3 > MAX_IMAGE_ALLOC {
+                return Err("image too large to decode".into());
             }
             let mut rgb = dinfo.rgb()?;
             let w = rgb.width();
@@ -914,11 +914,31 @@ mod tests {
     }
 
     #[test]
-    fn compress_jpeg_rejects_oversized_dimensions() {
+    fn compress_jpeg_accepts_sides_over_8192_px() {
         let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("huge.jpg");
-        let output = dir.path().join("huge_out.jpg");
+        let input = dir.path().join("panorama.jpg");
+        let output = dir.path().join("panorama_out.jpg");
         create_test_jpeg(input.to_str().unwrap(), 9000, 4, 90.0);
+
+        compress_jpeg(input.to_str().unwrap(), output.to_str().unwrap(), 75.0).unwrap();
+
+        assert!(output.exists());
+    }
+
+    #[test]
+    fn compress_jpeg_rejects_decompression_bomb_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("bomb.jpg");
+        let output = dir.path().join("bomb_out.jpg");
+        create_test_jpeg(input.to_str().unwrap(), 16, 16, 90.0);
+        // Rewrite the SOF header to declare 60000x60000 (~10 GiB of RGB).
+        let mut data = fs::read(&input).unwrap();
+        let sof = data
+            .windows(2)
+            .position(|w| w[0] == 0xFF && matches!(w[1], 0xC0 | 0xC2))
+            .unwrap();
+        data[sof + 5..sof + 9].copy_from_slice(&[0xEA, 0x60, 0xEA, 0x60]);
+        fs::write(&input, data).unwrap();
 
         let result = compress_jpeg(input.to_str().unwrap(), output.to_str().unwrap(), 75.0);
 
