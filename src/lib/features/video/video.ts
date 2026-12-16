@@ -110,7 +110,7 @@ export interface VideoCompressionResult {
   output_path: string;
   original_size: number;
   compressed_size: number;
-  /** The encode came out larger, so the original was copied instead. */
+  /** The encode came out larger, so the original streams were copied instead (privacy still applied). */
   kept_original: boolean;
 }
 

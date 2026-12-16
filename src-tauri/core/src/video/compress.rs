@@ -17,7 +17,8 @@ pub struct VideoCompressionResult {
     pub output_path: String,
     pub original_size: u64,
     pub compressed_size: u64,
-    /// The encode came out larger, so the original was copied instead.
+    /// The encode came out larger, so the original streams were copied
+    /// instead (with the privacy mode's metadata removed).
     pub kept_original: bool,
 }
 
@@ -118,33 +119,38 @@ pub fn compress_video(
         cmd.arg("-vf").arg(filter);
     }
 
-    // Smart/Full wipe all container tags via -map_metadata -1. GpsOnly keeps
-    // the original tags and wipes only the location fields below. Off passes
-    // through untouched.
-    if matches!(privacy, PrivacyMode::Smart | PrivacyMode::Full) {
-        cmd.arg("-map_metadata").arg("-1");
-    }
-    cmd.arg("-map").arg("0:v:0").arg("-map").arg("0:a?"); // audio is optional — videos without audio tracks won't fail
-
-    // Re-inject creation_time AFTER -map_metadata -1 so it's the only surviving tag.
-    // Guard with a strict ISO 8601 check to avoid injecting untrusted probe output.
-    if let Some(ref ct) = preserved_creation_time {
-        if let Some(valid) = sanitize_iso8601(ct) {
-            cmd.arg("-metadata").arg(format!("creation_time={}", valid));
+    // Stream selection and privacy args, shared by the encode and by the
+    // lossless copy that replaces an encode which came out larger.
+    let add_privacy_args = |cmd: &mut FfmpegCommand| {
+        // Smart/Full wipe all container tags via -map_metadata -1. GpsOnly keeps
+        // the original tags and wipes only the location fields below. Off passes
+        // through untouched.
+        if matches!(privacy, PrivacyMode::Smart | PrivacyMode::Full) {
+            cmd.arg("-map_metadata").arg("-1");
         }
-    }
+        cmd.arg("-map").arg("0:v:0").arg("-map").arg("0:a?"); // audio is optional — videos without audio tracks won't fail
 
-    // GpsOnly: wipe the location tags Apple/Android write, keep everything else.
-    if matches!(privacy, PrivacyMode::GpsOnly) {
-        cmd.arg("-metadata").arg("location=");
-        cmd.arg("-metadata").arg("location-eng=");
-    }
+        // Re-inject creation_time AFTER -map_metadata -1 so it's the only surviving tag.
+        // Guard with a strict ISO 8601 check to avoid injecting untrusted probe output.
+        if let Some(ref ct) = preserved_creation_time {
+            if let Some(valid) = sanitize_iso8601(ct) {
+                cmd.arg("-metadata").arg(format!("creation_time={}", valid));
+            }
+        }
 
-    // Hardened strip flags: drop data streams (iPhone GPS tracks), chapters,
-    // and encoder fingerprint bits. Only applied for Smart/Full.
-    for flag in build_strip_flags(privacy) {
-        cmd.arg(flag);
-    }
+        // GpsOnly: wipe the location tags Apple/Android write, keep everything else.
+        if matches!(privacy, PrivacyMode::GpsOnly) {
+            cmd.arg("-metadata").arg("location=");
+            cmd.arg("-metadata").arg("location-eng=");
+        }
+
+        // Hardened strip flags: drop data streams (iPhone GPS tracks), chapters,
+        // and encoder fingerprint bits. Only applied for Smart/Full.
+        for flag in build_strip_flags(privacy) {
+            cmd.arg(flag);
+        }
+    };
+    add_privacy_args(&mut cmd);
 
     cmd.codec_audio("aac")
         .arg("-b:a")
@@ -168,13 +174,33 @@ pub fn compress_video(
 
     if compressed_size >= original_size {
         let _ = std::fs::remove_file(&temp_output);
-        std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
+        if matches!(privacy, PrivacyMode::Off) {
+            std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
+        } else {
+            // A byte copy would bring back the location and tags the user
+            // asked to drop: copy the streams losslessly with the same args.
+            let mut copy = FfmpegCommand::new_with_path(get_ffmpeg_path());
+            copy.input(input_path).overwrite();
+            add_privacy_args(&mut copy);
+            copy.arg("-c").arg("copy").output(&temp_output_str);
+            super::run_ffmpeg(
+                copy,
+                input_path,
+                total_duration,
+                &cancelled,
+                &temp_output,
+                |_| {},
+            )?;
+        }
+        let kept_size = std::fs::metadata(&temp_output)
+            .map_err(|e| format!("FFmpeg produced no output — copy likely failed: {}", e))?
+            .len();
         crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
         return Ok(VideoCompressionResult {
             input_path: input_path.to_string(),
             output_path,
             original_size,
-            compressed_size: original_size,
+            compressed_size: kept_size,
             kept_original: true,
         });
     }
@@ -205,5 +231,65 @@ mod tests {
             Some("scale=-2:min(1080\\,ih)".to_string())
         );
         assert_eq!(build_scale_filter(None), None);
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[test]
+    fn kept_original_still_drops_location_when_privacy_is_on() {
+        let tools_run = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !tools_run(get_ffmpeg_path()) || !tools_run(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("tiny.mov"); // mov writes the location tag, like iPhones
+                                                 // A worst-quality 1 s clip: any preset re-encodes it larger.
+        let made = std::process::Command::new(get_ffmpeg_path())
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=128x128:rate=10",
+            ])
+            .args([
+                "-t",
+                "1",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "51",
+                "-preset",
+                "ultrafast",
+            ])
+            .args(["-metadata", "location=+40.4462-003.7083/"])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(std::fs::read(&input)
+            .unwrap()
+            .windows(8)
+            .any(|w| w == b"+40.4462"));
+
+        let result = compress_video(
+            input.to_str().unwrap(),
+            VideoPreset::Balanced,
+            None,
+            PrivacyMode::Smart,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .unwrap();
+
+        assert!(result.kept_original);
+        let out = std::fs::read(&result.output_path).unwrap();
+        assert!(!out.windows(8).any(|w| w == b"+40.4462"), "location leaked");
+        assert_eq!(result.compressed_size, out.len() as u64);
     }
 }
