@@ -1,9 +1,9 @@
 # ReVault architecture
 
-> The layout below is the target of the 2026-12 restructure, which lands in the
-> same release as this document. Until every step is merged, some files still
-> live at their old paths (`src-tauri/src/core/`, `src/lib/components/`,
-> `src/lib/stores/`). Decisions and their reasons are in [docs/adr/](docs/adr/).
+> The layout below is the result of the 2026-12 restructure. The one piece not
+> yet in place is `error.rs` and the IPC error contract of
+> [ADR 0002](docs/adr/0002-ipc-error-contract.md). Decisions and their reasons
+> are in [docs/adr/](docs/adr/).
 
 ReVault is an offline desktop app for images, video and PDFs: compress, convert,
 resize, find duplicates, strip private metadata, trim and compress video, export
@@ -83,7 +83,7 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
   pdfium test runs in CI on Ubuntu.
 - Frontend: Vitest, `*.test.ts` next to the source (`src/**/*.test.ts`, jsdom).
   Includes the IPC boundary test, locale key parity and color contrast checks.
-- CI: one Ubuntu job runs build, type check, Vitest, `cargo fmt`, strict clippy,
+- CI: one Ubuntu job runs Prettier, build, type check, Vitest, `cargo fmt`, strict clippy,
   `cargo audit`, `cargo deny` and Rust tests; macOS and Windows run clippy and
   Rust tests.
 
@@ -98,7 +98,7 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - No network calls beyond the updater and the user-started sidecar downloads,
   and no telemetry ([ADR 0007](docs/adr/0007-offline-zero-telemetry.md)).
 - New dependencies need a permissive license (`cargo deny` checks Rust crates).
-- Before a PR: `pnpm check`, `pnpm test`, `pnpm build`, and in `src-tauri/`
+- Before a PR: `pnpm format:check`, `pnpm check`, `pnpm test`, `pnpm build`, and in `src-tauri/`
   `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
   `cargo test`.
 - A decision that future contributors would ask "why?" about gets an ADR in
