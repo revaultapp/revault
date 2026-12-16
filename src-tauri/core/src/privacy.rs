@@ -538,21 +538,6 @@ fn build_output_paths(paths: &[String], output_dir: Option<&str>) -> Vec<Result<
         .collect()
 }
 
-pub fn strip_batch(paths: &[String], output_dir: Option<&str>) -> Vec<StripResult> {
-    let outputs = build_output_paths(paths, output_dir);
-    paths
-        .par_iter()
-        .zip(outputs.into_par_iter())
-        .map(|(input, output)| match output {
-            Ok(output) => match strip_metadata(input, &output) {
-                Ok(r) => r,
-                Err(e) => StripResult::err(input, e.to_string()),
-            },
-            Err(e) => StripResult::err(input, e),
-        })
-        .collect()
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct StripOptions {
     pub gps: bool,
@@ -873,23 +858,6 @@ mod tests {
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("not supported"));
         assert!(!output.exists());
-    }
-
-    #[test]
-    fn strip_batch_mixed_results() {
-        let dir = tempfile::tempdir().unwrap();
-        let valid = dir.path().join("valid.jpg");
-        fs::write(&valid, [0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
-        let missing = dir.path().join("missing.jpg");
-
-        let paths = vec![
-            valid.to_str().unwrap().to_string(),
-            missing.to_str().unwrap().to_string(),
-        ];
-        let results = strip_batch(&paths, None);
-        assert_eq!(results.len(), 2);
-        assert!(results[0].error.is_none());
-        assert!(results[1].error.is_some());
     }
 
     #[test]

@@ -12,18 +12,6 @@ pub async fn read_metadata(path: String) -> Result<privacy::MetadataResult, Erro
 }
 
 #[tauri::command]
-pub async fn strip_files(
-    paths: Vec<String>,
-    output_dir: Option<String>,
-) -> Result<Vec<privacy::StripResult>, Error> {
-    tauri::async_runtime::spawn_blocking(move || {
-        privacy::strip_batch(&paths, output_dir.as_deref())
-    })
-    .await
-    .map_err(|e| e.to_string().into())
-}
-
-#[tauri::command]
 pub async fn strip_files_selective(
     paths: Vec<String>,
     strip_gps: bool,
