@@ -10,7 +10,7 @@ export { getCurrentWindow } from "@tauri-apps/api/window";
 export { open } from "@tauri-apps/plugin-dialog";
 export { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
-/** How every ReVault command rejects (ADR 0002; `revault_core::Error` in Rust). */
+/** How every ReVault command rejects (`revault_core::Error` in Rust; see ARCHITECTURE.md, Key decisions). */
 export type IpcError = { kind: "cancelled" } | { kind: "failed"; message: string };
 
 export function isCancelled(e: unknown): boolean {

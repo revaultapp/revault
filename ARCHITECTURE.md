@@ -1,14 +1,14 @@
 # ReVault architecture
 
 > The layout below is the result of the 2026-12 restructure, including the IPC
-> error contract of [ADR 0002](docs/adr/0002-ipc-error-contract.md). Decisions
-> and their reasons are in [docs/adr/](docs/adr/).
+> error contract. Decisions and their reasons are in
+> [Key decisions](#key-decisions).
 
 ReVault is an offline desktop app for images, video and PDFs: compress, convert,
 resize, find duplicates, strip private metadata, trim and compress video, export
 GIFs, and PDF tools. It is a Tauri v2 app: a Rust backend that does all the
 work, and a Svelte 5 + TypeScript frontend that only shows state and starts
-jobs. There is no server, no account and no telemetry ([ADR 0007](docs/adr/0007-offline-zero-telemetry.md)).
+jobs. There is no server, no account and no telemetry ([offline only](#offline-only-zero-telemetry)).
 
 ## Layout
 
@@ -34,7 +34,7 @@ src/
 ```
 
 **Rust boundary.** `revault-core` has no Tauri dependency, so a `tauri::` import
-in core does not compile ([ADR 0001](docs/adr/0001-pure-core-crate.md)). Code
+in core does not compile ([pure core crate](#pure-core-crate-thin-tauri-adapters)). Code
 grouped by feature, not by layer. Commands receive arguments, run core work on a
 blocking thread (`spawn_blocking`) and return the result; anything that needs
 `tauri::` (resource paths, events, app handle) stays in the command.
@@ -75,7 +75,7 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
   convert at the boundary (`?`, `.map_err(Error::from)`). On the wire it is
   `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the
   frontend only through `isCancelled(e)` / `errorMessage(e)` from `ipc/`
-  ([ADR 0002](docs/adr/0002-ipc-error-contract.md)).
+  ([one IPC error contract](#one-ipc-error-contract-cancelled-or-failed)).
 - Per-file failures in a batch are data in the result, not an IPC error.
 - No `unwrap()` / `expect()` in production code without a `// SAFETY:` comment.
 
@@ -101,10 +101,99 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - Frontend: Svelte 5 runes, component-scoped CSS with tokens from `app.css`,
   no Tailwind. Every user-facing string goes through i18n in all five locales.
 - No network calls beyond the updater and the user-started sidecar downloads,
-  and no telemetry ([ADR 0007](docs/adr/0007-offline-zero-telemetry.md)).
+  and no telemetry ([offline only](#offline-only-zero-telemetry)).
 - New dependencies need a permissive license (`cargo deny` checks Rust crates).
 - Before a PR: `pnpm format:check`, `pnpm check`, `pnpm test`, `pnpm build`, and in `src-tauri/`
   `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
   `cargo test`.
-- A decision that future contributors would ask "why?" about gets an ADR in
-  [docs/adr/](docs/adr/).
+- A decision that future contributors would ask "why?" about gets a short
+  entry in [Key decisions](#key-decisions): the decision and the reason.
+
+## Key decisions
+
+### Pure core crate, thin Tauri adapters
+
+All business logic lives in its own crate, `revault-core` (`src-tauri/core/`),
+whose `Cargo.toml` has no Tauri dependency, so the compiler enforces the
+boundary that a CI grep for `use tauri::` used to guard (and missed fully
+qualified paths). Inside it, code is grouped by feature, not by layer. There
+are no DDD layers or single-implementation traits: ReVault has no database,
+server or long-lived domain state, every feature is "take files, transform
+them, report results". Core tests run with plain `cargo test`, no Tauri
+runtime. If a second front end (a CLI) ever appears, the crate is already
+the reuse point.
+
+### One IPC error contract: cancelled or failed
+
+Cancellation used to be the string `"cancelled"`, detected in the frontend
+with `msg.includes("cancelled")`, so any error that contained the word read
+as a cancel. Every command now returns `revault_core::Error`
+(`Cancelled | Failed(String)`), serialized as `{"kind":"cancelled"}` or
+`{"kind":"failed","message":"..."}`. Cancel detection is a tag check, and all
+stores share one handler (`isCancelled` / `errorMessage`). Core keeps its two
+internal families and converts only at the boundary; per-file batch failures
+stay data (`Option<String>`), not errors.
+
+### No Office to/from PDF conversion
+
+DOCX/XLSX/PPTX to PDF and back is not built. Every engine evaluated broke a
+constraint: Pandoc re-lays out documents (tables and pages break),
+LibreOffice headless adds about 300 MB and crashes headless on macOS,
+OnlyOffice's converter is AGPL, and tools that ship it via LibreOffice
+produce broken PDF to DOCX output. PDF Tools stays on what pure Rust or the
+bundled pdfium does well. Revisit in 2027-H1 if a pure-Rust engine renders
+tables and layout faithfully, stays small and has a permissive license.
+
+### pdfium behind a single-thread actor
+
+pdfium is not thread-safe, and `pdfium-render`'s `thread_safe` feature adds
+an unsound blanket `Send + Sync` that segfaults under concurrency (upstream
+issue #262).
+
+- `pdfium-render` is used with `default-features = false`, which drops
+  `thread_safe`.
+- All pdfium calls go through one render thread (an actor in
+  `core/src/pdf/render.rs`); the `Pdfium` instance never leaves it, callers
+  talk to it over a channel. Rendering is serialized, which is fine for one
+  user-driven job at a time.
+- `pdfium-render` is capped `>=0.9.3, <0.9.7`: 0.9.7 segfaults in the
+  real-render test against the pinned pdfium binary. Raising the cap
+  requires the ignored real-render test to pass (run in CI on Ubuntu).
+
+### JPEG XL is decode-only
+
+`.jxl` is accepted as input (decoded with the pure-Rust `jxl-oxide`, with the
+same dimension limits as other formats) but never offered as output, because
+most browsers, viewers and upload forms cannot open it yet. Outputs stay
+JPEG, PNG, WebP and AVIF, and there is no JXL encoder dependency. Revisit
+when Chrome displays JPEG XL by default.
+
+### ffmpeg and gifski are downloaded on demand, with pinned SHA-256
+
+ffmpeg (GPL static builds, for libx264/libx265) and gifski (AGPL-3.0) are
+not bundled: that would add tens of MB for users who never touch video and
+mix GPL/AGPL binaries into the MIT installer.
+
+- The user starts the download from the Video page the first time a
+  feature needs it; the binary goes into the app data directory.
+- Every archive URL is fixed and versioned, with its SHA-256 pinned in
+  source and checked before extraction; a mismatch installs nothing.
+  Updating a sidecar means changing URL and hash together.
+- Developer path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`)
+  exist only in debug builds.
+- pdfium is the exception: it is loaded in-process, so it is bundled.
+
+### Offline only, zero telemetry
+
+Users hand ReVault personal photos, videos and documents, often to strip
+location and device data before sharing, so files never leave the machine.
+
+- No account, server, cloud feature, telemetry, analytics, crash reporting
+  or usage ping. Settings shows a static statement, not a toggle: there is
+  nothing to turn on.
+- The only network requests are the update check and download (GitHub
+  `latest.json`, verified with the embedded updater key) and the
+  user-started sidecar downloads above. Neither sends file contents, names
+  or usage data.
+- A PR that adds any other network call, or any telemetry (even opt-in), is
+  out of scope. Priorities come from issues, discussions and bug reports.

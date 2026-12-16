@@ -1,6 +1,7 @@
-//! The one error every Tauri command returns (ADR 0002). Core keeps its two
-//! internal families (`Box<dyn Error>`, `String`); they convert here, at the
-//! boundary. Only the cancellable jobs build `Error::Cancelled` themselves.
+//! The one error every Tauri command returns (ARCHITECTURE.md, Key decisions).
+//! Core keeps its two internal families (`Box<dyn Error>`, `String`); they
+//! convert here, at the boundary. Only the cancellable jobs build
+//! `Error::Cancelled` themselves.
 
 use serde::Serialize;
 

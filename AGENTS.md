@@ -44,12 +44,12 @@ cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
 
 ## Architecture Rules
 
-- `src-tauri/core/` (crate `revault-core`): pure Rust business logic. It has no Tauri dependency, so a `tauri::` import there does not compile (ADR 0001).
+- `src-tauri/core/` (crate `revault-core`): pure Rust business logic. It has no Tauri dependency, so a `tauri::` import there does not compile (`ARCHITECTURE.md`, Key decisions).
 - `src-tauri/src/commands/` (app crate `revault`): thin Tauri IPC wrappers only. Validate/receive args, call `revault_core`, return results.
 - Frontend stores/components handle UI state and orchestration only.
 - File path validation must go through `revault_core::paths` before filesystem operations.
 - Output paths must avoid clobbering existing files.
-- Error types (ADR 0002, landed): every Tauri command returns `Result<T, revault_core::Error>`, on the wire `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the frontend only via `isCancelled(e)` / `errorMessage(e)` from `src/lib/ipc/`. In core, encode/decode returns `Box<dyn Error>` and the cancellable jobs (video compress, audio extract, GIF export, PDF to images) return `revault_core::Error`, with `Error::Cancelled` for a cancel (never a message string); match the family you extend. Full rules: `ARCHITECTURE.md` (Errors) and `docs/adr/0002-ipc-error-contract.md`.
+- Error types: every Tauri command returns `Result<T, revault_core::Error>`, on the wire `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the frontend only via `isCancelled(e)` / `errorMessage(e)` from `src/lib/ipc/`. In core, encode/decode returns `Box<dyn Error>` and the cancellable jobs (video compress, audio extract, GIF export, PDF to images) return `revault_core::Error`, with `Error::Cancelled` for a cancel (never a message string); match the family you extend. Full rules and the why: `ARCHITECTURE.md` (Errors, Key decisions).
 - Design-system exception: the Dashboard scan CTA intentionally uses the `--chart-hero-a/b` gradient to tie it to the chart's hero bar (contrast pre-validated in `app.css`). It is the only permitted gradient button; don't replicate it elsewhere or "fix" it back to flat.
 
 ## Current Modules
@@ -143,4 +143,5 @@ Always verify counts after changing tests by running the commands above; this se
 ## Useful Docs
 
 - `README.md`: public overview.
+- `ARCHITECTURE.md`: layout, boundaries, error contract and key decisions.
 - `.github/CONTRIBUTING.md`: contribution guidelines.
