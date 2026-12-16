@@ -2,8 +2,7 @@ import { writable, derived, get } from "svelte/store";
 import type { Readable } from "svelte/store";
 import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 import { activity } from "#lib/shared/activity.ts";
-import { savings } from "#lib/shared/savings.ts";
-import { history } from "#lib/shared/history.ts";
+import { recordResult, savings } from "#lib/shared/savings.ts";
 import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/shared/utils.ts";
 import {
   defaultOutputDir,
@@ -299,13 +298,9 @@ export async function compressVideoFile(
 
     const savedBytes = result.original_size - result.compressed_size;
     activity.add({ type: "video", fileCount: 1, savedBytes: Math.max(0, savedBytes) });
-    if (savedBytes > 0) {
-      savings.add(savedBytes);
-      savings.incrementOps(1);
-      savings.addOriginalBytes(result.original_size);
-      savings.addCompressedBytes(result.compressed_size);
-    }
-    history.recordSavings("vid", result.original_size, result.compressed_size);
+    // Same rule as the other tools: every finished file is an operation; a
+    // kept original (or no gain) adds 0 saved bytes (savings.add ignores <= 0).
+    recordResult("vid", 1, result.original_size, result.compressed_size);
   } catch (err) {
     const cancelled = isCancelled(err);
     let msg = errorMessage(err);

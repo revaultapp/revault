@@ -471,6 +471,37 @@ describe("video store", () => {
     expect(get(videoFiles)[0].error).toBe("File not found: /gone.mp4");
   });
 
+  it("compressVideoFile counts every finished file, clamping saved bytes at 0", async () => {
+    const { videoFiles, compressVideoFile } = await import("./video");
+    const { savings } = await import("#lib/shared/savings.ts");
+    const file = {
+      path: "/a.mp4",
+      name: "a.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    };
+    const result = (compressed_size: number, kept_original: boolean) => ({
+      input_path: "/a.mp4",
+      output_path: "/a_compressed.mp4",
+      original_size: 1000,
+      compressed_size,
+      kept_original,
+    });
+    videoFiles.set([file]);
+
+    mockInvoke.mockResolvedValueOnce(result(400, false));
+    await compressVideoFile(file, "Balanced", null);
+    mockInvoke.mockResolvedValueOnce(result(1000, true));
+    await compressVideoFile(file, "Balanced", null);
+
+    expect(get(videoFiles)[0].status).toBe("done");
+    expect(get(savings).operationsCount).toBe(2);
+    expect(get(savings).totalSavedBytes).toBe(600);
+  });
+
   it("trimVideoFile error path sets error state", async () => {
     mockInvoke.mockRejectedValueOnce(new Error("end_sec exceeds media duration"));
     const { trimState, trimOutputPath, trimError, trimVideoFile } = await import("./video");
