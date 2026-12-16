@@ -112,6 +112,17 @@
     });
   });
 
+  // Scan/Cancel buttons unmount while scanning; move focus to the outcome heading when it appears.
+  let focusHeadingOnMount = false;
+  $effect(() => {
+    if ($isScanning) focusHeadingOnMount = true;
+  });
+  function focusAfterScan(el: HTMLElement) {
+    if (!focusHeadingOnMount) return;
+    focusHeadingOnMount = false;
+    el.focus();
+  }
+
   let progressPct = $derived(
     $scanProgress && $scanProgress.total > 0
       ? Math.round(($scanProgress.current / $scanProgress.total) * 100)
@@ -285,10 +296,10 @@
       {@render errorBanner()}
       <Search size={40} strokeWidth={1.5} />
       {#if $scanComplete}
-        <p class="no-dupes-title">{t("analyze.noDuplicatesTitle")}</p>
+        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>{t("analyze.noDuplicatesTitle")}</p>
         <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
       {:else}
-        <p class="no-dupes-title">{t("analyze.readyToScanTitle")}</p>
+        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>{t("analyze.readyToScanTitle")}</p>
       {/if}
       <div class="folders-added">
         {#each selectedFolders as folder (folder)}
@@ -311,7 +322,7 @@
     <div class="header">
       <div class="header-left">
         <div class="title-row">
-          <h2>{groupsTitle}</h2>
+          <h2 tabindex="-1" {@attach focusAfterScan}>{groupsTitle}</h2>
           <span class="mode-tag">{$scanMode === "similar" ? t("analyze.modeTagSimilar") : t("analyze.modeTagExact")}</span>
         </div>
         <span class="sub">{t("analyze.filesWastedSummary", { count: visibleFileCount, size: formatBytes(totalWastedSpace) })}</span>

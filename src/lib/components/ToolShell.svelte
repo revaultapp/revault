@@ -79,6 +79,17 @@
     placeholderIcon = "image",
   }: Props = $props();
 
+  // The action button unmounts while processing; move focus to the results heading when they appear.
+  let focusHeadingOnMount = false;
+  $effect(() => {
+    if (isProcessing) focusHeadingOnMount = true;
+  });
+  function focusAfterRun(el: HTMLElement) {
+    if (!focusHeadingOnMount) return;
+    focusHeadingOnMount = false;
+    el.focus();
+  }
+
   $effect(() => {
     if (!showThumbnails) return;
     const pending = files.map((f) => f.path).filter((path) => thumbnails[path] === undefined);
@@ -123,7 +134,7 @@
   >
     <div class="header">
       <div class="header-left">
-        <h2>{headerText}</h2>
+        <h2 tabindex="-1" {@attach focusAfterRun}>{headerText}</h2>
         {#if headerSub}{@render headerSub()}{/if}
       </div>
       <div class="header-actions">

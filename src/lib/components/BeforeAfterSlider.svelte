@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { formatBytes } from "$lib/utils";
   import { t } from "$lib/stores/locale.svelte";
@@ -14,6 +15,19 @@
   let position = $state(50);
   let dragging = $state(false);
   let container: HTMLDivElement | undefined = $state();
+  let closeButton: HTMLButtonElement | undefined = $state();
+
+  onMount(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => opener?.focus();
+  });
+
+  // aria-modal: keep Tab inside the dialog (close button <-> slider).
+  function trapTab(e: KeyboardEvent) {
+    if (e.key !== "Tab") return;
+    e.preventDefault();
+    (document.activeElement === closeButton ? container : closeButton)?.focus();
+  }
 
   function updatePosition(clientX: number) {
     if (!container) return;
@@ -39,13 +53,13 @@
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
-<div class="overlay" role="dialog" aria-modal="true" aria-label={t("beforeAfterSlider.dialogAriaLabel")}>
+<div class="overlay" role="dialog" tabindex="-1" aria-modal="true" aria-label={t("beforeAfterSlider.dialogAriaLabel")} onkeydown={trapTab}>
   <div class="slider-card">
     <div class="slider-header">
       <span class="slider-title">{t("beforeAfterSlider.title")}</span>
       <span class="slider-savings">{t("beforeAfterSlider.savings", { pct: savings })}</span>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="slider-close" onclick={onclose} autofocus>{t("beforeAfterSlider.close")}</button>
+      <button class="slider-close" bind:this={closeButton} onclick={onclose} autofocus>{t("beforeAfterSlider.close")}</button>
     </div>
     <div class="slider-container" bind:this={container}
       role="slider" tabindex="0"
