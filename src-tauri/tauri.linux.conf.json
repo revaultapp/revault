@@ -4,7 +4,8 @@
   "bundle": {
     "linux": {
       "deb": { "desktopTemplate": "./revault.desktop" },
-      "rpm": { "desktopTemplate": "./revault.desktop" }
+      "rpm": { "desktopTemplate": "./revault.desktop" },
+      "pacman": { "desktopTemplate": "./revault.desktop" }
     }
   }
 }
