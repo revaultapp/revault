@@ -4,6 +4,7 @@ use memmap2::Mmap;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::Path;
+use std::time::SystemTime;
 
 pub const MAX_FILE_SIZE: u64 = 100 * 1024 * 1024;
 
@@ -118,10 +119,15 @@ pub fn write_preserving_timestamps(
     output_path: &str,
     data: &[u8],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(input_path)?);
+    let mtime = fs::metadata(input_path)?.modified()?;
     fs::write(output_path, data)?;
-    filetime::set_file_mtime(output_path, mtime)?;
+    set_mtime(output_path, mtime)?;
     Ok(())
+}
+
+/// Sets only the modification time; the access time is left untouched.
+pub fn set_mtime(path: impl AsRef<Path>, mtime: SystemTime) -> std::io::Result<()> {
+    File::options().write(true).open(path)?.set_modified(mtime)
 }
 
 pub fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>> {
@@ -173,15 +179,13 @@ mod tests {
 
         fs::write(&input, b"hello").unwrap();
 
-        let past = filetime::FileTime::from_unix_time(1_000_000, 0);
-        filetime::set_file_times(&input, past, past).unwrap();
+        let past = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        set_mtime(&input, past).unwrap();
 
         write_preserving_timestamps(input.to_str().unwrap(), output.to_str().unwrap(), b"world")
             .unwrap();
 
-        let meta = fs::metadata(&output).unwrap();
-        let mtime = filetime::FileTime::from_last_modification_time(&meta);
-        assert_eq!(mtime, past);
+        assert_eq!(fs::metadata(&output).unwrap().modified().unwrap(), past);
     }
 
     #[test]

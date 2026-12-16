@@ -29,7 +29,6 @@ oxipng = { version = "10", features = ["zopfli", "parallel"] }
 webp = "0.3"
 ravif = "0.13"
 jxl-oxide = "0.12"
-filetime = "0.2"
 base64 = "0.22"
 fast_image_resize = { version = "6", features = ["image"] }
 kamadak-exif = "0.6"

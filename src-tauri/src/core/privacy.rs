@@ -247,10 +247,10 @@ pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn 
             webp.encoder().bytes().to_vec()
         }
         Some("heic" | "heif") => {
-            let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(input)?);
+            let mtime = fs::metadata(input)?.modified()?;
             fs::copy(input, output)?;
             Metadata::file_clear_metadata(Path::new(output))?;
-            filetime::set_file_mtime(output, mtime)?;
+            crate::core::image_io::set_mtime(output, mtime)?;
             let stripped_size = fs::metadata(output)?.len();
             return Ok(StripResult::ok(input, output, original_size, stripped_size));
         }
@@ -374,7 +374,7 @@ pub fn strip_metadata_selective(
     crate::core::paths::validate_input_path(input, false)?;
     supported_strip_extension(input)?;
     let original_size = checked_size(input)?;
-    let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(input)?);
+    let mtime = fs::metadata(input)?.modified()?;
 
     fs::copy(input, output)?;
 
@@ -422,7 +422,7 @@ pub fn strip_metadata_selective(
         return Err(format!("failed to write metadata: {e}").into());
     }
 
-    filetime::set_file_mtime(output, mtime)?;
+    crate::core::image_io::set_mtime(output, mtime)?;
     let stripped_size = fs::metadata(output)?.len();
 
     Ok(StripResult::ok(input, output, original_size, stripped_size))
@@ -453,7 +453,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
         .map_err(|e| -> Box<dyn Error> { e.into() })?;
     let file_path = Path::new(path);
 
-    let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(file_path)?);
+    let mtime = fs::metadata(file_path)?.modified()?;
 
     let mut metadata = match Metadata::new_from_path(file_path) {
         // File has no parseable metadata — nothing to strip
@@ -469,7 +469,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
         .write_to_file(file_path)
         .map_err(|e| format!("failed to write metadata: {e}"))?;
 
-    filetime::set_file_mtime(path, mtime)?;
+    crate::core::image_io::set_mtime(path, mtime)?;
 
     Ok(())
 }
