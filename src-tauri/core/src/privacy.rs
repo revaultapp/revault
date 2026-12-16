@@ -313,17 +313,22 @@ fn jpeg_end(b: &[u8]) -> Option<usize> {
     None
 }
 
-fn strip_jpeg(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+/// Keeps only what decoding needs: JFIF, ICC (APP2) and Adobe (APP14, CMYK
+/// transform). Drops Exif + XMP (APP1), MPF, IPTC (APP13), COM and vendor
+/// APP3-APP15 (Ducky, FLIR, maker blobs with serials and comments).
+fn jpeg_render_segment(s: &img_parts::jpeg::JpegSegment) -> bool {
     use img_parts::jpeg::markers;
-    let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(data.into())?;
-    // Keep only what decoding needs: JFIF, ICC (APP2) and Adobe (APP14, CMYK
-    // transform). Drops Exif + XMP (APP1), IPTC (APP13), MPF and COM.
-    jpeg.segments_mut().retain(|s| match s.marker() {
+    match s.marker() {
         markers::APP0 => s.contents().starts_with(b"JFIF\0"),
         markers::APP2 => s.contents().starts_with(b"ICC_PROFILE\0"),
         markers::APP14 => true,
         m => !(markers::APP1..=markers::APP15).contains(&m) && m != markers::COM,
-    });
+    }
+}
+
+fn strip_jpeg(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(data.into())?;
+    jpeg.segments_mut().retain(jpeg_render_segment);
     let mut out = jpeg.encoder().bytes().to_vec();
     truncate_at_eoi(&mut out);
     Ok(out)
@@ -358,10 +363,11 @@ fn filter_webp(
 
 /// Drops XMP packets whole: they can carry GPS, device, date and author
 /// fields, and editing the XML in place is not safe. With `free_text`, also
-/// drops the free-form text Exif tag edits cannot reach: JPEG IPTC/Photoshop
-/// IRB (APP13) and comments, and every PNG ancillary chunk that is neither
-/// Exif nor needed to render. JPEGs are always cut at the main image's EOI,
-/// with the MPF index that pointed past it. Exif and ICC are left alone.
+/// drops what Exif tag edits cannot reach: every JPEG segment but the Exif
+/// APP1 and the full strip's render keep-list (IPTC, comments, vendor APPn),
+/// and every PNG ancillary chunk that is neither Exif nor needed to render.
+/// JPEGs are always cut at the main image's EOI, with the MPF index that
+/// pointed past it. Exif and ICC are left alone.
 fn drop_xmp(data: &[u8], ext: &str, free_text: bool) -> Result<Vec<u8>, Box<dyn Error>> {
     use img_parts::jpeg::markers;
     let bytes = || img_parts::Bytes::copy_from_slice(data);
@@ -369,11 +375,16 @@ fn drop_xmp(data: &[u8], ext: &str, free_text: bool) -> Result<Vec<u8>, Box<dyn 
         "jpg" | "jpeg" => {
             let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes())?;
             let before = jpeg.segments().len();
-            // Standard ("xap/1.0/") and Extended ("xmp/extension/") XMP.
             jpeg.segments_mut().retain(|s| {
-                !(s.marker() == markers::APP1 && s.contents().starts_with(b"http://ns.adobe.com/x"))
-                    && !(s.marker() == markers::APP2 && s.contents().starts_with(b"MPF\0"))
-                    && !(free_text && matches!(s.marker(), markers::APP13 | markers::COM))
+                if free_text {
+                    jpeg_render_segment(s)
+                        || (s.marker() == markers::APP1 && s.contents().starts_with(b"Exif\0\0"))
+                } else {
+                    // Standard ("xap/1.0/") and Extended ("xmp/extension/") XMP.
+                    !(s.marker() == markers::APP1
+                        && s.contents().starts_with(b"http://ns.adobe.com/x"))
+                        && !(s.marker() == markers::APP2 && s.contents().starts_with(b"MPF\0"))
+                }
             });
             // Untouched headers are kept as-is rather than re-serialized.
             let mut out = if jpeg.segments().len() == before {
@@ -1116,14 +1127,15 @@ mod tests {
         image::load_from_memory(out).expect("stripped file must still decode");
     }
 
+    fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+        let mut seg = vec![0xFF, marker];
+        seg.extend(((payload.len() + 2) as u16).to_be_bytes());
+        seg.extend(payload);
+        seg
+    }
+
     #[test]
     fn full_strip_jpeg_removes_xmp_iptc_comment_and_trailer() {
-        fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
-            let mut seg = vec![0xFF, marker];
-            seg.extend(((payload.len() + 2) as u16).to_be_bytes());
-            seg.extend(payload);
-            seg
-        }
         let clean = encode(image::ImageFormat::Jpeg);
         let mut data = clean[..2].to_vec();
         data.extend(segment(
@@ -1144,6 +1156,34 @@ mod tests {
         );
         assert!(find(&out, b"ICC_PROFILE").is_some(), "ICC must be kept");
         assert!(out.ends_with(&[0xFF, 0xD9]));
+    }
+
+    #[test]
+    fn selective_strip_drops_vendor_app_segments_but_keeps_exif() {
+        let mut meta = Metadata::new();
+        meta.set_tag(little_exif::exif_tag::ExifTag::Make("TestCam".into()));
+        let jpeg = with_exif(encode(image::ImageFormat::Jpeg), meta.encode().unwrap()).unwrap();
+        let mut data = jpeg[..2].to_vec();
+        data.extend(segment(0xEC, b"Ducky\0SerialNumber 123"));
+        data.extend(segment(0xEA, b"VENDOR-APP10"));
+        data.extend(segment(0xEB, b"FLIR\0APP11"));
+        data.extend(&jpeg[2..]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let (input, output) = (dir.path().join("in.jpg"), dir.path().join("out.jpg"));
+        fs::write(&input, &data).unwrap();
+        let opts = StripOptions {
+            gps: true,
+            device: false,
+            datetime: false,
+            author: false,
+        };
+        strip_metadata_selective(input.to_str().unwrap(), output.to_str().unwrap(), opts).unwrap();
+
+        let out = fs::read(&output).unwrap();
+        assert_no_leaks(&out, &[b"SerialNumber 123", b"VENDOR-APP10", b"FLIR"]);
+        // Make survives, so this went through the selective path, not the full-strip fallback.
+        assert!(find(&out, b"TestCam").is_some());
     }
 
     #[test]
