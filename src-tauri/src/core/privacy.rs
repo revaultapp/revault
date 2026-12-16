@@ -1,6 +1,6 @@
 use crate::core::image_io::{checked_size, ext_lowercase, write_preserving_timestamps};
 use exif::{In, Reader, Tag, Value};
-use img_parts::ImageEXIF;
+use little_exif::filetype::FileExtension;
 use little_exif::metadata::Metadata;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -224,35 +224,107 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
     })
 }
 
+/// PNG ancillary chunks needed to render correctly; every other ancillary
+/// chunk (tEXt/iTXt/zTXt/eXIf/tIME/private) is metadata and gets dropped.
+const PNG_RENDER_CHUNKS: [[u8; 4]; 14] = [
+    *b"tRNS", *b"gAMA", *b"cHRM", *b"sRGB", *b"iCCP", *b"cICP", *b"mDCv", *b"cLLI", *b"sBIT",
+    *b"bKGD", *b"pHYs", *b"acTL", *b"fcTL", *b"fdAT",
+];
+const WEBP_RENDER_CHUNKS: [[u8; 4]; 7] = [
+    *b"VP8X", *b"VP8 ", *b"VP8L", *b"ALPH", *b"ANIM", *b"ANMF", *b"ICCP",
+];
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Byte length of a JPEG up to and including the main image's EOI, walking
+/// marker segments so progressive scans and their DHT/SOS headers are skipped.
+fn jpeg_end(b: &[u8]) -> Option<usize> {
+    let mut i = 2;
+    while i + 1 < b.len() {
+        if b[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        match b[i + 1] {
+            0x00 | 0xFF | 0xD0..=0xD7 => i += 1,
+            0xD9 => return Some(i + 2),
+            _ => i += 2 + u16::from_be_bytes([*b.get(i + 2)?, *b.get(i + 3)?]) as usize,
+        }
+    }
+    None
+}
+
+fn strip_jpeg(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+    use img_parts::jpeg::markers;
+    let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(data.into())?;
+    // Keep only what decoding needs: JFIF, ICC (APP2) and Adobe (APP14, CMYK
+    // transform). Drops Exif + XMP (APP1), IPTC (APP13), MPF and COM.
+    jpeg.segments_mut().retain(|s| match s.marker() {
+        markers::APP0 => s.contents().starts_with(b"JFIF\0"),
+        markers::APP2 => s.contents().starts_with(b"ICC_PROFILE\0"),
+        markers::APP14 => true,
+        m => !(markers::APP1..=markers::APP15).contains(&m) && m != markers::COM,
+    });
+    let mut out = jpeg.encoder().bytes().to_vec();
+    // Data after EOI (MPF secondary images, motion-photo video, vendor
+    // trailers) carries its own Exif/GPS.
+    if let Some(end) = jpeg_end(&out) {
+        out.truncate(end);
+    }
+    Ok(out)
+}
+
+fn strip_webp(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+    use img_parts::riff::{RiffChunk, RiffContent};
+    let mut webp = img_parts::webp::WebP::from_bytes(data.into())?;
+    webp.chunks_mut()
+        .retain(|c| WEBP_RENDER_CHUNKS.contains(&c.id()));
+    for chunk in webp.chunks_mut().iter_mut().filter(|c| &c.id() == b"VP8X") {
+        if let Some(mut flags) = chunk.content().data().map(|d| d.to_vec()) {
+            if let Some(f) = flags.first_mut() {
+                *f &= !0x0C; // EXIF (0x08) and XMP (0x04) presence bits
+            }
+            *chunk = RiffChunk::new(*b"VP8X", RiffContent::Data(flags.into()));
+        }
+    }
+    Ok(webp.encoder().bytes().to_vec())
+}
+
+// shortcut: HEIF XMP is blanked in place (same length, so iloc offsets stay
+// valid) instead of removing the item; upgrade if we get a HEIF box writer.
+fn blank_xmp(buf: &mut [u8]) {
+    let mut from = 0;
+    while let Some(start) = find(&buf[from..], b"<x:xmpmeta").map(|i| from + i) {
+        let Some(end) = find(&buf[start..], b"</x:xmpmeta>").map(|i| start + i + 12) else {
+            break;
+        };
+        buf[start..end].fill(b' ');
+        from = end;
+    }
+}
+
 pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn Error>> {
     crate::core::paths::validate_input_path(input, false)?;
     let original_size = checked_size(input)?;
     let data = fs::read(input)?;
-    let bytes = img_parts::Bytes::from(data);
 
     let stripped = match ext_lowercase(input).as_deref() {
-        Some("jpg" | "jpeg") => {
-            let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes)?;
-            jpeg.set_exif(None);
-            jpeg.encoder().bytes().to_vec()
-        }
+        Some("jpg" | "jpeg") => strip_jpeg(data)?,
         Some("png") => {
-            let mut png = img_parts::png::Png::from_bytes(bytes)?;
-            png.set_exif(None);
+            let mut png = img_parts::png::Png::from_bytes(data.into())?;
+            png.chunks_mut().retain(|c| {
+                c.kind()[0].is_ascii_uppercase() || PNG_RENDER_CHUNKS.contains(&c.kind())
+            });
             png.encoder().bytes().to_vec()
         }
-        Some("webp") => {
-            let mut webp = img_parts::webp::WebP::from_bytes(bytes)?;
-            webp.set_exif(None);
-            webp.encoder().bytes().to_vec()
-        }
+        Some("webp") => strip_webp(data)?,
         Some("heic" | "heif") => {
-            let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(input)?);
-            fs::copy(input, output)?;
-            Metadata::file_clear_metadata(Path::new(output))?;
-            filetime::set_file_mtime(output, mtime)?;
-            let stripped_size = fs::metadata(output)?.len();
-            return Ok(StripResult::ok(input, output, original_size, stripped_size));
+            let mut data = data;
+            Metadata::clear_metadata(&mut data, FileExtension::HEIF)?;
+            blank_xmp(&mut data);
+            data
         }
         Some(ext) => return Err(format!("metadata stripping not supported for .{ext}").into()),
         None => return Err("file has no extension".into()),
@@ -761,6 +833,134 @@ mod tests {
         assert!(exif_after
             .get_field(Tag::GPSLatitudeRef, In::THUMBNAIL)
             .is_none());
+    }
+
+    fn strip_bytes(name: &str, data: &[u8]) -> Vec<u8> {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join(name);
+        let output = dir.path().join(format!("stripped_{name}"));
+        fs::write(&input, data).unwrap();
+        strip_metadata(input.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+        fs::read(output).unwrap()
+    }
+
+    fn encode(format: image::ImageFormat) -> Vec<u8> {
+        let mut buf = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(16, 16))
+            .write_to(&mut std::io::Cursor::new(&mut buf), format)
+            .unwrap();
+        buf
+    }
+
+    fn assert_no_leaks(out: &[u8], leaks: &[&[u8]]) {
+        for leak in leaks {
+            assert!(
+                find(out, leak).is_none(),
+                "{} survived the strip",
+                String::from_utf8_lossy(leak)
+            );
+        }
+        image::load_from_memory(out).expect("stripped file must still decode");
+    }
+
+    #[test]
+    fn full_strip_jpeg_removes_xmp_iptc_comment_and_trailer() {
+        fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+            let mut seg = vec![0xFF, marker];
+            seg.extend(((payload.len() + 2) as u16).to_be_bytes());
+            seg.extend(payload);
+            seg
+        }
+        let clean = encode(image::ImageFormat::Jpeg);
+        let mut data = clean[..2].to_vec();
+        data.extend(segment(
+            0xE1,
+            b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>XMP-GPS</x:xmpmeta>",
+        ));
+        data.extend(segment(0xED, b"Photoshop 3.0\0IPTC-CITY"));
+        data.extend(segment(0xFE, b"COMMENT-SECRET"));
+        data.extend(segment(0xE2, b"ICC_PROFILE\0\x01\x01"));
+        data.extend(&clean[2..]);
+        data.extend(b"TRAILER-GPS");
+
+        let out = strip_bytes("photo.jpg", &data);
+
+        assert_no_leaks(
+            &out,
+            &[b"XMP-GPS", b"IPTC-CITY", b"COMMENT-SECRET", b"TRAILER-GPS"],
+        );
+        assert!(find(&out, b"ICC_PROFILE").is_some(), "ICC must be kept");
+        assert!(out.ends_with(&[0xFF, 0xD9]));
+    }
+
+    #[test]
+    fn full_strip_png_removes_text_xmp_and_exif_chunks() {
+        let mut png =
+            img_parts::png::Png::from_bytes(encode(image::ImageFormat::Png).into()).unwrap();
+        let chunks: [(&[u8; 4], &[u8]); 5] = [
+            (b"tEXt", b"Comment\0PNG-TEXT"),
+            (
+                b"iTXt",
+                b"XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta>PNG-XMP</x:xmpmeta>",
+            ),
+            (b"zTXt", b"Raw profile type exif\0\0PNG-ZTXT"),
+            (b"eXIf", b"MM\0*PNG-EXIF"),
+            (b"tIME", b"\x07\xea\x0c\x10\x00\x00\x00"),
+        ];
+        for (kind, body) in chunks {
+            png.chunks_mut().insert(
+                1,
+                img_parts::png::PngChunk::new(*kind, img_parts::Bytes::copy_from_slice(body)),
+            );
+        }
+
+        let out = strip_bytes("shot.png", &png.encoder().bytes());
+
+        assert_no_leaks(&out, &[b"PNG-TEXT", b"PNG-XMP", b"PNG-ZTXT", b"PNG-EXIF"]);
+        let kinds: Vec<[u8; 4]> = img_parts::png::Png::from_bytes(out.into())
+            .unwrap()
+            .chunks()
+            .iter()
+            .map(|c| c.kind())
+            .collect();
+        assert!(!kinds.contains(b"tIME"));
+    }
+
+    #[test]
+    fn full_strip_webp_removes_exif_and_xmp_chunks() {
+        use img_parts::riff::{RiffChunk, RiffContent};
+        use img_parts::ImageEXIF;
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::new(16, 16));
+        let lossy = webp::Encoder::from_image(&img)
+            .unwrap()
+            .encode(80.0)
+            .to_vec();
+        let mut webp = img_parts::webp::WebP::from_bytes(lossy.into()).unwrap();
+        webp.set_exif(Some(img_parts::Bytes::from_static(b"MM\0*WEBP-EXIF")));
+        webp.chunks_mut().push(RiffChunk::new(
+            *b"XMP ",
+            RiffContent::Data(img_parts::Bytes::from_static(
+                b"<x:xmpmeta>WEBP-XMP</x:xmpmeta>",
+            )),
+        ));
+
+        let out = strip_bytes("pic.webp", &webp.encoder().bytes());
+
+        assert_no_leaks(&out, &[b"WEBP-EXIF", b"WEBP-XMP"]);
+        let stripped = img_parts::webp::WebP::from_bytes(out.into()).unwrap();
+        let vp8x = stripped.chunk_by_id(*b"VP8X").unwrap();
+        assert_eq!(vp8x.content().data().unwrap()[0] & 0x0C, 0);
+    }
+
+    #[test]
+    fn blank_xmp_wipes_packet_without_changing_length() {
+        let mut buf =
+            b"mime<x:xmpmeta><exif:GPSLatitude>40,26N</exif:GPSLatitude></x:xmpmeta>mdat".to_vec();
+        let len = buf.len();
+        blank_xmp(&mut buf);
+        assert_eq!(buf.len(), len);
+        assert!(find(&buf, b"GPS").is_none());
+        assert!(buf.starts_with(b"mime") && buf.ends_with(b"mdat"));
     }
 
     #[test]
