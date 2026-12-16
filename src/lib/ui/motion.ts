@@ -3,7 +3,7 @@ import { cubicOut } from "svelte/easing";
 
 /**
  * A headline number (savings MB, %) that eases toward its target.
- * ponytail: Tween animates via requestAnimationFrame, not CSS, so the
+ * Tween animates via requestAnimationFrame, not CSS, so the
  * blanket `prefers-reduced-motion` rule in app.css never reaches it — snap
  * straight to the target here instead when the user has that preference set.
  */

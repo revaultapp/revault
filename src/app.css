@@ -82,13 +82,11 @@
 
   /* Dashboard chart tokens — sequential green ramp for the donut/breakdown
      marks, plus per-category line colors, grid/hatch textures, and hero-bar
-     gradient stops. Light values are a darker ramp than dark's (validated
-     with dataviz/scripts/validate_palette.js against --bg-card #ffffff: all
-     5 --chart-* steps clear 3:1 "Contrast vs surface" — the hard gate for a
-     sequential ramp; the lightness-band/CVD-separation WARN/FAIL is
-     acceptable here per the design brief since this ramp always ships with
-     direct value labels, never color-alone identity). See
-     .claude/agent-memory/revault-ui-engineer for the exact validator output. */
+     gradient stops. Light values are a darker ramp than dark's: all 5
+     --chart-* steps clear the WCAG 3:1 non-text contrast against --bg-card
+     #ffffff (12.3, 9.1, 7.1, 5.0, 3.3:1). Adjacent steps are close in
+     lightness and not CVD-separable; that is acceptable because the ramp
+     always ships with direct value labels, never color-alone identity. */
   --chart-1: #0f3d21;
   --chart-2: #14532d;
   --chart-3: #166534;

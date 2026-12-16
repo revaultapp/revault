@@ -14,7 +14,7 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 ];
 
 /// Largest output side for resize targets and PDF page renders (mirrored as
-/// MAX_DIMENSION in stores/resize.ts). Not a decode limit.
+/// MAX_DIMENSION in src/lib/features/optimize/resize.ts). Not a decode limit.
 pub const MAX_IMAGE_DIMENSION: u32 = 8192;
 
 /// Pixel budget for every decode path (mozjpeg, image crate, HEIC, JXL):

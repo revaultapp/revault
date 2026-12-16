@@ -320,7 +320,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    /* backdrop-filter no es animación — se mantiene. Solo desactivar transitions */
+    /* backdrop-filter is not motion, so it stays; only transitions are disabled. */
     .nav-item {
       transition: none !important;
     }

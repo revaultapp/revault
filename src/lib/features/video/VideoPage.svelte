@@ -459,9 +459,10 @@
     </div>
   </div>
 {:else}
-  <!-- Columna a altura completa: la mode-bar arriba y ToolShell ocupando el
-       resto REAL. Sin esto, el wrapper vacío de ToolShell (height:100%) se
-       suma a la barra y el DropZone queda descentrado + scroll fantasma. -->
+  <!-- Full-height column: the mode bar on top and ToolShell filling the REAL
+       remaining space. Without it, ToolShell's empty wrapper (height:100%)
+       adds to the bar's height, so the DropZone sits off-center and a phantom
+       scrollbar appears. -->
   <div class="video-flow">
     <!-- Mode toggle: centered, above DropZone / file list -->
     <div class="mode-bar">
@@ -894,10 +895,10 @@
     min-height: 0;
   }
 
-  /* El estado vacío de ToolShell (height:100%) se resuelve contra esta área
-     flexada — el DropZone se centra en el hueco real bajo la barra. En el
-     estado de resultados el contenido alto desborda visible y sigue
-     scrolleando via .content-area, como antes. */
+  /* ToolShell's empty state (height:100%) resolves against this flex area,
+     so the DropZone centers in the real space under the bar. In the results
+     state, tall content overflows visibly and still scrolls through
+     .content-area, as before. */
   .tool-area {
     flex: 1;
     min-height: 0;

@@ -550,8 +550,8 @@
     justify-items: center;
   }
 
-  /* El detalle del método va como texto visible: el (i) con title nativo
-     no renderiza tooltip en WKWebView (macOS), así que nunca se veía. */
+  /* The method detail is visible text: an (i) icon with a native title
+     shows no tooltip in WKWebView (macOS), so it was never seen. */
   .mode-copy {
     grid-area: 1 / 1;
     align-self: start;

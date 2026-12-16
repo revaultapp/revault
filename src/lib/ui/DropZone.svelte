@@ -206,7 +206,7 @@
     color: var(--accent);
   }
 
-  /* Drag-over magnético */
+  /* Magnetic drag-over */
   .empty.dragging .drop-zone {
     transform: scale(1.02);
     box-shadow:
