@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::core::paths::{
     first_available_path, install_temp_output, temporary_output_path, validate_input_path,
 };
-use crate::core::video::{get_ffmpeg_path, parse_time_to_secs, probe_video_stats};
+use crate::core::video::{get_ffmpeg_path, parse_time_to_secs, probe_video_stats, wait_ffmpeg};
 
 pub const GIFSKI_VERSION: &str = "1.34.0";
 const GIFSKI_RELEASE_BASE: &str = "https://github.com/revaultapp/revault/releases/download";
@@ -520,7 +520,18 @@ pub fn export_gif(
     let mut ffmpeg_errors: Vec<String> = Vec::new();
     let mut iter_err: Option<String> = None;
 
-    'event_loop: for event in child.iter().map_err(|e| e.to_string())? {
+    // An iter() failure must not return early: both children still need reaping.
+    let events = match child.iter() {
+        Ok(events) => Some(events),
+        Err(e) => {
+            let _ = gifski_child.kill();
+            let _ = child.kill();
+            iter_err = Some(e.to_string());
+            None
+        }
+    };
+
+    'event_loop: for event in events.into_iter().flatten() {
         match event {
             FfmpegEvent::Progress(p) => {
                 let current_secs = parse_time_to_secs(&p.time).unwrap_or(0.0);
@@ -552,25 +563,26 @@ pub fn export_gif(
     }
 
     // Wait gifski FIRST (drains last frames + writes file). Reverse order deadlocks.
-    let gifski_out = gifski_child
-        .wait_with_output()
-        .map_err(|e| format!("gifski wait: {}", e))?;
-    let _ = child.wait();
+    let gifski_out = gifski_child.wait_with_output();
+    let ffmpeg_exit = wait_ffmpeg(&mut child);
 
-    if let Some(e) = iter_err {
+    let result = (|| {
+        if let Some(e) = iter_err {
+            return Err(e);
+        }
+        if !ffmpeg_errors.is_empty() {
+            return Err(format!("ffmpeg failed: {}", ffmpeg_errors.join("; ")));
+        }
+        let gifski_out = gifski_out.map_err(|e| format!("gifski wait: {}", e))?;
+        if !gifski_out.status.success() {
+            let stderr = String::from_utf8_lossy(&gifski_out.stderr);
+            return Err(format!("gifski failed: {}", stderr));
+        }
+        ffmpeg_exit.map_err(|e| format!("ffmpeg failed: {e}"))
+    })();
+    if let Err(e) = result {
         let _ = std::fs::remove_file(&temp_output);
         return Err(e);
-    }
-
-    if !ffmpeg_errors.is_empty() {
-        let _ = std::fs::remove_file(&temp_output);
-        return Err(format!("ffmpeg failed: {}", ffmpeg_errors.join("; ")));
-    }
-
-    if !gifski_out.status.success() {
-        let stderr = String::from_utf8_lossy(&gifski_out.stderr);
-        let _ = std::fs::remove_file(&temp_output);
-        return Err(format!("gifski failed: {}", stderr));
     }
 
     progress_cb(GifProgress {
