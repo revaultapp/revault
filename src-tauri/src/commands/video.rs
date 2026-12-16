@@ -16,12 +16,12 @@ pub async fn compress_video(
     preset: video::VideoPreset,
     output_dir: Option<String>,
     privacy: video::PrivacyMode,
-) -> Result<video::VideoCompressionResult, String> {
+) -> Result<video::compress::VideoCompressionResult, String> {
     let cancel_flag = ACTIVE_CANCEL.start("video compression already running")?;
     let cancel_for_worker = cancel_flag.clone();
 
     let join_result = tauri::async_runtime::spawn_blocking(move || {
-        video::compress_video(
+        video::compress::compress_video(
             &input,
             preset,
             output_dir.as_deref(),
@@ -59,9 +59,9 @@ pub async fn trim_video(
     end_sec: Option<f64>,
     privacy: video::PrivacyMode,
     output_dir: Option<String>,
-) -> Result<video::VideoTrimResult, String> {
+) -> Result<video::trim::VideoTrimResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        video::trim_video(&input, start_sec, end_sec, privacy, output_dir.as_deref())
+        video::trim::trim_video(&input, start_sec, end_sec, privacy, output_dir.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -74,20 +74,20 @@ pub async fn extract_audio(
     output_dir: Option<String>,
     format: String,
     bitrate_kbps: u32,
-) -> Result<video::AudioExtractResult, String> {
+) -> Result<video::audio::AudioExtractResult, String> {
     let format = match format.as_str() {
-        "auto" => video::AudioExtractFormat::Auto,
-        "mp3" => video::AudioExtractFormat::Mp3,
+        "auto" => video::audio::AudioExtractFormat::Auto,
+        "mp3" => video::audio::AudioExtractFormat::Mp3,
         other => return Err(format!("unknown audio format: {other}")),
     };
     let cancel_flag = AUDIO_CANCEL.start("audio extraction already running")?;
     let cancel_for_worker = cancel_flag.clone();
 
     let join_result = tauri::async_runtime::spawn_blocking(move || {
-        video::extract_audio(
+        video::audio::extract_audio(
             &input,
             output_dir.as_deref(),
-            video::AudioExtractOptions {
+            video::audio::AudioExtractOptions {
                 format,
                 bitrate_kbps,
             },
