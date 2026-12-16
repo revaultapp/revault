@@ -244,7 +244,7 @@ fn handle_request(
                     rgb.width() as usize,
                     rgb.height() as usize,
                     rgb.as_raw(),
-                    crate::pdf::PDF_JPEG_QUALITY,
+                    crate::pdf::from_images::PDF_JPEG_QUALITY,
                 )
                 .map_err(|e| format!("Failed to encode page {n}: {e}"))?,
                 RasterFormat::Png => {

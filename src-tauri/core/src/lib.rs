@@ -4,7 +4,6 @@ pub mod gif;
 pub mod image;
 pub mod paths;
 pub mod pdf;
-pub mod pdf_render;
 pub mod privacy;
 pub mod scanner;
 pub mod tools;
