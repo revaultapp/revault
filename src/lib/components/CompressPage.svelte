@@ -170,13 +170,17 @@
     const currentFormat = $format;
     const estimateId = ++currentEstimateId;
 
-    estimateSavings(currentFiles, currentPreset, currentFormat).then((result) => {
-      // Only use result if this is still the latest estimate
-      if (estimateId !== currentEstimateId) return;
-      if (currentFiles.length > 0) {
-        savingsEstimate = result;
-      }
-    });
+    // Debounced: each estimate runs real sample compressions in Rust, and files/preset change in bursts.
+    const timer = setTimeout(() => {
+      estimateSavings(currentFiles, currentPreset, currentFormat).then((result) => {
+        // Only use result if this is still the latest estimate
+        if (estimateId !== currentEstimateId) return;
+        if (currentFiles.length > 0) {
+          savingsEstimate = result;
+        }
+      });
+    }, 300);
+    return () => clearTimeout(timer);
   });
 
   // Derived banner from real estimate
