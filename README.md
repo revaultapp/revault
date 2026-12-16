@@ -6,7 +6,7 @@
 ![License](https://img.shields.io/github/license/revaultapp/revault?style=flat)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat)
 
-[Discussions](https://github.com/revaultapp/revault/discussions) · [Issues](https://github.com/revaultapp/revault/issues) · [Security](SECURITY.md)
+[Discussions](https://github.com/revaultapp/revault/discussions) · [Issues](https://github.com/revaultapp/revault/issues) · [Security](.github/SECURITY.md)
 
 </div>
 
@@ -85,11 +85,11 @@ cargo test
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## Security
 
-Please report vulnerabilities privately rather than opening a public issue — see [SECURITY.md](SECURITY.md).
+Please report vulnerabilities privately rather than opening a public issue — see [SECURITY.md](.github/SECURITY.md).
 
 ## License
 

@@ -143,5 +143,4 @@ Always verify counts after changing tests by running the commands above; this se
 ## Useful Docs
 
 - `README.md`: public overview.
-- `CONTRIBUTING.md`: contribution guidelines.
-- `NEXT_STEPS.md`: current working backlog (if present).
+- `.github/CONTRIBUTING.md`: contribution guidelines.

@@ -51,7 +51,7 @@ Rust coverage: `cargo cov` (HTML report) or `cargo cov-summary` from `src-tauri/
 - `src-tauri/src/commands/` — Tauri IPC commands (thin layer, app crate `revault`)
 - `src-tauri/core/` — Core Rust logic, crate `revault-core` (no Tauri dependency, testable)
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full layout.
+See [ARCHITECTURE.md](../ARCHITECTURE.md) for the full layout.
 
 ## Guidelines
 
