@@ -35,4 +35,20 @@ describe("PrivacyPage strip", () => {
 
     expect(invoke).toHaveBeenCalledWith("strip_files_selective", expect.objectContaining({ paths: ["/a.jpg"] }));
   });
+
+  it("strips files whose metadata scan failed", async () => {
+    vi.mocked(invoke).mockResolvedValue([
+      { input_path: "/b.jpg", output_path: "/b_clean.jpg", original_size: 10, stripped_size: 8, error: null },
+    ]);
+    files.set([{ path: "/b.jpg", name: "b.jpg", status: "error", error: "metadata could not be read" }]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(PrivacyPage, { target }));
+    flushSync();
+
+    target.querySelector<HTMLButtonElement>(".action-btn")!.click();
+    await tick();
+
+    expect(invoke).toHaveBeenCalledWith("strip_files_selective", expect.objectContaining({ paths: ["/b.jpg"] }));
+  });
 });

@@ -195,7 +195,8 @@
       return;
     }
     // Already-stripped files are re-run too, so pick from the snapshot before any status change.
-    const toStrip = currentFiles.filter((f) => f.status === "done" || f.status === "scanned" || f.status === "pending");
+    // Errored files too: unreadable Exif fails the scan, and the strip falls back to a full strip.
+    const toStrip = currentFiles.filter((f) => f.status === "done" || f.status === "scanned" || f.status === "pending" || f.status === "error");
     if (toStrip.length === 0) return;
     const allPaths = new Set(toStrip.map((f) => f.path));
     isProcessing.set(true);
