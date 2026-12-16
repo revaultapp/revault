@@ -177,61 +177,44 @@ pub fn download_and_install<F>(app_data_dir: &Path, mut emit_progress: F) -> Res
 where
     F: FnMut(u64, u64),
 {
-    eprintln!(
-        "[gifski] download_and_install start, app_data_dir={}",
-        app_data_dir.display()
-    );
     let target = target_triple()?;
     let url = download_url(target);
-    eprintln!("[gifski] target={} url={}", target, url);
     let bin_dir = app_data_dir.join("bin");
-    std::fs::create_dir_all(&bin_dir).map_err(|e| {
-        eprintln!("[gifski] create bin_dir failed: {}", e);
-        format!("Could not create the directory: {}", e)
-    })?;
-    eprintln!("[gifski] bin_dir={}", bin_dir.display());
+    std::fs::create_dir_all(&bin_dir)
+        .map_err(|e| format!("Could not create the directory: {}", e))?;
 
-    let resp = ureq::get(&url).call().map_err(|e| {
-        eprintln!("[gifski] HTTP request failed: {:?}", e);
-        "Could not download the component".to_string()
-    })?;
-    eprintln!("[gifski] HTTP {} {}", resp.status(), url);
+    let resp = ureq::get(&url)
+        .call()
+        .map_err(|e| format!("Could not download the component: {}", e))?;
     let total: u64 = resp
         .headers()
         .get("content-length")
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    eprintln!("[gifski] content-length={} bytes", total);
 
     let tmp_path = bin_dir.join(format!("{}.download.tmp", gifski_filename()));
     let mut reader = resp.into_body().into_reader();
     let mut buffer = Vec::with_capacity(if total > 0 { total as usize } else { 1_024_000 });
     {
-        let mut file = std::fs::File::create(&tmp_path).map_err(|e| {
-            eprintln!("[gifski] create tmp_path failed: {}", e);
-            format!("Could not create a temporary file: {}", e)
-        })?;
+        let mut file = std::fs::File::create(&tmp_path)
+            .map_err(|e| format!("Could not create a temporary file: {}", e))?;
         let mut chunk = vec![0u8; 64 * 1024];
         let mut done: u64 = 0;
         loop {
-            let n = reader.read(&mut chunk).map_err(|e| {
-                eprintln!("[gifski] stream read failed at {} bytes: {}", done, e);
-                "Could not download the component".to_string()
-            })?;
+            let n = reader
+                .read(&mut chunk)
+                .map_err(|e| format!("Could not download the component: {}", e))?;
             if n == 0 {
                 break;
             }
             use std::io::Write;
-            file.write_all(&chunk[..n]).map_err(|e| {
-                eprintln!("[gifski] write to tmp failed: {}", e);
-                format!("Could not write the download: {}", e)
-            })?;
+            file.write_all(&chunk[..n])
+                .map_err(|e| format!("Could not write the download: {}", e))?;
             buffer.extend_from_slice(&chunk[..n]);
             done += n as u64;
             emit_progress(done, total);
         }
-        eprintln!("[gifski] download complete, {} bytes written", done);
     }
 
     // SHA-256 archive integrity check — before extraction
@@ -242,62 +225,32 @@ where
         let expected = expected_sha256(target)
             .ok_or_else(|| format!("No known checksum for platform {}", target))?;
         if hex != expected {
-            eprintln!(
-                "[gifski] SHA-256 mismatch: expected={} got={}",
-                expected, hex
-            );
             let _ = std::fs::remove_file(&tmp_path);
             return Err("The download is corrupted or was tampered with".to_string());
         }
-        eprintln!("[gifski] SHA-256 OK: {}", hex);
     }
 
     let unverified = if target.contains("windows") {
-        eprintln!("[gifski] extracting .zip");
         extract_zip(&buffer, &bin_dir)?
     } else {
-        eprintln!("[gifski] extracting .tar.gz");
         extract_tar_gz(&buffer, &bin_dir)?
     };
-    eprintln!("[gifski] extracted to {}", unverified.display());
     let _ = std::fs::remove_file(&tmp_path);
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let perms = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&unverified, perms).map_err(|e| {
-            eprintln!("[gifski] chmod failed: {}", e);
-            format!("Could not mark the binary as executable: {}", e)
-        })?;
-        eprintln!("[gifski] chmod 755 OK");
+        std::fs::set_permissions(&unverified, perms)
+            .map_err(|e| format!("Could not mark the binary as executable: {}", e))?;
     }
 
-    match gifski_installed_version(&unverified) {
-        Ok(v) if v == GIFSKI_VERSION => {
-            eprintln!("[gifski] verify OK: installed version = {}", v);
-        }
-        Ok(v) => {
-            eprintln!(
-                "[gifski] verify FAIL: expected {}, got {}",
-                GIFSKI_VERSION, v
-            );
-            let _ = std::fs::remove_file(&unverified);
-            return Err("The installation failed".to_string());
-        }
-        Err(e) => {
-            eprintln!("[gifski] verify FAIL: {}", e);
-            let _ = std::fs::remove_file(&unverified);
-            return Err("The installation failed".to_string());
-        }
+    if !matches!(gifski_installed_version(&unverified), Ok(v) if v == GIFSKI_VERSION) {
+        let _ = std::fs::remove_file(&unverified);
+        return Err("The installation failed".to_string());
     }
 
     let final_path = bin_dir.join(gifski_filename());
-    eprintln!(
-        "[gifski] rename {} → {}",
-        unverified.display(),
-        final_path.display()
-    );
     std::fs::rename(&unverified, &final_path)
         .map_err(|e| format!("Could not install the binary: {}", e))?;
     Ok(final_path)

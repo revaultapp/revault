@@ -58,13 +58,9 @@ pub async fn check_gifski(app: tauri::AppHandle) -> Result<bool, Error> {
 
 #[tauri::command]
 pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), Error> {
-    eprintln!("[gifski] download_gifski command invoked");
-    let app_data = app.path().app_data_dir().map_err(|e| {
-        eprintln!("[gifski] app_data_dir failed: {}", e);
-        e.to_string()
-    })?;
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let app_for_emit = app.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         gifski::download_and_install(&app_data, move |done, total| {
             let _ = app_for_emit.emit(
                 "gifski-download-progress",
@@ -76,16 +72,7 @@ pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), Error> {
         })
     })
     .await
-    .map_err(|e| {
-        eprintln!("[gifski] spawn_blocking join error: {}", e);
-        e.to_string()
-    })?;
-    match &result {
-        Ok(path) => eprintln!(
-            "[gifski] download_gifski command OK, installed at {}",
-            path.display()
-        ),
-        Err(e) => eprintln!("[gifski] download_gifski command ERR: {}", e),
-    }
-    result.map(|_| ()).map_err(Error::from)
+    .map_err(|e| e.to_string())?
+    .map(|_| ())
+    .map_err(Error::from)
 }
