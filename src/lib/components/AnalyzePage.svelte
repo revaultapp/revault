@@ -7,7 +7,7 @@
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import { Trash2, FolderOpen, Search, ChevronDown, ChevronRight, FolderSearch, CircleX, Layers, HardDrive, ImageIcon } from "lucide-svelte";
+  import { Trash2, FolderOpen, Search, ChevronDown, ChevronRight, FolderSearch, CircleX, Layers, HardDrive, ImageIcon } from "@lucide/svelte";
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";

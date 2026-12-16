@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "lucide-svelte";
+  import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "@lucide/svelte";
   import ToolShell from "./ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";

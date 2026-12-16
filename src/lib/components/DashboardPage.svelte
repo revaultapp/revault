@@ -11,7 +11,7 @@
     ChartColumn,
     Table2,
     FolderOpen,
-  } from "lucide-svelte";
+  } from "@lucide/svelte";
   import KpiCard from "./KpiCard.svelte";
   import MonthlyBars from "./MonthlyBars.svelte";
   import CategoryLines from "./CategoryLines.svelte";

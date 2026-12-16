@@ -3,7 +3,7 @@
   import { slide, fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import { Film, Shield, ShieldCheck, Download, Zap, Wifi, CircleCheck, CircleAlert, TriangleAlert, FolderOpen, X, ChevronDown, Minimize2, ImagePlay, Scissors, AudioLines } from "lucide-svelte";
+  import { Film, Shield, ShieldCheck, Download, Zap, Wifi, CircleCheck, CircleAlert, TriangleAlert, FolderOpen, X, ChevronDown, Minimize2, ImagePlay, Scissors, AudioLines } from "@lucide/svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import ToolShell from "./ToolShell.svelte";

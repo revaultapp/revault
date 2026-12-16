@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends BaseFile">
   import type { Snippet } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { Trash2, ImageIcon, Film } from "lucide-svelte";
+  import { Trash2, ImageIcon, Film } from "@lucide/svelte";
   import { fly, fade, scale } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";

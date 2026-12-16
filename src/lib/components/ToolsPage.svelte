@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Minimize2, Repeat, Maximize2 } from "lucide-svelte";
+  import { Minimize2, Repeat, Maximize2 } from "@lucide/svelte";
   import { activeTool } from "$lib/stores/nav";
   import { t } from "$lib/stores/locale.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";

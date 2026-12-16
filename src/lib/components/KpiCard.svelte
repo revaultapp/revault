@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { ComponentType } from "svelte";
-  import { ArrowUp, ArrowDown } from "lucide-svelte";
+  import type { LucideIcon } from "@lucide/svelte";
+  import { ArrowUp, ArrowDown } from "@lucide/svelte";
 
   interface Props {
     label: string;
-    icon: ComponentType;
+    icon: LucideIcon;
     value: string;
     delta?: { pct: number; up: boolean } | null;
     sub?: string;

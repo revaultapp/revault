@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { ComponentType } from "svelte";
-  import { ArrowDownToLine, RefreshCw, RotateCcw } from "lucide-svelte";
+  import type { LucideIcon } from "@lucide/svelte";
+  import { ArrowDownToLine, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { theme } from "$lib/stores/theme";
   import type { Theme } from "$lib/stores/theme";
   import { defaultOutputDir, defaultImagePreset, defaultVideoPreset, defaultVideoPrivacy } from "$lib/stores/settings";
@@ -64,9 +64,9 @@
   }
 
   let themeSegments = $derived([
-    { id: "light", label: t("settings.themeLight"), icon: AppearanceLightIcon as unknown as ComponentType },
-    { id: "dark", label: t("settings.themeDark"), icon: AppearanceDarkIcon as unknown as ComponentType },
-    { id: "system", label: t("settings.themeSystem"), icon: AppearanceSystemIcon as unknown as ComponentType },
+    { id: "light", label: t("settings.themeLight"), icon: AppearanceLightIcon as unknown as LucideIcon },
+    { id: "dark", label: t("settings.themeDark"), icon: AppearanceDarkIcon as unknown as LucideIcon },
+    { id: "system", label: t("settings.themeSystem"), icon: AppearanceSystemIcon as unknown as LucideIcon },
   ] as const);
 
   function selectTheme(id: string) {

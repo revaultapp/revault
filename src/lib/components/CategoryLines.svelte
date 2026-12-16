@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "$lib/stores/locale.svelte";
   import { untrack } from "svelte";
-  import { LineChart } from "lucide-svelte";
+  import { LineChart } from "@lucide/svelte";
   import { nextChartIndex, niceMax, smoothPath } from "$lib/charts";
 
   type Kind = "img" | "vid" | "pdf";

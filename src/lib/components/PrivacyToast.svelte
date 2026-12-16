@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fly, fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { Shield } from 'lucide-svelte';
+  import { Shield } from '@lucide/svelte';
   import { prefersReducedMotion } from 'svelte/motion';
 
   interface Props {

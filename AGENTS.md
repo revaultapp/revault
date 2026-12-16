@@ -13,7 +13,7 @@ Core positioning: open source, local-only processing, cross-platform desktop, no
 - Backend: Rust. Business logic belongs in Rust, not TypeScript.
 - Package manager: `pnpm` only.
 - Font: Plus Jakarta Sans.
-- Icons: `lucide-svelte` by default. Two deliberate branded exceptions use custom duotone SVGs: the sidebar set in `src/lib/components/icons/`, and the Settings-only set in `src/lib/components/settings-icons/`. Both use a complete primary stroke plus a non-essential `--icon-duo` fill layer; do not extend either exception to unrelated pages.
+- Icons: `@lucide/svelte` by default. Two deliberate branded exceptions use custom duotone SVGs: the sidebar set in `src/lib/components/icons/`, and the Settings-only set in `src/lib/components/settings-icons/`. Both use a complete primary stroke plus a non-essential `--icon-duo` fill layer; do not extend either exception to unrelated pages.
 
 ## Commands
 

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import type { ComponentType } from "svelte";
+  import type { LucideIcon } from "@lucide/svelte";
   import {
     CircleCheck, CircleAlert, X, FolderOpen,
     MapPin, Camera, Calendar, User, Settings2, ShieldCheck,
-  } from "lucide-svelte";
+  } from "@lucide/svelte";
   import ToolShell from "./ToolShell.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
@@ -244,7 +244,7 @@
   }
 </script>
 
-{#snippet metaChip(Icon: ComponentType, category: string, text: string, removed: boolean)}
+{#snippet metaChip(Icon: LucideIcon, category: string, text: string, removed: boolean)}
   <span class="meta-chip meta-chip--{category}" class:removed>
     <Icon size={11} aria-hidden="true" />
     <span class="meta-chip-text">{text}</span>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "$lib/stores/locale.svelte";
   import { untrack } from "svelte";
-  import { TrendingUp } from "lucide-svelte";
+  import { TrendingUp } from "@lucide/svelte";
   import { nextChartIndex, niceMax, normalizeChartIndex } from "$lib/charts";
 
   interface MonthPoint {
