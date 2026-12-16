@@ -324,6 +324,9 @@ pub fn split_pdf(
                 .filter(|n| *n < start || *n > end)
                 .collect();
             sub.delete_pages(&to_delete);
+            // delete_pages only unlinks the page dicts; prune drops their now
+            // unreachable content/images so other pages don't leak into the part.
+            sub.prune_objects();
             let mut buffer = Vec::new();
             sub.save_to(&mut buffer)?;
             std::fs::write(&output, &buffer)?;
@@ -339,6 +342,7 @@ pub fn split_pdf(
                 let mut sub = Document::load(input)?;
                 let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
                 sub.delete_pages(&to_delete);
+                sub.prune_objects();
                 let mut buffer = Vec::new();
                 sub.save_to(&mut buffer)?;
                 std::fs::write(&output, &buffer)?;
@@ -1135,6 +1139,42 @@ mod tests {
         assert_eq!(outputs.len(), 1);
         let out_doc = Document::load(&outputs[0]).unwrap();
         assert_eq!(out_doc.get_pages().len(), 3);
+    }
+
+    #[test]
+    fn split_parts_do_not_carry_other_pages_content() {
+        let mut doc = multi_page_pdf(2);
+        let pages: Vec<_> = doc.get_pages().values().copied().collect();
+        for (n, page_id) in pages.iter().enumerate() {
+            let content = format!("BT (PAGE-{}-SECRET) Tj ET", n + 1).into_bytes();
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content));
+            doc.get_dictionary_mut(*page_id)
+                .unwrap()
+                .set("Contents", content_id);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("doc.pdf");
+        fs::write(&input, save_doc(&mut doc)).unwrap();
+        let has = |path: &str, needle: &[u8]| {
+            fs::read(path)
+                .unwrap()
+                .windows(needle.len())
+                .any(|w| w == needle)
+        };
+
+        let range = split_pdf(
+            input.to_str().unwrap(),
+            SplitMode::Range { start: 1, end: 1 },
+            None,
+        )
+        .unwrap();
+        let each = split_pdf(input.to_str().unwrap(), SplitMode::EachPage, None).unwrap();
+
+        assert!(has(&range[0], b"PAGE-1-SECRET"));
+        assert!(!has(&range[0], b"PAGE-2-SECRET"));
+        assert!(!has(&each[0], b"PAGE-2-SECRET"));
+        assert!(has(&each[1], b"PAGE-2-SECRET"));
+        assert!(!has(&each[1], b"PAGE-1-SECRET"));
     }
 
     #[test]
