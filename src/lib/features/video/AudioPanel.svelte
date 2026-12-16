@@ -2,6 +2,7 @@
   import { fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
+  import PrivacyModeControl from "./PrivacyModeControl.svelte";
   import { audioSettings, type AudioBitrate, type AudioFormat } from "./video.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
@@ -61,6 +62,8 @@
     {/each}
   </div>
 </div>
+
+<PrivacyModeControl />
 
 <style>
   /* Reinforces ToolShell's global accent-bg active state, same treatment as

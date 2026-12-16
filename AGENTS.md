@@ -104,7 +104,7 @@ Current sidebar pages:
 - Convert/resize: implemented, with default output folder fallback and anti-upscale UX for resize. Optimize, Convert, and Resize share one `qualityPreset` store (compress-owned); resize maps the preset per-format in Rust (`resolve_encode_params`, values pinned to `image/compress.rs`).
 - Duplicate analysis: exact SHA mode plus Similar pHash mode for near duplicates.
 - Privacy: image metadata scan/strip UI, selective GPS/device/date/author stripping.
-- Video: FFmpeg sidecar, presets, cancellation, size prediction, privacy modes `off | smart | gps_only | full` (applied to both compress and trim — trim stays a lossless stream-copy; privacy args are container-level via `trim_privacy_args`), trim to start/end range.
+- Video: FFmpeg sidecar, presets, cancellation, size prediction, privacy modes `off | smart | gps_only | full` (applied to compress, trim and audio extract — trim stays a lossless stream-copy; trim and audio share the container-level tag args of `privacy_tag_args`), trim to start/end range.
 - GIF export: implemented via gifski sidecar from the Video flow.
 - PDF Tools: metadata stripping, stream compression with embedded image re-encoding, and merge/split (combine PDFs, extract page ranges).
 - Dashboard: implemented with savings, storage analysis, quick actions, and recent activity; charts, component interactions, localization, responsive layout, and accessibility are covered by frontend tests.
@@ -127,9 +127,9 @@ Source of truth is `src/app.css`.
 
 Current test suite (verified 2026-12-16, after the final pre-merge review):
 
-- Rust: 282 tests via `cd src-tauri && cargo test`, all in `revault-core`: 266 unit tests (one of them, the video kept-original privacy test, returns early when ffmpeg/ffprobe are not installed, as in CI) plus 16 integration tests on real-export fixtures in `src-tauri/core/tests/` (12 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
+- Rust: 284 tests via `cd src-tauri && cargo test`, all in `revault-core`: 267 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 17 integration tests on real-export fixtures in `src-tauri/core/tests/` (13 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
 - Frontend: 364 Vitest tests in 43 files via `pnpm test`.
-- Total: 646 passing tests.
+- Total: 648 passing tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

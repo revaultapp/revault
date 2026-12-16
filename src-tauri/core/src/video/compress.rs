@@ -8,7 +8,7 @@ use crate::tools::ffmpeg::get_ffmpeg_path;
 
 use super::{
     build_strip_flags, probe_video_stats, resolve_video_output_path, sanitize_iso8601, PrivacyMode,
-    VideoPreset, VideoProgress,
+    VideoPreset, VideoProgress, LOCATION_WIPE,
 };
 
 #[derive(Debug, Serialize)]
@@ -140,8 +140,9 @@ pub fn compress_video(
 
         // GpsOnly: wipe the location tags Apple/Android write, keep everything else.
         if matches!(privacy, PrivacyMode::GpsOnly) {
-            cmd.arg("-metadata").arg("location=");
-            cmd.arg("-metadata").arg("location-eng=");
+            for arg in LOCATION_WIPE {
+                cmd.arg(arg);
+            }
         }
 
         // Hardened strip flags: drop data streams (iPhone GPS tracks), chapters,

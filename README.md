@@ -42,11 +42,11 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 ## Features
 
 - **Privacy** (JPEG, PNG, WebP and HEIC; the cleaned file is saved as a copy and the original is not touched)
-  - See the GPS location, device, capture date and author in a photo, then remove only what you choose: GPS, device, date, author, or all four.
-  - Every strip also drops XMP, IPTC, JPEG comments and PNG text, which repeat the same data as free text. The orientation is kept, so rotated photos stay upright without re-encoding.
+  - See the GPS location, device, capture date and author in a photo, then remove only what you choose: GPS, device, date, author, or all four. Author also removes captions, comments and the title, subject, keywords and author fields Windows adds in file Properties.
+  - Every strip also drops XMP, IPTC, JPEG comments, camera-maker JPEG blocks (which can hold serial numbers) and PNG text, which repeat the same data as free text. The orientation is kept, so rotated photos stay upright without re-encoding.
   - If a file's Exif cannot be edited tag by tag, ReVault removes all of its metadata instead and writes back only the orientation.
   - Embedded motion photos and HDR gain maps are removed too, since they carry their own Exif and GPS.
-  - Videos: a privacy mode (off, smart, GPS only, full) for compressed and trimmed output.
+  - Videos: a privacy mode (off, smart, GPS only, full) for compressed, trimmed and extracted-audio output.
 - **Duplicates:** Exact mode matches byte-identical files by SHA-256; Similar mode uses perceptual hashing to catch resized, recompressed or converted copies, with a match percentage. Scan several folders at once, see the space each group wastes, and move the copies you pick to the system trash.
 - **Images:** compress JPEG (mozjpeg), PNG (oxipng), WebP and AVIF with quality presets, convert between them, and batch resize with a warning before upscaling. Reads HEIC/HEIF (on macOS, and on Windows with Microsoft's HEVC Video Extensions), JPEG XL, TIFF and BMP. Results are new files next to the originals or in a folder you choose; existing files are never overwritten.
 - **Video:** compress with three presets and a size estimate (MOV can be remuxed to MP4), trim without re-encoding, extract audio to M4A or MP3, export a clip as an animated GIF (gifski).

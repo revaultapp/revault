@@ -24,5 +24,9 @@ IFD when it writes a JPEG, and writes PNG comments into XMP, so it cannot
 produce an XMP-only-GPS JPEG or a PNG `tEXt` chunk. exiftool and ImageMagick
 were not installed when these were made.
 
+Not a fixture: the Windows Explorer XP tags (XPAuthor, XPComment...). ImageIO
+cannot write them, so `selective_author_strip_removes_windows_xp_tags_and_free_text`
+adds them to a copy of `photo_gps_iptc.jpg` with little_exif.
+
 Not included: an MP4 with GPS. Video privacy runs through the ffmpeg binary,
 which CI does not have, so a fixture there would only feed skipped tests.
