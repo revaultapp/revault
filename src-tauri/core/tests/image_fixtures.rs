@@ -258,6 +258,39 @@ fn selective_gps_strip_removes_exif_and_xmp_gps_but_keeps_make() {
 }
 
 #[test]
+fn selective_non_gps_strip_works_on_webp_exif_plus_xmp() {
+    use exif::{In, Tag};
+    let dir = tempfile::tempdir().unwrap();
+    let opts = StripOptions {
+        gps: false,
+        device: true,
+        datetime: true,
+        author: true,
+    };
+    let out = dir.path().join("w.webp").to_string_lossy().into_owned();
+    strip_metadata_selective(&fixture("alpha_exif_xmp.webp"), &out, opts).unwrap();
+
+    let bytes = fs::read(&out).unwrap();
+    let exif = read_exif(&bytes).unwrap();
+    assert!(exif.get_field(Tag::Make, In::PRIMARY).is_none());
+    assert!(exif.get_field(Tag::Model, In::PRIMARY).is_none());
+    assert!(exif.get_field(Tag::GPSLatitude, In::PRIMARY).is_some());
+    let webp = img_parts::webp::WebP::from_bytes(bytes.into()).unwrap();
+    let ids: Vec<[u8; 4]> = webp.chunks().iter().map(|c| c.id()).collect();
+    for id in [b"ALPH", b"EXIF", b"XMP "] {
+        assert!(ids.contains(id), "{ids:?}");
+    }
+    let flags = webp
+        .chunk_by_id(*b"VP8X")
+        .unwrap()
+        .content()
+        .data()
+        .unwrap()[0];
+    assert_eq!(flags & 0x0C, 0x0C, "VP8X must still flag EXIF and XMP");
+    assert_eq!(open_image(&out).unwrap().to_rgba8().dimensions(), (64, 48));
+}
+
+#[test]
 fn read_metadata_reports_xmp_only_gps() {
     let gps = read_metadata(&fixture("drone_xmp_gps.jpg"))
         .unwrap()

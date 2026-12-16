@@ -580,8 +580,7 @@ pub fn strip_metadata_selective(
 
     fs::copy(input, output)?;
 
-    // XMP goes first: little_exif mis-sizes a WebP whose raw-TIFF EXIF chunk
-    // is followed by an XMP chunk (cwebp/webpmux layout) and fails the write.
+    // XMP can carry the location too (exif:GPS*, vendor tags).
     if opts.gps {
         if let Err(e) = drop_xmp_in_place(output) {
             let _ = fs::remove_file(output);
@@ -628,7 +627,20 @@ pub fn strip_metadata_selective(
         remove_tags_by_group(&mut metadata, AUTHOR_EXIF_TAG_IDS, ExifTagGroup::EXIF);
     }
 
-    if let Err(e) = metadata.write_to_file(output_path) {
+    // little_exif mis-sizes a WebP whose raw-TIFF EXIF chunk is followed by
+    // an XMP chunk (cwebp/webpmux layout) and fails the write, so WebP gets
+    // the edited TIFF through img-parts instead.
+    let written: Result<(), Box<dyn Error>> = if ext_lowercase(output).as_deref() == Some("webp") {
+        (|| {
+            Ok(fs::write(
+                output,
+                with_exif(fs::read(output)?, metadata.encode()?)?,
+            )?)
+        })()
+    } else {
+        metadata.write_to_file(output_path).map_err(Into::into)
+    };
+    if let Err(e) = written {
         let _ = fs::remove_file(output);
         return Err(format!("failed to write metadata: {e}").into());
     }
@@ -678,7 +690,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
 
     // XMP can carry the location too, with or without an Exif block
     // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
-    // Before little_exif, which fails on WebP EXIF + XMP (see strip_metadata_selective).
+    // Before little_exif, which fails to write a WebP EXIF chunk followed by XMP.
     drop_xmp_in_place(path)?;
 
     match Metadata::new_from_path(file_path) {
