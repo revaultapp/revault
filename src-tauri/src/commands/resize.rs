@@ -4,6 +4,7 @@ use crate::core::resize;
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn resize_images(
+    app: tauri::AppHandle,
     paths: Vec<String>,
     width: u32,
     height: u32,
@@ -14,8 +15,8 @@ pub async fn resize_images(
     suffix: Option<String>,
 ) -> Result<Vec<resize::ResizeResult>, String> {
     let strip_gps = strip_gps.unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || {
-        Ok(resize::resize_batch(
+    let results = tauri::async_runtime::spawn_blocking(move || {
+        resize::resize_batch(
             &paths,
             width,
             height,
@@ -24,8 +25,16 @@ pub async fn resize_images(
             output_dir.as_deref(),
             strip_gps,
             suffix.as_deref(),
-        ))
+        )
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    super::allow_preview(
+        &app,
+        results
+            .iter()
+            .filter(|r| r.error.is_none())
+            .flat_map(|r| [&r.input_path, &r.output_path]),
+    );
+    Ok(results)
 }
