@@ -37,9 +37,9 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 ### Privacy
 
 - See the GPS location, device, capture date and author stored in a photo before you share it.
-- Remove only what you choose (GPS, device, date, author) or strip everything.
-- A full strip removes Exif, XMP, IPTC, comments and PNG text chunks. Only the orientation tag is written back, so rotated photos stay upright without re-encoding.
-- A selective strip also drops XMP, IPTC, JPEG comments and PNG text, which repeat the same data as free text.
+- Remove only what you choose: GPS, device, date, author, or all four.
+- Every strip also drops XMP, IPTC, JPEG comments and PNG text, which repeat the same data as free text. The orientation is kept, so rotated photos stay upright without re-encoding.
+- If a file's Exif cannot be edited tag by tag, ReVault removes all of its metadata instead and writes back only the orientation.
 - Embedded motion photos and HDR gain maps are removed too, since they carry their own Exif and GPS.
 - Works on JPEG, PNG, WebP and HEIC. The cleaned file is saved as a copy; the original is not touched.
 - Videos: choose a privacy mode (off, smart, GPS only, full) for compressed and trimmed output.
