@@ -1,12 +1,11 @@
 use ffmpeg_sidecar::command::FfmpegCommand;
-use ffmpeg_sidecar::event::FfmpegEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::tools::ffmpeg::{ffprobe_path, get_ffmpeg_path, parse_time_to_secs, wait_ffmpeg};
+use crate::tools::ffmpeg::{ffprobe_path, get_ffmpeg_path};
 
 use super::{probe_video_stats, VideoProgress};
 
@@ -242,53 +241,14 @@ pub fn extract_audio(
     }
     cmd.output(&temp_output_str);
 
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let encode_result: Result<(), String> = (|| {
-        let mut ffmpeg_errors: Vec<String> = Vec::new();
-        for event in child.iter().map_err(|e| e.to_string())? {
-            match event {
-                FfmpegEvent::Progress(p) => {
-                    let current_secs = parse_time_to_secs(&p.time).unwrap_or(0.0);
-                    let percent = if total_duration > 0.0 {
-                        ((current_secs / total_duration) * 100.0).min(100.0) as f32
-                    } else {
-                        0.0
-                    };
-                    progress_cb(VideoProgress {
-                        input_path: input_path.to_string(),
-                        percent,
-                        fps: p.fps,
-                        size_kb: p.size_kb,
-                        speed: p.speed,
-                    });
-                }
-                FfmpegEvent::Log(level, msg) => {
-                    use ffmpeg_sidecar::event::LogLevel;
-                    if matches!(level, LogLevel::Fatal | LogLevel::Error) {
-                        ffmpeg_errors.push(msg);
-                    }
-                }
-                _ => {}
-            }
-            if cancelled.load(Ordering::SeqCst) {
-                let _ = child.kill();
-                let _ = std::fs::remove_file(&temp_output);
-                return Err("cancelled".to_string());
-            }
-        }
-        if !ffmpeg_errors.is_empty() {
-            return Err(ffmpeg_errors.join("; "));
-        }
-        Ok(())
-    })();
-    // Always reap the child — success, error, or cancel-kill — to avoid
-    // zombie ffmpeg processes (the PR #71 bug class).
-    let exit = wait_ffmpeg(&mut child);
-
-    if let Err(e) = encode_result.and(exit) {
-        let _ = std::fs::remove_file(&temp_output);
-        return Err(e);
-    }
+    super::run_ffmpeg(
+        cmd,
+        input_path,
+        total_duration,
+        &cancelled,
+        &temp_output,
+        progress_cb,
+    )?;
 
     let output_size = std::fs::metadata(&temp_output)
         .map_err(|e| {

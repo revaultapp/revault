@@ -2,11 +2,14 @@ pub mod audio;
 pub mod compress;
 pub mod trim;
 
+use ffmpeg_sidecar::command::FfmpegCommand;
+use ffmpeg_sidecar::event::FfmpegEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::tools::ffmpeg::ffprobe_path;
+use crate::tools::ffmpeg::{ffprobe_path, parse_time_to_secs, wait_ffmpeg};
 
 #[derive(Debug, Clone)]
 pub struct VideoStats {
@@ -378,6 +381,68 @@ pub fn resolve_video_output_path(
         .to_str()
         .map(|s| s.to_string())
         .ok_or("Invalid path".to_string())
+}
+
+/// Drives a spawned compress / audio-extract ffmpeg job to the end: reports
+/// progress, fails on Error/Fatal log lines, kills the job on cancel, deletes
+/// `temp_output` on any failure, and always reaps the child.
+fn run_ffmpeg(
+    mut cmd: FfmpegCommand,
+    input_path: &str,
+    total_duration: f64,
+    cancelled: &AtomicBool,
+    temp_output: &Path,
+    progress_cb: impl Fn(VideoProgress),
+) -> Result<(), String> {
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+
+    let encode_result: Result<(), String> = (|| {
+        let mut ffmpeg_errors: Vec<String> = Vec::new();
+        for event in child.iter().map_err(|e| e.to_string())? {
+            match event {
+                FfmpegEvent::Progress(p) => {
+                    let current_secs = parse_time_to_secs(&p.time).unwrap_or(0.0);
+                    let percent = if total_duration > 0.0 {
+                        ((current_secs / total_duration) * 100.0).min(100.0) as f32
+                    } else {
+                        0.0
+                    };
+                    progress_cb(VideoProgress {
+                        input_path: input_path.to_string(),
+                        percent,
+                        fps: p.fps,
+                        size_kb: p.size_kb,
+                        speed: p.speed,
+                    });
+                }
+                FfmpegEvent::Log(level, msg) => {
+                    use ffmpeg_sidecar::event::LogLevel;
+                    if matches!(level, LogLevel::Fatal | LogLevel::Error) {
+                        ffmpeg_errors.push(msg);
+                    }
+                }
+                _ => {}
+            }
+            if cancelled.load(Ordering::SeqCst) {
+                let _ = child.kill();
+                let _ = std::fs::remove_file(temp_output);
+                return Err("cancelled".to_string());
+            }
+        }
+        if !ffmpeg_errors.is_empty() {
+            return Err(ffmpeg_errors.join("; "));
+        }
+        Ok(())
+    })();
+    // Always reap the child — success, error, or cancel-kill — to avoid
+    // zombie ffmpeg processes (the PR #71 bug class).
+    let exit = wait_ffmpeg(&mut child);
+
+    if let Err(e) = encode_result.and(exit) {
+        let _ = std::fs::remove_file(temp_output);
+        return Err(e);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -849,5 +914,18 @@ mod tests {
         assert_eq!(stats.height, 480);
         assert_eq!(stats.video_bitrate_bps, None);
         assert_eq!(stats.creation_time, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_ffmpeg_failure_removes_temp_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("partial.mp4");
+        std::fs::write(&temp, b"partial").unwrap();
+        let cmd = FfmpegCommand::new_with_path("false");
+        let err =
+            run_ffmpeg(cmd, "in.mp4", 0.0, &AtomicBool::new(false), &temp, |_| {}).unwrap_err();
+        assert!(err.contains("exited"), "got: {err}");
+        assert!(!temp.exists());
     }
 }
