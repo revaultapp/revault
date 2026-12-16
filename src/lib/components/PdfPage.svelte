@@ -1,6 +1,5 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openPath } from "@tauri-apps/plugin-opener";
   import { invoke } from "@tauri-apps/api/core";
   import {
     CircleCheck, CircleAlert, X, FolderOpen, Trash2,
@@ -113,9 +112,18 @@
     }
   }
 
+  let revealError = $state("");
+
+  // reveal_pdf_output instead of the opener plugin's openPath, which the capability does not grant.
   async function openOutputFolder() {
-    const dir = $resolvedOutputDir ?? ($files[0]?.path ? $files[0].path.substring(0, $files[0].path.lastIndexOf($files[0].path.includes('/') ? '/' : '\\')) : null);
-    if (dir) await openPath(dir);
+    const output = $files.find((f) => f.outputPath)?.outputPath;
+    if (!output) return;
+    revealError = "";
+    try {
+      await revealPdfOutput(output);
+    } catch (e) {
+      revealError = String(e);
+    }
   }
 
   let targetPct = $derived(
@@ -333,6 +341,7 @@
             <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
               {t("pdf.openOutputFolder")}
             </button>
+            {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
           {/if}
         {/snippet}
 
@@ -850,6 +859,12 @@
   .open-folder-btn {
     margin-left: 8px;
     font-size: 12px;
+  }
+
+  .reveal-error {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--danger-text);
   }
 
   .toggle-hint {
