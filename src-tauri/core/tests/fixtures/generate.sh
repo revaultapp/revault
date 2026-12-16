@@ -29,9 +29,12 @@ PACKET = '<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>%s<?xpacket end="
 LIGHTROOM = PACKET % (RDF % (
     '<rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/"'
     ' xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"'
-    ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+    ' xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/">'
     '<exif:GPSLatitude>40,26.772N</exif:GPSLatitude><exif:GPSLongitude>3,42.498W</exif:GPSLongitude>'
     '<photoshop:City>Fakeville</photoshop:City><xmp:CreatorTool>TestEditor 1.0</xmp:CreatorTool>'
+    '<tiff:Make>TestCam</tiff:Make><tiff:Model>TestCam One</tiff:Model><exif:LensModel>TestLens 50mm</exif:LensModel>'
+    '<xmp:CreateDate>2024-05-01T12:00:00</xmp:CreateDate><photoshop:DateCreated>2024-05-01T12:00:00</photoshop:DateCreated>'
+    '<exif:DateTimeOriginal>2024-05-01T12:00:00</exif:DateTimeOriginal>'
     '<dc:creator><rdf:Seq><rdf:li>Test Author</rdf:li></rdf:Seq></dc:creator></rdf:Description>'))
 DRONE = PACKET % (RDF % (
     '<rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/"'

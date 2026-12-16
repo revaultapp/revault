@@ -97,6 +97,29 @@ fn fixtures_carry_the_metadata_the_tests_rely_on() {
     assert!(drone.iter().all(|l| l.starts_with("text")) && !drone.is_empty());
     for name in GPS_FIXTURES {
         assert!(!gps_leaks(&fixture(name)).is_empty(), "{name} has no GPS");
+        let bytes = fs::read(fixture(name)).unwrap();
+        assert!(contains(&bytes, "x:xmpmeta"), "{name} has no XMP");
+    }
+    // XMP copies of the device, date and author fields the selective strip must drop.
+    let lightroom = fs::read(fixture("photo_gps_iptc.jpg")).unwrap();
+    for field in [
+        "tiff:Make",
+        "exif:LensModel",
+        "xmp:CreatorTool",
+        "xmp:CreateDate",
+        "exif:DateTimeOriginal",
+        "photoshop:DateCreated",
+        "dc:creator",
+    ] {
+        assert!(contains(&lightroom, field), "{field}");
+    }
+    let exif = read_exif(&lightroom).unwrap();
+    for tag in [
+        exif::Tag::Make,
+        exif::Tag::DateTimeOriginal,
+        exif::Tag::Artist,
+    ] {
+        assert!(exif.get_field(tag, exif::In::PRIMARY).is_some(), "{tag}");
     }
 }
 
@@ -288,6 +311,61 @@ fn selective_non_gps_strip_works_on_webp_exif_plus_xmp() {
         .unwrap()[0];
     assert_eq!(flags & 0x0C, 0x08, "VP8X must flag EXIF and no longer XMP");
     assert_eq!(open_image(&out).unwrap().to_rgba8().dimensions(), (64, 48));
+}
+
+#[test]
+fn selective_device_date_author_strip_drops_xmp_and_keeps_other_categories() {
+    let none = StripOptions {
+        gps: false,
+        device: false,
+        datetime: false,
+        author: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for opts in [
+        StripOptions {
+            device: true,
+            ..none
+        },
+        StripOptions {
+            datetime: true,
+            ..none
+        },
+        StripOptions {
+            author: true,
+            ..none
+        },
+    ] {
+        for name in GPS_FIXTURES {
+            let out = dir.path().join(name).to_string_lossy().into_owned();
+            strip_metadata_selective(&fixture(name), &out, opts)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(
+                !contains(&fs::read(&out).unwrap(), "x:xmpmeta"),
+                "{name} {opts:?} kept XMP"
+            );
+
+            // read_metadata, not the exif crate: little_exif rewrites PNG Exif
+            // as a "Raw profile type exif" zTXt chunk only read_metadata parses.
+            let (before, after) = (
+                read_metadata(&fixture(name)).unwrap(),
+                read_metadata(&out).unwrap(),
+            );
+            let selected = [opts.device, opts.datetime, opts.author];
+            let fields = [
+                (before.device, after.device),
+                (before.datetime, after.datetime),
+                (before.author, after.author),
+            ];
+            for (strip, (before, after)) in selected.into_iter().zip(fields) {
+                let expected = if strip { None } else { before };
+                assert_eq!(after, expected, "{name} {opts:?}");
+            }
+            // The drone's location is only in XMP, so it goes with the packet.
+            let exif_gps = before.gps.is_some() && name != "drone_xmp_gps.jpg";
+            assert_eq!(after.gps.is_some(), exif_gps, "{name} {opts:?}");
+        }
+    }
 }
 
 #[test]
