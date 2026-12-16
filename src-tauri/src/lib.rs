@@ -1,5 +1,4 @@
 mod commands;
-mod core;
 
 use rayon::ThreadPoolBuilder;
 use std::thread;

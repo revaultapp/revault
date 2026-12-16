@@ -1,5 +1,5 @@
-use crate::core::cancel::CancelSlot;
-use crate::core::video;
+use revault_core::cancel::CancelSlot;
+use revault_core::video;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 

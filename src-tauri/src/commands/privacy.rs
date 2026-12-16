@@ -1,4 +1,4 @@
-use crate::core::privacy;
+use revault_core::privacy;
 
 #[tauri::command]
 pub async fn read_metadata(path: String) -> Result<privacy::MetadataResult, String> {

@@ -2,14 +2,14 @@
 pub async fn generate_thumbnail(path: String, size: Option<u32>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let size = size.unwrap_or(80).clamp(32, 512);
-        crate::core::image_io::generate_thumbnail(&path, size).map_err(|e| e.to_string())
+        revault_core::image_io::generate_thumbnail(&path, size).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 fn validated_file_size(path: &str) -> Result<u64, String> {
-    crate::core::paths::validate_input_path(path, false).and_then(|canonical| {
+    revault_core::paths::validate_input_path(path, false).and_then(|canonical| {
         std::fs::metadata(&canonical)
             .map(|m| m.len())
             .map_err(|e| format!("{}: {}", canonical.display(), e))
@@ -51,7 +51,7 @@ mod tests {
 #[tauri::command]
 pub async fn get_image_dimensions(path: String) -> Result<(u32, u32), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::core::image_io::read_dimensions(&path).map_err(|e| e.to_string())
+        revault_core::image_io::read_dimensions(&path).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

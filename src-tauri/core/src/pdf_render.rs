@@ -7,7 +7,7 @@
 //! unreachable by construction: the `Pdfium` instance is created on the
 //! render thread and never leaves it.
 
-use crate::core::image_io::{checked_size, MAX_IMAGE_DIMENSION};
+use crate::image_io::{checked_size, MAX_IMAGE_DIMENSION};
 use pdfium_render::prelude::*;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -188,7 +188,7 @@ fn handle_request(
         return Err("cancelled".to_string());
     }
 
-    crate::core::paths::validate_input_path(&req.input, false)?;
+    crate::paths::validate_input_path(&req.input, false)?;
     checked_size(&req.input).map_err(|e| e.to_string())?;
 
     let doc = pdfium
@@ -202,7 +202,7 @@ fn handle_request(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("page");
-    let dir = crate::core::paths::resolve_output_dir(
+    let dir = crate::paths::resolve_output_dir(
         req.output_dir.as_deref(),
         input_path.parent().unwrap_or(Path::new(".")),
     )?;
@@ -240,11 +240,11 @@ fn handle_request(
                 .to_rgb8();
 
             let bytes = match req.opts.format {
-                RasterFormat::Jpg => crate::core::compression::encode_jpeg_bytes(
+                RasterFormat::Jpg => crate::compression::encode_jpeg_bytes(
                     rgb.width() as usize,
                     rgb.height() as usize,
                     rgb.as_raw(),
-                    crate::core::pdf::PDF_JPEG_QUALITY,
+                    crate::pdf::PDF_JPEG_QUALITY,
                 )
                 .map_err(|e| format!("Failed to encode page {n}: {e}"))?,
                 RasterFormat::Png => {
@@ -260,7 +260,7 @@ fn handle_request(
                 }
             };
 
-            let out = crate::core::paths::first_available_path(
+            let out = crate::paths::first_available_path(
                 &dir.join(format!("{stem}_page_{n}.{ext}")),
                 &mut reserved,
             );

@@ -9,6 +9,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[derive(Default)]
 pub struct CancelSlot(Mutex<Option<Arc<AtomicBool>>>);
 
 impl CancelSlot {

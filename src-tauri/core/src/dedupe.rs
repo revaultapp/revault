@@ -1,4 +1,4 @@
-use crate::core::image_io;
+use crate::image_io;
 use image_hasher::{HashAlg, HasherConfig, ImageHash};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::core::image_io::IMAGE_EXTENSIONS;
+use crate::image_io::IMAGE_EXTENSIONS;
 
 const HASH_SIZE: u32 = 16;
 const PERCEPTUAL_THRESHOLD_SIMILAR: u32 = 24;
@@ -170,7 +170,7 @@ fn collect_images_with_cancel(
     let mut seen = HashSet::new();
     for path_str in paths {
         check_cancelled(cancel)?;
-        match crate::core::paths::validate_input_path(path_str, true) {
+        match crate::paths::validate_input_path(path_str, true) {
             Ok(canonical) => {
                 collect_images_recursive(
                     &canonical,

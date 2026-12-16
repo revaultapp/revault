@@ -9,14 +9,12 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-use crate::core::compression::{
+use crate::compression::{
     detect_format, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, OutputFormat,
     QualityPreset,
 };
-use crate::core::image_io::{
-    checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
-};
-use crate::core::privacy;
+use crate::image_io::{checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION};
+use crate::privacy;
 
 fn encode_jpeg_mozjpeg(
     img: &image::DynamicImage,
@@ -130,7 +128,7 @@ pub fn resize_image(
         )
         .into());
     }
-    crate::core::paths::validate_input_path(input, false)
+    crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
     let img = open_image(input)?;
@@ -200,7 +198,7 @@ pub fn resize_batch(
     suffix: Option<&str>,
 ) -> Vec<ResizeResult> {
     let suffix = suffix.unwrap_or("_resized");
-    if let Err(e) = crate::core::paths::validate_output_suffix(suffix) {
+    if let Err(e) = crate::paths::validate_output_suffix(suffix) {
         return paths
             .iter()
             .map(|p| ResizeResult::err(p, e.clone()))
@@ -208,7 +206,7 @@ pub fn resize_batch(
     }
     // Canonicalize once outside the parallel loop — fails fast for the whole
     // batch instead of per-file, and prevents path traversal via "../..".
-    let canonical_output_dir = match output_dir.map(crate::core::paths::validate_output_dir) {
+    let canonical_output_dir = match output_dir.map(crate::paths::validate_output_dir) {
         Some(Ok(canon)) => Some(canon),
         Some(Err(e)) => {
             return paths
@@ -265,13 +263,10 @@ fn build_output_path(
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
     let out_base = output_dir.unwrap_or(parent);
-    crate::core::paths::first_available_path(
-        &out_base.join(format!("{stem}{suffix}.{ext}")),
-        reserved,
-    )
-    .to_str()
-    .map(|s| s.to_string())
-    .ok_or_else(|| "Invalid output path".to_string())
+    crate::paths::first_available_path(&out_base.join(format!("{stem}{suffix}.{ext}")), reserved)
+        .to_str()
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Invalid output path".to_string())
 }
 
 #[cfg(test)]

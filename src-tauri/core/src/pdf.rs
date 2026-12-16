@@ -1,8 +1,8 @@
-use crate::core::image_io::{
+use crate::image_io::{
     check_decode_budget, checked_size, decode_limits, ext_lowercase, open_image,
     write_preserving_timestamps,
 };
-use crate::core::paths::resolve_output_dir;
+use crate::paths::resolve_output_dir;
 use image::metadata::Orientation;
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageFormat, ImageReader};
 use lopdf::{dictionary, Dictionary, Document, Object, SaveOptions, Stream};
@@ -55,7 +55,7 @@ pub fn process_pdf(
     output: &str,
     opts: PdfOptions,
 ) -> Result<PdfResult, Box<dyn Error>> {
-    crate::core::paths::validate_input_path(input, false)?;
+    crate::paths::validate_input_path(input, false)?;
     let original_size = checked_size(input)?;
     let mut doc = Document::load(input)?;
 
@@ -108,10 +108,8 @@ fn build_output_path(
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("pdf");
     let dir = resolve_output_dir(output_dir, p.parent().unwrap_or(Path::new(".")))?;
-    let output = crate::core::paths::first_available_path(
-        &dir.join(format!("{stem}_private.{ext}")),
-        reserved,
-    );
+    let output =
+        crate::paths::first_available_path(&dir.join(format!("{stem}_private.{ext}")), reserved);
     output
         .to_str()
         .map(|s| s.to_string())
@@ -188,7 +186,7 @@ pub fn merge_pdfs(
         return Err("no input paths provided".into());
     }
     for p in paths {
-        crate::core::paths::validate_input_path(p, false)?;
+        crate::paths::validate_input_path(p, false)?;
         checked_size(p)?;
     }
 
@@ -274,7 +272,7 @@ pub fn merge_pdfs(
     let fallback_dir = first_input.parent().unwrap_or(Path::new("."));
     let dir = resolve_output_dir(output_dir, fallback_dir)?;
     let mut reserved = HashSet::new();
-    let output = crate::core::paths::first_available_path(
+    let output = crate::paths::first_available_path(
         &dir.join(format!("{first_stem}_merged.pdf")),
         &mut reserved,
     );
@@ -296,7 +294,7 @@ pub fn split_pdf(
     mode: SplitMode,
     output_dir: Option<&str>,
 ) -> Result<Vec<String>, Box<dyn Error>> {
-    crate::core::paths::validate_input_path(input, false)?;
+    crate::paths::validate_input_path(input, false)?;
     checked_size(input)?;
     let doc = Document::load(input)?;
     let page_count = doc.get_pages().len() as u32;
@@ -315,7 +313,7 @@ pub fn split_pdf(
                 )
                 .into());
             }
-            let output = crate::core::paths::first_available_path(
+            let output = crate::paths::first_available_path(
                 &dir.join(format!("{stem}_pages_{start}-{end}.pdf")),
                 &mut reserved,
             );
@@ -335,7 +333,7 @@ pub fn split_pdf(
         SplitMode::EachPage => {
             let mut outputs = Vec::with_capacity(page_count as usize);
             for n in 1..=page_count {
-                let output = crate::core::paths::first_available_path(
+                let output = crate::paths::first_available_path(
                     &dir.join(format!("{stem}_page_{n}.pdf")),
                     &mut reserved,
                 );
@@ -480,7 +478,7 @@ fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
 fn reencode_as_jpeg(img: DynamicImage) -> Result<PdfPageImage, Box<dyn Error>> {
     let rgb = flatten_alpha_over_white(img);
     let (w, h) = rgb.dimensions();
-    let bytes = crate::core::compression::encode_jpeg_bytes(
+    let bytes = crate::compression::encode_jpeg_bytes(
         w as usize,
         h as usize,
         rgb.as_raw(),
@@ -568,7 +566,7 @@ pub fn images_to_pdf(
         return Err("no input images provided".into());
     }
     for p in paths {
-        crate::core::paths::validate_input_path(p, false)?;
+        crate::paths::validate_input_path(p, false)?;
         checked_size(p)?;
     }
 
@@ -651,7 +649,7 @@ pub fn images_to_pdf(
     let fallback_dir = first_input.parent().unwrap_or(Path::new("."));
     let dir = resolve_output_dir(output_dir, fallback_dir)?;
     let mut reserved = HashSet::new();
-    let output = crate::core::paths::first_available_path(
+    let output = crate::paths::first_available_path(
         // `_scan` suffix: every output-producing op here carries a marker
         // (_merged, _pages_N, _audio, _page_N…); a bare `photo.pdf` next to
         // `photo.jpg` doesn't read as "ReVault made this".
@@ -712,8 +710,7 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
                 None => continue,
             };
 
-            if let Ok((new_bytes, w, h)) =
-                crate::core::compression::compress_jpeg_data(&jpeg_bytes, 78.0)
+            if let Ok((new_bytes, w, h)) = crate::compression::compress_jpeg_data(&jpeg_bytes, 78.0)
             {
                 if let Some(obj) = doc.objects.get_mut(&obj_id) {
                     if let Ok(stream) = obj.as_stream_mut() {

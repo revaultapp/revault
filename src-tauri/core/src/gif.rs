@@ -7,10 +7,10 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::core::paths::{
+use crate::paths::{
     first_available_path, install_temp_output, temporary_output_path, validate_input_path,
 };
-use crate::core::video::{get_ffmpeg_path, parse_time_to_secs, probe_video_stats, wait_ffmpeg};
+use crate::video::{get_ffmpeg_path, parse_time_to_secs, probe_video_stats, wait_ffmpeg};
 
 pub const GIFSKI_VERSION: &str = "1.34.0";
 const GIFSKI_RELEASE_BASE: &str = "https://github.com/revaultapp/revault/releases/download";
@@ -79,7 +79,7 @@ fn resolve_gif_output_path(input_path: &str, output_dir: Option<&str>) -> Result
         .and_then(|s| s.to_str())
         .ok_or("Invalid filename")?;
     let dir = match output_dir {
-        Some(d) => crate::core::paths::validate_output_dir(d)?,
+        Some(d) => crate::paths::validate_output_dir(d)?,
         None => path.parent().ok_or("No parent directory")?.to_path_buf(),
     };
     let mut reserved = std::collections::HashSet::new();

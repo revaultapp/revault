@@ -4327,6 +4327,24 @@ dependencies = [
 name = "revault"
 version = "0.1.0"
 dependencies = [
+ "rayon",
+ "revault-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tempfile",
+ "trash",
+]
+
+[[package]]
+name = "revault-core"
+version = "0.0.0"
+dependencies = [
  "base64 0.23.1",
  "chrono",
  "core-foundation",
@@ -4353,14 +4371,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-updater",
  "tempfile",
- "trash",
  "ureq",
  "webp",
  "windows",

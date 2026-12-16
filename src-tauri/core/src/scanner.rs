@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use crate::core::image_io::IMAGE_EXTENSIONS;
+use crate::image_io::IMAGE_EXTENSIONS;
 
 #[derive(Serialize)]
 pub struct ImageInfo {
@@ -34,7 +34,7 @@ fn collect_files(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> io::Res
 }
 
 pub fn scan_folder(root: &str, recursive: bool) -> Result<ScanResult, Box<dyn std::error::Error>> {
-    let root_path = crate::core::paths::validate_input_path(root, true)
+    let root_path = crate::paths::validate_input_path(root, true)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     if !root_path.is_dir() {
         return Err(format!("not a directory: {}", root_path.display()).into());

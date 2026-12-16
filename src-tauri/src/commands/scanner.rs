@@ -1,4 +1,4 @@
-use crate::core::scanner;
+use revault_core::scanner;
 
 #[tauri::command]
 pub async fn scan_folder(path: String, recursive: bool) -> Result<scanner::ScanResult, String> {

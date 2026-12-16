@@ -1,5 +1,5 @@
-use crate::core::compression;
-use crate::core::resize;
+use revault_core::compression;
+use revault_core::resize;
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]

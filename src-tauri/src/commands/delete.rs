@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 fn delete_one(path: String) -> DeleteResult {
-    match crate::core::paths::validate_input_path(&path, false) {
+    match revault_core::paths::validate_input_path(&path, false) {
         Ok(canonical) => match trash::delete(&canonical) {
             Ok(()) => DeleteResult {
                 path,

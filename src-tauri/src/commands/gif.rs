@@ -1,5 +1,5 @@
-use crate::core::cancel::CancelSlot;
-use crate::core::gif;
+use revault_core::cancel::CancelSlot;
+use revault_core::gif;
 use serde_json::json;
 use tauri::{Emitter, Manager};
 

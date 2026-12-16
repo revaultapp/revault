@@ -1,4 +1,4 @@
-use crate::core::dedupe;
+use revault_core::dedupe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};

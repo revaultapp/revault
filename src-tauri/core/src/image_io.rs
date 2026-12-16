@@ -124,7 +124,7 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
     match ext_lowercase(path).as_deref() {
         Some("heic") | Some("heif") => {
             // Native decoders return raw pixels; orientation lives in the Exif.
-            let mut img = crate::core::heic::decode_heic(path)?;
+            let mut img = crate::heic::decode_heic(path)?;
             img.apply_orientation(exif_orientation(path));
             Ok(img)
         }
@@ -177,18 +177,18 @@ pub fn decode_rgb(path: &str) -> Result<(usize, usize, Vec<u8>), Box<dyn std::er
 }
 
 pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn std::error::Error>> {
-    crate::core::paths::validate_input_path(path, false)
+    crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let img = open_image(path)?;
     let thumb = img.thumbnail(max_size, max_size).to_rgb8();
     let (w, h) = (thumb.width() as usize, thumb.height() as usize);
-    let jpeg_bytes = crate::core::compression::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
+    let jpeg_bytes = crate::compression::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
     Ok(format!("data:image/jpeg;base64,{b64}"))
 }
 
 pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Error>> {
-    crate::core::paths::validate_input_path(path, false)
+    crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
     if ext == "heic" || ext == "heif" {
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(read_dimensions(p).unwrap(), (20, 40));
 
         let out = dir.path().join("out.jpg");
-        crate::core::compression::compress_jpeg(p, out.to_str().unwrap(), 10.0).unwrap();
+        crate::compression::compress_jpeg(p, out.to_str().unwrap(), 10.0).unwrap();
         assert_eq!(image::image_dimensions(&out).unwrap(), (20, 40));
     }
 

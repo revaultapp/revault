@@ -1,4 +1,4 @@
-use crate::core::image_io::{checked_size, ext_lowercase, write_preserving_timestamps};
+use crate::image_io::{checked_size, ext_lowercase, write_preserving_timestamps};
 use exif::{In, Reader, Tag, Value};
 use little_exif::filetype::FileExtension;
 use little_exif::metadata::Metadata;
@@ -181,8 +181,7 @@ fn extract_technical(exif: &exif::Exif) -> Option<String> {
 }
 
 pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
-    crate::core::paths::validate_input_path(path, false)
-        .map_err(|e| -> Box<dyn Error> { e.into() })?;
+    crate::paths::validate_input_path(path, false).map_err(|e| -> Box<dyn Error> { e.into() })?;
     checked_size(path)?;
 
     let file = fs::File::open(path)?;
@@ -400,7 +399,7 @@ fn blank_xmp(buf: &mut [u8]) {
 }
 
 pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn Error>> {
-    crate::core::paths::validate_input_path(input, false)?;
+    crate::paths::validate_input_path(input, false)?;
     let original_size = checked_size(input)?;
     let data = fs::read(input)?;
 
@@ -447,13 +446,11 @@ fn build_output_path(
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("jpg");
     let dir = match output_dir {
-        Some(d) => crate::core::paths::validate_output_dir(d)?,
+        Some(d) => crate::paths::validate_output_dir(d)?,
         None => p.parent().unwrap_or(Path::new(".")).to_path_buf(),
     };
-    let output = crate::core::paths::first_available_path(
-        &dir.join(format!("{stem}_stripped.{ext}")),
-        reserved,
-    );
+    let output =
+        crate::paths::first_available_path(&dir.join(format!("{stem}_stripped.{ext}")), reserved);
     output
         .to_str()
         .map(|s| s.to_string())
@@ -537,7 +534,7 @@ pub fn strip_metadata_selective(
         return Err("no metadata categories selected for stripping".into());
     }
 
-    crate::core::paths::validate_input_path(input, false)?;
+    crate::paths::validate_input_path(input, false)?;
     supported_strip_extension(input)?;
     let original_size = checked_size(input)?;
     let mtime = fs::metadata(input)?.modified()?;
@@ -594,7 +591,7 @@ pub fn strip_metadata_selective(
         }
     }
 
-    crate::core::image_io::set_mtime(output, mtime)?;
+    crate::image_io::set_mtime(output, mtime)?;
     let stripped_size = fs::metadata(output)?.len();
 
     Ok(StripResult::ok(input, output, original_size, stripped_size))
@@ -632,8 +629,7 @@ fn has_gps(path: &str) -> bool {
 
 /// Strip only GPS metadata from a file in-place (used by compression flow).
 pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
-    crate::core::paths::validate_input_path(path, false)
-        .map_err(|e| -> Box<dyn Error> { e.into() })?;
+    crate::paths::validate_input_path(path, false).map_err(|e| -> Box<dyn Error> { e.into() })?;
     let file_path = Path::new(path);
 
     let mtime = fs::metadata(file_path)?.modified()?;
@@ -658,7 +654,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
     // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
     drop_xmp_in_place(path)?;
 
-    crate::core::image_io::set_mtime(path, mtime)?;
+    crate::image_io::set_mtime(path, mtime)?;
 
     Ok(())
 }

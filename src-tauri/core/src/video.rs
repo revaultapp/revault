@@ -384,7 +384,7 @@ pub fn preview_video_compression(
     input_path: &str,
     preset: VideoPreset,
 ) -> Result<VideoCompressionPreview, String> {
-    crate::core::paths::validate_input_path(input_path, false)?;
+    crate::paths::validate_input_path(input_path, false)?;
     let stats = probe_video_stats(input_path)?;
     let original = if stats.size_bytes > 0 {
         stats.size_bytes
@@ -444,11 +444,11 @@ pub fn resolve_video_output_path(
         None => "mp4",
     };
     let dir = match output_dir {
-        Some(d) => crate::core::paths::validate_output_dir(d)?,
+        Some(d) => crate::paths::validate_output_dir(d)?,
         None => path.parent().ok_or("No parent directory")?.to_path_buf(),
     };
     let mut reserved = HashSet::new();
-    let output = crate::core::paths::first_available_path(
+    let output = crate::paths::first_available_path(
         &dir.join(format!("{}{}.{}", stem, suffix, ext)),
         &mut reserved,
     );
@@ -466,11 +466,10 @@ pub fn compress_video(
     cancelled: Arc<AtomicBool>,
     progress_cb: impl Fn(VideoProgress) + Send,
 ) -> Result<VideoCompressionResult, String> {
-    crate::core::paths::validate_input_path(input_path, false)?;
+    crate::paths::validate_input_path(input_path, false)?;
     let output_path = resolve_video_output_path(input_path, output_dir, "_compressed", true)?;
     let output_file = PathBuf::from(&output_path);
-    let temp_output =
-        crate::core::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
+    let temp_output = crate::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
     let temp_output_str = temp_output
         .to_str()
         .ok_or_else(|| "Temporary output path contains invalid UTF-8".to_string())?
@@ -639,7 +638,7 @@ pub fn compress_video(
     if compressed_size >= original_size {
         let _ = std::fs::remove_file(&temp_output);
         std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
-        crate::core::paths::install_temp_output(&temp_output, &output_file, "output")?;
+        crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
         return Ok(VideoCompressionResult {
             input_path: input_path.to_string(),
             output_path,
@@ -649,7 +648,7 @@ pub fn compress_video(
         });
     }
 
-    crate::core::paths::install_temp_output(&temp_output, &output_file, "output")?;
+    crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
 
     Ok(VideoCompressionResult {
         input_path: input_path.to_string(),
@@ -715,7 +714,7 @@ pub fn trim_video(
     privacy: PrivacyMode,
     output_dir: Option<&str>,
 ) -> Result<VideoTrimResult, String> {
-    crate::core::paths::validate_input_path(input_path, false)?;
+    crate::paths::validate_input_path(input_path, false)?;
 
     let stats = probe_video_stats(input_path)
         .map_err(|e| format!("Cannot read video metadata for '{}': {}", input_path, e))?;
@@ -723,8 +722,7 @@ pub fn trim_video(
 
     let output_path = resolve_video_output_path(input_path, output_dir, "_trimmed", false)?;
     let output_file = PathBuf::from(&output_path);
-    let temp_output =
-        crate::core::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
+    let temp_output = crate::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
     let temp_output_str = temp_output
         .to_str()
         .ok_or_else(|| "Temporary output path contains invalid UTF-8".to_string())?
@@ -787,7 +785,7 @@ pub fn trim_video(
         return Err("FFmpeg produced no output — trim likely failed".to_string());
     }
 
-    crate::core::paths::install_temp_output(&temp_output, &output_file, "output")?;
+    crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
 
     Ok(VideoTrimResult {
         input_path: input_path.to_string(),
@@ -975,14 +973,12 @@ fn resolve_audio_output_path(
         .and_then(|s| s.to_str())
         .unwrap_or("audio");
     let dir = match output_dir {
-        Some(d) => crate::core::paths::validate_output_dir(d)?,
+        Some(d) => crate::paths::validate_output_dir(d)?,
         None => input.parent().unwrap_or(Path::new(".")).to_path_buf(),
     };
     let mut reserved = HashSet::new();
-    let out = crate::core::paths::first_available_path(
-        &dir.join(format!("{stem}_audio.{ext}")),
-        &mut reserved,
-    );
+    let out =
+        crate::paths::first_available_path(&dir.join(format!("{stem}_audio.{ext}")), &mut reserved);
     out.to_str()
         .map(|s| s.to_string())
         .ok_or_else(|| "Output path contains invalid UTF-8".to_string())
@@ -995,7 +991,7 @@ pub fn extract_audio(
     cancelled: Arc<AtomicBool>,
     progress_cb: impl Fn(VideoProgress) + Send,
 ) -> Result<AudioExtractResult, String> {
-    crate::core::paths::validate_input_path(input_path, false)?;
+    crate::paths::validate_input_path(input_path, false)?;
     // Duration for progress %; probe failure is a hard error (same policy as
     // compress_video: media we can't probe is media we can't reliably process).
     let stats = probe_video_stats(input_path)
@@ -1005,8 +1001,7 @@ pub fn extract_audio(
 
     let output_path = resolve_audio_output_path(input_path, output_dir, ext)?;
     let output_file = PathBuf::from(&output_path);
-    let temp_output =
-        crate::core::paths::temporary_output_path(&output_file, "Output", "audio", ext)?;
+    let temp_output = crate::paths::temporary_output_path(&output_file, "Output", "audio", ext)?;
     let temp_output_str = temp_output
         .to_str()
         .ok_or_else(|| "Temporary output path contains invalid UTF-8".to_string())?
@@ -1086,7 +1081,7 @@ pub fn extract_audio(
             )
         })?
         .len();
-    crate::core::paths::install_temp_output(&temp_output, &output_file, "output")?;
+    crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
 
     Ok(AudioExtractResult {
         input_path: input_path.to_string(),
@@ -1097,7 +1092,7 @@ pub fn extract_audio(
 }
 
 pub fn reveal_in_file_manager(path: &str) -> Result<(), String> {
-    let canonical = crate::core::paths::validate_input_path(path, false)?;
+    let canonical = crate::paths::validate_input_path(path, false)?;
     let canonical_str = canonical
         .to_str()
         .ok_or_else(|| "Path contains invalid UTF-8".to_string())?;
@@ -1301,7 +1296,7 @@ pub fn download_ffmpeg(progress_cb: impl Fn(u64, u64) + Send + 'static) -> Resul
 
     std::fs::create_dir_all(&dest).map_err(|e| format!("Failed to create ffmpeg dir: {}", e))?;
 
-    let target = crate::core::gif::target_triple()?;
+    let target = crate::gif::target_triple()?;
 
     if target == "aarch64-apple-darwin" || target == "x86_64-apple-darwin" {
         return download_ffmpeg_macos(target, &dest, progress_cb);
@@ -1458,8 +1453,7 @@ mod tests {
         std::fs::write(&temp, b"new").unwrap();
         std::fs::write(&final_path, b"old").unwrap();
 
-        let err =
-            crate::core::paths::install_temp_output(&temp, &final_path, "output").unwrap_err();
+        let err = crate::paths::install_temp_output(&temp, &final_path, "output").unwrap_err();
         assert!(err.contains("refusing to overwrite"));
         assert_eq!(std::fs::read(&final_path).unwrap(), b"old");
         assert!(!temp.exists());
@@ -1472,7 +1466,7 @@ mod tests {
         let final_path = dir.path().join("out.mp4");
         std::fs::write(&temp, b"new").unwrap();
 
-        crate::core::paths::install_temp_output(&temp, &final_path, "output").unwrap();
+        crate::paths::install_temp_output(&temp, &final_path, "output").unwrap();
 
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new");
         assert!(!temp.exists());

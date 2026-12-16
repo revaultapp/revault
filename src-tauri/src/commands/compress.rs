@@ -1,4 +1,4 @@
-use crate::core::compression;
+use revault_core::compression;
 
 #[tauri::command]
 pub async fn compress_images(

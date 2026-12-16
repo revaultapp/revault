@@ -1,6 +1,6 @@
-use crate::core::cancel::CancelSlot;
-use crate::core::pdf;
-use crate::core::pdf_render;
+use revault_core::cancel::CancelSlot;
+use revault_core::pdf;
+use revault_core::pdf_render;
 use std::path::PathBuf;
 use tauri::path::BaseDirectory;
 use tauri::{Emitter, Manager};
@@ -9,7 +9,7 @@ static PDF_RENDER_CANCEL: CancelSlot = CancelSlot::new();
 
 #[tauri::command]
 pub async fn reveal_pdf_output(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::core::video::reveal_in_file_manager(&path))
+    tauri::async_runtime::spawn_blocking(move || revault_core::video::reveal_in_file_manager(&path))
         .await
         .map_err(|e| e.to_string())?
 }

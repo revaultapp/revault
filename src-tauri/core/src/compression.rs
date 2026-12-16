@@ -8,7 +8,7 @@ use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use crate::core::image_io::{
+use crate::image_io::{
     check_decode_budget, checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase,
     open_image, read_file_mmap_or_default, write_preserving_timestamps,
 };
@@ -674,7 +674,7 @@ fn resolve_output_path_reserved(
     suffix: &str,
     reserved: &mut HashSet<PathBuf>,
 ) -> Result<String, String> {
-    crate::core::paths::validate_output_suffix(suffix)?;
+    crate::paths::validate_output_suffix(suffix)?;
     let input = Path::new(path);
     let stem = input
         .file_stem()
@@ -685,16 +685,13 @@ fn resolve_output_path_reserved(
         .ok_or_else(|| format!("invalid path: {path}"))?;
     let ext = fmt.ext();
     let canonical_dir = output_dir
-        .map(crate::core::paths::validate_output_dir)
+        .map(crate::paths::validate_output_dir)
         .transpose()?;
     let out_base: &Path = canonical_dir.as_deref().unwrap_or(parent);
-    crate::core::paths::first_available_path(
-        &out_base.join(format!("{stem}{suffix}.{ext}")),
-        reserved,
-    )
-    .to_str()
-    .map(|s| s.to_string())
-    .ok_or_else(|| "Invalid output path".to_string())
+    crate::paths::first_available_path(&out_base.join(format!("{stem}{suffix}.{ext}")), reserved)
+        .to_str()
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Invalid output path".to_string())
 }
 
 fn resolve_batch_output_paths(
@@ -751,7 +748,7 @@ fn compress_single(
     preset: QualityPreset,
     strip_gps: bool,
 ) -> CompressionResult {
-    if let Err(e) = crate::core::paths::validate_input_path(path, false) {
+    if let Err(e) = crate::paths::validate_input_path(path, false) {
         return CompressionResult::err(path, e);
     }
     let (fmt, output) = match output {
@@ -761,7 +758,7 @@ fn compress_single(
     match compress_image(path, &output, &fmt, preset) {
         Ok(mut r) => {
             if strip_gps && r.error.is_none() {
-                if let Err(e) = crate::core::privacy::strip_gps_in_place(&r.output_path) {
+                if let Err(e) = crate::privacy::strip_gps_in_place(&r.output_path) {
                     // Fail closed: never leave a file the user asked to be GPS-free.
                     let _ = std::fs::remove_file(&r.output_path);
                     return CompressionResult::err(path, format!("GPS could not be removed: {e}"));
