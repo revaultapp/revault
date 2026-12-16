@@ -281,17 +281,13 @@ fn selective_gps_strip_removes_exif_and_xmp_gps_but_keeps_make() {
     }
 }
 
-/// ImageIO cannot write the Windows Explorer XP tags, so they are added to a
-/// copy of the ImageIO export with little_exif, as Explorer stores them:
-/// BYTE arrays of UTF-16LE text in IFD0.
-#[test]
-fn selective_author_strip_removes_windows_xp_tags_and_free_text() {
+/// ImageIO cannot write the Windows Explorer XP tags, so they are added to the
+/// Exif of a fixture copy with little_exif, as Explorer stores them: BYTE
+/// arrays of UTF-16LE text in IFD0. The caller writes the returned metadata.
+fn with_xp_tags(input: &Path) -> little_exif::metadata::Metadata {
     use little_exif::exif_tag::ExifTag;
     use little_exif::ifd::ExifTagGroup;
-    let dir = tempfile::tempdir().unwrap();
-    let input = dir.path().join("xp.jpg");
-    fs::copy(fixture("photo_gps_iptc.jpg"), &input).unwrap();
-    let mut meta = little_exif::metadata::Metadata::new_from_path(&input).unwrap();
+    let mut meta = little_exif::metadata::Metadata::new_from_path(input).unwrap();
     let xp: Vec<u8> = "Test Author\0"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
@@ -303,6 +299,16 @@ fn selective_author_strip_removes_windows_xp_tags_and_free_text() {
             ExifTagGroup::GENERIC,
         ));
     }
+    meta
+}
+
+#[test]
+fn selective_author_strip_removes_windows_xp_tags_and_free_text() {
+    use little_exif::exif_tag::ExifTag;
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("xp.jpg");
+    fs::copy(fixture("photo_gps_iptc.jpg"), &input).unwrap();
+    let mut meta = with_xp_tags(&input);
     meta.set_tag(ExifTag::ImageDescription("Test Author".into()));
     meta.set_tag(ExifTag::UserComment(b"ASCII\0\0\0Test Author".to_vec()));
     meta.write_to_file(&input).unwrap();
@@ -490,6 +496,22 @@ fn selective_and_compress_gps_strip_cut_trailing_secondary_image() {
         let img = open_image(out.to_str().unwrap()).unwrap().to_rgba8();
         assert_eq!(img.dimensions(), (48, 64), "{out:?}");
     }
+}
+
+/// drone_xmp_gps.jpg has no Artist or Copyright, so only XPAuthor can name the author.
+#[test]
+fn read_metadata_reports_windows_xp_author_without_artist() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("xp.jpg");
+    fs::copy(fixture("drone_xmp_gps.jpg"), &input).unwrap();
+    let path = input.to_str().unwrap();
+    assert_eq!(read_metadata(path).unwrap().author, None);
+
+    with_xp_tags(&input).write_to_file(&input).unwrap();
+    assert_eq!(
+        read_metadata(path).unwrap().author.as_deref(),
+        Some("Test Author")
+    );
 }
 
 #[test]

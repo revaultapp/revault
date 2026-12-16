@@ -84,6 +84,24 @@ fn field_as_string(exif: &exif::Exif, tag: Tag) -> Option<String> {
     }
 }
 
+/// XPAuthor (0x9c9d), which Windows Explorer writes from file Properties as
+/// NUL-terminated UTF-16LE bytes in IFD0.
+fn xp_author(exif: &exif::Exif) -> Option<String> {
+    let field = exif.get_field(Tag(exif::Context::Tiff, 0x9c9d), In::PRIMARY)?;
+    let (Value::Byte(bytes) | Value::Undefined(bytes, _)) = &field.value else {
+        return None;
+    };
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_le_bytes(c))
+        .take_while(|&u| u != 0)
+        .collect();
+    let s = String::from_utf16_lossy(&units).trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
 fn extract_gps(exif: &exif::Exif) -> Option<GpsInfo> {
     let lat_field = exif.get_field(Tag::GPSLatitude, In::PRIMARY)?;
     let lon_field = exif.get_field(Tag::GPSLongitude, In::PRIMARY)?;
@@ -205,7 +223,9 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
     let device = exif.and_then(extract_device);
     let datetime = exif.and_then(|e| field_as_string(e, Tag::DateTimeOriginal));
     let author = exif.and_then(|e| {
-        field_as_string(e, Tag::Artist).or_else(|| field_as_string(e, Tag::Copyright))
+        field_as_string(e, Tag::Artist)
+            .or_else(|| xp_author(e))
+            .or_else(|| field_as_string(e, Tag::Copyright))
     });
     let technical = exif.and_then(extract_technical);
     let has_metadata = gps.is_some()
