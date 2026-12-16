@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "revault",
+  "bundle": {
+    "linux": {
+      "deb": { "desktopTemplate": "./revault.desktop" },
+      "rpm": { "desktopTemplate": "./revault.desktop" },
+      "pacman": { "desktopTemplate": "./revault.desktop" }
+    }
+  }
+}

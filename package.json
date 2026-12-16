@@ -1,41 +1,47 @@
 {
   "name": "revault",
   "version": "0.1.0",
-  "description": "Ultra-lightweight desktop app for image compression, conversion, analysis, and organization. Open source, offline-first, cross-platform.",
+  "description": "Offline-first desktop app for image & video compression, privacy, and duplicate cleanup.",
   "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "tauri": "tauri",
-    "build:tauri": "tauri build && npm run build:dmg",
-    "build:dmg": "hdiutil create -volname 'Revault' -srcfolder src-tauri/target/release/bundle/macos/Revault.app -ov -format UDZO -imagekey zlib-level=9 src-tauri/target/release/bundle/macos/Revault.dmg"
+    "tauri": "tauri"
   },
   "license": "MIT",
+  "packageManager": "pnpm@11.7.0",
   "dependencies": {
-    "@fontsource-variable/plus-jakarta-sans": "^5.2.8",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
-    "@tauri-apps/plugin-opener": "^2",
-    "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-updater": "^2.10.1",
-    "lucide-svelte": "^1.0.1"
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@lucide/svelte": "^1.92.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1"
   },
   "devDependencies": {
-    "@sveltejs/adapter-static": "^3.0.6",
-    "@sveltejs/kit": "^2.68.0",
-    "@sveltejs/vite-plugin-svelte": "^6.2.4",
-    "@tauri-apps/cli": "^2",
-    "@types/node": "^25.6.0",
-    "jsdom": "^29.1.1",
-    "svelte": "^5.56.4",
-    "svelte-check": "^4.4.8",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.5.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
     "typescript": "~6.0.3",
-    "vite": "^6.0.3",
-    "vitest": "^4.1.4"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }

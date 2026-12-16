@@ -26,17 +26,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
       - name: Setup pnpm
+        # Version comes from package.json "packageManager" (pnpm@11.7.0, pinned
+        # exact: 11.12.0 ships a broken self-installer that crashes this action's
+        # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
-        with:
-          # Pinned exact: pnpm 11.12.0 (2026-07-12) ships a broken self-installer
-          # ("Cannot use 'in' operator to search for 'integrity'") that crashes
-          # action-setup's version switch. Unpin to a range once fixed upstream.
-          version: 11.7.0
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -50,6 +48,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: pnpm install
+
+      - name: Frontend format check
+        run: pnpm format:check
 
       - name: Build frontend
         run: pnpm build
@@ -82,15 +83,6 @@ jobs:
         working-directory: src-tauri
         run: cargo deny check licenses sources
 
-      - name: "Architecture check (no tauri:: in core/)"
-        working-directory: src-tauri
-        run: |
-          if grep -rn "use tauri::" src/core/; then
-            echo "ERROR: tauri:: import found in src/core/ (violates core purity)"
-            exit 1
-          fi
-          echo "core/ is pure Rust"
-
       - name: Install cargo-nextest
         uses: taiki-e/install-action@cargo-nextest
 
@@ -109,13 +101,13 @@ jobs:
         run: |
           bash ../scripts/fetch-pdfium.sh linux-x64
           REVAULT_PDFIUM_PATH="$(pwd)/resources/pdfium/libpdfium.so" \
-            cargo test --lib -- --ignored
+            cargo test -p revault-core --lib -- --ignored
 
-      - name: Verify MSRV (1.88)
+      - name: Verify MSRV (1.94)
         working-directory: src-tauri
         run: |
-          rustup toolchain install 1.88
-          cargo +1.88 check --workspace
+          rustup toolchain install 1.94
+          cargo +1.94 check --workspace
 
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).

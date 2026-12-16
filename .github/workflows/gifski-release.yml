@@ -15,7 +15,7 @@ name: Build gifski sidecar binaries
 #   gifski-1.34.0-x86_64-pc-windows-msvc.zip
 # Each archive includes the binary + gifski-LICENSE.txt (AGPL-3.0 copy).
 #
-# Runtime download URL pattern (used by core/gif.rs at first launch):
+# Runtime download URL pattern (used by src-tauri/core/src/tools/gifski.rs at first launch):
 #   https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/gifski-1.34.0-{target}.tar.gz
 #   (Windows: .zip instead of .tar.gz)
 
@@ -159,6 +159,10 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           draft: true
+          # Pre-release so it can never become the repo's "Latest" release: the
+          # app updater reads releases/latest/download/latest.json, which only
+          # app releases carry. The fixed-tag download URL in src-tauri/core/src/tools/gifski.rs still works.
+          prerelease: true
           name: gifski ${{ steps.meta.outputs.version }} binaries
           body: |
             Pre-built gifski ${{ steps.meta.outputs.version }} sidecar binaries for ReVault.
@@ -169,7 +173,7 @@ jobs:
             These binaries are downloaded on first use by ReVault's GIF export feature.
             They are invoked via subprocess (not linked), keeping ReVault's MIT license intact.
 
-            Runtime download URL pattern used by core/gif.rs:
+            Runtime download URL pattern used by src-tauri/core/src/tools/gifski.rs:
               https://github.com/revaultapp/revault/releases/download/gifski-v{VERSION}/gifski-{VERSION}-{target}.tar.gz
               (Windows: .zip)
           files: ${{ steps.package_unix.outputs.asset_path || steps.package_win.outputs.asset_path }}

@@ -1,0 +1,57 @@
+[package]
+name = "revault-core"
+version = "0.0.0"
+publish = false
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# image["avif"] enables AVIF *decoding* via open_image(); ravif is used for *encoding*
+image = { version = "0.25", features = ["avif"] }
+oxipng = { version = "10", features = ["zopfli", "parallel"] }
+webp = "0.3"
+ravif = "0.13"
+jxl-oxide = "0.12"
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+fast_image_resize = { version = "6", features = ["image"] }
+kamadak-exif = "0.6"
+img-parts = "0.4"
+little_exif = "0.6"
+image_hasher = "3.1"
+sha2 = "0.11"
+tempfile = "3"
+rayon = "1.11"
+memmap2 = "0.9"
+trash = "5"
+ffmpeg-sidecar = "2.5"
+dirs = "7"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+flate2 = "1"
+tar = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+lopdf = "0.42"
+# pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
+# scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
+# false deliberately drops `thread_safe` — its Send+Sync impl is unsound
+# (upstream issue #262); ALL Pdfium access is serialized through the
+# single-owner thread in src/pdf/render.rs instead. pdfium_7881 is the newest
+# stable binding ≤ the pinned chromium/7947 binary (the C API is additive).
+# <0.9.7: 0.9.7 segfaults in the real-render test against the pinned chromium/7947 binary.
+pdfium-render = { version = ">=0.9.3, <0.9.7", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
+
+# mozjpeg: enable SIMD (nasm_simd) on macOS/Linux; skip on Windows where nasm is unavailable
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+mozjpeg = { version = "0.10" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+mozjpeg = { version = "0.10", default-features = false }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+foreign-types = "0.5"

@@ -22,17 +22,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
       - name: Setup pnpm
+        # Version comes from package.json "packageManager" (pnpm@11.7.0, pinned
+        # exact: 11.12.0 ships a broken self-installer that crashes this action's
+        # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
-        with:
-          # Pinned exact: pnpm 11.12.0 (2026-07-12) ships a broken self-installer
-          # ("Cannot use 'in' operator to search for 'integrity'") that crashes
-          # action-setup's version switch. Unpin to a range once fixed upstream.
-          version: 11.7.0
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -46,6 +44,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: pnpm install
+
+      - name: Frontend format check
+        run: pnpm format:check
 
       - name: Build frontend
         run: pnpm build
@@ -62,7 +63,7 @@ jobs:
 
       - name: Rust clippy
         working-directory: src-tauri
-        run: cargo clippy --workspace -- -D warnings
+        run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@cargo-audit
@@ -107,17 +108,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
       - name: Setup pnpm
+        # Version comes from package.json "packageManager" (pnpm@11.7.0, pinned
+        # exact: 11.12.0 ships a broken self-installer that crashes this action's
+        # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
-        with:
-          # Pinned exact: pnpm 11.12.0 (2026-07-12) ships a broken self-installer
-          # ("Cannot use 'in' operator to search for 'integrity'") that crashes
-          # action-setup's version switch. Unpin to a range once fixed upstream.
-          version: 11.7.0
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -147,6 +146,12 @@ jobs:
           esac
           bash scripts/fetch-pdfium.sh "$TARGET"
 
+      # rav1e (AVIF encoder, asm feature) needs nasm >= 2.15 for x86_64
+      # targets; the arm64 macOS runner cross-compiling x86_64 has none.
+      - name: Install nasm (macOS x86_64 cross-build)
+        if: contains(matrix.args, 'x86_64-apple-darwin')
+        run: brew install nasm
+
       - name: Install cargo-nextest
         uses: taiki-e/install-action@cargo-nextest
 
@@ -160,6 +165,9 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
           security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
@@ -172,25 +180,29 @@ jobs:
           CERT_INFO=$(security find-identity -v -p codesigning build.keychain | grep "Developer ID Application")
           CERT_ID=$(echo "$CERT_INFO" | awk -F'"' '{print $2}')
           echo "APPLE_SIGNING_IDENTITY=$CERT_ID" >> "$GITHUB_ENV"
+          # Notarization creds reach tauri only from here: the bundler treats a
+          # set-but-empty APPLE_ID as real credentials and fails notarytool.
+          if [ -n "$APPLE_ID" ]; then
+            { echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$APPLE_PASSWORD"; echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"; } >> "$GITHUB_ENV"
+          fi
 
       # tauri-action v1, pinned because this step receives updater signing material.
+      # No APPLE_* here on purpose: GitHub exports a missing secret as an empty
+      # (but set) variable, and tauri's bundler then tries to import an empty
+      # APPLE_CERTIFICATE and fails both macOS legs. Signing uses the identity
+      # resolved by the gated keychain step above; unset = ad-hoc ("-").
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
-          releaseName: 'Revault v__VERSION__'
+          releaseName: 'ReVault v__VERSION__'
           releaseBody: |
             ## Getting Started
 
-            Download the installer for your platform below. These builds are unsigned — see the [Installing](https://github.com/revaultapp/revault#installing) section in the README for first-launch instructions on macOS and Windows.
+            Download the installer for your platform below. These builds are unsigned — see the [Download](https://github.com/revaultapp/revault#download) section in the README for first-launch instructions on macOS and Windows.
 
             Signed builds are planned for a future release.
           releaseDraft: true

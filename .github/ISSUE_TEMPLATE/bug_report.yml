@@ -27,7 +27,7 @@ body:
   - type: input
     id: app-version
     attributes:
-      label: Revault Version
+      label: ReVault Version
       placeholder: "e.g. 0.1.0"
     validations:
       required: true

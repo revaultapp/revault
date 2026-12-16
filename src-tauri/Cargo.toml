@@ -1,14 +1,24 @@
-[package]
-name = "revault"
-version = "0.1.0"
-description = "Image compression, conversion, analysis and organization tool"
-authors = ["ReVault Contributors"]
+[workspace]
+members = ["core"]
+# Plain `cargo test` / `cargo clippy` from src-tauri/ cover both crates.
+default-members = [".", "core"]
+
+[workspace.package]
 license = "MIT"
 edition = "2021"
 # MSRV = the highest rust-version declared across the resolved dependency tree
-# (`cargo metadata` → max, currently time-macros 1.88). CI's "Verify MSRV" step
+# (`cargo metadata` → max, currently tauri-plugin-dialog/fs 1.94). CI's "Verify MSRV" step
 # (`cargo +<ver> check`) is the enforcing gate; bump this if a dep raises its own.
-rust-version = "1.88"
+rust-version = "1.94"
+
+[package]
+name = "revault"
+version = "0.1.0"
+description = "Offline-first desktop app for image & video compression, privacy, and duplicate cleanup."
+authors = ["ReVault Contributors"]
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 
 [lib]
 name = "revault_lib"
@@ -18,58 +28,14 @@ crate-type = ["cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+revault-core = { path = "core" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# image["avif"] enables AVIF *decoding* via open_image(); ravif is used for *encoding*
-image = { version = "0.25", features = ["avif"] }
-oxipng = { version = "10", features = ["zopfli", "parallel"] }
-webp = "0.3"
-ravif = "0.13"
-jxl-oxide = "0.12"
-filetime = "0.2"
-base64 = "0.22"
-fast_image_resize = { version = "6", features = ["image"] }
-kamadak-exif = "0.6"
-img-parts = "0.4"
-little_exif = "0.6"
-image_hasher = "3.1"
-sha2 = "0.11"
-tempfile = "3"
 rayon = "1.11"
-memmap2 = "0.9"
-trash = "5"
-ffmpeg-sidecar = "2.5"
-dirs = "6"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
-flate2 = "1"
-tar = "0.4"
-zip = { version = "8", default-features = false, features = ["deflate"] }
-lopdf = "0.42"
-# pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
-# scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
-# false deliberately drops `thread_safe` — its Send+Sync impl is unsound
-# (upstream issue #262); ALL Pdfium access is serialized through the
-# single-owner thread in core/pdf_render.rs instead. pdfium_7881 is the newest
-# stable binding ≤ the pinned chromium/7947 binary (the C API is additive).
-pdfium-render = { version = "0.9.3", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
-
-# mozjpeg: enable SIMD (nasm_simd) on macOS/Linux; skip on Windows where nasm is unavailable
-[target.'cfg(not(target_os = "windows"))'.dependencies]
-mozjpeg = { version = "0.10" }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-mozjpeg = { version = "0.10", default-features = false }
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-core-foundation = "0.10"
-core-graphics = "0.25"
-foreign-types = "0.5"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
-tauri-plugin-process = "2.3.1"
-tauri-plugin-updater = "2.10.1"
+tauri-plugin-process = "2.4.0"
+tauri-plugin-updater = "2.14.1"

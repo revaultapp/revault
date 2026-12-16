@@ -14,25 +14,23 @@
 ## Security & Architecture Checklist
 
 - [ ] **No new `unwrap()`/`expect()` outside tests** — Production code uses `?`, `match`, or `.unwrap_or_default()`. If added, include `// SAFETY:` comment justifying the panic.
-- [ ] **Filesystem I/O validated via `core::paths`** — All new filesystem operations pass through `core/paths` validation before touching the system.
+- [ ] **Filesystem I/O validated via `revault_core::paths`** — All new filesystem operations pass through `src-tauri/core/src/paths.rs` validation before touching the system.
 - [ ] **No secrets in diff** — No API keys, credentials, private keys, or sensitive data committed.
-- [ ] **`core/` has zero `use tauri::` imports** — Business logic in `core/` remains pure Rust, never tied to Tauri.
-- [ ] **New dependencies reviewed for license** — If adding a crate, license is compatible (MIT, Apache 2.0, BSD, etc.) and cross-platform. Run `cargo license` to verify.
+- [ ] **No Tauri in `revault-core`** — Business logic stays in `src-tauri/core/` (no Tauri dependency, so a `tauri::` import fails to compile); only `src/lib/ipc/` imports `@tauri-apps/*` (enforced by `ipc/boundary.test.ts`).
+- [ ] **New dependencies reviewed for license** — If adding a crate, license is compatible (MIT, Apache 2.0, BSD, etc.) and cross-platform. Run `cargo deny check licenses` (from `src-tauri/`) to verify.
 - [ ] **`unsafe` blocks justified** — Every `unsafe` has a `// SAFETY:` comment explaining why it's sound.
 
 ## Testing
 
-- [ ] Tests added or updated for new logic (unit tests in `src-tauri/src/core/**/*.rs` or Vitest in `src/lib/stores/**/*.test.ts`)
+- [ ] Tests added or updated for new logic (unit tests in `src-tauri/core/src/**/*.rs` or Vitest in `src/lib/**/*.test.ts`)
 - [ ] **OR** N/A — no testable logic added (e.g., pure documentation, config-only changes)
-- [ ] `cargo nextest run --workspace` passes (Rust, 238+ tests)
-- [ ] `pnpm test` passes (Frontend, 180+ tests)
+- [ ] `cargo test` passes (from `src-tauri/`)
+- [ ] `pnpm test` passes (Frontend)
 
-## Platform Testing
+## Tested On
 
-- [ ] Linux ✓ (CI ubuntu-22.04)
-- [ ] macOS ✓ (CI macos-latest)
-- [ ] Windows ✓ (CI windows-latest)
+<!-- CI runs the Rust tests on Linux, macOS and Windows. Tick where you ran the app by hand. -->
 
----
-
-**No CI required:** If this is a doc-only or config-only change, you may check "N/A" on tests above. All other changes must pass the full test suite.
+- [ ] macOS
+- [ ] Windows
+- [ ] Linux

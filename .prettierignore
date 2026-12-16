@@ -1,0 +1,8 @@
+build
+.svelte-kit
+src-tauri
+static
+pnpm-lock.yaml
+# Prose and workflows are formatted by hand; keeps the reformat commit frontend-only.
+*.md
+.github

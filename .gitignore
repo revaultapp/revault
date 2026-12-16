@@ -1,43 +1,30 @@
-.claude
-.agents/
-.codex/
-CI_HARNESS_PLAYBOOK.md
-
 # Dependencies
 node_modules/
 
 # Build output
 /build
 /.svelte-kit
-/package
+vite.config.js.timestamp-*
 
 # Rust
 src-tauri/target/
+
+# pdfium dynamic library — fetched by scripts/fetch-pdfium.sh, bundled at build time.
+# The directory itself is tracked (via .gitkeep) so tauri-build's bundle.resources
+# existence check passes on a fresh checkout; only the fetched binary/licenses are ignored.
+src-tauri/resources/pdfium/*
+!src-tauri/resources/pdfium/.gitkeep
 
 # Environment
 .env
 .env.*
 !.env.example
 
-# IDE
-.DS_Store
-vite.config.js.timestamp-*
-vite.config.ts.timestamp-*
+# Editor and agent tooling
+.claude
+.agents/
+.codex/
 
 # OS
+.DS_Store
 Thumbs.db
-
-# Internal planning docs (not part of the public repo)
-app-gestion-optimizacion-imagenes-documentos.md
-estructura-profesional-proyecto-gestion-optimizacion-imagenes-documentos.md
-pencil-wireframe-prompts.md
-*.pen
-
-/static
-specs_images
-specs_video
-# pdfium dynamic library — fetched by scripts/fetch-pdfium.sh, bundled at build time.
-# The directory itself is tracked (via .gitkeep) so tauri-build's bundle.resources
-# existence check passes on a fresh checkout; only the fetched binary/licenses are ignored.
-src-tauri/resources/pdfium/*
-!src-tauri/resources/pdfium/.gitkeep

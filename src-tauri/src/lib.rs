@@ -1,5 +1,4 @@
 mod commands;
-mod core;
 
 use rayon::ThreadPoolBuilder;
 use std::thread;
@@ -47,7 +46,6 @@ pub fn run() {
             commands::gif::check_gifski,
             commands::gif::download_gifski,
             commands::privacy::read_metadata,
-            commands::privacy::strip_files,
             commands::privacy::strip_files_selective,
             commands::resize::resize_images,
             commands::scanner::scan_folder,

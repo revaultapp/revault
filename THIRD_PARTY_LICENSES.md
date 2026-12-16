@@ -91,7 +91,7 @@ https://kornel.ski/contact
 
 | Field       | Value |
 |-------------|-------|
-| Version     | Pinned static build (see `core/video.rs`) |
+| Version     | Pinned static build (see `src-tauri/core/src/tools/ffmpeg.rs`) |
 | Upstream    | https://ffmpeg.org |
 | License     | **GPL-2.0+** (libx264/libx265 enabled) |
 | Integration | Sidecar binary — invoked via `ffmpeg-sidecar` crate, never linked |

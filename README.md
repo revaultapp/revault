@@ -1,94 +1,94 @@
 <div align="center">
+  <!-- Theme-aware hero: replace the two sources with .github/assets/banner-dark.png and .github/assets/banner-light.png once they exist. -->
+  <picture>
+    <source srcset=".github/assets/banner.png" media="(prefers-color-scheme: dark)" />
+    <source srcset=".github/assets/banner.png" media="(prefers-color-scheme: light)" />
+    <img src=".github/assets/banner.png" alt="ReVault: optimize your photos and videos, 100% offline" width="820" />
+  </picture>
 
-<img src=".github/assets/banner.png" alt="ReVault — optimize your photos and videos, 100% offline" width="820" />
+  [![CI](https://img.shields.io/github/actions/workflow/status/revaultapp/revault/ci.yml?branch=main&label=CI&style=flat&colorA=000000&colorB=000000)](https://github.com/revaultapp/revault/actions/workflows/ci.yml)
+  [![License: MIT](https://img.shields.io/github/license/revaultapp/revault?style=flat&colorA=000000&colorB=000000)](LICENSE)
+  [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-000000?style=flat&colorA=000000&colorB=000000)](#download)
 
-![CI](https://img.shields.io/github/actions/workflow/status/revaultapp/revault/ci.yml?branch=main&style=flat)
-![License](https://img.shields.io/github/license/revaultapp/revault?style=flat)
-![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=flat)
-
-[Discussions](https://github.com/revaultapp/revault/discussions) · [Issues](https://github.com/revaultapp/revault/issues) · [Security](SECURITY.md)
-
+  <p>
+    <a href="https://github.com/revaultapp/revault/releases">Download</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href=".github/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/revaultapp/revault/issues">Issues</a>
+  </p>
 </div>
 
-<!-- demo GIF goes here (visual assets tier) -->
+<!--
+Screenshots to capture (none exist yet; the README is written to read well without them).
+Save as PNG in .github/assets/screenshots/, captured at the default 1250x820 window on a
+Retina display (2500x1640), sample files only (no real GPS, names or faces):
+  1. duplicates-dark.png   Duplicates, Similar mode, results with 2-3 groups and a ~% match badge
+  2. privacy-dark.png      Privacy, a photo selected with its GPS/device/date metadata visible
+  3. dashboard-dark.png    Dashboard with savings chart and recent activity filled in
+  4. optimize-dark.png     Optimize, a finished batch with the before/after slider
+  5. video-dark.png        Video, a clip loaded with preset, size estimate and trim range
+  6. pdf-dark.png          PDF tools, merge/split with a few files
+  7. settings-light.png    Settings in light theme (language, defaults, zero-telemetry note)
+  8. duplicates-light.png  Same as 1 in light theme
+Then put 1 (or a 1+2 side by side) under the "why" paragraph and the rest in a Screenshots
+section after Features.
+-->
 
-ReVault is an offline-first desktop app that compresses, converts, and cleans up your photos and videos — fast, private, and entirely on your machine.
+## ReVault
 
-## Privacy & Offline
+ReVault is an open-source desktop app that finds exact and near-duplicate photos and removes the location, camera and date metadata from a file before you send it to anyone. It also shrinks images, videos and PDFs. Everything runs on your own machine: no account, no server, no telemetry.
 
-- 100% local processing — images and video never leave your machine
-- No account, no server, no cloud
-- No telemetry, no tracking
-- Open source and auditable — all processing logic lives in `src-tauri/src/core/`
+### Why ReVault
+
+Most compressors stop at making files smaller. ReVault also finds the copies you don't need and lets you choose which private metadata leaves with a file, offline, in one app for macOS, Windows and Linux.
 
 ## Features
 
-- **Compress** — JPEG (mozjpeg), PNG (oxipng), WebP, AVIF, with quality control
-- **Convert** — HEIC (native decode), PNG, JPEG, WebP, with batch processing
-- **Resize** — batch image resize with anti-upscaling safeguards
-- **Duplicates** — find exact duplicates (SHA256) or perceptually similar images (pHash)
-- **Privacy** — strip EXIF, GPS, camera info, and metadata from images
-- **Video** — compress with CRF presets, privacy modes, MOV→MP4 remux, lossless trim
-- **GIF Export** — create animated GIFs from video clips via gifski
-- **PDF Tools** — strip metadata, compress streams, and merge/split PDFs
+- **Privacy** (JPEG, PNG, WebP and HEIC; the cleaned file is saved as a copy and the original is not touched)
+  - See the GPS location, device, capture date and author in a photo, then remove only what you choose: GPS, device, date, author, or all four. Author also removes captions, comments and the title, subject, keywords and author fields Windows adds in file Properties.
+  - Every strip also drops XMP, IPTC, JPEG comments, camera-maker JPEG blocks (which can hold serial numbers) and PNG text, which repeat the same data as free text. The orientation is kept, so rotated photos stay upright without re-encoding.
+  - If a file's Exif cannot be edited tag by tag, ReVault removes all of its metadata instead and writes back only the orientation.
+  - Embedded motion photos and HDR gain maps are removed too, since they carry their own Exif and GPS.
+  - Videos: a privacy mode (off, smart, GPS only, full) for compressed, trimmed and extracted-audio output.
+- **Duplicates:** Exact mode matches byte-identical files by SHA-256; Similar mode uses perceptual hashing to catch resized, recompressed or converted copies, with a match percentage. Scan several folders at once, see the space each group wastes, and move the copies you pick to the system trash.
+- **Images:** compress JPEG (mozjpeg), PNG (oxipng), WebP and AVIF with quality presets, convert between them, and batch resize with a warning before upscaling. Reads HEIC/HEIF (on macOS, and on Windows with Microsoft's HEVC Video Extensions), JPEG XL, TIFF and BMP. Results are new files next to the originals or in a folder you choose; existing files are never overwritten.
+- **Video:** compress with three presets and a size estimate (MOV can be remuxed to MP4), trim without re-encoding, extract audio to M4A or MP3, export a clip as an animated GIF (gifski).
+- **PDF:** optimize (strip metadata, recompress streams and embedded images), merge, split out page ranges, combine images into a PDF (fit, A4 or Letter), render pages to JPG or PNG at 150 or 300 DPI.
+- **App:** a dashboard of space saved, savings by file type and recent activity; English, Spanish, French, German and Brazilian Portuguese; light, dark or system theme, a default output folder and default presets; signed in-app updates that never interrupt a running job.
 
-## Installing
+## Download
 
-An unsigned build is normal for a small open-source project, not a red flag — the warnings below appear because the app isn't code-signed yet, not because it's unsafe. The source is fully auditable in this repo.
+> [!NOTE]
+> No release has been published yet. Until the first one, build from source with [CONTRIBUTING.md](.github/CONTRIBUTING.md#development-setup).
 
-Download the latest release for your platform and bypass the warning as follows:
+| Platform | Installer |
+| --- | --- |
+| macOS 13.1 (Ventura) or later | `.dmg` for Apple Silicon and Intel |
+| Windows 10 or 11, 64-bit | `.msi` or `-setup.exe` |
+| Linux, x86_64 | `.AppImage`, `.deb` or `.rpm` |
 
-- **macOS:** On first launch, macOS will block the app (Gatekeeper). Go to **System Settings → Privacy & Security** and click the **Open Anyway** button next to ReVault. Alternatively, remove the quarantine flag in Terminal:
+Installers go on the [Releases page](https://github.com/revaultapp/revault/releases). Early builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen warn on first launch.
+
+<details>
+<summary>Opening an unsigned build</summary>
+
+- **macOS:** open **System Settings → Privacy & Security** and click **Open Anyway** next to ReVault, or run:
   ```bash
   xattr -dr com.apple.quarantine /Applications/ReVault.app
   ```
+- **Windows:** when SmartScreen appears, click **More info → Run anyway**.
 
-- **Windows:** When SmartScreen appears, click **More info** → **Run anyway**.
+</details>
 
-Signed and notarized builds are planned for a future release.
+## Privacy
 
-Release builds also publish Tauri's signed updater artifacts and `latest.json` for
-the in-app update flow. The updater validates those artifacts with ReVault's
-embedded public updater key; it does not replace platform code signing.
-
-## Tech Stack
-
-- **Backend:** Rust
-- **Frontend:** Svelte 5 + TypeScript
-- **Framework:** [Tauri v2](https://v2.tauri.app/)
-- **Build:** Vite
-
-## Development
-
-### Prerequisites
-
-- [Rust](https://rustup.rs/) (latest stable)
-- [Node.js](https://nodejs.org/) (v20+)
-- [pnpm](https://pnpm.io/)
-- [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
-
-### Setup
-
-```bash
-pnpm install
-pnpm tauri dev
-```
-
-### Run Rust tests
-
-```bash
-cd src-tauri
-cargo test
-```
+Images, videos and PDFs are processed on your machine and never uploaded, and there is no account, analytics, crash reporting or usage ping. ReVault makes only two kinds of network request: the update check, which fetches `latest.json` from this repository's GitHub releases and verifies each update against the public key built into the app; and the one-time ffmpeg or gifski download you start from the Video page, from a fixed URL whose SHA-256 is pinned in the source, so a mismatch installs nothing. Neither sends file contents, file names or usage data ([why](ARCHITECTURE.md#offline-only-zero-telemetry)).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, fixes and translations are welcome. To build from source, follow [CONTRIBUTING.md](.github/CONTRIBUTING.md), which also lists the checks CI runs; [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is laid out.
 
 ## Security
 
-Please report vulnerabilities privately rather than opening a public issue — see [SECURITY.md](SECURITY.md).
+Please report vulnerabilities privately, as described in [SECURITY.md](.github/SECURITY.md), not in a public issue.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Bundled and downloaded third-party components (pdfium, ffmpeg, gifski and others) keep their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
