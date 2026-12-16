@@ -13,16 +13,29 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "webp", "heic", "heif", "tiff", "tif", "bmp", "gif", "avif", "jxl",
 ];
 
-/// Caps applied before decoding any user-supplied image buffer, to prevent
-/// decompression-bomb OOM (a crafted header declaring huge dimensions).
+/// Largest output side for resize targets and PDF page renders (mirrored as
+/// MAX_DIMENSION in stores/resize.ts). Not a decode limit.
 pub const MAX_IMAGE_DIMENSION: u32 = 8192;
-pub const MAX_IMAGE_ALLOC: u64 = 256 * 1024 * 1024;
+
+/// Pixel budget for every decode path (mozjpeg, image crate, HEIC, JXL):
+/// fits a 102 MP Fuji GFX100 photo, refuses a crafted 60000x60000 header
+/// before any pixel buffer is allocated.
+pub const MAX_DECODE_PIXELS: u64 = 120_000_000;
+
+pub fn check_decode_budget(width: u32, height: u32) -> Result<(), String> {
+    if width as u64 * height as u64 > MAX_DECODE_PIXELS {
+        return Err(format!(
+            "image {width}x{height} exceeds the {} MP decode limit",
+            MAX_DECODE_PIXELS / 1_000_000
+        ));
+    }
+    Ok(())
+}
 
 pub fn decode_limits() -> image::Limits {
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
-    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
-    limits.max_alloc = Some(MAX_IMAGE_ALLOC);
+    // 8 bytes/pixel: a 16-bit RGBA PNG/TIFF at the full pixel budget.
+    limits.max_alloc = Some(MAX_DECODE_PIXELS * 8);
     limits
 }
 
@@ -53,22 +66,12 @@ pub fn ext_lowercase(path: &str) -> Option<String> {
         .map(|e| e.to_lowercase())
 }
 
-fn check_jxl_dimensions(width: u32, height: u32) -> Result<(), Box<dyn std::error::Error>> {
-    if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
-        return Err(format!(
-            "JXL dimensions {width}x{height} exceed maximum {MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}"
-        )
-        .into());
-    }
-    Ok(())
-}
-
 fn decode_jxl(path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
     let data = read_file_mmap_or_default(path)?;
     let image = jxl_oxide::JxlImage::builder()
         .read(std::io::Cursor::new(&data))
         .map_err(|e| e.to_string())?;
-    check_jxl_dimensions(image.width(), image.height())?;
+    check_decode_budget(image.width(), image.height())?;
     let render = image.render_frame(0).map_err(|e| e.to_string())?;
     let fb = render.image_all_channels();
     let (w, h, ch) = (fb.width(), fb.height(), fb.channels());
@@ -132,6 +135,9 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
             let mut decoder = reader.into_decoder()?;
+            // from_decoder does not enforce max_alloc, so check the header here.
+            let (w, h) = decoder.dimensions();
+            check_decode_budget(w, h)?;
             let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
             let mut img = DynamicImage::from_decoder(decoder)?;
             img.apply_orientation(orientation);
@@ -284,25 +290,52 @@ mod tests {
     }
 
     #[test]
-    fn jxl_dimension_check_rejects_oversized_width() {
-        let err = check_jxl_dimensions(9000, 100).unwrap_err();
-        assert!(
-            err.to_string().contains("exceed maximum"),
-            "expected 'exceed maximum' in: {err}"
-        );
+    fn decode_budget_accepts_100mp_photos_and_refuses_bomb_headers() {
+        assert!(check_decode_budget(12_288, 8_192).is_ok()); // Fuji GFX100, 102 MP
+        assert!(check_decode_budget(9000, 2).is_ok());
+        assert!(check_decode_budget(60_000, 60_000).is_err());
+        assert!(check_decode_budget(u32::MAX, u32::MAX).is_err());
     }
 
     #[test]
-    fn jxl_dimension_check_rejects_oversized_height() {
-        let err = check_jxl_dimensions(100, 100_000).unwrap_err();
-        assert!(
-            err.to_string().contains("exceed maximum"),
-            "expected 'exceed maximum' in: {err}"
-        );
+    fn png_wider_than_8192_px_decodes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wide.png");
+        image::RgbImage::new(9000, 2).save(&path).unwrap();
+        let img = open_image(path.to_str().unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), (9000, 2));
     }
 
     #[test]
-    fn jxl_dimension_check_accepts_boundary() {
-        assert!(check_jxl_dimensions(MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION).is_ok());
+    fn png_bomb_header_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bomb.png");
+        image::RgbImage::new(16, 16).save(&path).unwrap();
+        // Rewrite IHDR to 60000x60000 and fix its CRC so only the budget refuses it.
+        let mut data = fs::read(&path).unwrap();
+        data[16..24].copy_from_slice(&[0, 0, 0xEA, 0x60, 0, 0, 0xEA, 0x60]);
+        let crc = !data[12..29].iter().fold(!0u32, |mut c, &b| {
+            c ^= b as u32;
+            for _ in 0..8 {
+                c = (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg());
+            }
+            c
+        });
+        data[29..33].copy_from_slice(&crc.to_be_bytes());
+        fs::write(&path, data).unwrap();
+        let err = open_image(path.to_str().unwrap()).unwrap_err();
+        assert!(err.to_string().contains("decode limit"), "got: {err}");
+    }
+
+    #[test]
+    fn exif_rotated_jpeg_taller_than_8192_px_decodes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("portrait.jpg");
+        image::RgbImage::new(9000, 2).save(&path).unwrap();
+        let mut md = little_exif::metadata::Metadata::new();
+        md.set_tag(little_exif::exif_tag::ExifTag::Orientation(vec![6u16]));
+        md.write_to_file(&path).unwrap();
+        let img = open_image(path.to_str().unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), (2, 9000));
     }
 }

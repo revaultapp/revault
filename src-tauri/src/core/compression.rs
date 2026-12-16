@@ -9,8 +9,8 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use crate::core::image_io::{
-    checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase, open_image,
-    read_file_mmap_or_default, write_preserving_timestamps, MAX_IMAGE_ALLOC,
+    check_decode_budget, checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase,
+    open_image, read_file_mmap_or_default, write_preserving_timestamps,
 };
 
 #[derive(Serialize)]
@@ -253,12 +253,7 @@ fn decode_input_rgb(
         }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let dinfo = mozjpeg::Decompress::with_markers(mozjpeg::ALL_MARKERS).from_mem(&input)?;
-            // Decompression-bomb cap on the RGB buffer, like decode_limits()'s
-            // max_alloc. Not a per-side cap: 45+ MP camera photos and phone
-            // panoramas exceed 8192 px on one side and must still compress.
-            if dinfo.width() as u64 * dinfo.height() as u64 * 3 > MAX_IMAGE_ALLOC {
-                return Err("image too large to decode".into());
-            }
+            check_decode_budget(dinfo.width() as u32, dinfo.height() as u32)?;
             let mut rgb = dinfo.rgb()?;
             let w = rgb.width();
             let h = rgb.height();
@@ -791,6 +786,8 @@ pub(crate) fn compress_jpeg_data(
     let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
     reader.limits(decode_limits());
     let decoder = reader.into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    check_decode_budget(w, h)?;
     let gray = match decoder.original_color_type() {
         image::ExtendedColorType::L8 => true,
         image::ExtendedColorType::Rgb8 => false,
@@ -804,8 +801,9 @@ pub(crate) fn compress_jpeg_data(
         let h = img.height();
         if w > 1920 || h > 1920 {
             let scale = 1920.0 / w.max(h) as f32;
-            let nw = (w as f32 * scale) as u32;
-            let nh = (h as f32 * scale) as u32;
+            // max(1): a panorama-thin strip must not round to a zero-height image.
+            let nw = ((w as f32 * scale) as u32).max(1);
+            let nh = ((h as f32 * scale) as u32).max(1);
             img.resize(nw, nh, image::imageops::FilterType::Lanczos3)
         } else {
             img
@@ -899,18 +897,30 @@ mod tests {
     }
 
     #[test]
-    fn compress_jpeg_data_rejects_oversized_dimensions() {
+    fn compress_jpeg_data_rejects_decompression_bomb_header() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("huge.jpg");
+        let path = dir.path().join("bomb.jpg");
+        create_test_jpeg(path.to_str().unwrap(), 16, 16, 90.0);
+        let mut data = fs::read(&path).unwrap();
+        let sof = data
+            .windows(2)
+            .position(|w| w[0] == 0xFF && matches!(w[1], 0xC0 | 0xC2))
+            .unwrap();
+        data[sof + 5..sof + 9].copy_from_slice(&[0xEA, 0x60, 0xEA, 0x60]);
+
+        let err = compress_jpeg_data(&data, 78.0).unwrap_err();
+        assert!(err.to_string().contains("decode limit"), "got: {err}");
+    }
+
+    #[test]
+    fn compress_jpeg_data_downsamples_sides_over_8192_px() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wide.jpg");
         create_test_jpeg(path.to_str().unwrap(), 9000, 4, 90.0);
         let data = fs::read(&path).unwrap();
 
-        let err = compress_jpeg_data(&data, 78.0).unwrap_err();
-        assert!(
-            err.to_string().to_lowercase().contains("limit")
-                || err.to_string().to_lowercase().contains("dimension"),
-            "expected a limits error, got: {err}"
-        );
+        let (_, w, h) = compress_jpeg_data(&data, 78.0).unwrap();
+        assert_eq!((w, h), (1920, 1));
     }
 
     #[test]

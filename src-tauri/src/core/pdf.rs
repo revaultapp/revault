@@ -1,6 +1,6 @@
 use crate::core::image_io::{
-    checked_size, decode_limits, ext_lowercase, open_image, write_preserving_timestamps,
-    MAX_IMAGE_DIMENSION,
+    check_decode_budget, checked_size, decode_limits, ext_lowercase, open_image,
+    write_preserving_timestamps,
 };
 use crate::core::paths::resolve_output_dir;
 use image::metadata::Orientation;
@@ -513,6 +513,8 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     reader.limits(decode_limits());
     let format = reader.format();
     let mut decoder = reader.into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    check_decode_budget(w, h)?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
 
     // Zero-recompression fast path: an 8-bit RGB/gray JPEG that needs no
@@ -520,22 +522,19 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     // CMYK JPEGs must go through decode: raw passthrough would render them
     // sideways (the placement matrix never sees EXIF) or with inverted colors.
     if format == Some(ImageFormat::Jpeg) && orientation == Orientation::NoTransforms {
-        let (w, h) = decoder.dimensions();
-        if w <= MAX_IMAGE_DIMENSION && h <= MAX_IMAGE_DIMENSION {
-            let color_space = match decoder.original_color_type() {
-                ExtendedColorType::Rgb8 => Some("DeviceRGB"),
-                ExtendedColorType::L8 => Some("DeviceGray"),
-                _ => None,
-            };
-            if let Some(color_space) = color_space {
-                return Ok(PdfPageImage {
-                    bytes: std::fs::read(path)?,
-                    width: w,
-                    height: h,
-                    color_space,
-                    is_jpeg: true,
-                });
-            }
+        let color_space = match decoder.original_color_type() {
+            ExtendedColorType::Rgb8 => Some("DeviceRGB"),
+            ExtendedColorType::L8 => Some("DeviceGray"),
+            _ => None,
+        };
+        if let Some(color_space) = color_space {
+            return Ok(PdfPageImage {
+                bytes: std::fs::read(path)?,
+                width: w,
+                height: h,
+                color_space,
+                is_jpeg: true,
+            });
         }
     }
 

@@ -50,7 +50,7 @@ mod platform {
         let bits_per_pixel = cg_image.bits_per_pixel();
         let bytes_per_pixel = bits_per_pixel / 8;
 
-        crate::core::heic::check_dimensions(width, height)?;
+        crate::core::image_io::check_decode_budget(width, height)?;
 
         if width == 0 || height == 0 {
             return Err("image has zero width or height".into());
@@ -163,7 +163,7 @@ mod platform {
             let (mut width, mut height) = (0u32, 0u32);
             converted.GetSize(&mut width, &mut height)?;
 
-            crate::core::heic::check_dimensions(width, height)?;
+            crate::core::image_io::check_decode_budget(width, height)?;
 
             let stride = width * 3;
             let buf_size = (stride * height) as usize;
@@ -186,48 +186,4 @@ mod platform {
 
 pub fn decode_heic(input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
     platform::decode(input_path)
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) const HEIC_MAX_DIMENSION: u32 = 8192;
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) fn check_dimensions(width: u32, height: u32) -> Result<(), Box<dyn std::error::Error>> {
-    if width > HEIC_MAX_DIMENSION || height > HEIC_MAX_DIMENSION {
-        return Err(format!(
-            "HEIC dimensions {}x{} exceed maximum {}x{}",
-            width, height, HEIC_MAX_DIMENSION, HEIC_MAX_DIMENSION
-        )
-        .into());
-    }
-    Ok(())
-}
-
-#[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dimension_check_rejects_oversized_width() {
-        let err = check_dimensions(9000, 100).unwrap_err();
-        assert!(
-            err.to_string().contains("exceed maximum"),
-            "expected 'exceed maximum' in: {err}"
-        );
-    }
-
-    #[test]
-    fn dimension_check_rejects_oversized_height() {
-        let err = check_dimensions(100, 100_000).unwrap_err();
-        assert!(
-            err.to_string().contains("exceed maximum"),
-            "expected 'exceed maximum' in: {err}"
-        );
-    }
-
-    #[test]
-    fn dimension_check_accepts_boundary() {
-        assert!(check_dimensions(8192, 8192).is_ok());
-        assert!(check_dimensions(1, 1).is_ok());
-    }
 }
