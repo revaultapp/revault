@@ -6,9 +6,9 @@
 ## Context
 
 JPEG XL compresses well, and some cameras and phones produce it. But output
-is only useful if users can open it: at the time of this decision, browsers
-did not display JPEG XL by default and many viewers and upload forms reject
-it.
+is only useful if users can open it: at the time of this decision, Safari
+displayed JPEG XL but Chrome and Firefox did not by default, and many viewers
+and upload forms reject it.
 
 ## Decision
 
@@ -22,4 +22,4 @@ it.
 
 - No JXL encoder dependency.
 - Users never get a file they cannot open or share.
-- Revisit when JPEG XL display is on by default in major browsers.
+- Revisit when Chrome displays JPEG XL by default.

@@ -41,7 +41,8 @@ blocking thread (`spawn_blocking`) and return the result; anything that needs
 `tauri::` (resource paths, events, app handle) stays in the command.
 
 **Frontend boundary.** Only `src/lib/ipc/` imports `@tauri-apps/*`;
-`ipc/boundary.test.ts` fails the test run if any other source file does.
+`ipc/boundary.test.ts` fails the test run if any other non-test source file
+does (tests may mock `@tauri-apps/*` directly).
 `ui/`, `shell/` and `shared/` do not import from `features/`.
 Imports use the `#lib/*` alias (`package.json` `imports`).
 
