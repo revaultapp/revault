@@ -194,16 +194,17 @@
       showToastMessage(t("privacy.selectAtLeastOneCategory"));
       return;
     }
+    // Already-stripped files are re-run too, so pick from the snapshot before any status change.
+    const toStrip = currentFiles.filter((f) => f.status === "done" || f.status === "scanned" || f.status === "pending");
+    if (toStrip.length === 0) return;
+    const allPaths = new Set(toStrip.map((f) => f.path));
     isProcessing.set(true);
     files.update((all) =>
-      all.map((f) => f.status === "done" ? { ...f, status: "scanned" as const } : f)
+      all.map((f) => allPaths.has(f.path) ? { ...f, status: "stripping" as const } : f)
     );
     try {
-      const toStrip = currentFiles.filter((f) => f.status === "scanned" || f.status === "pending");
-      if (toStrip.length === 0) return;
-      const allPaths = toStrip.map((f) => f.path);
       const results = await invoke<StripResult[]>("strip_files_selective", {
-        paths: allPaths,
+        paths: [...allPaths],
         outputDir: $resolvedOutputDir,
         stripGps: opts.gps,
         stripDevice: opts.device,
@@ -216,7 +217,7 @@
       files.update((all) =>
         all.map((f) => {
           const r = resultMap.get(f.path);
-          if (!r) return f;
+          if (!r) return allPaths.has(f.path) ? { ...f, status: "error" as const, error: t("privacy.noResultError") } : f;
           if (r.error) return { ...f, status: "error" as const, error: r.error };
           successCount++;
           if (f.gps && opts.gps) gpsStrippedCount++;
