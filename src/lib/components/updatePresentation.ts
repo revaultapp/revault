@@ -2,7 +2,7 @@ import type {
   UpdateErrorOperation,
   UpdateProgress,
   UpdateStatus,
-} from "$lib/stores/updates";
+} from "#lib/stores/updates.ts";
 
 export function shouldShowUpdateDialog(
   status: UpdateStatus,

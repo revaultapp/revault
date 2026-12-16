@@ -15,11 +15,11 @@
   import DropZone from "./DropZone.svelte";
   import Button from "./Button.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { browseOutputDir, formatBytes, runWithConcurrency } from "$lib/utils";
-  import { activity } from "$lib/stores/activity";
-  import { history } from "$lib/stores/history";
-  import { savings } from "$lib/stores/savings";
-  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "$lib/types";
+  import { browseOutputDir, formatBytes, runWithConcurrency } from "#lib/utils.ts";
+  import { activity } from "#lib/stores/activity.ts";
+  import { history } from "#lib/stores/history.ts";
+  import { savings } from "#lib/stores/savings.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/types.ts";
   import {
     files, isProcessing, summary, outputDir, stripMetadata, compressStreams,
     compressImages,
@@ -34,8 +34,8 @@
     p2iFile, isRasterizing, p2iResults, p2iError, p2iProgress, p2iFormat, p2iDpi,
     setP2iFile, clearP2i, pdfToImages, cancelPdfToImages,
     type PdfPagesMode, type PdfRasterFormat, type PdfRasterDpi,
-  } from "$lib/stores/pdf";
-  import { t } from "$lib/stores/locale.svelte";
+  } from "#lib/stores/pdf.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let showToast = $state(false);
   let toastMessage = $state("");

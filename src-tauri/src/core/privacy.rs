@@ -540,7 +540,7 @@ pub fn strip_metadata_selective(
     crate::core::paths::validate_input_path(input, false)?;
     supported_strip_extension(input)?;
     let original_size = checked_size(input)?;
-    let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(input)?);
+    let mtime = fs::metadata(input)?.modified()?;
 
     fs::copy(input, output)?;
 
@@ -594,7 +594,7 @@ pub fn strip_metadata_selective(
         }
     }
 
-    filetime::set_file_mtime(output, mtime)?;
+    crate::core::image_io::set_mtime(output, mtime)?;
     let stripped_size = fs::metadata(output)?.len();
 
     Ok(StripResult::ok(input, output, original_size, stripped_size))
@@ -636,7 +636,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
         .map_err(|e| -> Box<dyn Error> { e.into() })?;
     let file_path = Path::new(path);
 
-    let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(file_path)?);
+    let mtime = fs::metadata(file_path)?.modified()?;
 
     match Metadata::new_from_path(file_path) {
         Ok(mut metadata) => {
@@ -658,7 +658,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
     // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
     drop_xmp_in_place(path)?;
 
-    filetime::set_file_mtime(path, mtime)?;
+    crate::core::image_io::set_mtime(path, mtime)?;
 
     Ok(())
 }

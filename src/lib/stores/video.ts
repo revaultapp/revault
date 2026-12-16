@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { activity } from "./activity";
 import { savings } from "./savings";
 import { history } from "./history";
-import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault, withListener } from "$lib/utils";
+import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault, withListener } from "#lib/utils.ts";
 import {
   defaultOutputDir,
   defaultVideoPreset,

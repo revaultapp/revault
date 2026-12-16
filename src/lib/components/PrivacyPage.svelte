@@ -9,16 +9,16 @@
   import ToolShell from "./ToolShell.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { runWithConcurrency, browseOutputDir } from "$lib/utils";
-  import { activity } from "$lib/stores/activity";
-  import { history } from "$lib/stores/history";
+  import { runWithConcurrency, browseOutputDir } from "#lib/utils.ts";
+  import { activity } from "#lib/stores/activity.ts";
+  import { history } from "#lib/stores/history.ts";
   import {
     files, isProcessing, summary, outputDir, resolvedOutputDir,
     stripGps, stripDevice, stripDatetime, stripAuthor,
     addFiles, removeFile, clearFiles,
     type PrivacyFile,
-  } from "$lib/stores/privacy";
-  import { t } from "$lib/stores/locale.svelte";
+  } from "#lib/stores/privacy.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   const PRIVACY_SUPPORTED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif"] as const;
   const PRIVACY_SUPPORTED_RE = /\.(jpe?g|png|webp|heic|heif)$/i;

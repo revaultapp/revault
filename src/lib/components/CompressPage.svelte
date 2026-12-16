@@ -7,8 +7,8 @@
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { formatBytes, browseOutputDir } from "$lib/utils";
-  import { animatedNumber } from "$lib/motion";
+  import { formatBytes, browseOutputDir } from "#lib/utils.ts";
+  import { animatedNumber } from "#lib/motion.ts";
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import {
     files, qualityPreset, format, outputDir, resolvedOutputDir, isCompressing, isEstimating, summary,
@@ -16,12 +16,12 @@
     addFiles, removeFile, clearFiles,
     type QualityPreset, type OutputFormat, type CompressFile,
     type SavingsEstimate,
-  } from "$lib/stores/compress";
-  import { savings } from "$lib/stores/savings";
-  import { activity } from "$lib/stores/activity";
-  import { history } from "$lib/stores/history";
-  import { IMAGE_EXTENSIONS } from "$lib/types";
-  import { t } from "$lib/stores/locale.svelte";
+  } from "#lib/stores/compress.ts";
+  import { savings } from "#lib/stores/savings.ts";
+  import { activity } from "#lib/stores/activity.ts";
+  import { history } from "#lib/stores/history.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/types.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let targetPct = $derived(
     $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100

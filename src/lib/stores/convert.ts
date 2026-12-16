@@ -1,6 +1,6 @@
 import { writable, derived } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
-import type { BaseFile } from "$lib/types";
+import type { BaseFile } from "#lib/types.ts";
 import { defaultOutputDir } from "./settings";
 
 export type FileStatus = "pending" | "converting" | "done" | "error";

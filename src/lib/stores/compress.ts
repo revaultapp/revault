@@ -1,7 +1,7 @@
 import { writable, derived } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
-import type { BaseFile } from "$lib/types";
-import { isBoolean, isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "$lib/utils";
+import type { BaseFile } from "#lib/types.ts";
+import { isBoolean, isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/utils.ts";
 import { defaultOutputDir, defaultImagePreset, isQualityPreset } from "./settings";
 
 export type FileStatus = "pending" | "compressing" | "done" | "error";

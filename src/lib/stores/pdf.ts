@@ -2,8 +2,8 @@ import { writable, derived, get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import { activity } from "./activity";
 import { savings } from "./savings";
-import type { BaseFile } from "$lib/types";
-import { addUniqueByPath, isBoolean, isStringOrNull, moveByPath, oneOf, persisted, removeByPath, withListener } from "$lib/utils";
+import type { BaseFile } from "#lib/types.ts";
+import { addUniqueByPath, isBoolean, isStringOrNull, moveByPath, oneOf, persisted, removeByPath, withListener } from "#lib/utils.ts";
 import { defaultOutputDir } from "./settings";
 
 export type PdfStatus = "pending" | "processing" | "done" | "error";

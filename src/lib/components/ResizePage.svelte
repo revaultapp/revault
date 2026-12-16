@@ -5,16 +5,16 @@
   import ToolShell from "./ToolShell.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
-  import { browseOutputDir, formatBytes } from "$lib/utils";
-  import { stripGps, qualityPreset } from "$lib/stores/compress";
-  import { IMAGE_EXTENSIONS } from "$lib/types";
-  import { t } from "$lib/stores/locale.svelte";
+  import { browseOutputDir, formatBytes } from "#lib/utils.ts";
+  import { stripGps, qualityPreset } from "#lib/stores/compress.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/types.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
   import {
     files, isResizing, outputDir, resolvedOutputDir, resizeMode, width, height, summary,
     upscaleWarning, upscaleCount,
     addFiles, removeFile, clearFiles, willUpscale, isValidDimension, MAX_DIMENSION,
     type ResizeMode,
-  } from "$lib/stores/resize";
+  } from "#lib/stores/resize.ts";
 
   type Preset = { label: string; w: number; h: number };
   type PresetGroup = { group: string; presets: Preset[] };

@@ -4,13 +4,13 @@
     DashboardIcon, OptimizeIcon, DuplicatesIcon,
     PrivacyIcon, VideoIcon, PdfIcon,
     SettingsIcon, SavedIcon
-  } from "$lib/components/icons";
+  } from "#lib/components/icons/index.ts";
   import { Tween, Spring, prefersReducedMotion } from 'svelte/motion';
   import { tick } from 'svelte';
-  import { activePage } from "$lib/stores/nav";
-  import { savings } from "$lib/stores/savings";
-  import { formatBytes } from "$lib/utils";
-  import { t } from "$lib/stores/locale.svelte";
+  import { activePage } from "#lib/stores/nav.ts";
+  import { savings } from "#lib/stores/savings.ts";
+  import { formatBytes } from "#lib/utils.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   type IconComponent = Component<{ size?: number; strokeWidth?: number; class?: string }>;
   type NavItem = { icon: IconComponent; id: string; label: string };

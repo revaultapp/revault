@@ -2,15 +2,15 @@
   import { tick } from "svelte";
   import type { LucideIcon } from "@lucide/svelte";
   import { ArrowDownToLine, RefreshCw, RotateCcw } from "@lucide/svelte";
-  import { theme } from "$lib/stores/theme";
-  import type { Theme } from "$lib/stores/theme";
-  import { defaultOutputDir, defaultImagePreset, defaultVideoPreset, defaultVideoPrivacy } from "$lib/stores/settings";
-  import type { QualityPreset } from "$lib/stores/compress";
-  import type { VideoPreset, PrivacyMode } from "$lib/stores/video";
-  import { browseOutputDir, formatBytes } from "$lib/utils";
-  import { getLocale, setLocale, t } from "$lib/stores/locale.svelte";
-  import { updates } from "$lib/stores/updates";
-  import type { Locale } from "$lib/i18n";
+  import { theme } from "#lib/stores/theme.ts";
+  import type { Theme } from "#lib/stores/theme.ts";
+  import { defaultOutputDir, defaultImagePreset, defaultVideoPreset, defaultVideoPrivacy } from "#lib/stores/settings.ts";
+  import type { QualityPreset } from "#lib/stores/compress.ts";
+  import type { VideoPreset, PrivacyMode } from "#lib/stores/video.ts";
+  import { browseOutputDir, formatBytes } from "#lib/utils.ts";
+  import { getLocale, setLocale, t } from "#lib/stores/locale.svelte.ts";
+  import { updates } from "#lib/stores/updates.ts";
+  import type { Locale } from "#lib/i18n/index.ts";
   import {
     AppearanceDarkIcon,
     AppearanceLightIcon,
@@ -20,8 +20,8 @@
     OutputFolderIcon,
     ResetIcon,
     VideoDefaultsIcon,
-  } from "$lib/components/settings-icons";
-  import { PrivacyIcon } from "$lib/components/icons";
+  } from "#lib/components/settings-icons/index.ts";
+  import { PrivacyIcon } from "#lib/components/icons/index.ts";
   import SegmentedControl from "./SegmentedControl.svelte";
   import Button from "./Button.svelte";
 

@@ -3,14 +3,14 @@
   import { isTauri } from "@tauri-apps/api/core";
   import "@fontsource-variable/plus-jakarta-sans";
   import "../app.css";
-  import { updates } from "$lib/stores/updates";
-  import Sidebar from "$lib/components/Sidebar.svelte";
-  import TopBar from "$lib/components/TopBar.svelte";
-  import UpdateDialog from "$lib/components/UpdateDialog.svelte";
-  import WindowControls from "$lib/components/WindowControls.svelte";
-  import { scheduleStartupUpdateCheck } from "$lib/components/startUpdateCheck";
-  import { tauriUpdateAdapter } from "$lib/components/tauriUpdateAdapter";
-  import { t } from "$lib/stores/locale.svelte";
+  import { updates } from "#lib/stores/updates.ts";
+  import Sidebar from "#lib/components/Sidebar.svelte";
+  import TopBar from "#lib/components/TopBar.svelte";
+  import UpdateDialog from "#lib/components/UpdateDialog.svelte";
+  import WindowControls from "#lib/components/WindowControls.svelte";
+  import { scheduleStartupUpdateCheck } from "#lib/components/startUpdateCheck.ts";
+  import { tauriUpdateAdapter } from "#lib/components/tauriUpdateAdapter.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let { children } = $props();
 

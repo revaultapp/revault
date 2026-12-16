@@ -3,7 +3,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 import PrivacyPage from "./PrivacyPage.svelte";
-import { files } from "$lib/stores/privacy";
+import { files } from "#lib/stores/privacy.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));

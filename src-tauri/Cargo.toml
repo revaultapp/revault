@@ -29,8 +29,7 @@ oxipng = { version = "10", features = ["zopfli", "parallel"] }
 webp = "0.3"
 ravif = "0.13"
 jxl-oxide = "0.12"
-filetime = "0.2"
-base64 = "0.22"
+base64 = { version = "0.23", default-features = false, features = ["std"] }
 fast_image_resize = { version = "6", features = ["image"] }
 kamadak-exif = "0.6"
 img-parts = "0.4"
@@ -42,7 +41,7 @@ rayon = "1.11"
 memmap2 = "0.9"
 trash = "5"
 ffmpeg-sidecar = "2.5"
-dirs = "6"
+dirs = "7"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 flate2 = "1"

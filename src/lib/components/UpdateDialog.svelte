@@ -1,9 +1,9 @@
 <script lang="ts">
   import { ArrowDownToLine, Clock3, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { formatBytes } from "$lib/utils";
-  import { t } from "$lib/stores/locale.svelte";
-  import { updates } from "$lib/stores/updates";
+  import { formatBytes } from "#lib/utils.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
+  import { updates } from "#lib/stores/updates.ts";
   import Button from "./Button.svelte";
   import { progressPercent, shouldShowUpdateDialog } from "./updatePresentation";
 

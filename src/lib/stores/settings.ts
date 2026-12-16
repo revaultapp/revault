@@ -1,4 +1,4 @@
-import { persisted } from "$lib/utils";
+import { persisted } from "#lib/utils.ts";
 import type { QualityPreset } from "./compress";
 import type { VideoPreset, PrivacyMode } from "./video";
 
@@ -24,7 +24,7 @@ export const defaultOutputDir = persisted<string | null>(
 // Global processing defaults. null = "remember last use" (the pre-existing
 // per-tool behavior). Non-null values seed each tool's store at init AND
 // propagate to it live on every later change — see persistedWithGlobalDefault
-// in $lib/utils for the exact semantics.
+// in #lib/utils for the exact semantics.
 export const defaultImagePreset = persisted<QualityPreset | null>(
   "settings-default-image-preset",
   null,

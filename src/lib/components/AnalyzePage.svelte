@@ -11,10 +11,10 @@
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { type DuplicateGroup, duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode, wastedBytes } from "$lib/stores/dedupe";
-  import { formatBytes, runWithConcurrency } from "$lib/utils";
-  import { activity } from "$lib/stores/activity";
-  import { t } from "$lib/stores/locale.svelte";
+  import { type DuplicateGroup, duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode, wastedBytes } from "#lib/stores/dedupe.ts";
+  import { formatBytes, runWithConcurrency } from "#lib/utils.ts";
+  import { activity } from "#lib/stores/activity.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let modeSegments = $derived([
     { id: "exact", label: t("analyze.modeExact") },
