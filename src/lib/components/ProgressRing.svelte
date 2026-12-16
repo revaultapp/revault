@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
-  import { CheckCircle } from '@lucide/svelte';
-  import { prefersReducedMotion } from 'svelte/motion';
-  import { untrack } from 'svelte';
+  import { scale } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
+  import { CheckCircle } from "@lucide/svelte";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { untrack } from "svelte";
 
   interface Props {
     targetPct: number;
@@ -63,8 +63,12 @@
     <svg width="180" height="180" viewBox="0 0 120 120">
       <circle cx="60" cy="60" r="54" fill="none" stroke="var(--navy-bg)" stroke-width="6" />
       <circle
-        cx="60" cy="60" r="54" fill="none"
-        stroke="var(--accent)" stroke-width="6"
+        cx="60"
+        cy="60"
+        r="54"
+        fill="none"
+        stroke="var(--accent)"
+        stroke-width="6"
         stroke-linecap="round"
         stroke-dasharray={circumference}
         stroke-dashoffset={offset}
@@ -76,7 +80,11 @@
       {#if isComplete}
         <span
           class="check-icon"
-          in:scale={{ duration: prefersReducedMotion.current ? 0 : 300, start: 0.6, easing: cubicOut }}
+          in:scale={{
+            duration: prefersReducedMotion.current ? 0 : 300,
+            start: 0.6,
+            easing: cubicOut,
+          }}
         >
           <CheckCircle size={42} strokeWidth={1.5} color="var(--accent)" />
         </span>
@@ -119,8 +127,13 @@
   }
 
   @keyframes glow-pulse {
-    0%, 100% { filter: drop-shadow(0 0 8px rgba(16, 216, 122, 0.2)); }
-    50% { filter: drop-shadow(0 0 16px rgba(16, 216, 122, 0.45)); }
+    0%,
+    100% {
+      filter: drop-shadow(0 0 8px rgba(16, 216, 122, 0.2));
+    }
+    50% {
+      filter: drop-shadow(0 0 16px rgba(16, 216, 122, 0.45));
+    }
   }
 
   .circle-wrap.complete svg {
@@ -128,14 +141,26 @@
   }
 
   @keyframes completion-burst {
-    0%   { transform: scale(1);    filter: drop-shadow(0 0 8px  rgba(16, 216, 122, 0.2)); }
-    40%  { transform: scale(1.06); filter: drop-shadow(0 0 20px rgba(16, 216, 122, 0.6)); }
-    70%  { transform: scale(1.03); filter: drop-shadow(0 0 14px rgba(16, 216, 122, 0.4)); }
-    100% { transform: scale(1);    filter: drop-shadow(0 0 10px rgba(16, 216, 122, 0.25)); }
+    0% {
+      transform: scale(1);
+      filter: drop-shadow(0 0 8px rgba(16, 216, 122, 0.2));
+    }
+    40% {
+      transform: scale(1.06);
+      filter: drop-shadow(0 0 20px rgba(16, 216, 122, 0.6));
+    }
+    70% {
+      transform: scale(1.03);
+      filter: drop-shadow(0 0 14px rgba(16, 216, 122, 0.4));
+    }
+    100% {
+      transform: scale(1);
+      filter: drop-shadow(0 0 10px rgba(16, 216, 122, 0.25));
+    }
   }
 
   .circle-wrap.complete::after {
-    content: '';
+    content: "";
     position: absolute;
     width: 180px;
     height: 180px;
@@ -146,8 +171,14 @@
   }
 
   @keyframes ring-fade-out {
-    0%   { transform: scale(1);    opacity: 0.7; }
-    100% { transform: scale(1.35); opacity: 0;   }
+    0% {
+      transform: scale(1);
+      opacity: 0.7;
+    }
+    100% {
+      transform: scale(1.35);
+      opacity: 0;
+    }
   }
 
   .check-icon {
@@ -157,8 +188,13 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .circle-wrap.complete svg { animation: none; }
-    .circle-wrap.complete::after { animation: none; opacity: 0; }
+    .circle-wrap.complete svg {
+      animation: none;
+    }
+    .circle-wrap.complete::after {
+      animation: none;
+      opacity: 0;
+    }
   }
 
   .pct {
@@ -182,7 +218,17 @@
     color: var(--text-secondary);
   }
 
-  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 
   .progress-saved {
     font-size: 13px;

@@ -51,7 +51,10 @@ function resolve(dict: unknown, key: string): string | undefined {
   const value = key
     .split(".")
     .reduce<unknown>(
-      (acc, part) => (acc && typeof acc === "object" && part in acc ? (acc as Record<string, unknown>)[part] : undefined),
+      (acc, part) =>
+        acc && typeof acc === "object" && part in acc
+          ? (acc as Record<string, unknown>)[part]
+          : undefined,
       dict,
     );
   return typeof value === "string" ? value : undefined;
@@ -60,5 +63,7 @@ function resolve(dict: unknown, key: string): string | undefined {
 export function t(key: string, params?: Record<string, string | number>): string {
   const raw = resolve(dictionaries[currentLocale], key) ?? resolve(dictionaries.en, key) ?? key;
   if (!params) return raw;
-  return raw.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match));
+  return raw.replace(/\{(\w+)\}/g, (match, name) =>
+    name in params ? String(params[name]) : match,
+  );
 }

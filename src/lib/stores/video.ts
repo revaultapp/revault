@@ -4,7 +4,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { activity } from "./activity";
 import { savings } from "./savings";
 import { history } from "./history";
-import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault, withListener } from "#lib/utils.ts";
+import {
+  isStringOrNull,
+  oneOf,
+  persisted,
+  persistedWithGlobalDefault,
+  withListener,
+} from "#lib/utils.ts";
 import {
   defaultOutputDir,
   defaultVideoPreset,
@@ -145,9 +151,7 @@ export const videoPreviews = writable<Map<string, VideoPreviewState>>(new Map())
 export const videoSummary = derived(videoFiles, ($files) => {
   const done = $files.filter((f) => f.status === "done");
   const failed = $files.filter((f) => f.status === "error");
-  const pending = $files.filter(
-    (f) => f.status === "idle" || f.status === "compressing"
-  );
+  const pending = $files.filter((f) => f.status === "idle" || f.status === "compressing");
   const savedBytes = Math.max(
     0,
     done.reduce((acc, f) => acc + (f.originalSize - (f.compressedSize ?? f.originalSize)), 0),
@@ -216,7 +220,7 @@ export async function addVideoFiles(paths: string[]): Promise<void> {
         const idx = paths.indexOf(f.path);
         if (idx === -1) return f;
         return { ...f, originalSize: sizes[idx] ?? 0 };
-      })
+      }),
     );
   } catch {
     // non-fatal — originalSize stays 0 and will be updated from result
@@ -244,21 +248,19 @@ export function resetVideoFilesToIdle(): void {
       compressedSize: undefined,
       outputPath: undefined,
       error: undefined,
-    }))
+    })),
   );
 }
 
 export async function compressVideoFile(
   file: VideoFile,
   preset: VideoPreset,
-  outputDir: string | null
+  outputDir: string | null,
 ): Promise<void> {
   videoFiles.update((all) =>
     all.map((f) =>
-      f.path === file.path
-        ? { ...f, status: "compressing" as const, progress: 0 }
-        : f
-    )
+      f.path === file.path ? { ...f, status: "compressing" as const, progress: 0 } : f,
+    ),
   );
 
   try {
@@ -271,10 +273,8 @@ export async function compressVideoFile(
         if (p.input_path !== file.path) return;
         videoFiles.update((all) =>
           all.map((f) =>
-            f.path === p.input_path
-              ? { ...f, progress: p.percent, fps: p.fps, speed: p.speed }
-              : f
-          )
+            f.path === p.input_path ? { ...f, progress: p.percent, fps: p.fps, speed: p.speed } : f,
+          ),
         );
       },
       () =>
@@ -301,8 +301,8 @@ export async function compressVideoFile(
               error: isWarning ? undefined : (result.error ?? undefined),
               progress: succeeded ? 100 : f.progress,
             }
-          : f
-      )
+          : f,
+      ),
     );
 
     if (succeeded) {
@@ -330,8 +330,8 @@ export async function compressVideoFile(
               status: isCancelled ? ("cancelled" as const) : ("error" as const),
               error: isCancelled ? undefined : msg,
             }
-          : f
-      )
+          : f,
+      ),
     );
   }
 }
@@ -356,21 +356,35 @@ export type GifSettings = {
   quality: number;
 };
 
-export const videoMode = persisted<VideoMode>("video_mode", "compress", oneOf("compress", "gif", "trim", "audio"));
+export const videoMode = persisted<VideoMode>(
+  "video_mode",
+  "compress",
+  oneOf("compress", "gif", "trim", "audio"),
+);
 
 const isFiniteNumber = (v: unknown) => Number.isFinite(v);
 
-export const gifSettings = persisted<GifSettings>("gif_settings", {
-  startSec: 0,
-  endSec: 3,
-  fps: 15,
-  width: 480,
-  quality: 80,
-}, (v) => {
-  const s = v as Partial<GifSettings> | null;
-  return !!s && oneOf(10, 15, 24)(s.fps) && oneOf(320, 480, 640, 720, 1080)(s.width) &&
-    isFiniteNumber(s.quality) && isFiniteNumber(s.startSec) && isFiniteNumber(s.endSec);
-});
+export const gifSettings = persisted<GifSettings>(
+  "gif_settings",
+  {
+    startSec: 0,
+    endSec: 3,
+    fps: 15,
+    width: 480,
+    quality: 80,
+  },
+  (v) => {
+    const s = v as Partial<GifSettings> | null;
+    return (
+      !!s &&
+      oneOf(10, 15, 24)(s.fps) &&
+      oneOf(320, 480, 640, 720, 1080)(s.width) &&
+      isFiniteNumber(s.quality) &&
+      isFiniteNumber(s.startSec) &&
+      isFiniteNumber(s.endSec)
+    );
+  },
+);
 
 export interface GifResult {
   output_path: string;
@@ -445,13 +459,15 @@ export async function exportGif(file: VideoFile): Promise<void> {
   const settings = get(gifSettings);
   const clampedEnd = clampGifEnd(settings);
   const inputPath = file.path;
-  const baseName = (file.name || inputPath.split(/[\\/]/).pop() || "video")
-    .replace(/\.[^/.]+$/, "");
+  const baseName = (file.name || inputPath.split(/[\\/]/).pop() || "video").replace(
+    /\.[^/.]+$/,
+    "",
+  );
   const filename = `${baseName}_gif.gif`;
   const customDir = get(resolvedVideoOutputDir);
   const inputParent = inputPath.substring(
     0,
-    Math.max(inputPath.lastIndexOf("/"), inputPath.lastIndexOf("\\"))
+    Math.max(inputPath.lastIndexOf("/"), inputPath.lastIndexOf("\\")),
   );
   const outputDir = customDir ?? inputParent;
   const sep = outputDir.includes("\\") && !outputDir.includes("/") ? "\\" : "/";
@@ -528,13 +544,17 @@ export interface VideoTrimResult {
   output_path: string;
 }
 
-export const trimSettings = persisted<TrimSettings>("trim_settings", {
-  startSec: 0,
-  endSec: 5,
-}, (v) => {
-  const s = v as Partial<TrimSettings> | null;
-  return !!s && isFiniteNumber(s.startSec) && isFiniteNumber(s.endSec);
-});
+export const trimSettings = persisted<TrimSettings>(
+  "trim_settings",
+  {
+    startSec: 0,
+    endSec: 5,
+  },
+  (v) => {
+    const s = v as Partial<TrimSettings> | null;
+    return !!s && isFiniteNumber(s.startSec) && isFiniteNumber(s.endSec);
+  },
+);
 
 export const trimState = writable<"idle" | "trimming" | "done" | "error">("idle");
 export const trimResult = writable<VideoTrimResult | null>(null);
@@ -584,13 +604,17 @@ export interface AudioExtractResult {
   was_lossless_copy: boolean;
 }
 
-export const audioSettings = persisted<AudioSettings>("audio_extract_settings", {
-  format: "auto",
-  bitrateKbps: 192,
-}, (v) => {
-  const s = v as Partial<AudioSettings> | null;
-  return !!s && oneOf("auto", "mp3")(s.format) && oneOf(128, 192, 320)(s.bitrateKbps);
-});
+export const audioSettings = persisted<AudioSettings>(
+  "audio_extract_settings",
+  {
+    format: "auto",
+    bitrateKbps: 192,
+  },
+  (v) => {
+    const s = v as Partial<AudioSettings> | null;
+    return !!s && oneOf("auto", "mp3")(s.format) && oneOf(128, 192, 320)(s.bitrateKbps);
+  },
+);
 
 export const audioState = writable<"idle" | "extracting" | "done" | "error">("idle");
 export const audioResult = writable<AudioExtractResult | null>(null);

@@ -18,13 +18,17 @@ function setup(update: { version: string; notes?: string } | null = { version: "
   return {
     store: createUpdateStore({ adapter, isProcessing, now: () => now }),
     isProcessing,
-    setNow: (value: number) => { now = value; },
+    setNow: (value: number) => {
+      now = value;
+    },
   };
 }
 
 function deferred<T>() {
   let resolve: (value: T) => void;
-  const promise = new Promise<T>((next) => { resolve = next; });
+  const promise = new Promise<T>((next) => {
+    resolve = next;
+  });
   return { promise, resolve: resolve! };
 }
 
@@ -76,7 +80,9 @@ describe("updates store", () => {
   it("records a check error", async () => {
     const { store } = setup();
     store.setAdapter({
-      check: async () => { throw new Error("offline"); },
+      check: async () => {
+        throw new Error("offline");
+      },
       download: async () => {},
       restart: async () => {},
     });
@@ -267,7 +273,9 @@ describe("updates store", () => {
     await store.checkForUpdates();
     store.setAdapter({
       check: async () => ({ version: "1.1.0" }),
-      download: async () => { throw new Error("disk full"); },
+      download: async () => {
+        throw new Error("disk full");
+      },
       restart: async () => {},
     });
 
@@ -318,7 +326,9 @@ describe("updates store", () => {
     store.setAdapter({
       check: async () => ({ version: "1.1.0" }),
       download: async () => {},
-      restart: async () => { throw new Error("restart denied"); },
+      restart: async () => {
+        throw new Error("restart denied");
+      },
     });
 
     await store.restart();
@@ -356,7 +366,9 @@ describe("updates store", () => {
     let restarts = 0;
     store.setAdapter({
       check: async () => ({ version: "1.1.0" }),
-      download: async () => { downloads += 1; },
+      download: async () => {
+        downloads += 1;
+      },
       restart: async () => {
         restarts += 1;
         if (restarts === 1) throw new Error("restart denied");
@@ -402,7 +414,9 @@ describe("updates store", () => {
   it("does not expose object errors", async () => {
     const { store } = setup();
     store.setAdapter({
-      check: async () => { throw { code: "OFFLINE" }; },
+      check: async () => {
+        throw { code: "OFFLINE" };
+      },
       download: async () => {},
       restart: async () => {},
     });

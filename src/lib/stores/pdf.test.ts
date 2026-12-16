@@ -85,8 +85,16 @@ describe("pdf store", () => {
       addFiles(["/docs/report.pdf", "/docs/invoice.pdf"]);
       const curr = get(files);
       expect(curr).toHaveLength(2);
-      expect(curr[0]).toMatchObject({ path: "/docs/report.pdf", name: "report.pdf", status: "pending" });
-      expect(curr[1]).toMatchObject({ path: "/docs/invoice.pdf", name: "invoice.pdf", status: "pending" });
+      expect(curr[0]).toMatchObject({
+        path: "/docs/report.pdf",
+        name: "report.pdf",
+        status: "pending",
+      });
+      expect(curr[1]).toMatchObject({
+        path: "/docs/invoice.pdf",
+        name: "invoice.pdf",
+        status: "pending",
+      });
     });
 
     it("deduplicates on repeated calls", () => {
@@ -249,7 +257,11 @@ describe("pdf store", () => {
         paths: ["/a.pdf", "/b.pdf"],
         outputDir: "/out",
       });
-      expect(get(mergeResult)).toEqual({ outputPath: "/out/merged.pdf", outputSize: 2048, pageCount: 7 });
+      expect(get(mergeResult)).toEqual({
+        outputPath: "/out/merged.pdf",
+        outputSize: 2048,
+        pageCount: 7,
+      });
       expect(get(isMerging)).toBe(false);
       expect(get(mergeError)).toBeNull();
     });
@@ -340,7 +352,11 @@ describe("pdf store", () => {
     it("adds files preserving order and dedupes", () => {
       addImageFiles(["/pics/a.jpg", "/pics/b.png"]);
       addImageFiles(["/pics/b.png", "/pics/c.heic"]);
-      expect(get(imageFiles).map((f) => f.path)).toEqual(["/pics/a.jpg", "/pics/b.png", "/pics/c.heic"]);
+      expect(get(imageFiles).map((f) => f.path)).toEqual([
+        "/pics/a.jpg",
+        "/pics/b.png",
+        "/pics/c.heic",
+      ]);
     });
 
     it("removes a file by path", () => {
@@ -352,15 +368,27 @@ describe("pdf store", () => {
     it("moves a file up and down without going out of bounds", () => {
       addImageFiles(["/pics/a.jpg", "/pics/b.png", "/pics/c.heic"]);
       moveImageFile("/pics/b.png", -1);
-      expect(get(imageFiles).map((f) => f.path)).toEqual(["/pics/b.png", "/pics/a.jpg", "/pics/c.heic"]);
+      expect(get(imageFiles).map((f) => f.path)).toEqual([
+        "/pics/b.png",
+        "/pics/a.jpg",
+        "/pics/c.heic",
+      ]);
 
       moveImageFile("/pics/b.png", 1);
-      expect(get(imageFiles).map((f) => f.path)).toEqual(["/pics/a.jpg", "/pics/b.png", "/pics/c.heic"]);
+      expect(get(imageFiles).map((f) => f.path)).toEqual([
+        "/pics/a.jpg",
+        "/pics/b.png",
+        "/pics/c.heic",
+      ]);
 
       // no-ops at the boundaries
       moveImageFile("/pics/a.jpg", -1);
       moveImageFile("/pics/c.heic", 1);
-      expect(get(imageFiles).map((f) => f.path)).toEqual(["/pics/a.jpg", "/pics/b.png", "/pics/c.heic"]);
+      expect(get(imageFiles).map((f) => f.path)).toEqual([
+        "/pics/a.jpg",
+        "/pics/b.png",
+        "/pics/c.heic",
+      ]);
     });
   });
 
@@ -388,7 +416,11 @@ describe("pdf store", () => {
         pageSize: "letter",
         margin: "big",
       });
-      expect(get(imagesResult)).toEqual({ outputPath: "/out/a.pdf", outputSize: 4096, pageCount: 2 });
+      expect(get(imagesResult)).toEqual({
+        outputPath: "/out/a.pdf",
+        outputSize: 4096,
+        pageCount: 2,
+      });
       expect(get(isBuildingPdf)).toBe(false);
       expect(get(imagesError)).toBeNull();
     });

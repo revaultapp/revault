@@ -61,12 +61,7 @@
     <Info size={16} />
   </button>
 
-  <div
-    bind:this={tooltipEl}
-    id={tooltipId}
-    class="helper-tooltip"
-    role="tooltip"
-  >{tip}</div>
+  <div bind:this={tooltipEl} id={tooltipId} class="helper-tooltip" role="tooltip">{tip}</div>
 </span>
 
 <style>
@@ -117,7 +112,9 @@
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 0.15s, visibility 0.15s;
+    transition:
+      opacity 0.15s,
+      visibility 0.15s;
   }
 
   .helper-tooltip-wrap:hover .helper-tooltip,
@@ -125,5 +122,4 @@
     opacity: 1;
     visibility: visible;
   }
-
 </style>

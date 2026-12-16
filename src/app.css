@@ -1,7 +1,7 @@
 :root {
   --bg-main: #f0f3f6;
   --bg-card: #ffffff;
-  --accent: #10D87A;
+  --accent: #10d87a;
   --accent-glow: rgba(16, 216, 122, 0.15);
 
   --navy: #1a3350;
@@ -170,14 +170,14 @@
 
   /* Dark theme's ramp already validated (verified 2026-07): all 5 steps clear
      3:1 against --bg-card #0c0f0e. */
-  --chart-1: #237F4E;
-  --chart-2: #2E9660;
-  --chart-3: #32A467;
-  --chart-4: #4FB87F;
-  --chart-5: #72CA9B;
-  --chart-line-img: #10D87A;
-  --chart-line-vid: #72CA9B;
-  --chart-line-pdf: #5F6B7C;
+  --chart-1: #237f4e;
+  --chart-2: #2e9660;
+  --chart-3: #32a467;
+  --chart-4: #4fb87f;
+  --chart-5: #72ca9b;
+  --chart-line-img: #10d87a;
+  --chart-line-vid: #72ca9b;
+  --chart-line-pdf: #5f6b7c;
   --chart-grid: rgba(255, 255, 255, 0.05);
   --chart-hatch: rgba(167, 180, 173, 0.28);
   --chart-hatch-bg: rgba(255, 255, 255, 0.025);
@@ -195,7 +195,8 @@
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   height: 100%;
   font-family: var(--font);
   font-size: 14px;

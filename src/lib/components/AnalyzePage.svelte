@@ -7,11 +7,36 @@
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import { Trash2, FolderOpen, Search, ChevronDown, ChevronRight, FolderSearch, CircleX, Layers, HardDrive, ImageIcon } from "@lucide/svelte";
+  import {
+    Trash2,
+    FolderOpen,
+    Search,
+    ChevronDown,
+    ChevronRight,
+    FolderSearch,
+    CircleX,
+    Layers,
+    HardDrive,
+    ImageIcon,
+  } from "@lucide/svelte";
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { type DuplicateGroup, duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode, wastedBytes } from "#lib/stores/dedupe.ts";
+  import {
+    type DuplicateGroup,
+    duplicateGroups,
+    isScanning,
+    totalFound,
+    scanError,
+    scanComplete,
+    scanForDuplicates,
+    cancelScan,
+    clearResults,
+    scanProgress,
+    scanMode,
+    setMode,
+    wastedBytes,
+  } from "#lib/stores/dedupe.ts";
   import { formatBytes, runWithConcurrency } from "#lib/utils.ts";
   import { activity } from "#lib/stores/activity.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
@@ -53,8 +78,21 @@
         // Filter to only paths that don't look like image files (Analyze expects folders)
         const newFolders = paths.filter((p: string) => {
           if (selectedFolders.includes(p)) return false;
-          const ext = p.split('.').pop()?.toLowerCase();
-          const imageExts = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'tiff', 'tif', 'bmp', 'gif', 'avif', 'jxl'];
+          const ext = p.split(".").pop()?.toLowerCase();
+          const imageExts = [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp",
+            "heic",
+            "heif",
+            "tiff",
+            "tif",
+            "bmp",
+            "gif",
+            "avif",
+            "jxl",
+          ];
           return !ext || !imageExts.includes(ext);
         });
         if (newFolders.length > 0) {
@@ -80,20 +118,22 @@
   let visibleGroups = $derived($duplicateGroups.filter((g) => remaining(g) > 1));
 
   let totalWastedSpace = $derived(
-    visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0)
+    visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0),
   );
 
   let groupsTitle = $derived.by(() => {
     const count = visibleGroups.length;
     if ($scanMode === "similar") {
-      return count === 1 ? t("analyze.groupsFoundSimilarOne", { count }) : t("analyze.groupsFoundSimilarOther", { count });
+      return count === 1
+        ? t("analyze.groupsFoundSimilarOne", { count })
+        : t("analyze.groupsFoundSimilarOther", { count });
     }
-    return count === 1 ? t("analyze.groupsFoundDuplicateOne", { count }) : t("analyze.groupsFoundDuplicateOther", { count });
+    return count === 1
+      ? t("analyze.groupsFoundDuplicateOne", { count })
+      : t("analyze.groupsFoundDuplicateOther", { count });
   });
 
-  let visibleFileCount = $derived(
-    visibleGroups.reduce((acc, g) => acc + remaining(g), 0)
-  );
+  let visibleFileCount = $derived(visibleGroups.reduce((acc, g) => acc + remaining(g), 0));
 
   // Lazily fetch thumbnails only for files inside expanded groups (collapsed
   // groups don't need one yet), bounded like ToolShell.
@@ -126,12 +166,10 @@
   let progressPct = $derived(
     $scanProgress && $scanProgress.total > 0
       ? Math.round(($scanProgress.current / $scanProgress.total) * 100)
-      : 0
+      : 0,
   );
 
-  let ringPct = $derived(
-    $scanProgress?.phase === "grouping" ? 100 : progressPct
-  );
+  let ringPct = $derived($scanProgress?.phase === "grouping" ? 100 : progressPct);
 
   async function browseFolders() {
     const selected = await open({
@@ -190,7 +228,10 @@
       if (!ok) return;
     }
     try {
-      const results = await invoke<{ path: string; success: boolean; error?: string }[]>("delete_files", { paths: [filePath] });
+      const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
+        "delete_files",
+        { paths: [filePath] },
+      );
       const result = results[0];
       if (result.success) {
         deletedPaths = new Set([...deletedPaths, filePath]);
@@ -215,14 +256,24 @@
 </script>
 
 <p class="visually-hidden" role="status">
-  {$scanComplete ? ($duplicateGroups.length > 0 ? groupsTitle : t("analyze.noDuplicatesTitle")) : ""}
+  {$scanComplete
+    ? $duplicateGroups.length > 0
+      ? groupsTitle
+      : t("analyze.noDuplicatesTitle")
+    : ""}
 </p>
 
 {#snippet errorBanner()}
   {#if $scanError}
     <div class="error-banner" role="alert">
       <span class="error-text">{$scanError}</span>
-      <button class="error-dismiss" onclick={() => scanError.set(null)} aria-label={t("analyze.dismissErrorAriaLabel")}>×</button>
+      <button
+        class="error-dismiss"
+        onclick={() => scanError.set(null)}
+        aria-label={t("analyze.dismissErrorAriaLabel")}
+      >
+        ×
+      </button>
     </div>
   {/if}
 {/snippet}
@@ -255,13 +306,26 @@
         </span>
       </div>
 
-      <SegmentedControl segments={modeSegments} bind:selected={modeSelection} onselect={handleModeSelect} label={t("analyze.matchModeAriaLabel")} />
+      <SegmentedControl
+        segments={modeSegments}
+        bind:selected={modeSelection}
+        onselect={handleModeSelect}
+        label={t("analyze.matchModeAriaLabel")}
+      />
       <div class="mode-copy-stack">
-        <div class="mode-copy" class:is-active={modeSelection === "exact"} aria-hidden={modeSelection !== "exact"}>
+        <div
+          class="mode-copy"
+          class:is-active={modeSelection === "exact"}
+          aria-hidden={modeSelection !== "exact"}
+        >
           <p class="mode-description">{exactDescription}</p>
           <p class="mode-detail">{exactDescriptionDetail}</p>
         </div>
-        <div class="mode-copy" class:is-active={modeSelection === "similar"} aria-hidden={modeSelection !== "similar"}>
+        <div
+          class="mode-copy"
+          class:is-active={modeSelection === "similar"}
+          aria-hidden={modeSelection !== "similar"}
+        >
           <p class="mode-description">{similarDescription}</p>
           <p class="mode-detail">{similarDescriptionDetail}</p>
         </div>
@@ -276,15 +340,25 @@
   <div class="scanning-view">
     <ProgressRing
       targetPct={ringPct}
-      label={$scanProgress?.phase === "grouping" ? t("analyze.groupingLabel") : t("analyze.scanningFilesLabel")}
+      label={$scanProgress?.phase === "grouping"
+        ? t("analyze.groupingLabel")
+        : t("analyze.scanningFilesLabel")}
       sublabel={$scanProgress
-        ? t("analyze.scanProgressSublabel", { current: $scanProgress.current, total: $scanProgress.total })
-        : (selectedFolders.length === 1
+        ? t("analyze.scanProgressSublabel", {
+            current: $scanProgress.current,
+            total: $scanProgress.total,
+          })
+        : selectedFolders.length === 1
           ? t("analyze.folderCountOne", { count: selectedFolders.length })
-          : t("analyze.folderCountOther", { count: selectedFolders.length }))}
+          : t("analyze.folderCountOther", { count: selectedFolders.length })}
     />
     <div class="scanning-actions">
-      <Button variant="ghost" danger onclick={stopScan} aria-label={t("analyze.cancelScanAriaLabel")}>
+      <Button
+        variant="ghost"
+        danger
+        onclick={stopScan}
+        aria-label={t("analyze.cancelScanAriaLabel")}
+      >
         <CircleX size={14} />
         {t("analyze.cancel")}
       </Button>
@@ -296,17 +370,27 @@
       {@render errorBanner()}
       <Search size={40} strokeWidth={1.5} />
       {#if $scanComplete}
-        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>{t("analyze.noDuplicatesTitle")}</p>
+        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>
+          {t("analyze.noDuplicatesTitle")}
+        </p>
         <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
       {:else}
-        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>{t("analyze.readyToScanTitle")}</p>
+        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>
+          {t("analyze.readyToScanTitle")}
+        </p>
       {/if}
       <div class="folders-added">
         {#each selectedFolders as folder (folder)}
           <span class="folder-chip">
             <FolderOpen size={12} />
             {folderName(folder)}
-            <button class="chip-remove" onclick={() => removeFolder(folder)} aria-label={t("analyze.removeFolderAriaLabel", { name: folderName(folder) })}>×</button>
+            <button
+              class="chip-remove"
+              onclick={() => removeFolder(folder)}
+              aria-label={t("analyze.removeFolderAriaLabel", { name: folderName(folder) })}
+            >
+              ×
+            </button>
           </span>
         {/each}
       </div>
@@ -323,12 +407,23 @@
       <div class="header-left">
         <div class="title-row">
           <h2 tabindex="-1" {@attach focusAfterScan}>{groupsTitle}</h2>
-          <span class="mode-tag">{$scanMode === "similar" ? t("analyze.modeTagSimilar") : t("analyze.modeTagExact")}</span>
+          <span class="mode-tag">
+            {$scanMode === "similar" ? t("analyze.modeTagSimilar") : t("analyze.modeTagExact")}
+          </span>
         </div>
-        <span class="sub">{t("analyze.filesWastedSummary", { count: visibleFileCount, size: formatBytes(totalWastedSpace) })}</span>
+        <span class="sub">
+          {t("analyze.filesWastedSummary", {
+            count: visibleFileCount,
+            size: formatBytes(totalWastedSpace),
+          })}
+        </span>
       </div>
       <div class="header-actions">
-        <Button variant="ghost" onclick={browseFolders} aria-label={t("analyze.addMoreFoldersAriaLabel")}>
+        <Button
+          variant="ghost"
+          onclick={browseFolders}
+          aria-label={t("analyze.addMoreFoldersAriaLabel")}
+        >
           <FolderOpen size={14} />
           {t("analyze.addFolders")}
         </Button>
@@ -340,12 +435,23 @@
     </div>
 
     <div class="folders-bar">
-      <SegmentedControl segments={modeSegments} bind:selected={modeSelection} onselect={handleModeSelect} label={t("analyze.matchModeAriaLabel")} />
+      <SegmentedControl
+        segments={modeSegments}
+        bind:selected={modeSelection}
+        onselect={handleModeSelect}
+        label={t("analyze.matchModeAriaLabel")}
+      />
       {#each selectedFolders as folder (folder)}
         <span class="folder-chip">
           <FolderOpen size={12} />
           {folderName(folder)}
-          <button class="chip-remove" onclick={() => removeFolder(folder)} aria-label={t("analyze.removeFolderAriaLabel", { name: folderName(folder) })}>×</button>
+          <button
+            class="chip-remove"
+            onclick={() => removeFolder(folder)}
+            aria-label={t("analyze.removeFolderAriaLabel", { name: folderName(folder) })}
+          >
+            ×
+          </button>
         </span>
       {/each}
       {#if selectedFolders.length > 0}
@@ -366,7 +472,11 @@
           animate:flip={{ duration: rm ? 0 : 200, easing: cubicOut }}
           out:scale={{ duration: rm ? 0 : 160, start: 0.96, opacity: 0, easing: cubicOut }}
         >
-          <button class="group-header" onclick={() => toggleGroup(group.hash)} aria-expanded={isExpanded}>
+          <button
+            class="group-header"
+            onclick={() => toggleGroup(group.hash)}
+            aria-expanded={isExpanded}
+          >
             <div class="group-info">
               {#if isExpanded}
                 <ChevronDown size={16} />
@@ -374,19 +484,34 @@
                 <ChevronRight size={16} />
               {/if}
               {#if $scanMode === "similar"}
-                <span class="similarity-badge">{t("analyze.similarityMatch", { pct: Math.round((1 - group.max_distance / 256) * 100) })}</span>
+                <span class="similarity-badge">
+                  {t("analyze.similarityMatch", {
+                    pct: Math.round((1 - group.max_distance / 256) * 100),
+                  })}
+                </span>
               {:else}
-                <span class="similarity-badge" title={t("analyze.byteIdenticalTitle")}>{t("analyze.exactBadgeLabel")}</span>
+                <span class="similarity-badge" title={t("analyze.byteIdenticalTitle")}>
+                  {t("analyze.exactBadgeLabel")}
+                </span>
               {/if}
-              <span class="group-count">{t("analyze.filesCountLabel", { count: group.files.length })}</span>
+              <span class="group-count">
+                {t("analyze.filesCountLabel", { count: group.files.length })}
+              </span>
             </div>
             <div class="group-meta">
-              <span class="wasted-badge">{$scanMode === "similar" ? t("analyze.wastedRedundant", { size: formatBytes(wasted) }) : t("analyze.wastedDuplicate", { size: formatBytes(wasted) })}</span>
+              <span class="wasted-badge">
+                {$scanMode === "similar"
+                  ? t("analyze.wastedRedundant", { size: formatBytes(wasted) })
+                  : t("analyze.wastedDuplicate", { size: formatBytes(wasted) })}
+              </span>
             </div>
           </button>
 
           {#if isExpanded}
-            <div class="group-files" transition:slide={{ duration: rm ? 0 : 200, easing: cubicOut }}>
+            <div
+              class="group-files"
+              transition:slide={{ duration: rm ? 0 : 200, easing: cubicOut }}
+            >
               {#each sortedFiles as file, fi (file.path)}
                 {@const isDeleted = deletedPaths.has(file.path)}
                 <div class="dup-file" class:original={fi === 0} class:deleted={isDeleted}>
@@ -399,7 +524,9 @@
                   {/if}
                   <div class="dup-info">
                     <span class="dup-path" title={file.path}>{file.path.split(/[\\/]/).pop()}</span>
-                    <span class="dup-folder">{file.path.split(/[\\/]/).slice(-2, -1)[0] ?? ""}</span>
+                    <span class="dup-folder">
+                      {file.path.split(/[\\/]/).slice(-2, -1)[0] ?? ""}
+                    </span>
                   </div>
                   <div class="dup-meta">
                     <span class="dup-size">{formatBytes(file.size)}</span>
@@ -410,7 +537,12 @@
                         <span class="original-tag">{t("analyze.originalTag")}</span>
                       {/if}
                     {:else if !isDeleted}
-                      <button class="btn-icon delete-btn" onclick={() => deleteDuplicate(file.path)} title={t("analyze.moveToTrashTitle")} aria-label={t("analyze.moveToTrashAriaLabel")}>
+                      <button
+                        class="btn-icon delete-btn"
+                        onclick={() => deleteDuplicate(file.path)}
+                        title={t("analyze.moveToTrashTitle")}
+                        aria-label={t("analyze.moveToTrashAriaLabel")}
+                      >
                         <Trash2 size={14} />
                       </button>
                     {:else}
@@ -428,7 +560,17 @@
 {/if}
 
 <style>
-  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 
   .empty-view {
     display: flex;
@@ -458,7 +600,9 @@
   /* Drag-over feedback — same language as DropZone.svelte's .dragging state. */
   .folder-drop-zone.dragging {
     border-color: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-glow), 0 8px 32px rgba(16, 216, 122, 0.12);
+    box-shadow:
+      0 0 0 4px var(--accent-glow),
+      0 8px 32px rgba(16, 216, 122, 0.12);
     transform: scale(1.02);
   }
 
@@ -507,9 +651,15 @@
     flex-shrink: 0;
   }
 
-  .flow-step :global(.flow-icon--blue) { color: var(--cat-blue); }
-  .flow-step :global(.flow-icon--violet) { color: var(--cat-violet); }
-  .flow-step :global(.flow-icon--amber) { color: var(--cat-amber); }
+  .flow-step :global(.flow-icon--blue) {
+    color: var(--cat-blue);
+  }
+  .flow-step :global(.flow-icon--violet) {
+    color: var(--cat-violet);
+  }
+  .flow-step :global(.flow-icon--amber) {
+    color: var(--cat-amber);
+  }
 
   .flow-diagram :global(.flow-arrow) {
     color: var(--text-muted);
@@ -923,5 +1073,4 @@
     justify-content: center;
     margin: 8px 0;
   }
-
 </style>

@@ -42,7 +42,10 @@ describe("Tauri update adapter", () => {
 
   it("retries relaunch without installing the update again", async () => {
     const install = vi.fn(async () => {});
-    const restart = vi.fn().mockRejectedValueOnce(new Error("relaunch failed")).mockResolvedValueOnce(undefined);
+    const restart = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("relaunch failed"))
+      .mockResolvedValueOnce(undefined);
     const nativeUpdate: NativeUpdate = {
       version: "0.2.0",
       download: async () => {},
@@ -66,7 +69,9 @@ describe("Tauri update adapter", () => {
     const nativeUpdate: NativeUpdate = {
       version: "0.2.0",
       download: async () => {},
-      install: async () => { throw new Error("installer denied"); },
+      install: async () => {
+        throw new Error("installer denied");
+      },
     };
     const adapter = createTauriUpdateAdapter(async () => nativeUpdate, vi.fn());
     const available = await adapter.check();

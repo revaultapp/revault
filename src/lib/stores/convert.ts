@@ -26,9 +26,7 @@ export const isConverting = writable(false);
 export const selectedPlatforms = writable<string[]>([]);
 export const heicBannerDismissed = writable(false);
 
-export const hasHeicFiles = derived(files, ($files) =>
-  $files.some((f) => /\.heic$/i.test(f.path))
-);
+export const hasHeicFiles = derived(files, ($files) => $files.some((f) => /\.heic$/i.test(f.path)));
 
 export const summary = derived(files, ($files) => {
   const done = $files.filter((f) => f.status === "done");
@@ -36,7 +34,10 @@ export const summary = derived(files, ($files) => {
     done: done.length,
     failed: $files.filter((f) => f.status === "error").length,
     pending: $files.filter((f) => f.status === "pending" || f.status === "converting").length,
-    savedBytes: Math.max(0, done.reduce((acc, f) => acc + ((f.size ?? 0) - (f.outputSize ?? (f.size ?? 0))), 0)),
+    savedBytes: Math.max(
+      0,
+      done.reduce((acc, f) => acc + ((f.size ?? 0) - (f.outputSize ?? f.size ?? 0)), 0),
+    ),
   };
 });
 
@@ -68,7 +69,7 @@ export async function addFiles(paths: string[]) {
       current.map((f) => {
         const idx = newPaths.indexOf(f.path);
         return idx >= 0 && sizes[idx] > 0 ? { ...f, size: sizes[idx] } : f;
-      })
+      }),
     );
   } catch {
     // sizes stay at 0, not critical

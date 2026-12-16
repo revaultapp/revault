@@ -20,7 +20,8 @@ export const fr: Dictionary = {
     defaultOutputFolderDesc: "Utilisé lorsqu'aucun dossier spécifique à l'outil n'est défini",
     resetOutputTitle: "Réinitialiser à identique à l'original",
     defaultsTitle: "Valeurs par défaut",
-    defaultsDesc: "Valeurs de départ pour les nouvelles sessions — modifiables à tout moment sur chaque outil",
+    defaultsDesc:
+      "Valeurs de départ pour les nouvelles sessions — modifiables à tout moment sur chaque outil",
     defaultRememberLast: "Se souvenir du dernier choix",
     defaultImagePresetLabel: "Qualité d'image",
     defaultImagePresetDesc: "Qualité initiale pour la compression d'images",
@@ -54,11 +55,14 @@ export const fr: Dictionary = {
     restartErrorTitle: "Impossible de redémarrer ReVault",
     restartErrorDescription: "La mise à jour est installée. Essayez de redémarrer à nouveau.",
     installingTitle: "Installation de la mise à jour",
-    installingDescription: "ReVault {version} est en cours d’installation. L’application redémarrera dès que possible.",
+    installingDescription:
+      "ReVault {version} est en cours d’installation. L’application redémarrera dès que possible.",
     installErrorTitle: "Impossible d’installer ReVault",
-    installErrorDescription: "La mise à jour a été téléchargée, mais n’a pas pu être installée. Votre version actuelle reste inchangée.",
+    installErrorDescription:
+      "La mise à jour a été téléchargée, mais n’a pas pu être installée. Votre version actuelle reste inchangée.",
     errorTitle: "Impossible de mettre ReVault à jour",
-    errorDescription: "La mise à jour n’a pas été installée. Votre version actuelle reste inchangée.",
+    errorDescription:
+      "La mise à jour n’a pas été installée. Votre version actuelle reste inchangée.",
     updateNow: "Mettre à jour",
     later: "Plus tard",
     downloading: "Téléchargement de la mise à jour…",
@@ -148,9 +152,11 @@ export const fr: Dictionary = {
     actionButton: "Compresser",
     actionButtonAll: "Tout compresser",
     formatAuto: "Auto (plus petit)",
-    formatTooltip: "Choisissez le format de sortie. Auto sélectionne le format produisant le fichier le plus petit.",
+    formatTooltip:
+      "Choisissez le format de sortie. Auto sélectionne le format produisant le fichier le plus petit.",
     pngLosslessHint: "Le PNG est sans perte — le préréglage de qualité n'affecte pas le résultat",
-    outputTooltip: "Dossier où les images compressées sont enregistrées. Utilise le dossier par défaut des Paramètres s'il est défini, sinon le dossier de l'original.",
+    outputTooltip:
+      "Dossier où les images compressées sont enregistrées. Utilise le dossier par défaut des Paramètres s'il est défini, sinon le dossier de l'original.",
     stripLocationLabel: "Supprimer la localisation",
     stripLocationHint: "Supprime les données de localisation des photos",
     gpsRemovedOne: "GPS supprimé de {count} fichier",
@@ -177,12 +183,14 @@ export const fr: Dictionary = {
     actionButtonAll: "Tout convertir",
     formatTooltip:
       "Choisissez le format d'image de sortie. JPEG est idéal pour les photos, PNG pour les graphiques, WebP/AVIF pour une compression moderne.",
-    outputTooltip: "Où enregistrer les fichiers convertis. Utilise le dossier par défaut des Paramètres s'il est défini, sinon le dossier des images sources.",
+    outputTooltip:
+      "Où enregistrer les fichiers convertis. Utilise le dossier par défaut des Paramètres s'il est défini, sinon le dossier des images sources.",
     stripGpsLabel: "Supprimer le GPS",
     stripGpsTooltip:
       "Supprime les coordonnées GPS et autres métadonnées de localisation des images converties pour protéger votre vie privée.",
     socialExportLabel: "Export réseaux sociaux",
-    socialExportTooltip: "Exportez des images optimisées pour les dimensions et le format de chaque réseau social.",
+    socialExportTooltip:
+      "Exportez des images optimisées pour les dimensions et le format de chaque réseau social.",
     platformInstagramPortrait: "Instagram Portrait",
     platformInstagramSquare: "Instagram Square",
     platformYoutube: "YouTube",
@@ -190,7 +198,8 @@ export const fr: Dictionary = {
     platformTiktok: "TikTok",
     exportToPlatformsOne: "Exporter vers {count} plateforme",
     exportToPlatformsOther: "Exporter vers {count} plateformes",
-    heicBannerText: "Fichiers HEIC détectés — JPEG est recommandé pour une meilleure compatibilité.",
+    heicBannerText:
+      "Fichiers HEIC détectés — JPEG est recommandé pour une meilleure compatibilité.",
     dismissAriaLabel: "Ignorer",
     noResult: "Aucun résultat renvoyé",
   },
@@ -279,9 +288,12 @@ export const fr: Dictionary = {
     moveToTrashAriaLabel: "Déplacer le doublon vers la corbeille",
     markedDeletedTag: "Marqué comme supprimé",
     modeDescExact: "Ne signale que les fichiers 100 % identiques.",
-    modeDescSimilar: "Détecte aussi les quasi-doublons : redimensionnés, réenregistrés ou modifiés.",
-    modeDescExactDetail: "Compare une somme de contrôle SHA-256 — une empreinte numérique qui ne correspond qu'aux fichiers strictement identiques, octet pour octet.",
-    modeDescSimilarDetail: "Utilise un hachage perceptuel (pHash) pour comparer le contenu visuel, la correspondance tient donc après redimensionnement, recompression ou changement de format.",
+    modeDescSimilar:
+      "Détecte aussi les quasi-doublons : redimensionnés, réenregistrés ou modifiés.",
+    modeDescExactDetail:
+      "Compare une somme de contrôle SHA-256 — une empreinte numérique qui ne correspond qu'aux fichiers strictement identiques, octet pour octet.",
+    modeDescSimilarDetail:
+      "Utilise un hachage perceptuel (pHash) pour comparer le contenu visuel, la correspondance tient donc après redimensionnement, recompression ou changement de format.",
     flowStepScan: "Analyse",
     flowStepGroup: "Regroupe",
     flowStepReclaim: "Récupère de l'espace",
@@ -318,7 +330,8 @@ export const fr: Dictionary = {
     stripDeviceToggleLabel: "Supprimer les métadonnées de l'appareil",
     stripDatetimeToggleLabel: "Supprimer la date et l'heure",
     stripAuthorToggleLabel: "Supprimer l'auteur",
-    ifd1Hint: "Efface aussi la miniature EXIF intégrée (IFD1), un détail que beaucoup d'outils oublient.",
+    ifd1Hint:
+      "Efface aussi la miniature EXIF intégrée (IFD1), un détail que beaucoup d'outils oublient.",
     noResultError: "Aucun résultat",
   },
   video: {
@@ -329,7 +342,8 @@ export const fr: Dictionary = {
     audioFormatLabel: "Format de sortie",
     audioFormatAuto: "Auto (sans perte)",
     audioFormatMp3: "MP3",
-    audioFormatAutoHint: "Copie l'audio sans réencodage quand la source est AAC (.m4a) ; les autres codecs sont convertis en MP3 à la qualité choisie.",
+    audioFormatAutoHint:
+      "Copie l'audio sans réencodage quand la source est AAC (.m4a) ; les autres codecs sont convertis en MP3 à la qualité choisie.",
     audioFormatMp3Hint: "Convertit toujours en MP3 — compatible partout.",
     audioBitrateLabel: "Qualité MP3",
     audioExtractAction: "Extraire l'audio",
@@ -355,9 +369,12 @@ export const fr: Dictionary = {
     privacyGpsOnly: "Localisation uniquement",
     privacyFull: "Maximum",
     privacyTooltipOff: "Conserve la vidéo telle quelle, avec toutes ses informations d'origine.",
-    privacyTooltipSmart: "Efface le lieu d'enregistrement de la vidéo et le modèle du téléphone, mais conserve la date.",
-    privacyTooltipGpsOnly: "Supprime uniquement la localisation. Conserve la date, l'appareil photo et les autres détails.",
-    privacyTooltipFull: "Efface tout : localisation, date, appareil photo et toute autre trace de l'appareil.",
+    privacyTooltipSmart:
+      "Efface le lieu d'enregistrement de la vidéo et le modèle du téléphone, mais conserve la date.",
+    privacyTooltipGpsOnly:
+      "Supprime uniquement la localisation. Conserve la date, l'appareil photo et les autres détails.",
+    privacyTooltipFull:
+      "Efface tout : localisation, date, appareil photo et toute autre trace de l'appareil.",
     privacyChipSmartOne: "Localisation et appareil supprimés de {count} vidéo",
     privacyChipSmartOther: "Localisation et appareil supprimés de {count} vidéos",
     privacyChipGpsOnlyOne: "Localisation supprimée de {count} vidéo",
@@ -370,7 +387,8 @@ export const fr: Dictionary = {
     headerDone: "{done} sur {total} compressées",
     videosSelectedOne: "{count} vidéo sélectionnée",
     videosSelectedOther: "{count} vidéos sélectionnées",
-    gifDownloadErrorMessage: "Nous n'avons pas pu télécharger le composant. Vérifiez votre connexion et réessayez plus tard.",
+    gifDownloadErrorMessage:
+      "Nous n'avons pas pu télécharger le composant. Vérifiez votre connexion et réessayez plus tard.",
     ffmpegSetupAriaLabel: "Configuration de FFmpeg requise",
     unlockHeroTitle: "Compression vidéo, débloquée",
     ffmpegNeedLine1: "ReVault a besoin de FFmpeg pour compresser les vidéos.",
@@ -422,13 +440,15 @@ export const fr: Dictionary = {
     clipLengthHint: "Durée du clip : {length}s",
     endAfterStartError: "La fin doit être postérieure au début",
     losslessBadge: "Sans perte · sans réencodage",
-    gifGateIdleMessage: "Pour créer des GIF, ReVault doit télécharger un composant supplémentaire. C'est rapide et ne se produit qu'une seule fois.",
+    gifGateIdleMessage:
+      "Pour créer des GIF, ReVault doit télécharger un composant supplémentaire. C'est rapide et ne se produit qu'une seule fois.",
     downloadAction: "Télécharger",
     downloadingProgress: "Téléchargement… {done} sur {total}",
     downloadingEllipsis: "Téléchargement…",
     almostReady: "Presque prêt…",
     downloadIncompleteError: "Nous n'avons pas pu terminer le téléchargement.",
-    downloadRetryHint: "Vérifiez votre connexion et réessayez. Si le problème persiste, réessayez plus tard.",
+    downloadRetryHint:
+      "Vérifiez votre connexion et réessayez. Si le problème persiste, réessayez plus tard.",
     retryAction: "Réessayer",
     fragmentLabel: "Fragment",
     fragmentMaxHint: "(max 15 s)",

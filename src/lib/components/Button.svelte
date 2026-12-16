@@ -40,21 +40,17 @@
       loading ? "btn-loading" : "",
       success ? "btn-success" : "",
       extraClass ?? "",
-    ].filter(Boolean).join(" ")
+    ]
+      .filter(Boolean)
+      .join(" "),
   );
 
   let style = $derived(
-    [alignSelf ? `align-self: ${alignSelf}` : "", restStyle ?? ""].filter(Boolean).join("; ")
+    [alignSelf ? `align-self: ${alignSelf}` : "", restStyle ?? ""].filter(Boolean).join("; "),
   );
 </script>
 
-<button
-  bind:this={el}
-  class={buttonClass}
-  {style}
-  {...rest}
-  disabled={loading || rest.disabled}
->
+<button bind:this={el} class={buttonClass} {style} {...rest} disabled={loading || rest.disabled}>
   {#if loading}
     <span class="btn-icon" aria-hidden="true">
       <span class="spinner"></span>
@@ -85,7 +81,9 @@
     font-weight: 600;
     border: none;
     cursor: pointer;
-    transition: opacity 0.15s, transform 0.1s;
+    transition:
+      opacity 0.15s,
+      transform 0.1s;
     white-space: nowrap;
   }
 
@@ -132,7 +130,9 @@
     border: 1px solid var(--border);
     background: none;
     cursor: pointer;
-    transition: background 0.15s, transform 0.1s;
+    transition:
+      background 0.15s,
+      transform 0.1s;
     white-space: nowrap;
   }
 
@@ -186,10 +186,14 @@
   }
 
   @keyframes btn-spin {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .spinner { animation: none; }
+    .spinner {
+      animation: none;
+    }
   }
 </style>

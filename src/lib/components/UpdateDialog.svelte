@@ -22,12 +22,8 @@
       $updateErrorOperation,
     ),
   );
-  let isDownloadError = $derived(
-    $updateStatus === "error" && $updateErrorOperation === "download",
-  );
-  let isInstallError = $derived(
-    $updateStatus === "error" && $updateErrorOperation === "install",
-  );
+  let isDownloadError = $derived($updateStatus === "error" && $updateErrorOperation === "download");
+  let isInstallError = $derived($updateStatus === "error" && $updateErrorOperation === "install");
   let isRestartError = $derived(
     $updateStatus === "readyToRestart" && $updateErrorOperation === "restart",
   );
@@ -44,7 +40,8 @@
   // Announce state changes only, never byte-level download progress.
   let statusAnnouncement = $derived.by(() => {
     if (!visible || !$pendingUpdate || isError) return "";
-    if ($updateStatus === "available") return t("updates.availableAnnouncement", { version: $pendingUpdate.version });
+    if ($updateStatus === "available")
+      return t("updates.availableAnnouncement", { version: $pendingUpdate.version });
     if ($updateStatus === "downloading") return t("updates.downloading");
     return title;
   });
@@ -283,12 +280,22 @@
   }
 
   @keyframes dialog-in {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   @keyframes progress-indeterminate {
-    from { transform: translateX(-70%) scaleX(0.3); }
-    to { transform: translateX(230%) scaleX(0.3); }
+    from {
+      transform: translateX(-70%) scaleX(0.3);
+    }
+    to {
+      transform: translateX(230%) scaleX(0.3);
+    }
   }
 </style>

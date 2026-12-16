@@ -41,8 +41,9 @@ describe("locale store", () => {
     }).format(0.8);
     mod.setLocale("de");
 
-    expect(mod.t("dashboard.chartCategoryAria", { img: percent, vid: percent, pdf: percent }))
-      .toBe(`Ersparnis nach Dateityp: ${percent} Bilder, ${percent} Video, ${percent} PDF`);
+    expect(mod.t("dashboard.chartCategoryAria", { img: percent, vid: percent, pdf: percent })).toBe(
+      `Ersparnis nach Dateityp: ${percent} Bilder, ${percent} Video, ${percent} PDF`,
+    );
   });
 
   it("t() falls back to the English dictionary when the key is missing in the current locale", async () => {

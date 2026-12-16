@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { LucideIcon } from '@lucide/svelte';
-  import { nextSegmentIndex } from './segmentedNav';
+  import type { LucideIcon } from "@lucide/svelte";
+  import { nextSegmentIndex } from "./segmentedNav";
 
   interface Segment {
     id: string;
@@ -8,7 +8,12 @@
     icon?: LucideIcon;
   }
 
-  let { segments, selected = $bindable(), onselect, label }: {
+  let {
+    segments,
+    selected = $bindable(),
+    onselect,
+    label,
+  }: {
     segments: readonly Segment[];
     selected: string;
     onselect?: (id: string) => void;
@@ -19,7 +24,7 @@
   let buttonEls: HTMLButtonElement[] = $state([]);
   let containerEl: HTMLDivElement | undefined = $state();
 
-  let selectedIndex = $derived(segments.findIndex(s => s.id === selected));
+  let selectedIndex = $derived(segments.findIndex((s) => s.id === selected));
 
   // Pill position + size, driven by the active button's geometry.
   // Both axes are measured (not just X) so the control can flex-wrap onto
@@ -32,7 +37,7 @@
   let measured = $state(false);
 
   function measure() {
-    const idx = segments.findIndex(s => s.id === selected);
+    const idx = segments.findIndex((s) => s.id === selected);
     const btn = buttonEls[idx];
     if (!btn || !containerEl) return;
 
@@ -77,10 +82,16 @@
     ro.observe(containerEl);
     return () => ro.disconnect();
   });
-
 </script>
 
-<div class="segmented-control" bind:this={containerEl} role="radiogroup" aria-label={label} tabindex="-1" onkeydown={handleKeydown}>
+<div
+  class="segmented-control"
+  bind:this={containerEl}
+  role="radiogroup"
+  aria-label={label}
+  tabindex="-1"
+  onkeydown={handleKeydown}
+>
   <!-- Sliding pill indicator -->
   <div
     class="pill"

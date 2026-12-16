@@ -20,7 +20,8 @@ export const pt: Dictionary = {
     defaultOutputFolderDesc: "Usada quando nenhuma pasta específica da ferramenta está definida",
     resetOutputTitle: "Redefinir para igual ao original",
     defaultsTitle: "Padrões",
-    defaultsDesc: "Valores iniciais para novas sessões — mude quando quiser na página de cada ferramenta",
+    defaultsDesc:
+      "Valores iniciais para novas sessões — mude quando quiser na página de cada ferramenta",
     defaultRememberLast: "Lembrar o último usado",
     defaultImagePresetLabel: "Qualidade de imagem",
     defaultImagePresetDesc: "Qualidade inicial para compressão de imagens",
@@ -54,9 +55,11 @@ export const pt: Dictionary = {
     restartErrorTitle: "Não foi possível reiniciar o ReVault",
     restartErrorDescription: "A atualização está instalada. Tente reiniciar novamente.",
     installingTitle: "Instalando atualização",
-    installingDescription: "O ReVault {version} está sendo instalado e reiniciará quando estiver pronto.",
+    installingDescription:
+      "O ReVault {version} está sendo instalado e reiniciará quando estiver pronto.",
     installErrorTitle: "Não foi possível instalar o ReVault",
-    installErrorDescription: "A atualização foi baixada, mas não pôde ser instalada. Sua versão atual não mudou.",
+    installErrorDescription:
+      "A atualização foi baixada, mas não pôde ser instalada. Sua versão atual não mudou.",
     errorTitle: "Não foi possível atualizar o ReVault",
     errorDescription: "A atualização não foi instalada. Sua versão atual não mudou.",
     updateNow: "Atualizar agora",
@@ -150,7 +153,8 @@ export const pt: Dictionary = {
     formatAuto: "Auto (menor)",
     formatTooltip: "Escolha o formato de saída. Auto seleciona o formato que gera o menor arquivo.",
     pngLosslessHint: "PNG é sem perda — a predefinição de qualidade não afeta o resultado",
-    outputTooltip: "Pasta onde as imagens comprimidas são salvas. Usa a pasta padrão das Configurações, se definida; caso contrário, a pasta do original.",
+    outputTooltip:
+      "Pasta onde as imagens comprimidas são salvas. Usa a pasta padrão das Configurações, se definida; caso contrário, a pasta do original.",
     stripLocationLabel: "Remover localização",
     stripLocationHint: "Remove os dados de localização das fotos",
     gpsRemovedOne: "GPS removido de {count} arquivo",
@@ -177,12 +181,14 @@ export const pt: Dictionary = {
     actionButtonAll: "Converter tudo",
     formatTooltip:
       "Escolha o formato de imagem de saída. JPEG é ideal para fotos, PNG para gráficos, WebP/AVIF para compressão moderna.",
-    outputTooltip: "Onde salvar os arquivos convertidos. Usa a pasta padrão das Configurações, se definida; caso contrário, a pasta das imagens de origem.",
+    outputTooltip:
+      "Onde salvar os arquivos convertidos. Usa a pasta padrão das Configurações, se definida; caso contrário, a pasta das imagens de origem.",
     stripGpsLabel: "Remover GPS",
     stripGpsTooltip:
       "Remove as coordenadas GPS e outros metadados de localização das imagens convertidas para proteger sua privacidade.",
     socialExportLabel: "Exportar para redes sociais",
-    socialExportTooltip: "Exporte imagens otimizadas para as dimensões e o formato de cada rede social.",
+    socialExportTooltip:
+      "Exporte imagens otimizadas para as dimensões e o formato de cada rede social.",
     platformInstagramPortrait: "Instagram Portrait",
     platformInstagramSquare: "Instagram Square",
     platformYoutube: "YouTube",
@@ -219,7 +225,8 @@ export const pt: Dictionary = {
     widthAriaLabel: "Largura",
     heightAriaLabel: "Altura",
     modeLabel: "Modo",
-    modeTooltip: "Ajustar: redimensiona para caber, mantendo a proporção. Exato: força as dimensões exatas, pode distorcer.",
+    modeTooltip:
+      "Ajustar: redimensiona para caber, mantendo a proporção. Exato: força as dimensões exatas, pode distorcer.",
     modeFit: "Ajustar",
     modeExact: "Exato",
     stripGpsLabel: "Remover GPS",
@@ -278,9 +285,12 @@ export const pt: Dictionary = {
     moveToTrashAriaLabel: "Mover duplicata para a Lixeira",
     markedDeletedTag: "Marcado como excluído",
     modeDescExact: "Marca apenas arquivos 100% idênticos.",
-    modeDescSimilar: "Também detecta quase duplicatas — cópias redimensionadas, salvas de novo ou editadas.",
-    modeDescExactDetail: "Compara uma soma de verificação SHA-256 — uma impressão digital que só coincide em arquivos idênticos byte a byte.",
-    modeDescSimilarDetail: "Usa hash perceptual (pHash) para comparar o conteúdo visual, então continua encontrando correspondências mesmo após redimensionar, recomprimir ou trocar o formato.",
+    modeDescSimilar:
+      "Também detecta quase duplicatas — cópias redimensionadas, salvas de novo ou editadas.",
+    modeDescExactDetail:
+      "Compara uma soma de verificação SHA-256 — uma impressão digital que só coincide em arquivos idênticos byte a byte.",
+    modeDescSimilarDetail:
+      "Usa hash perceptual (pHash) para comparar o conteúdo visual, então continua encontrando correspondências mesmo após redimensionar, recomprimir ou trocar o formato.",
     flowStepScan: "Escaneie",
     flowStepGroup: "Agrupe",
     flowStepReclaim: "Recupere espaço",
@@ -317,7 +327,8 @@ export const pt: Dictionary = {
     stripDeviceToggleLabel: "Remover metadados do dispositivo",
     stripDatetimeToggleLabel: "Remover data e hora",
     stripAuthorToggleLabel: "Remover autor",
-    ifd1Hint: "Também apaga a miniatura EXIF incorporada (IFD1) — um ponto que muitas ferramentas deixam passar.",
+    ifd1Hint:
+      "Também apaga a miniatura EXIF incorporada (IFD1) — um ponto que muitas ferramentas deixam passar.",
     noResultError: "Sem resultado",
   },
   video: {
@@ -328,7 +339,8 @@ export const pt: Dictionary = {
     audioFormatLabel: "Formato de saída",
     audioFormatAuto: "Auto (sem perda)",
     audioFormatMp3: "MP3",
-    audioFormatAutoHint: "Copia o áudio sem recodificar quando a origem é AAC (.m4a); outros codecs são convertidos para MP3 na qualidade escolhida.",
+    audioFormatAutoHint:
+      "Copia o áudio sem recodificar quando a origem é AAC (.m4a); outros codecs são convertidos para MP3 na qualidade escolhida.",
     audioFormatMp3Hint: "Sempre converte para MP3 — toca em qualquer lugar.",
     audioBitrateLabel: "Qualidade do MP3",
     audioExtractAction: "Extrair áudio",
@@ -356,7 +368,8 @@ export const pt: Dictionary = {
     privacyTooltipOff: "Mantém o vídeo como está, com todas as informações originais.",
     privacyTooltipSmart: "Apaga onde o vídeo foi gravado e o modelo do celular, mas mantém a data.",
     privacyTooltipGpsOnly: "Remove apenas a localização. Mantém data, câmera e outros detalhes.",
-    privacyTooltipFull: "Apaga tudo: localização, data, câmera e qualquer outro rastro do dispositivo.",
+    privacyTooltipFull:
+      "Apaga tudo: localização, data, câmera e qualquer outro rastro do dispositivo.",
     privacyChipSmartOne: "Localização e dispositivo removidos de {count} vídeo",
     privacyChipSmartOther: "Localização e dispositivo removidos de {count} vídeos",
     privacyChipGpsOnlyOne: "Localização removida de {count} vídeo",
@@ -369,7 +382,8 @@ export const pt: Dictionary = {
     headerDone: "{done} de {total} comprimidos",
     videosSelectedOne: "{count} vídeo selecionado",
     videosSelectedOther: "{count} vídeos selecionados",
-    gifDownloadErrorMessage: "Não foi possível baixar o componente. Verifique sua conexão e tente novamente mais tarde.",
+    gifDownloadErrorMessage:
+      "Não foi possível baixar o componente. Verifique sua conexão e tente novamente mais tarde.",
     ffmpegSetupAriaLabel: "Configuração do FFmpeg necessária",
     unlockHeroTitle: "Compressão de vídeo, desbloqueada",
     ffmpegNeedLine1: "O ReVault precisa do FFmpeg para comprimir vídeos.",
@@ -421,13 +435,15 @@ export const pt: Dictionary = {
     clipLengthHint: "Duração do clipe: {length}s",
     endAfterStartError: "O fim deve ser depois do início",
     losslessBadge: "Sem perda · sem recodificação",
-    gifGateIdleMessage: "Para criar GIFs, o ReVault precisa baixar um componente extra. É rápido e acontece só uma vez.",
+    gifGateIdleMessage:
+      "Para criar GIFs, o ReVault precisa baixar um componente extra. É rápido e acontece só uma vez.",
     downloadAction: "Baixar",
     downloadingProgress: "Baixando… {done} de {total}",
     downloadingEllipsis: "Baixando…",
     almostReady: "Quase pronto…",
     downloadIncompleteError: "Não foi possível concluir o download.",
-    downloadRetryHint: "Verifique sua conexão e tente novamente. Se o problema continuar, tente mais tarde.",
+    downloadRetryHint:
+      "Verifique sua conexão e tente novamente. Se o problema continuar, tente mais tarde.",
     retryAction: "Tentar novamente",
     fragmentLabel: "Trecho",
     fragmentMaxHint: "(máx. 15s)",

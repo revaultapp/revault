@@ -30,6 +30,8 @@ describe("muted text tokens meet WCAG AA (4.5:1)", () => {
   });
 
   it("--chrome-text-muted on --chrome-bg", () => {
-    expect(ratio(token(":root", "chrome-text-muted"), token(":root", "chrome-bg"))).toBeGreaterThanOrEqual(4.5);
+    expect(
+      ratio(token(":root", "chrome-text-muted"), token(":root", "chrome-bg")),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });

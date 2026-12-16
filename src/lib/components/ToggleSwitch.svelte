@@ -2,7 +2,15 @@
   let { checked = $bindable(false), label }: { checked?: boolean; label: string } = $props();
 </script>
 
-<button class="toggle" class:on={checked} onclick={() => checked = !checked} role="switch" aria-checked={checked} aria-label={label} type="button">
+<button
+  class="toggle"
+  class:on={checked}
+  onclick={() => (checked = !checked)}
+  role="switch"
+  aria-checked={checked}
+  aria-label={label}
+  type="button"
+>
   <span class="knob"></span>
 </button>
 

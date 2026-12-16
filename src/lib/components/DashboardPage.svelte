@@ -22,13 +22,26 @@
   import { formatBytes } from "#lib/utils.ts";
   import { animatedNumber } from "#lib/motion.ts";
   import { storage, breakdown } from "#lib/stores/storage.ts";
-  import { history, monthlySeries, momDeltas, categoryShares, protectedTotal } from "#lib/stores/history.ts";
+  import {
+    history,
+    monthlySeries,
+    momDeltas,
+    categoryShares,
+    protectedTotal,
+  } from "#lib/stores/history.ts";
   import { t, getLocale } from "#lib/stores/locale.svelte.ts";
 
   let avgCompression = $derived(
     $savings.totalOriginalBytes > 0
-      ? Math.max(0, Math.round(($savings.totalOriginalBytes - $savings.totalCompressedBytes) / $savings.totalOriginalBytes * 100))
-      : 0
+      ? Math.max(
+          0,
+          Math.round(
+            (($savings.totalOriginalBytes - $savings.totalCompressedBytes) /
+              $savings.totalOriginalBytes) *
+              100,
+          ),
+        )
+      : 0,
   );
 
   // Stat-card headline numbers count up toward their target instead of
@@ -95,7 +108,7 @@
             : t("dashboard.catPdf"),
       sharePct: share.share,
       delta: share.delta,
-    }))
+    })),
   );
 
   function sharePctFor(kind: "img" | "vid" | "pdf"): string {
@@ -107,7 +120,7 @@
       img: sharePctFor("img"),
       vid: sharePctFor("vid"),
       pdf: sharePctFor("pdf"),
-    })
+    }),
   );
 
   const donutData = $derived.by(() => {
@@ -142,21 +155,26 @@
     return [
       { value: formatDashboardCount(files), label: t("dashboard.donutFactScanFiles") },
       { value: formatDashboardCount(donutData.length), label: t("dashboard.donutFactScanTypes") },
-      { value: top.label, label: t("dashboard.donutFactScanTop", { pct: formatDashboardWholePercent(topPct) }) },
+      {
+        value: top.label,
+        label: t("dashboard.donutFactScanTop", { pct: formatDashboardWholePercent(topPct) }),
+      },
     ];
   });
 
   const lastScanDate = $derived.by(() => {
     const ts = $history.lastScan?.ts;
     if (!ts) return null;
-    return new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "short" }).format(new Date(ts));
+    return new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "short" }).format(
+      new Date(ts),
+    );
   });
 
   // Folder is only known for scans run this session — LastScan doesn't persist it.
   const lastScanFolder = $derived(
     $storage.scanState === "done" && $storage.folderPath
       ? ($storage.folderPath.split(/[\\/]/).pop() ?? null)
-      : null
+      : null,
   );
 
   function goToOptimize() {
@@ -165,204 +183,221 @@
 </script>
 
 <div class="dashboard-shell">
-<span class="scan-announcement visually-hidden" aria-live="polite" aria-atomic="true">{scanAnnouncement}</span>
-<div class="dashboard">
-  <header class="dash-head">
-    <h2>{t("dashboard.panelTitle")}</h2>
-    <div class="dash-head-actions">
-      <button class="range-pill" type="button" disabled>
-        <Calendar size={12} />
-        {t("dashboard.rangeLastYear")}
-      </button>
-      <button class="icon-btn" type="button" aria-label={t("dashboard.shareAria")} disabled>
-        <Share2 size={14} />
-      </button>
-      <button class="icon-btn" type="button" aria-label={t("dashboard.exportAria")} disabled>
-        <Download size={14} />
-      </button>
-      <Button size="sm" class="scan-cta" onclick={() => storage.scanFolder()}>
-        <Search size={14} />
-        {t("dashboard.scanFolderButton")}
-      </Button>
-    </div>
-  </header>
-
-  <div class="row row-a">
-    <div class="kpi-grid">
-      <KpiCard
-        label={t("dashboard.kpiSpaceRecovered")}
-        icon={HardDrive}
-        value={formatDashboardBytes(spaceSavedTween.current)}
-        delta={$momDeltas.saved}
-        deltaSuffix={t("dashboard.vsPrevMonth")}
-        formatPercent={formatDashboardDeltaPercent}
-      />
-      <KpiCard
-        label={t("dashboard.kpiAnalyzedSize")}
-        icon={Layers}
-        value={$history.lastScan ? formatDashboardBytes(analyzedTween.current) : "—"}
-      />
-      <KpiCard
-        label={t("dashboard.avgCompression")}
-        icon={Minimize2}
-        value={formatDashboardWholePercent(avgCompressionTween.current)}
-        delta={$momDeltas.compression}
-        deltaSuffix={t("dashboard.vsPrevMonth")}
-        formatPercent={formatDashboardDeltaPercent}
-      />
-      <KpiCard
-        label={t("dashboard.kpiProtectedFiles")}
-        icon={Shield}
-        value={formatDashboardCount(Math.round(protectedTween.current))}
-        sub={t("dashboard.kpiProtectedSub")}
-      />
-    </div>
-
-    <section class="chart-card monthly-card" aria-labelledby="monthly-savings-title">
-      <div class="card-head">
-        <h3 id="monthly-savings-title" class="card-title">{t("dashboard.chartMonthlyTitle")}</h3>
-        {#if hasHistoryData}
-          <button
-            class="card-corner"
-            type="button"
-            aria-pressed={monthlyTable}
-            aria-label={t(monthlyTable ? "dashboard.showChart" : "dashboard.showTable", { chart: t("dashboard.chartMonthlyTitle") })}
-            onclick={() => (monthlyTable = !monthlyTable)}
-          >
-            {#if monthlyTable}
-              <ChartColumn size={14} />
-            {:else}
-              <Table2 size={14} />
-            {/if}
-          </button>
-        {/if}
+  <span class="scan-announcement visually-hidden" aria-live="polite" aria-atomic="true">
+    {scanAnnouncement}
+  </span>
+  <div class="dashboard">
+    <header class="dash-head">
+      <h2>{t("dashboard.panelTitle")}</h2>
+      <div class="dash-head-actions">
+        <button class="range-pill" type="button" disabled>
+          <Calendar size={12} />
+          {t("dashboard.rangeLastYear")}
+        </button>
+        <button class="icon-btn" type="button" aria-label={t("dashboard.shareAria")} disabled>
+          <Share2 size={14} />
+        </button>
+        <button class="icon-btn" type="button" aria-label={t("dashboard.exportAria")} disabled>
+          <Download size={14} />
+        </button>
+        <Button size="sm" class="scan-cta" onclick={() => storage.scanFolder()}>
+          <Search size={14} />
+          {t("dashboard.scanFolderButton")}
+        </Button>
       </div>
-      <div class="card-body">
-        <MonthlyBars
-          series={$monthlySeries}
-          heroIndex={$monthlySeries.length - 1}
-          {monthLabel}
-          formatValue={formatDashboardBytes}
-          ariaSummary={t("dashboard.chartMonthlyAria", { total: formatDashboardBytes(monthlyGrandTotal) })}
-          tableCaption={t("dashboard.tableCaptionMonthly")}
+    </header>
+
+    <div class="row row-a">
+      <div class="kpi-grid">
+        <KpiCard
+          label={t("dashboard.kpiSpaceRecovered")}
+          icon={HardDrive}
+          value={formatDashboardBytes(spaceSavedTween.current)}
           delta={$momDeltas.saved}
           deltaSuffix={t("dashboard.vsPrevMonth")}
           formatPercent={formatDashboardDeltaPercent}
-          emptyTitle={t("dashboard.emptyHistoryTitle")}
-          emptyHint={t("dashboard.emptyHistoryHint")}
-          emptyCta={t("dashboard.emptyHistoryCta")}
-          onCta={goToOptimize}
-          view={monthlyTable ? "table" : "chart"}
+        />
+        <KpiCard
+          label={t("dashboard.kpiAnalyzedSize")}
+          icon={Layers}
+          value={$history.lastScan ? formatDashboardBytes(analyzedTween.current) : "—"}
+        />
+        <KpiCard
+          label={t("dashboard.avgCompression")}
+          icon={Minimize2}
+          value={formatDashboardWholePercent(avgCompressionTween.current)}
+          delta={$momDeltas.compression}
+          deltaSuffix={t("dashboard.vsPrevMonth")}
+          formatPercent={formatDashboardDeltaPercent}
+        />
+        <KpiCard
+          label={t("dashboard.kpiProtectedFiles")}
+          icon={Shield}
+          value={formatDashboardCount(Math.round(protectedTween.current))}
+          sub={t("dashboard.kpiProtectedSub")}
         />
       </div>
-    </section>
-  </div>
 
-  <div class="row row-b">
-    <section class="chart-card" aria-labelledby="category-savings-title">
-      <div class="card-head">
-        <h3 id="category-savings-title" class="card-title">{t("dashboard.chartCategoryTitle")}</h3>
-        {#if hasHistoryData}
-          <button
-            class="card-corner"
-            type="button"
-            aria-pressed={categoryTable}
-            aria-label={t(categoryTable ? "dashboard.showChart" : "dashboard.showTable", { chart: t("dashboard.chartCategoryTitle") })}
-            onclick={() => (categoryTable = !categoryTable)}
-          >
-            {#if categoryTable}
-              <ChartColumn size={14} />
-            {:else}
-              <Table2 size={14} />
-            {/if}
-          </button>
-        {/if}
-      </div>
-      <div class="card-body">
-        <CategoryLines
-          series={$monthlySeries}
-          shares={categoryLinesShares}
-          {monthLabel}
-          formatValue={formatDashboardBytes}
-          formatPercent={formatDashboardWholePercent}
-          ariaSummary={categoryAriaSummary}
-          tableCaption={t("dashboard.tableCaptionCategory")}
-          emptyTitle={t("dashboard.emptyHistoryTitle")}
-          emptyHint={t("dashboard.emptyHistoryHint")}
-          emptyCta={t("dashboard.emptyHistoryCta")}
-          onCta={goToOptimize}
-          view={categoryTable ? "table" : "chart"}
-        />
-      </div>
-    </section>
-
-    <section class="chart-card" aria-labelledby="last-scan-title">
-      <div class="card-head">
-        <h3 id="last-scan-title" class="card-title">
-          {t("dashboard.chartLastScanTitle")}
-          {#if hasDonutData && lastScanDate}
-            <span class="card-title-ctx">· {#if lastScanFolder}{lastScanFolder} · {/if}{lastScanDate}</span>
+      <section class="chart-card monthly-card" aria-labelledby="monthly-savings-title">
+        <div class="card-head">
+          <h3 id="monthly-savings-title" class="card-title">{t("dashboard.chartMonthlyTitle")}</h3>
+          {#if hasHistoryData}
+            <button
+              class="card-corner"
+              type="button"
+              aria-pressed={monthlyTable}
+              aria-label={t(monthlyTable ? "dashboard.showChart" : "dashboard.showTable", {
+                chart: t("dashboard.chartMonthlyTitle"),
+              })}
+              onclick={() => (monthlyTable = !monthlyTable)}
+            >
+              {#if monthlyTable}
+                <ChartColumn size={14} />
+              {:else}
+                <Table2 size={14} />
+              {/if}
+            </button>
           {/if}
-        </h3>
-        {#if hasDonutData}
-          <button
-            class="card-corner"
-            type="button"
-            aria-pressed={donutTable}
-            aria-label={t(donutTable ? "dashboard.showChart" : "dashboard.showTable", { chart: t("dashboard.chartLastScanTitle") })}
-            onclick={() => (donutTable = !donutTable)}
-          >
-            {#if donutTable}
-              <ChartColumn size={14} />
-            {:else}
-              <Table2 size={14} />
-            {/if}
-          </button>
-        {/if}
-      </div>
-      <div class="card-body">
-        {#if $storage.scanState === "scanning"}
-          <div class="donut-status" role="status" aria-label={t("dashboard.scanningAriaLabel")}>
-            <div class="spinner" aria-hidden="true"></div>
-            <p>{t("dashboard.scanningText")}</p>
-            <span class="status-path">{$storage.folderPath}</span>
-          </div>
-        {:else if $storage.scanState === "error"}
-          <div class="donut-status error" role="alert">
-            <p>{t("dashboard.scanFailed")}</p>
-            <span>{$storage.errorMessage}</span>
-            <Button danger size="sm" class="retry-button" onclick={() => storage.scanFolder()}>
-              {t("dashboard.tryAgain")}
-            </Button>
-          </div>
-        {:else if hasDonutData}
-          <StorageDonut
-            segments={donutData}
-            otherLabel={t("dashboard.donutOther")}
-            totalLabel={formatDashboardBytes(donutTotalBytes)}
-            centerSub={t("dashboard.donutCenterScanned")}
-            facts={donutFacts}
+        </div>
+        <div class="card-body">
+          <MonthlyBars
+            series={$monthlySeries}
+            heroIndex={$monthlySeries.length - 1}
+            {monthLabel}
+            formatValue={formatDashboardBytes}
+            ariaSummary={t("dashboard.chartMonthlyAria", {
+              total: formatDashboardBytes(monthlyGrandTotal),
+            })}
+            tableCaption={t("dashboard.tableCaptionMonthly")}
+            delta={$momDeltas.saved}
+            deltaSuffix={t("dashboard.vsPrevMonth")}
+            formatPercent={formatDashboardDeltaPercent}
+            emptyTitle={t("dashboard.emptyHistoryTitle")}
+            emptyHint={t("dashboard.emptyHistoryHint")}
+            emptyCta={t("dashboard.emptyHistoryCta")}
+            onCta={goToOptimize}
+            view={monthlyTable ? "table" : "chart"}
+          />
+        </div>
+      </section>
+    </div>
+
+    <div class="row row-b">
+      <section class="chart-card" aria-labelledby="category-savings-title">
+        <div class="card-head">
+          <h3 id="category-savings-title" class="card-title">
+            {t("dashboard.chartCategoryTitle")}
+          </h3>
+          {#if hasHistoryData}
+            <button
+              class="card-corner"
+              type="button"
+              aria-pressed={categoryTable}
+              aria-label={t(categoryTable ? "dashboard.showChart" : "dashboard.showTable", {
+                chart: t("dashboard.chartCategoryTitle"),
+              })}
+              onclick={() => (categoryTable = !categoryTable)}
+            >
+              {#if categoryTable}
+                <ChartColumn size={14} />
+              {:else}
+                <Table2 size={14} />
+              {/if}
+            </button>
+          {/if}
+        </div>
+        <div class="card-body">
+          <CategoryLines
+            series={$monthlySeries}
+            shares={categoryLinesShares}
+            {monthLabel}
             formatValue={formatDashboardBytes}
             formatPercent={formatDashboardWholePercent}
-            formatCount={formatDashboardCount}
-            ariaSummary={t("dashboard.chartDonutAria", { total: formatDashboardBytes(donutTotalBytes) })}
-            tableCaption={t("dashboard.tableCaptionDonut")}
-            view={donutTable ? "table" : "chart"}
+            ariaSummary={categoryAriaSummary}
+            tableCaption={t("dashboard.tableCaptionCategory")}
+            emptyTitle={t("dashboard.emptyHistoryTitle")}
+            emptyHint={t("dashboard.emptyHistoryHint")}
+            emptyCta={t("dashboard.emptyHistoryCta")}
+            onCta={goToOptimize}
+            view={categoryTable ? "table" : "chart"}
           />
-        {:else}
-          <div class="donut-status">
-            <span class="status-icon" aria-hidden="true"><FolderOpen size={20} /></span>
-            <p>{t("dashboard.scanIdleHint")}</p>
-            <button class="status-cta" type="button" onclick={() => storage.scanFolder()}>
-              <Search size={12} />
-              {t("dashboard.scanFolderButton")}
+        </div>
+      </section>
+
+      <section class="chart-card" aria-labelledby="last-scan-title">
+        <div class="card-head">
+          <h3 id="last-scan-title" class="card-title">
+            {t("dashboard.chartLastScanTitle")}
+            {#if hasDonutData && lastScanDate}
+              <span class="card-title-ctx">
+                · {#if lastScanFolder}{lastScanFolder} ·
+                {/if}{lastScanDate}
+              </span>
+            {/if}
+          </h3>
+          {#if hasDonutData}
+            <button
+              class="card-corner"
+              type="button"
+              aria-pressed={donutTable}
+              aria-label={t(donutTable ? "dashboard.showChart" : "dashboard.showTable", {
+                chart: t("dashboard.chartLastScanTitle"),
+              })}
+              onclick={() => (donutTable = !donutTable)}
+            >
+              {#if donutTable}
+                <ChartColumn size={14} />
+              {:else}
+                <Table2 size={14} />
+              {/if}
             </button>
-          </div>
-        {/if}
-      </div>
-    </section>
+          {/if}
+        </div>
+        <div class="card-body">
+          {#if $storage.scanState === "scanning"}
+            <div class="donut-status" role="status" aria-label={t("dashboard.scanningAriaLabel")}>
+              <div class="spinner" aria-hidden="true"></div>
+              <p>{t("dashboard.scanningText")}</p>
+              <span class="status-path">{$storage.folderPath}</span>
+            </div>
+          {:else if $storage.scanState === "error"}
+            <div class="donut-status error" role="alert">
+              <p>{t("dashboard.scanFailed")}</p>
+              <span>{$storage.errorMessage}</span>
+              <Button danger size="sm" class="retry-button" onclick={() => storage.scanFolder()}>
+                {t("dashboard.tryAgain")}
+              </Button>
+            </div>
+          {:else if hasDonutData}
+            <StorageDonut
+              segments={donutData}
+              otherLabel={t("dashboard.donutOther")}
+              totalLabel={formatDashboardBytes(donutTotalBytes)}
+              centerSub={t("dashboard.donutCenterScanned")}
+              facts={donutFacts}
+              formatValue={formatDashboardBytes}
+              formatPercent={formatDashboardWholePercent}
+              formatCount={formatDashboardCount}
+              ariaSummary={t("dashboard.chartDonutAria", {
+                total: formatDashboardBytes(donutTotalBytes),
+              })}
+              tableCaption={t("dashboard.tableCaptionDonut")}
+              view={donutTable ? "table" : "chart"}
+            />
+          {:else}
+            <div class="donut-status">
+              <span class="status-icon" aria-hidden="true"><FolderOpen size={20} /></span>
+              <p>{t("dashboard.scanIdleHint")}</p>
+              <button class="status-cta" type="button" onclick={() => storage.scanFolder()}>
+                <Search size={12} />
+                {t("dashboard.scanFolderButton")}
+              </button>
+            </div>
+          {/if}
+        </div>
+      </section>
+    </div>
   </div>
-</div>
 </div>
 
 <style>
@@ -443,7 +478,9 @@
     border-radius: var(--radius-sm);
     background: var(--bg-card);
     color: var(--text-secondary);
-    transition: background-color var(--duration-normal) var(--ease-out), color var(--duration-normal) var(--ease-out);
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out);
   }
 
   .icon-btn:hover:not(:disabled) {
@@ -550,7 +587,9 @@
     flex-shrink: 0;
     border-radius: var(--radius-sm);
     color: var(--chart-tick);
-    transition: background-color var(--duration-normal) var(--ease-out), color var(--duration-normal) var(--ease-out);
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out);
   }
 
   .card-corner:hover {
@@ -635,7 +674,9 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .status-cta {
@@ -649,7 +690,9 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
-    transition: background-color var(--duration-normal) var(--ease-out), border-color var(--duration-normal) var(--ease-out);
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out);
   }
 
   .status-cta:hover {

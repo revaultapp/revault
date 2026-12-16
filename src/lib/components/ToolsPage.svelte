@@ -16,7 +16,11 @@
 
 <div class="tools-page">
   <div class="tools-header">
-    <SegmentedControl segments={tools} bind:selected={$activeTool} label={t("tools.segmentedLabel")} />
+    <SegmentedControl
+      segments={tools}
+      bind:selected={$activeTool}
+      label={t("tools.segmentedLabel")}
+    />
   </div>
 
   <div class="tools-content">

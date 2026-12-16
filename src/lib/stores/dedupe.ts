@@ -28,7 +28,11 @@ export interface ScanProgress {
   phase: string;
 }
 
-export const scanMode = persisted<"exact" | "similar">("dedupe-scan-mode", "exact", oneOf("exact", "similar"));
+export const scanMode = persisted<"exact" | "similar">(
+  "dedupe-scan-mode",
+  "exact",
+  oneOf("exact", "similar"),
+);
 
 export const duplicateGroups = writable<DuplicateGroup[]>([]);
 export const isScanning = writable(false);

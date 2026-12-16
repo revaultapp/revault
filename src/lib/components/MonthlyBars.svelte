@@ -49,7 +49,9 @@
   const heroGradId = `mbars-hero-${uid}`;
 
   let selectedKey: string | null = $state(
-    untrack(() => series[normalizeChartIndex(heroIndex, series.length) ?? series.length - 1]?.key ?? null),
+    untrack(
+      () => series[normalizeChartIndex(heroIndex, series.length) ?? series.length - 1]?.key ?? null,
+    ),
   );
   let hoverKey: string | null = $state(null);
 
@@ -57,10 +59,15 @@
   const allZero = $derived(series.every((s) => s.total === 0));
   const maxTotal = $derived(Math.max(0, ...series.map((s) => s.total)));
   const scaleMax = $derived(niceMax(maxTotal || 1));
-  const ticks = $derived([0.75, 0.5, 0.25].map((f) => ({ topPct: (1 - f) * 100, value: scaleMax * f })));
-  const effectiveHeroIndex = $derived(normalizeChartIndex(heroIndex, count) ?? (count > 0 ? count - 1 : -1));
+  const ticks = $derived(
+    [0.75, 0.5, 0.25].map((f) => ({ topPct: (1 - f) * 100, value: scaleMax * f })),
+  );
+  const effectiveHeroIndex = $derived(
+    normalizeChartIndex(heroIndex, count) ?? (count > 0 ? count - 1 : -1),
+  );
   const selectedIndex = $derived.by(() => {
-    const index = selectedKey === null ? -1 : series.findIndex((point) => point.key === selectedKey);
+    const index =
+      selectedKey === null ? -1 : series.findIndex((point) => point.key === selectedKey);
     return index >= 0 ? index : effectiveHeroIndex;
   });
   const hoverIndex = $derived.by(() => {
@@ -69,7 +76,9 @@
     return index >= 0 ? index : null;
   });
   const visibleIndex = $derived(hoverIndex ?? selectedIndex);
-  const active = $derived(series[visibleIndex] ?? series[effectiveHeroIndex] ?? series[series.length - 1]);
+  const active = $derived(
+    series[visibleIndex] ?? series[effectiveHeroIndex] ?? series[series.length - 1],
+  );
 
   const VB_H = 100;
   const colW = $derived(count > 0 ? 100 / count : 0);
@@ -160,9 +169,20 @@
 
     <div class="plot-wrap">
       <div class="plot" role="img" aria-label={ariaSummary}>
-        <svg class="bars-svg" viewBox="0 0 100 {VB_H}" preserveAspectRatio="none" aria-hidden="true">
+        <svg
+          class="bars-svg"
+          viewBox="0 0 100 {VB_H}"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
           <defs>
-            <pattern id={hatchId} width="3" height="3" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+            <pattern
+              id={hatchId}
+              width="3"
+              height="3"
+              patternTransform="rotate(45)"
+              patternUnits="userSpaceOnUse"
+            >
               <rect width="3" height="3" fill="var(--chart-hatch-bg)" />
               <line x1="0" y1="0" x2="0" y2="3" stroke="var(--chart-hatch)" stroke-width="1.1" />
             </pattern>
@@ -173,7 +193,14 @@
           </defs>
 
           {#each ticks as tick (tick.topPct)}
-            <line x1="0" y1={tick.topPct} x2="100" y2={tick.topPct} class="grid-line" vector-effect="non-scaling-stroke" />
+            <line
+              x1="0"
+              y1={tick.topPct}
+              x2="100"
+              y2={tick.topPct}
+              class="grid-line"
+              vector-effect="non-scaling-stroke"
+            />
           {/each}
 
           {#each series as s, i (s.key)}
@@ -220,7 +247,11 @@
     <table class="visually-hidden">
       <caption>{tableCaption}</caption>
       <thead>
-        <tr><th scope="col">{t("dashboard.tableColMonth")}</th><th scope="col">{t("dashboard.tableColValue")}</th></tr>
+        <tr>
+          <th scope="col">{t("dashboard.tableColMonth")}</th><th scope="col">
+            {t("dashboard.tableColValue")}
+          </th>
+        </tr>
       </thead>
       <tbody>
         {#each series as s (s.key)}
@@ -468,7 +499,9 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
-    transition: background-color var(--duration-normal) var(--ease-out), border-color var(--duration-normal) var(--ease-out);
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out);
   }
 
   .empty-cta:hover {

@@ -2,9 +2,20 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { invoke } from "@tauri-apps/api/core";
   import {
-    CircleCheck, CircleAlert, X, FolderOpen, Trash2,
-    Minimize2, Combine, Scissors, ArrowUp, ArrowDown, FileText,
-    Images, Image as ImageIcon, FileImage,
+    CircleCheck,
+    CircleAlert,
+    X,
+    FolderOpen,
+    Trash2,
+    Minimize2,
+    Combine,
+    Scissors,
+    ArrowUp,
+    ArrowDown,
+    FileText,
+    Images,
+    Image as ImageIcon,
+    FileImage,
   } from "@lucide/svelte";
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
@@ -21,19 +32,62 @@
   import { savings } from "#lib/stores/savings.ts";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/types.ts";
   import {
-    files, isProcessing, summary, outputDir, stripMetadata, compressStreams,
+    files,
+    isProcessing,
+    summary,
+    outputDir,
+    stripMetadata,
+    compressStreams,
     compressImages,
-    resolvedOutputDir, addFiles, removeFile, clearFiles, processPdfs,
-    revealPdfOutput, type PdfFile,
-    mergeFiles, isMerging, mergeResult, mergeError,
-    addMergeFiles, removeMergeFile, moveMergeFile, clearMerge, mergePdfs,
-    imageFiles, isBuildingPdf, imagesResult, imagesError, pageSize, pageMargin,
-    addImageFiles, removeImageFile, moveImageFile, clearImages, imagesToPdf,
-    splitFile, isSplitting, splitResults, splitError,
-    setSplitFile, clearSplit, splitPdf, type SplitKind,
-    p2iFile, isRasterizing, p2iResults, p2iError, p2iProgress, p2iFormat, p2iDpi,
-    setP2iFile, clearP2i, pdfToImages, cancelPdfToImages,
-    type PdfPagesMode, type PdfRasterFormat, type PdfRasterDpi,
+    resolvedOutputDir,
+    addFiles,
+    removeFile,
+    clearFiles,
+    processPdfs,
+    revealPdfOutput,
+    type PdfFile,
+    mergeFiles,
+    isMerging,
+    mergeResult,
+    mergeError,
+    addMergeFiles,
+    removeMergeFile,
+    moveMergeFile,
+    clearMerge,
+    mergePdfs,
+    imageFiles,
+    isBuildingPdf,
+    imagesResult,
+    imagesError,
+    pageSize,
+    pageMargin,
+    addImageFiles,
+    removeImageFile,
+    moveImageFile,
+    clearImages,
+    imagesToPdf,
+    splitFile,
+    isSplitting,
+    splitResults,
+    splitError,
+    setSplitFile,
+    clearSplit,
+    splitPdf,
+    type SplitKind,
+    p2iFile,
+    isRasterizing,
+    p2iResults,
+    p2iError,
+    p2iProgress,
+    p2iFormat,
+    p2iDpi,
+    setP2iFile,
+    clearP2i,
+    pdfToImages,
+    cancelPdfToImages,
+    type PdfPagesMode,
+    type PdfRasterFormat,
+    type PdfRasterDpi,
   } from "#lib/stores/pdf.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
 
@@ -78,10 +132,15 @@
   }
 
   function showPrivacyToast(count: number) {
-    toastMessage = count === 1 ? t("pdf.metadataRemovedOne", { count }) : t("pdf.metadataRemovedOther", { count });
+    toastMessage =
+      count === 1
+        ? t("pdf.metadataRemovedOne", { count })
+        : t("pdf.metadataRemovedOther", { count });
     showToast = true;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { showToast = false; }, 3000);
+    toastTimer = setTimeout(() => {
+      showToast = false;
+    }, 3000);
   }
 
   async function startProcess() {
@@ -128,16 +187,16 @@
   }
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100
+    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
   );
 
   let headerText = $derived(
     $summary.done > 0 || $summary.failed > 0
       ? t("pdf.headerDone", { done: $summary.done, total: $files.length }) +
-        ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
+          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
       : $files.length === 1
         ? t("pdf.pdfsSelectedOne", { count: $files.length })
-        : t("pdf.pdfsSelectedOther", { count: $files.length })
+        : t("pdf.pdfsSelectedOther", { count: $files.length }),
   );
 
   function sizeDelta(file: PdfFile): string {
@@ -145,8 +204,14 @@
     const out = file.outputSize;
     if (!orig || !out) return "";
     const pct = Math.round(((orig - out) / orig) * 100);
-    if (pct > 0) return t("pdf.sizeDeltaSmaller", { orig: formatBytes(orig), out: formatBytes(out), pct });
-    if (pct < 0) return t("pdf.sizeDeltaLarger", { orig: formatBytes(orig), out: formatBytes(out), pct: Math.abs(pct) });
+    if (pct > 0)
+      return t("pdf.sizeDeltaSmaller", { orig: formatBytes(orig), out: formatBytes(out), pct });
+    if (pct < 0)
+      return t("pdf.sizeDeltaLarger", {
+        orig: formatBytes(orig),
+        out: formatBytes(out),
+        pct: Math.abs(pct),
+      });
     return t("pdf.sizeDeltaNoChange", { orig: formatBytes(orig), out: formatBytes(out) });
   }
 
@@ -195,7 +260,12 @@
     const pending = $imageFiles.map((f) => f.path).filter((path) => !requestedThumbs.has(path));
     for (const path of pending) requestedThumbs.add(path);
     runWithConcurrency(pending, (path) =>
-      invoke<string>("generate_thumbnail", { path }).then((uri) => { imageThumbs[path] = uri; }, () => {}),
+      invoke<string>("generate_thumbnail", { path }).then(
+        (uri) => {
+          imageThumbs[path] = uri;
+        },
+        () => {},
+      ),
     );
   });
 
@@ -239,7 +309,10 @@
 
   let canSplit = $derived(
     splitModeChoice === "each" ||
-    (Number.isInteger(rangeStart) && Number.isInteger(rangeEnd) && rangeStart >= 1 && rangeEnd >= rangeStart)
+      (Number.isInteger(rangeStart) &&
+        Number.isInteger(rangeEnd) &&
+        rangeStart >= 1 &&
+        rangeEnd >= rangeStart),
   );
 
   function handleSplitAdd(paths: string[]) {
@@ -278,7 +351,10 @@
 
   let canRasterize = $derived(
     p2iPagesChoice === "all" ||
-    (Number.isInteger(p2iRangeStart) && Number.isInteger(p2iRangeEnd) && p2iRangeStart >= 1 && p2iRangeEnd >= p2iRangeStart)
+      (Number.isInteger(p2iRangeStart) &&
+        Number.isInteger(p2iRangeEnd) &&
+        p2iRangeStart >= 1 &&
+        p2iRangeEnd >= p2iRangeStart),
   );
 
   // Lazily fetch a thumbnail for each rasterized output image.
@@ -288,7 +364,12 @@
     const pending = $p2iResults.filter((path) => !requestedP2iThumbs.has(path));
     for (const path of pending) requestedP2iThumbs.add(path);
     runWithConcurrency(pending, (path) =>
-      invoke<string>("generate_thumbnail", { path }).then((uri) => { p2iThumbs[path] = uri; }, () => {}),
+      invoke<string>("generate_thumbnail", { path }).then(
+        (uri) => {
+          p2iThumbs[path] = uri;
+        },
+        () => {},
+      ),
     );
   });
 
@@ -336,7 +417,9 @@
       >
         {#snippet headerSub()}
           {#if $summary.savedBytes > 0}
-            <span class="saved-total">{t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}</span>
+            <span class="saved-total">
+              {t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
+            </span>
           {/if}
           {#if $summary.done > 0}
             <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
@@ -362,7 +445,11 @@
           {#if file.status === "done"}
             <div class="done-actions">
               {#if file.outputPath}
-                <button class="btn-icon reveal-btn" aria-label={t("pdf.revealAction")} onclick={() => revealPdfOutput(file.outputPath!)}>
+                <button
+                  class="btn-icon reveal-btn"
+                  aria-label={t("pdf.revealAction")}
+                  onclick={() => revealPdfOutput(file.outputPath!)}
+                >
                   <FolderOpen size={16} />
                 </button>
               {/if}
@@ -371,7 +458,11 @@
           {:else if file.status === "error"}
             <CircleAlert size={18} />
           {:else}
-            <button class="btn-icon" onclick={() => removeFile(file.path)} aria-label={t("common.removeFileAriaLabel", { name: file.name })}>
+            <button
+              class="btn-icon"
+              onclick={() => removeFile(file.path)}
+              aria-label={t("common.removeFileAriaLabel", { name: file.name })}
+            >
               <X size={16} />
             </button>
           {/if}
@@ -380,9 +471,18 @@
         <div class="control-group">
           <span class="label">{t("pdf.optionsLabel")}</span>
           <div class="pdf-options">
-            <label><ToggleSwitch bind:checked={$stripMetadata} label={t("pdf.stripMetadataLabel")} /> {t("pdf.stripMetadataLabel")}</label>
-            <label><ToggleSwitch bind:checked={$compressStreams} label={t("pdf.compressStreamsLabel")} /> {t("pdf.compressStreamsLabel")}</label>
-            <label><ToggleSwitch bind:checked={$compressImages} label={t("pdf.compressImagesLabel")} /> {t("pdf.compressImagesLabel")} <span class="toggle-hint">{t("pdf.lossyHint")}</span></label>
+            <label>
+              <ToggleSwitch bind:checked={$stripMetadata} label={t("pdf.stripMetadataLabel")} />
+              {t("pdf.stripMetadataLabel")}
+            </label>
+            <label>
+              <ToggleSwitch bind:checked={$compressStreams} label={t("pdf.compressStreamsLabel")} />
+              {t("pdf.compressStreamsLabel")}
+            </label>
+            <label>
+              <ToggleSwitch bind:checked={$compressImages} label={t("pdf.compressImagesLabel")} />
+              {t("pdf.compressImagesLabel")} <span class="toggle-hint">{t("pdf.lossyHint")}</span>
+            </label>
           </div>
         </div>
         <div class="control-group">
@@ -411,10 +511,15 @@
             <CircleCheck size={28} color="var(--accent)" />
             <span class="result-name">{$mergeResult.outputPath.split(/[\\/]/).pop()}</span>
             <span class="result-meta">
-              {formatBytes($mergeResult.outputSize)} · {$mergeResult.pageCount === 1 ? t("pdf.pageCountOne", { count: $mergeResult.pageCount }) : t("pdf.pageCountOther", { count: $mergeResult.pageCount })}
+              {formatBytes($mergeResult.outputSize)} · {$mergeResult.pageCount === 1
+                ? t("pdf.pageCountOne", { count: $mergeResult.pageCount })
+                : t("pdf.pageCountOther", { count: $mergeResult.pageCount })}
             </span>
             <div class="result-actions">
-              <button class="btn-primary-sm" onclick={() => revealPdfOutput($mergeResult!.outputPath)}>
+              <button
+                class="btn-primary-sm"
+                onclick={() => revealPdfOutput($mergeResult!.outputPath)}
+              >
                 <FolderOpen size={14} />
                 {t("pdf.revealAction")}
               </button>
@@ -426,7 +531,11 @@
         <div class="tool-view">
           <div class="header">
             <div class="header-left">
-              <h2>{$mergeFiles.length === 1 ? t("pdf.pdfsToMergeOne", { count: $mergeFiles.length }) : t("pdf.pdfsToMergeOther", { count: $mergeFiles.length })}</h2>
+              <h2>
+                {$mergeFiles.length === 1
+                  ? t("pdf.pdfsToMergeOne", { count: $mergeFiles.length })
+                  : t("pdf.pdfsToMergeOther", { count: $mergeFiles.length })}
+              </h2>
               <span class="sub">
                 {$mergeFiles.length === 1 ? t("pdf.addMoreToMergeHint") : t("pdf.reorderMergeHint")}
               </span>
@@ -451,19 +560,39 @@
             {#each $mergeFiles as file, i (file.path)}
               <div
                 class="merge-row"
-                in:fly={{ y: 8, opacity: 0, duration: rm ? 0 : 220, delay: rm ? 0 : Math.min(i, 9) * 40, easing: cubicOut }}
+                in:fly={{
+                  y: 8,
+                  opacity: 0,
+                  duration: rm ? 0 : 220,
+                  delay: rm ? 0 : Math.min(i, 9) * 40,
+                  easing: cubicOut,
+                }}
               >
                 <span class="merge-index">{i + 1}</span>
                 <FileText size={16} class="merge-file-icon" />
                 <span class="merge-name">{file.name}</span>
                 <div class="merge-actions">
-                  <button class="btn-icon" disabled={i === 0} onclick={() => moveMergeFile(file.path, -1)} aria-label={t("pdf.moveUpAriaLabel", { name: file.name })}>
+                  <button
+                    class="btn-icon"
+                    disabled={i === 0}
+                    onclick={() => moveMergeFile(file.path, -1)}
+                    aria-label={t("pdf.moveUpAriaLabel", { name: file.name })}
+                  >
                     <ArrowUp size={14} />
                   </button>
-                  <button class="btn-icon" disabled={i === $mergeFiles.length - 1} onclick={() => moveMergeFile(file.path, 1)} aria-label={t("pdf.moveDownAriaLabel", { name: file.name })}>
+                  <button
+                    class="btn-icon"
+                    disabled={i === $mergeFiles.length - 1}
+                    onclick={() => moveMergeFile(file.path, 1)}
+                    aria-label={t("pdf.moveDownAriaLabel", { name: file.name })}
+                  >
                     <ArrowDown size={14} />
                   </button>
-                  <button class="btn-icon" onclick={() => removeMergeFile(file.path)} aria-label={t("pdf.removeFileAriaLabel", { name: file.name })}>
+                  <button
+                    class="btn-icon"
+                    onclick={() => removeMergeFile(file.path)}
+                    aria-label={t("pdf.removeFileAriaLabel", { name: file.name })}
+                  >
                     <X size={14} />
                   </button>
                 </div>
@@ -479,7 +608,12 @@
                 {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
               </button>
             </div>
-            <Button class="action-btn" loading={$isMerging} disabled={$mergeFiles.length < 2} onclick={startMerge}>
+            <Button
+              class="action-btn"
+              loading={$isMerging}
+              disabled={$mergeFiles.length < 2}
+              onclick={startMerge}
+            >
               {t("pdf.mergeAction")}
             </Button>
           </div>
@@ -488,10 +622,7 @@
     {:else if mode === "imagesToPdf"}
       {#if $imageFiles.length === 0}
         <div class="mode-empty">
-          <DropZone
-            onfiles={handleImagesAdd}
-            dropTitle={t("pdf.dropTitleImagesToPdf")}
-          />
+          <DropZone onfiles={handleImagesAdd} dropTitle={t("pdf.dropTitleImagesToPdf")} />
         </div>
       {:else if $imagesResult}
         <div class="result-view">
@@ -499,14 +630,21 @@
             <CircleCheck size={28} color="var(--accent)" />
             <span class="result-name">{$imagesResult.outputPath.split(/[\\/]/).pop()}</span>
             <span class="result-meta">
-              {formatBytes($imagesResult.outputSize)} · {$imagesResult.pageCount === 1 ? t("pdf.pageCountOne", { count: $imagesResult.pageCount }) : t("pdf.pageCountOther", { count: $imagesResult.pageCount })}
+              {formatBytes($imagesResult.outputSize)} · {$imagesResult.pageCount === 1
+                ? t("pdf.pageCountOne", { count: $imagesResult.pageCount })
+                : t("pdf.pageCountOther", { count: $imagesResult.pageCount })}
             </span>
             <div class="result-actions">
-              <button class="btn-primary-sm" onclick={() => revealPdfOutput($imagesResult!.outputPath)}>
+              <button
+                class="btn-primary-sm"
+                onclick={() => revealPdfOutput($imagesResult!.outputPath)}
+              >
                 <FolderOpen size={14} />
                 {t("pdf.revealAction")}
               </button>
-              <button class="btn-ghost" onclick={clearImages}>{t("pdf.imagesToPdfAnotherAction")}</button>
+              <button class="btn-ghost" onclick={clearImages}>
+                {t("pdf.imagesToPdfAnotherAction")}
+              </button>
             </div>
           </div>
         </div>
@@ -514,7 +652,11 @@
         <div class="tool-view">
           <div class="header">
             <div class="header-left">
-              <h2>{$imageFiles.length === 1 ? t("pdf.imagesSelectedOne", { count: $imageFiles.length }) : t("pdf.imagesSelectedOther", { count: $imageFiles.length })}</h2>
+              <h2>
+                {$imageFiles.length === 1
+                  ? t("pdf.imagesSelectedOne", { count: $imageFiles.length })
+                  : t("pdf.imagesSelectedOther", { count: $imageFiles.length })}
+              </h2>
               <span class="sub">{t("pdf.reorderImagesHint")}</span>
             </div>
             <div class="header-actions">
@@ -537,7 +679,13 @@
             {#each $imageFiles as file, i (file.path)}
               <div
                 class="merge-row"
-                in:fly={{ y: 8, opacity: 0, duration: rm ? 0 : 220, delay: rm ? 0 : Math.min(i, 9) * 40, easing: cubicOut }}
+                in:fly={{
+                  y: 8,
+                  opacity: 0,
+                  duration: rm ? 0 : 220,
+                  delay: rm ? 0 : Math.min(i, 9) * 40,
+                  easing: cubicOut,
+                }}
               >
                 <span class="merge-index">{i + 1}</span>
                 {#if imageThumbs[file.path]}
@@ -547,13 +695,27 @@
                 {/if}
                 <span class="merge-name">{file.name}</span>
                 <div class="merge-actions">
-                  <button class="btn-icon" disabled={i === 0} onclick={() => moveImageFile(file.path, -1)} aria-label={t("pdf.moveUpAriaLabel", { name: file.name })}>
+                  <button
+                    class="btn-icon"
+                    disabled={i === 0}
+                    onclick={() => moveImageFile(file.path, -1)}
+                    aria-label={t("pdf.moveUpAriaLabel", { name: file.name })}
+                  >
                     <ArrowUp size={14} />
                   </button>
-                  <button class="btn-icon" disabled={i === $imageFiles.length - 1} onclick={() => moveImageFile(file.path, 1)} aria-label={t("pdf.moveDownAriaLabel", { name: file.name })}>
+                  <button
+                    class="btn-icon"
+                    disabled={i === $imageFiles.length - 1}
+                    onclick={() => moveImageFile(file.path, 1)}
+                    aria-label={t("pdf.moveDownAriaLabel", { name: file.name })}
+                  >
                     <ArrowDown size={14} />
                   </button>
-                  <button class="btn-icon" onclick={() => removeImageFile(file.path)} aria-label={t("pdf.removeFileAriaLabel", { name: file.name })}>
+                  <button
+                    class="btn-icon"
+                    onclick={() => removeImageFile(file.path)}
+                    aria-label={t("pdf.removeFileAriaLabel", { name: file.name })}
+                  >
                     <X size={14} />
                   </button>
                 </div>
@@ -564,12 +726,20 @@
           <div class="controls">
             <div class="control-group">
               <span class="label">{t("pdf.pageSizeLabel")}</span>
-              <SegmentedControl segments={pageSizes} bind:selected={$pageSize} label={t("pdf.pageSizeAriaLabel")} />
+              <SegmentedControl
+                segments={pageSizes}
+                bind:selected={$pageSize}
+                label={t("pdf.pageSizeAriaLabel")}
+              />
             </div>
             {#if $pageSize !== "fit"}
               <div class="control-group">
                 <span class="label">{t("pdf.marginLabel")}</span>
-                <SegmentedControl segments={marginChoices} bind:selected={$pageMargin} label={t("pdf.marginAriaLabel")} />
+                <SegmentedControl
+                  segments={marginChoices}
+                  bind:selected={$pageMargin}
+                  label={t("pdf.marginAriaLabel")}
+                />
               </div>
             {/if}
             <div class="control-group">
@@ -579,7 +749,12 @@
                 {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
               </button>
             </div>
-            <Button class="action-btn" loading={$isBuildingPdf} disabled={$imageFiles.length < 1} onclick={startImagesToPdf}>
+            <Button
+              class="action-btn"
+              loading={$isBuildingPdf}
+              disabled={$imageFiles.length < 1}
+              onclick={startImagesToPdf}
+            >
               {t("pdf.imagesToPdfAction")}
             </Button>
           </div>
@@ -601,13 +776,23 @@
         <div class="result-view">
           <div class="result-card" role="status" aria-live="polite">
             <CircleCheck size={28} color="var(--accent)" />
-            <span class="result-name">{$splitResults.length === 1 ? t("pdf.filesCreatedOne", { count: $splitResults.length }) : t("pdf.filesCreatedOther", { count: $splitResults.length })}</span>
+            <span class="result-name">
+              {$splitResults.length === 1
+                ? t("pdf.filesCreatedOne", { count: $splitResults.length })
+                : t("pdf.filesCreatedOther", { count: $splitResults.length })}
+            </span>
             <div class="split-output-list">
               {#each $splitResults as path (path)}
                 <div class="split-output-row">
                   <FileText size={14} />
                   <span class="split-output-name">{path.split(/[\\/]/).pop()}</span>
-                  <button class="btn-icon reveal-btn" aria-label={t("pdf.revealNamedAriaLabel", { name: path.split(/[\\/]/).pop() ?? "" })} onclick={() => revealPdfOutput(path)}>
+                  <button
+                    class="btn-icon reveal-btn"
+                    aria-label={t("pdf.revealNamedAriaLabel", {
+                      name: path.split(/[\\/]/).pop() ?? "",
+                    })}
+                    onclick={() => revealPdfOutput(path)}
+                  >
                     <FolderOpen size={14} />
                   </button>
                 </div>
@@ -643,17 +828,35 @@
           <div class="controls">
             <div class="control-group">
               <span class="label">{t("pdf.modeLabel")}</span>
-              <SegmentedControl segments={splitModes} bind:selected={splitModeChoice} label={t("pdf.splitModeAriaLabel")} />
+              <SegmentedControl
+                segments={splitModes}
+                bind:selected={splitModeChoice}
+                label={t("pdf.splitModeAriaLabel")}
+              />
             </div>
 
             {#if splitModeChoice === "range"}
               <div class="control-group">
                 <span class="label">{t("pdf.fromPageLabel")}</span>
-                <input type="number" min="1" step="1" class="page-input" bind:value={rangeStart} aria-label={t("pdf.fromPageLabel")} />
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  class="page-input"
+                  bind:value={rangeStart}
+                  aria-label={t("pdf.fromPageLabel")}
+                />
               </div>
               <div class="control-group">
                 <span class="label">{t("pdf.toPageLabel")}</span>
-                <input type="number" min="1" step="1" class="page-input" bind:value={rangeEnd} aria-label={t("pdf.toPageLabel")} />
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  class="page-input"
+                  bind:value={rangeEnd}
+                  aria-label={t("pdf.toPageLabel")}
+                />
               </div>
               {#if !canSplit}
                 <span class="hint">{t("pdf.endPageError")}</span>
@@ -668,7 +871,12 @@
               </button>
             </div>
 
-            <Button class="action-btn" loading={$isSplitting} disabled={!canSplit} onclick={startSplit}>
+            <Button
+              class="action-btn"
+              loading={$isSplitting}
+              disabled={!canSplit}
+              onclick={startSplit}
+            >
               {t("pdf.splitAction")}
             </Button>
           </div>
@@ -690,7 +898,11 @@
         <div class="result-view">
           <div class="result-card" role="status" aria-live="polite">
             <CircleCheck size={28} color="var(--accent)" />
-            <span class="result-name">{$p2iResults.length === 1 ? t("pdf.imagesCreatedOne", { count: $p2iResults.length }) : t("pdf.imagesCreatedOther", { count: $p2iResults.length })}</span>
+            <span class="result-name">
+              {$p2iResults.length === 1
+                ? t("pdf.imagesCreatedOne", { count: $p2iResults.length })
+                : t("pdf.imagesCreatedOther", { count: $p2iResults.length })}
+            </span>
             <div class="split-output-list">
               {#each $p2iResults as path (path)}
                 <div class="split-output-row">
@@ -700,7 +912,13 @@
                     <div class="page-thumb page-thumb-placeholder"><ImageIcon size={16} /></div>
                   {/if}
                   <span class="split-output-name">{path.split(/[\\/]/).pop()}</span>
-                  <button class="btn-icon reveal-btn" aria-label={t("pdf.revealNamedAriaLabel", { name: path.split(/[\\/]/).pop() ?? "" })} onclick={() => revealPdfOutput(path)}>
+                  <button
+                    class="btn-icon reveal-btn"
+                    aria-label={t("pdf.revealNamedAriaLabel", {
+                      name: path.split(/[\\/]/).pop() ?? "",
+                    })}
+                    onclick={() => revealPdfOutput(path)}
+                  >
                     <FolderOpen size={14} />
                   </button>
                 </div>
@@ -736,11 +954,32 @@
           {#if $isRasterizing && $p2iProgress}
             <div class="p2i-progress">
               <div class="p2i-progress-header">
-                <span>{t("pdf.p2iProgressLabel", { current: $p2iProgress.current, total: $p2iProgress.total })}</span>
-                <span class="p2i-progress-pct">{Math.round(($p2iProgress.current / Math.max(1, $p2iProgress.total)) * 100)}%</span>
+                <span>
+                  {t("pdf.p2iProgressLabel", {
+                    current: $p2iProgress.current,
+                    total: $p2iProgress.total,
+                  })}
+                </span>
+                <span class="p2i-progress-pct">
+                  {Math.round(($p2iProgress.current / Math.max(1, $p2iProgress.total)) * 100)}%
+                </span>
               </div>
-              <div class="p2i-progress-track" role="progressbar" aria-label={t("pdf.p2iProgressLabel", { current: $p2iProgress.current, total: $p2iProgress.total })} aria-valuenow={$p2iProgress.current} aria-valuemin={0} aria-valuemax={$p2iProgress.total}>
-                <div class="p2i-progress-fill" style="transform: scaleX({$p2iProgress.current / Math.max(1, $p2iProgress.total)})"></div>
+              <div
+                class="p2i-progress-track"
+                role="progressbar"
+                aria-label={t("pdf.p2iProgressLabel", {
+                  current: $p2iProgress.current,
+                  total: $p2iProgress.total,
+                })}
+                aria-valuenow={$p2iProgress.current}
+                aria-valuemin={0}
+                aria-valuemax={$p2iProgress.total}
+              >
+                <div
+                  class="p2i-progress-fill"
+                  style="transform: scaleX({$p2iProgress.current /
+                    Math.max(1, $p2iProgress.total)})"
+                ></div>
               </div>
             </div>
           {/if}
@@ -748,17 +987,35 @@
           <div class="controls">
             <div class="control-group">
               <span class="label">{t("pdf.p2iPagesLabel")}</span>
-              <SegmentedControl segments={p2iPageModes} bind:selected={p2iPagesChoice} label={t("pdf.p2iPagesAriaLabel")} />
+              <SegmentedControl
+                segments={p2iPageModes}
+                bind:selected={p2iPagesChoice}
+                label={t("pdf.p2iPagesAriaLabel")}
+              />
             </div>
 
             {#if p2iPagesChoice === "range"}
               <div class="control-group">
                 <span class="label">{t("pdf.fromPageLabel")}</span>
-                <input type="number" min="1" step="1" class="page-input" bind:value={p2iRangeStart} aria-label={t("pdf.fromPageLabel")} />
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  class="page-input"
+                  bind:value={p2iRangeStart}
+                  aria-label={t("pdf.fromPageLabel")}
+                />
               </div>
               <div class="control-group">
                 <span class="label">{t("pdf.toPageLabel")}</span>
-                <input type="number" min="1" step="1" class="page-input" bind:value={p2iRangeEnd} aria-label={t("pdf.toPageLabel")} />
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  class="page-input"
+                  bind:value={p2iRangeEnd}
+                  aria-label={t("pdf.toPageLabel")}
+                />
               </div>
               {#if !canRasterize}
                 <span class="hint">{t("pdf.endPageError")}</span>
@@ -767,7 +1024,11 @@
 
             <div class="control-group">
               <span class="label">{t("pdf.p2iFormatLabel")}</span>
-              <SegmentedControl segments={p2iFormatModes} bind:selected={$p2iFormat} label={t("pdf.p2iFormatLabel")} />
+              <SegmentedControl
+                segments={p2iFormatModes}
+                bind:selected={$p2iFormat}
+                label={t("pdf.p2iFormatLabel")}
+              />
             </div>
 
             <div class="control-group">
@@ -779,7 +1040,9 @@
                     class:active={$p2iDpi === dpi}
                     aria-pressed={$p2iDpi === dpi}
                     onclick={() => p2iDpi.set(dpi as PdfRasterDpi)}
-                  >{dpi}</button>
+                  >
+                    {dpi}
+                  </button>
                 {/each}
               </div>
             </div>
@@ -942,8 +1205,13 @@
     transition: background 0.15s;
   }
 
-  .btn-ghost:hover { background: var(--navy-bg); }
-  .btn-ghost.danger:hover { color: var(--danger); border-color: var(--danger); }
+  .btn-ghost:hover {
+    background: var(--navy-bg);
+  }
+  .btn-ghost.danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
 
   .error-card {
     display: flex;
@@ -1021,8 +1289,13 @@
     transition: color 0.15s;
   }
 
-  .merge-actions .btn-icon:hover:not(:disabled) { color: var(--accent); }
-  .merge-actions .btn-icon:disabled { opacity: 0.3; cursor: not-allowed; }
+  .merge-actions .btn-icon:hover:not(:disabled) {
+    color: var(--accent);
+  }
+  .merge-actions .btn-icon:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
 
   /* --- Images → PDF list thumbnails --- */
 
@@ -1062,10 +1335,14 @@
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    transition: background 0.15s, color 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s;
   }
 
-  .pill:hover { background: var(--border); }
+  .pill:hover {
+    background: var(--border);
+  }
 
   .pill.active {
     background: var(--accent);
@@ -1112,7 +1389,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pill, .p2i-progress-fill { transition: none; }
+    .pill,
+    .p2i-progress-fill {
+      transition: none;
+    }
   }
 
   /* --- Controls row (Merge / Split) --- */
@@ -1234,11 +1514,18 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: opacity 0.15s, transform 0.1s;
+    transition:
+      opacity 0.15s,
+      transform 0.1s;
   }
 
-  .btn-primary-sm:hover { opacity: 0.9; transform: translateY(-1px); }
-  .btn-primary-sm:active { transform: translateY(0) scale(0.98); }
+  .btn-primary-sm:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+  }
+  .btn-primary-sm:active {
+    transform: translateY(0) scale(0.98);
+  }
 
   .split-output-list {
     display: flex;
@@ -1285,10 +1572,15 @@
     transition: color 0.15s;
   }
 
-  .split-output-row .reveal-btn:hover { color: var(--accent); }
+  .split-output-row .reveal-btn:hover {
+    color: var(--accent);
+  }
 
   @media (prefers-reduced-motion: reduce) {
-    .btn-ghost, .btn-primary-sm, .merge-actions .btn-icon, .split-output-row .reveal-btn {
+    .btn-ghost,
+    .btn-primary-sm,
+    .merge-actions .btn-icon,
+    .split-output-row .reveal-btn {
       transition: none;
     }
   }

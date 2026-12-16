@@ -55,7 +55,9 @@ describe("CategoryLines", () => {
     const target = renderCategoryLines();
     const controls = [...target.querySelectorAll<HTMLButtonElement>(".month-control")];
 
-    expect(target.querySelector("[role='radiogroup']")?.getAttribute("aria-label")).toBe("Savings by file type");
+    expect(target.querySelector("[role='radiogroup']")?.getAttribute("aria-label")).toBe(
+      "Savings by file type",
+    );
     expect(controls).toHaveLength(12);
     expect(controls.map((control) => control.getAttribute("aria-label"))).toEqual(
       months.map(
@@ -64,29 +66,34 @@ describe("CategoryLines", () => {
       ),
     );
     expect(controls.filter((control) => control.tabIndex === 0)).toEqual([controls[11]]);
-    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([controls[11]]);
+    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([
+      controls[11],
+    ]);
     expect(target.querySelector(".active-month")?.textContent?.trim()).toBe("Dec 2026");
     expect(
-      [...target.querySelectorAll(".active-value")].map((value) => value.textContent?.replace(/\s+/g, " ").trim()),
+      [...target.querySelectorAll(".active-value")].map((value) =>
+        value.textContent?.replace(/\s+/g, " ").trim(),
+      ),
     ).toEqual(["Images 80% 1200 B", "Video 15% 240 B", "PDF 5% 12 B"]);
     expect(target.querySelector(".chart-tooltip")).toBeNull();
   });
 
   it("uses the supplied locale-aware formatter for visible shares", () => {
-    const formatPercent = (value: number) => new Intl.NumberFormat("de", {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(value / 100);
+    const formatPercent = (value: number) =>
+      new Intl.NumberFormat("de", {
+        style: "percent",
+        maximumFractionDigits: 0,
+      }).format(value / 100);
     const target = renderCategoryLines({
       formatPercent,
     });
 
-    expect([...target.querySelectorAll(".legend-share")].map((node) => node.textContent?.trim())).toEqual([
-      formatPercent(80),
-      formatPercent(15),
-      formatPercent(5),
-    ]);
-    expect(target.querySelector(".active-value span")?.textContent?.trim()).toBe(`Images ${formatPercent(80)}`);
+    expect(
+      [...target.querySelectorAll(".legend-share")].map((node) => node.textContent?.trim()),
+    ).toEqual([formatPercent(80), formatPercent(15), formatPercent(5)]);
+    expect(target.querySelector(".active-value span")?.textContent?.trim()).toBe(
+      `Images ${formatPercent(80)}`,
+    );
   });
 
   it("moves selection and focus with arrows, Home, End, and wrapping", async () => {
@@ -255,10 +262,8 @@ describe("CategoryLines", () => {
     expect(source).toContain('img: undefined, vid: "6 4", pdf: "2 4"');
     expect(target.querySelectorAll(".legend-delta")).toHaveLength(0);
     const rules = [...target.querySelectorAll(".legend-rule")];
-    expect(rules.map((rule) => ["img", "vid", "pdf"].find((kind) => rule.classList.contains(kind)))).toEqual([
-      "img",
-      "vid",
-      "pdf",
-    ]);
+    expect(
+      rules.map((rule) => ["img", "vid", "pdf"].find((kind) => rule.classList.contains(kind))),
+    ).toEqual(["img", "vid", "pdf"]);
   });
 });

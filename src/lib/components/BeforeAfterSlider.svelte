@@ -4,7 +4,13 @@
   import { formatBytes } from "#lib/utils.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
 
-  let { beforePath, afterPath, beforeSize, afterSize, onclose }: {
+  let {
+    beforePath,
+    afterPath,
+    beforeSize,
+    afterSize,
+    onclose,
+  }: {
     beforePath: string;
     afterPath: string;
     beforeSize: number;
@@ -47,33 +53,70 @@
     if (dragging) updatePosition(e.clientX);
   }
 
-  function onpointerup() { dragging = false; }
+  function onpointerup() {
+    dragging = false;
+  }
 
   let beforeSrc = $derived(convertFileSrc(beforePath));
   let afterSrc = $derived(convertFileSrc(afterPath));
-  let savings = $derived(beforeSize > 0 ? Math.round(((beforeSize - afterSize) / beforeSize) * 100) : 0);
+  let savings = $derived(
+    beforeSize > 0 ? Math.round(((beforeSize - afterSize) / beforeSize) * 100) : 0,
+  );
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
-<div class="overlay" role="dialog" tabindex="-1" aria-modal="true" aria-label={t("beforeAfterSlider.dialogAriaLabel")} onkeydown={trapTab}>
+<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+<div
+  class="overlay"
+  role="dialog"
+  tabindex="-1"
+  aria-modal="true"
+  aria-label={t("beforeAfterSlider.dialogAriaLabel")}
+  onkeydown={trapTab}
+>
   <div class="slider-card">
     <div class="slider-header">
       <span class="slider-title">{t("beforeAfterSlider.title")}</span>
       <span class="slider-savings">{t("beforeAfterSlider.savings", { pct: savings })}</span>
-      <button class="slider-close" bind:this={closeButton} onclick={onclose}>{t("beforeAfterSlider.close")}</button>
+      <button class="slider-close" bind:this={closeButton} onclick={onclose}>
+        {t("beforeAfterSlider.close")}
+      </button>
     </div>
-    <div class="slider-container" bind:this={container}
-      role="slider" tabindex="0"
-      aria-valuenow={Math.round(position)} aria-valuemin={0} aria-valuemax={100}
+    <div
+      class="slider-container"
+      bind:this={container}
+      role="slider"
+      tabindex="0"
+      aria-valuenow={Math.round(position)}
+      aria-valuemin={0}
+      aria-valuemax={100}
       aria-label={t("beforeAfterSlider.sliderAriaLabel")}
-      onpointerdown={onpointerdown} onpointermove={onpointermove} onpointerup={onpointerup} onpointercancel={onpointerup}
+      {onpointerdown}
+      {onpointermove}
+      {onpointerup}
+      onpointercancel={onpointerup}
       onkeydown={(e) => {
-        if (e.key === 'ArrowLeft') { e.preventDefault(); position = Math.max(0, position - 5); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); position = Math.min(100, position + 5); }
-      }}>
-      <img src={beforeSrc} alt={t("beforeAfterSlider.originalAlt")} class="slider-img" draggable="false" />
-      <img src={afterSrc} alt={t("beforeAfterSlider.processedAlt")} class="slider-img" draggable="false"
-        style="clip-path: inset(0 {100 - position}% 0 0);" />
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          position = Math.max(0, position - 5);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          position = Math.min(100, position + 5);
+        }
+      }}
+    >
+      <img
+        src={beforeSrc}
+        alt={t("beforeAfterSlider.originalAlt")}
+        class="slider-img"
+        draggable="false"
+      />
+      <img
+        src={afterSrc}
+        alt={t("beforeAfterSlider.processedAlt")}
+        class="slider-img"
+        draggable="false"
+        style="clip-path: inset(0 {100 - position}% 0 0);"
+      />
       <div class="slider-divider" style="left: {position}%;">
         <div class="slider-handle"></div>
       </div>
@@ -112,8 +155,15 @@
     margin-bottom: 12px;
   }
 
-  .slider-title { font-size: 15px; font-weight: 600; }
-  .slider-savings { font-size: 13px; color: var(--accent-text); font-weight: 500; }
+  .slider-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .slider-savings {
+    font-size: 13px;
+    color: var(--accent-text);
+    font-weight: 500;
+  }
 
   .slider-close {
     margin-left: auto;
@@ -124,7 +174,9 @@
     border: 1px solid var(--border);
     cursor: pointer;
   }
-  .slider-close:hover { color: var(--text-primary); }
+  .slider-close:hover {
+    color: var(--text-primary);
+  }
 
   .slider-container {
     position: relative;
@@ -181,6 +233,10 @@
     background: var(--overlay-scrim);
     color: #fff;
   }
-  .slider-label.left { left: 8px; }
-  .slider-label.right { right: 8px; }
+  .slider-label.left {
+    left: 8px;
+  }
+  .slider-label.right {
+    right: 8px;
+  }
 </style>

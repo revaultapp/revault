@@ -1,7 +1,11 @@
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import type { DownloadEvent } from "@tauri-apps/plugin-updater";
-import { UpdateOperationError, type AvailableUpdate, type UpdateAdapter } from "#lib/stores/updates.ts";
+import {
+  UpdateOperationError,
+  type AvailableUpdate,
+  type UpdateAdapter,
+} from "#lib/stores/updates.ts";
 
 export interface NativeUpdate {
   version: string;

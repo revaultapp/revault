@@ -124,9 +124,7 @@ describe("compress store", () => {
     });
 
     it("does not count negative savings (when compressed is larger)", () => {
-      files.set([
-        { path: "/a.jpg", name: "a.jpg", status: "done", size: 60, compressedSize: 100 },
-      ]);
+      files.set([{ path: "/a.jpg", name: "a.jpg", status: "done", size: 60, compressedSize: 100 }]);
 
       const result = get(summary);
       // savedBytes is clamped to 0 — can't go negative

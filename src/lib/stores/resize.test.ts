@@ -22,9 +22,7 @@ describe("resize store — upscale warning", () => {
 
   it("upscaleWarning is true when target exceeds original dimensions", async () => {
     // get_file_sizes → [1000], get_image_dimensions → [800, 600]
-    mockInvoke
-      .mockResolvedValueOnce([1000])
-      .mockResolvedValueOnce([800, 600]);
+    mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([800, 600]);
 
     const { addFiles, width, height, upscaleWarning } = await import("./resize");
     width.set(1920);
@@ -36,11 +34,10 @@ describe("resize store — upscale warning", () => {
   });
 
   it("upscaleWarning is false in Fit mode when only one target dimension exceeds original", async () => {
-    mockInvoke
-      .mockResolvedValueOnce([1000])
-      .mockResolvedValueOnce([3000, 1000]);
+    mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([3000, 1000]);
 
-    const { addFiles, width, height, resizeMode, upscaleWarning, upscaleCount } = await import("./resize");
+    const { addFiles, width, height, resizeMode, upscaleWarning, upscaleCount } =
+      await import("./resize");
     width.set(1920);
     height.set(1080);
     resizeMode.set("Fit");
@@ -52,11 +49,10 @@ describe("resize store — upscale warning", () => {
   });
 
   it("upscaleWarning is true in Exact mode when one target dimension exceeds original", async () => {
-    mockInvoke
-      .mockResolvedValueOnce([1000])
-      .mockResolvedValueOnce([3000, 1000]);
+    mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([3000, 1000]);
 
-    const { addFiles, width, height, resizeMode, upscaleWarning, upscaleCount } = await import("./resize");
+    const { addFiles, width, height, resizeMode, upscaleWarning, upscaleCount } =
+      await import("./resize");
     width.set(1920);
     height.set(1080);
     resizeMode.set("Exact");
@@ -69,9 +65,7 @@ describe("resize store — upscale warning", () => {
 
   it("upscaleWarning is false when target is smaller than original", async () => {
     // get_file_sizes → [1000], get_image_dimensions → [3840, 2160]
-    mockInvoke
-      .mockResolvedValueOnce([1000])
-      .mockResolvedValueOnce([3840, 2160]);
+    mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([3840, 2160]);
 
     const { addFiles, width, height, upscaleWarning } = await import("./resize");
     width.set(1920);

@@ -124,7 +124,14 @@ describe("history store", () => {
 
   it("setLastScan stores and persists the scan snapshot", async () => {
     const { history } = await freshHistory();
-    const scan = { ts: 123, total: 5000, types: [["jpg", 3000, 2], ["png", 2000, 1]] as [string, number, number][] };
+    const scan = {
+      ts: 123,
+      total: 5000,
+      types: [
+        ["jpg", 3000, 2],
+        ["png", 2000, 1],
+      ] as [string, number, number][],
+    };
     history.setLastScan(scan);
     expect(get(history).lastScan).toEqual(scan);
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY)!);

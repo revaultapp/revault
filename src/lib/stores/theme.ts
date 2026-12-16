@@ -4,8 +4,7 @@ export type Theme = "light" | "dark" | "system";
 
 const stored = typeof localStorage !== "undefined" ? localStorage.getItem("theme") : null;
 
-const isTheme = (v: string | null): v is Theme =>
-  v === "light" || v === "dark" || v === "system";
+const isTheme = (v: string | null): v is Theme => v === "light" || v === "dark" || v === "system";
 
 // New installations follow the operating system. Membership check (not a cast)
 // keeps a stale/corrupted stored value on that same safe default.

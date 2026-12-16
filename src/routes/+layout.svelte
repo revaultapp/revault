@@ -20,7 +20,9 @@
       isTauri(),
       requestAnimationFrame,
       cancelAnimationFrame,
-      () => { void updates.checkForUpdates(); },
+      () => {
+        void updates.checkForUpdates();
+      },
     );
   });
 </script>
@@ -28,8 +30,13 @@
 <a
   class="skip-link"
   href="#main-content"
-  onclick={(e) => { e.preventDefault(); document.getElementById("main-content")?.focus(); }}
->{t("common.skipToContent")}</a>
+  onclick={(e) => {
+    e.preventDefault();
+    document.getElementById("main-content")?.focus();
+  }}
+>
+  {t("common.skipToContent")}
+</a>
 
 <div class="titlebar" data-tauri-drag-region>
   <WindowControls />

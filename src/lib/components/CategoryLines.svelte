@@ -67,7 +67,8 @@
   const maxVal = $derived(Math.max(0, ...series.flatMap((s) => [s.img, s.vid, s.pdf])));
   const scaleMax = $derived(niceMax(maxVal || 1));
   const selectedIndex = $derived.by(() => {
-    const index = selectedKey === null ? -1 : series.findIndex((point) => point.key === selectedKey);
+    const index =
+      selectedKey === null ? -1 : series.findIndex((point) => point.key === selectedKey);
     return index >= 0 ? index : series.length - 1;
   });
   const hoverIndex = $derived.by(() => {
@@ -133,7 +134,9 @@
         <thead>
           <tr>
             <th scope="col">{t("dashboard.tableColMonth")}</th>
-            {#each shares as share (share.kind)}<th scope="col" class="col-num">{share.label}</th>{/each}
+            {#each shares as share (share.kind)}<th scope="col" class="col-num">
+                {share.label}
+              </th>{/each}
           </tr>
         </thead>
         <tbody>
@@ -151,7 +154,10 @@
       <span class="active-month">{monthLabel(active.date)} {active.date.getFullYear()}</span>
       <div class="active-values">
         {#each KINDS as kind (kind)}
-          <span class="active-value"><span>{labelFor(kind)} {formatPercent(sharePctFor(kind))}</span> {formatValue(active[kind])}</span>
+          <span class="active-value">
+            <span>{labelFor(kind)} {formatPercent(sharePctFor(kind))}</span>
+            {formatValue(active[kind])}
+          </span>
         {/each}
       </div>
     </div>
@@ -160,7 +166,8 @@
       <div class="mini-legend" aria-hidden="true">
         {#each shares as share (share.kind)}
           <div class="legend-item">
-            <span class="legend-rule {share.kind}" style="--rule-color: {KIND_VAR[share.kind]}"></span>
+            <span class="legend-rule {share.kind}" style="--rule-color: {KIND_VAR[share.kind]}"
+            ></span>
             <span class="legend-share">{formatPercent(share.sharePct)}</span>
             <span class="legend-label">{share.label}</span>
           </div>
@@ -169,18 +176,39 @@
 
       <div class="plot-wrap">
         <div class="plot" role="img" aria-label={ariaSummary}>
-          <svg class="lines-svg" viewBox="0 0 100 {VB_H}" preserveAspectRatio="none" aria-hidden="true">
+          <svg
+            class="lines-svg"
+            viewBox="0 0 100 {VB_H}"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
             {#each [0.75, 0.5, 0.25] as fraction (fraction)}
-              <line x1="0" y1={(1 - fraction) * 100} x2="100" y2={(1 - fraction) * 100} class="grid-line" vector-effect="non-scaling-stroke" />
+              <line
+                x1="0"
+                y1={(1 - fraction) * 100}
+                x2="100"
+                y2={(1 - fraction) * 100}
+                class="grid-line"
+                vector-effect="non-scaling-stroke"
+              />
             {/each}
             {#each linePaths as line (line.kind)}
-              <path d={line.d} class="series-line {line.kind}" style="stroke: {KIND_VAR[line.kind]}" stroke-dasharray={KIND_DASH[line.kind]} vector-effect="non-scaling-stroke" />
+              <path
+                d={line.d}
+                class="series-line {line.kind}"
+                style="stroke: {KIND_VAR[line.kind]}"
+                stroke-dasharray={KIND_DASH[line.kind]}
+                vector-effect="non-scaling-stroke"
+              />
             {/each}
           </svg>
 
           <div class="crosshair" style="left: {xAt(visibleIndex)}%" aria-hidden="true">
             {#each KINDS as kind (kind)}
-              <span class="crosshair-dot" style="top: {yAt(active[kind])}%; background: {KIND_VAR[kind]}"></span>
+              <span
+                class="crosshair-dot"
+                style="top: {yAt(active[kind])}%; background: {KIND_VAR[kind]}"
+              ></span>
             {/each}
           </div>
         </div>
@@ -198,7 +226,11 @@
               onfocus={() => selectIndex(index)}
               onclick={() => selectIndex(index)}
               onkeydown={(event) => handleKeydown(event, index)}
-              aria-label="{monthLabel(point.date)} {point.date.getFullYear()}: {labelFor("img")} {formatValue(point.img)}, {labelFor("vid")} {formatValue(point.vid)}, {labelFor("pdf")} {formatValue(point.pdf)}"
+              aria-label="{monthLabel(point.date)} {point.date.getFullYear()}: {labelFor(
+                'img',
+              )} {formatValue(point.img)}, {labelFor('vid')} {formatValue(point.vid)}, {labelFor(
+                'pdf',
+              )} {formatValue(point.pdf)}"
             ></button>
           {/each}
         </div>
@@ -206,17 +238,30 @@
     </div>
 
     <div class="month-row">
-      {#each series as point (point.key)}<span class="month-label">{monthLabel(point.date)}</span>{/each}
+      {#each series as point (point.key)}<span class="month-label">
+          {monthLabel(point.date)}
+        </span>{/each}
     </div>
 
     <table class="visually-hidden">
       <caption>{tableCaption}</caption>
       <thead>
-        <tr><th scope="col">{t("dashboard.tableColMonth")}</th>{#each shares as share (share.kind)}<th scope="col">{share.label}</th>{/each}</tr>
+        <tr>
+          <th scope="col">{t("dashboard.tableColMonth")}</th>{#each shares as share (share.kind)}<th
+              scope="col"
+            >
+              {share.label}
+            </th>{/each}
+        </tr>
       </thead>
       <tbody>
         {#each series as point (point.key)}
-          <tr><th scope="row">{monthLabel(point.date)} {point.date.getFullYear()}</th>{#each KINDS as kind (kind)}<td>{formatValue(point[kind])}</td>{/each}</tr>
+          <tr>
+            <th scope="row">
+              {monthLabel(point.date)}
+              {point.date.getFullYear()}
+            </th>{#each KINDS as kind (kind)}<td>{formatValue(point[kind])}</td>{/each}
+          </tr>
         {/each}
       </tbody>
     </table>
@@ -234,60 +279,279 @@
     overflow: hidden;
   }
 
-  .summary-row, .active-values, .legend-item { display: flex; }
-  .summary-row { flex-shrink: 0; align-items: baseline; gap: 12px; }
-  .active-month { flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--chart-tick); }
-  .active-values { min-width: 0; flex-wrap: wrap; gap: 4px 12px; }
-  .active-value { font-size: 13px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-  .active-value span { font-size: 10px; font-weight: 500; color: var(--chart-tick); }
+  .summary-row,
+  .active-values,
+  .legend-item {
+    display: flex;
+  }
+  .summary-row {
+    flex-shrink: 0;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .active-month {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--chart-tick);
+  }
+  .active-values {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .active-value {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .active-value span {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--chart-tick);
+  }
 
-  .lines-body { display: flex; flex: 1; min-height: 0; }
-  .mini-legend { display: flex; width: 84px; flex-shrink: 0; flex-direction: column; gap: 10px; padding: 2px 12px 2px 0; }
-  .legend-item { display: grid; grid-template-columns: 18px auto; align-items: center; column-gap: 5px; }
-  .legend-rule { width: 18px; border-top: 2px solid var(--rule-color); }
-  .legend-rule.vid { border-top-style: dashed; }
-  .legend-rule.pdf { border-top-style: dotted; }
-  .legend-share { font-size: 14px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-  .legend-label { grid-column: 2; font-size: 11px; color: var(--chart-tick); text-transform: capitalize; }
+  .lines-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .mini-legend {
+    display: flex;
+    width: 84px;
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: 10px;
+    padding: 2px 12px 2px 0;
+  }
+  .legend-item {
+    display: grid;
+    grid-template-columns: 18px auto;
+    align-items: center;
+    column-gap: 5px;
+  }
+  .legend-rule {
+    width: 18px;
+    border-top: 2px solid var(--rule-color);
+  }
+  .legend-rule.vid {
+    border-top-style: dashed;
+  }
+  .legend-rule.pdf {
+    border-top-style: dotted;
+  }
+  .legend-share {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .legend-label {
+    grid-column: 2;
+    font-size: 11px;
+    color: var(--chart-tick);
+    text-transform: capitalize;
+  }
 
-  .plot-wrap { position: relative; flex: 1; min-width: 0; min-height: 72px; }
-  .plot, .lines-svg, .month-controls { position: absolute; inset: 0; }
-  .lines-svg { display: block; width: 100%; height: 100%; }
-  .grid-line { stroke: var(--chart-grid); stroke-width: 1; }
-  .series-line { fill: none; stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }
-  .crosshair { position: absolute; top: 0; height: 100%; border-left: 1px dashed var(--border); pointer-events: none; }
-  .crosshair-dot { position: absolute; left: 50%; width: 6px; height: 6px; border: 2px solid var(--bg-card); border-radius: 50%; transform: translate(-50%, -50%); }
-  .month-controls { display: flex; }
-  .month-control { flex: 1; min-width: 0; height: 100%; border: 0; background: none; cursor: pointer; }
-  .month-control:focus-visible, .empty-cta:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
-  .month-row { display: flex; flex-shrink: 0; padding-left: 84px; }
-  .month-label { flex: 1; min-width: 0; overflow: hidden; font-size: 11px; color: var(--chart-tick); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  .plot-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 72px;
+  }
+  .plot,
+  .lines-svg,
+  .month-controls {
+    position: absolute;
+    inset: 0;
+  }
+  .lines-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .grid-line {
+    stroke: var(--chart-grid);
+    stroke-width: 1;
+  }
+  .series-line {
+    fill: none;
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .crosshair {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-left: 1px dashed var(--border);
+    pointer-events: none;
+  }
+  .crosshair-dot {
+    position: absolute;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    border: 2px solid var(--bg-card);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .month-controls {
+    display: flex;
+  }
+  .month-control {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .month-control:focus-visible,
+  .empty-cta:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+  }
+  .month-row {
+    display: flex;
+    flex-shrink: 0;
+    padding-left: 84px;
+  }
+  .month-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 11px;
+    color: var(--chart-tick);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
-  .table-scroll { flex: 1; min-height: 0; max-height: 100%; overflow-y: auto; }
-  .data-table { width: 100%; border-collapse: collapse; }
-  .data-table th { padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; color: var(--chart-tick); text-align: left; }
-  .data-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); }
-  .data-table tbody th { padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 400; color: var(--text-secondary); }
-  .data-table .col-num { text-align: right; }
-  .data-table td.col-num { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .table-scroll {
+    flex: 1;
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .data-table th {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--chart-tick);
+    text-align: left;
+  }
+  .data-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .data-table tbody th {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+  .data-table .col-num {
+    text-align: right;
+  }
+  .data-table td.col-num {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
 
-  .chart-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; text-align: center; }
-  .empty-icon { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 2px; border-radius: var(--radius-md); background: var(--accent-subtle); color: var(--accent-text); }
-  .empty-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
-  .empty-hint { max-width: 240px; font-size: 11px; color: var(--chart-tick); line-height: 1.4; }
-  .empty-cta { padding: 6px 14px; margin-top: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; color: var(--text-secondary); transition: background-color var(--duration-normal) var(--ease-out), border-color var(--duration-normal) var(--ease-out); }
-  .empty-cta:hover { background: var(--accent-subtle); border-color: var(--accent); color: var(--accent-text); }
-  .empty-cta:active { transform: scale(0.98); }
+  .chart-empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px;
+    text-align: center;
+  }
+  .empty-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 2px;
+    border-radius: var(--radius-md);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+  }
+  .empty-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .empty-hint {
+    max-width: 240px;
+    font-size: 11px;
+    color: var(--chart-tick);
+    line-height: 1.4;
+  }
+  .empty-cta {
+    padding: 6px 14px;
+    margin-top: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out);
+  }
+  .empty-cta:hover {
+    background: var(--accent-subtle);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .empty-cta:active {
+    transform: scale(0.98);
+  }
 
-  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 
   @container category-lines (max-width: 460px) {
-    .lines-body { flex-direction: column; }
-    .mini-legend { display: grid; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0; }
-    .month-row { padding-left: 0; }
+    .lines-body {
+      flex-direction: column;
+    }
+    .mini-legend {
+      display: grid;
+      width: auto;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      padding: 0;
+    }
+    .month-row {
+      padding-left: 0;
+    }
   }
 
   @container category-lines (max-width: 420px) {
-    .month-label:nth-child(even) { visibility: hidden; }
+    .month-label:nth-child(even) {
+      visibility: hidden;
+    }
   }
 </style>

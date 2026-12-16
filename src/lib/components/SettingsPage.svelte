@@ -4,7 +4,12 @@
   import { ArrowDownToLine, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { theme } from "#lib/stores/theme.ts";
   import type { Theme } from "#lib/stores/theme.ts";
-  import { defaultOutputDir, defaultImagePreset, defaultVideoPreset, defaultVideoPrivacy } from "#lib/stores/settings.ts";
+  import {
+    defaultOutputDir,
+    defaultImagePreset,
+    defaultVideoPreset,
+    defaultVideoPrivacy,
+  } from "#lib/stores/settings.ts";
   import type { QualityPreset } from "#lib/stores/compress.ts";
   import type { VideoPreset, PrivacyMode } from "#lib/stores/video.ts";
   import { browseOutputDir, formatBytes } from "#lib/utils.ts";
@@ -64,9 +69,21 @@
   }
 
   let themeSegments = $derived([
-    { id: "light", label: t("settings.themeLight"), icon: AppearanceLightIcon as unknown as LucideIcon },
-    { id: "dark", label: t("settings.themeDark"), icon: AppearanceDarkIcon as unknown as LucideIcon },
-    { id: "system", label: t("settings.themeSystem"), icon: AppearanceSystemIcon as unknown as LucideIcon },
+    {
+      id: "light",
+      label: t("settings.themeLight"),
+      icon: AppearanceLightIcon as unknown as LucideIcon,
+    },
+    {
+      id: "dark",
+      label: t("settings.themeDark"),
+      icon: AppearanceDarkIcon as unknown as LucideIcon,
+    },
+    {
+      id: "system",
+      label: t("settings.themeSystem"),
+      icon: AppearanceSystemIcon as unknown as LucideIcon,
+    },
   ] as const);
 
   function selectTheme(id: string) {
@@ -628,7 +645,6 @@
     .setting-card--wide .output-controls {
       flex: 0 0 auto;
     }
-
   }
 
   @container settings (min-width: 860px) {

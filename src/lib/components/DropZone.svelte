@@ -11,9 +11,14 @@
     onfiles,
     acceptedExtensions = IMAGE_EXTENSIONS_RE,
     formatTags = [
-      t("common.formatJpeg"), t("common.formatPng"), t("common.formatWebp"),
-      t("common.formatHeic"), t("common.formatTiff"), t("common.formatBmp"),
-      t("common.formatAvif"), t("common.formatJxl"),
+      t("common.formatJpeg"),
+      t("common.formatPng"),
+      t("common.formatWebp"),
+      t("common.formatHeic"),
+      t("common.formatTiff"),
+      t("common.formatBmp"),
+      t("common.formatAvif"),
+      t("common.formatJxl"),
     ],
     filePickerName = t("dropZone.filePickerName"),
     filePickerExtensions = [...IMAGE_EXTENSIONS] as string[],
@@ -58,14 +63,18 @@
           onfiles(paths);
           isDropped = true;
           clearTimeout(dropTimer);
-          dropTimer = setTimeout(() => { isDropped = false; }, 600);
+          dropTimer = setTimeout(() => {
+            isDropped = false;
+          }, 600);
         } else {
           isDropped = false;
           clearTimeout(dropTimer);
           isInvalid = true;
           clearTimeout(invalidTimer);
           // Long enough to read; the shake itself is a one-shot 400ms animation.
-          invalidTimer = setTimeout(() => { isInvalid = false; }, 3000);
+          invalidTimer = setTimeout(() => {
+            isInvalid = false;
+          }, 3000);
         }
       } else {
         isDragging = false;
@@ -175,7 +184,9 @@
   }
 
   @keyframes dash-march {
-    to { stroke-dashoffset: -14; }
+    to {
+      stroke-dashoffset: -14;
+    }
   }
 
   /* Pause march + accent on hover or drag */
@@ -199,7 +210,9 @@
   /* Drag-over magnético */
   .empty.dragging .drop-zone {
     transform: scale(1.02);
-    box-shadow: 0 0 0 4px var(--accent-glow), 0 8px 32px rgba(16, 216, 122, 0.12);
+    box-shadow:
+      0 0 0 4px var(--accent-glow),
+      0 8px 32px rgba(16, 216, 122, 0.12);
     color: var(--accent);
   }
 
@@ -217,15 +230,23 @@
   }
 
   @keyframes drop-confirm {
-    0%   { transform: scale(0.98); }
-    30%  { transform: scale(1.03); }
-    60%  { transform: scale(1.01); }
-    100% { transform: scale(1); }
+    0% {
+      transform: scale(0.98);
+    }
+    30% {
+      transform: scale(1.03);
+    }
+    60% {
+      transform: scale(1.01);
+    }
+    100% {
+      transform: scale(1);
+    }
   }
 
   /* Ring expansivo on drop */
   .empty.dropped .drop-zone::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     border-radius: 16px;
@@ -235,8 +256,14 @@
   }
 
   @keyframes ring-expand {
-    0%   { transform: scale(1); opacity: 0.8; }
-    100% { transform: scale(1.06); opacity: 0; }
+    0% {
+      transform: scale(1);
+      opacity: 0.8;
+    }
+    100% {
+      transform: scale(1.06);
+      opacity: 0;
+    }
   }
 
   /* Shake on invalid */
@@ -246,11 +273,22 @@
   }
 
   @keyframes shake {
-    0%, 100% { transform: translateX(0); }
-    20%       { transform: translateX(-5px); }
-    40%       { transform: translateX(5px); }
-    60%       { transform: translateX(-3px); }
-    80%       { transform: translateX(3px); }
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    20% {
+      transform: translateX(-5px);
+    }
+    40% {
+      transform: translateX(5px);
+    }
+    60% {
+      transform: translateX(-3px);
+    }
+    80% {
+      transform: translateX(3px);
+    }
   }
 
   /* Invalid message */

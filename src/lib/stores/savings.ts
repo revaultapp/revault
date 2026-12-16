@@ -57,7 +57,11 @@ function createSavingsStore() {
     incrementOps(count: number) {
       if (count <= 0) return;
       update((s) => {
-        const next = { ...s, operationsCount: s.operationsCount + count, filesProcessed: s.filesProcessed + count };
+        const next = {
+          ...s,
+          operationsCount: s.operationsCount + count,
+          filesProcessed: s.filesProcessed + count,
+        };
         persist(OPS_KEY, next.operationsCount);
         persist("revault_files_processed", next.filesProcessed);
         return next;

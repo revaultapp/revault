@@ -11,10 +11,22 @@
   import { animatedNumber } from "#lib/motion.ts";
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import {
-    files, qualityPreset, format, outputDir, resolvedOutputDir, isCompressing, isEstimating, summary,
-    stripGps, estimateSavings,
-    addFiles, removeFile, clearFiles,
-    type QualityPreset, type OutputFormat, type CompressFile,
+    files,
+    qualityPreset,
+    format,
+    outputDir,
+    resolvedOutputDir,
+    isCompressing,
+    isEstimating,
+    summary,
+    stripGps,
+    estimateSavings,
+    addFiles,
+    removeFile,
+    clearFiles,
+    type QualityPreset,
+    type OutputFormat,
+    type CompressFile,
     type SavingsEstimate,
   } from "#lib/stores/compress.ts";
   import { savings } from "#lib/stores/savings.ts";
@@ -24,16 +36,16 @@
   import { t } from "#lib/stores/locale.svelte.ts";
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100
+    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
   );
 
   let headerText = $derived(
     $summary.done > 0 || $summary.failed > 0
       ? t("compress.headerDone", { done: $summary.done, total: $files.length }) +
-        ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
+          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
       : $files.length === 1
         ? t("common.imagesSelectedOne", { count: $files.length })
-        : t("common.imagesSelectedOther", { count: $files.length })
+        : t("common.imagesSelectedOther", { count: $files.length }),
   );
 
   interface CompressionResult {
@@ -88,13 +100,23 @@
         all.map((f) => {
           const r = resultMap.get(f.path);
           if (!r) return f;
-          if (r.error) return { ...f, status: "error" as const, error: r.error, size: r.original_size };
-          return { ...f, status: "done" as const, compressedSize: r.compressed_size, outputPath: r.output_path, size: r.original_size, alreadyOptimal: r.already_optimal };
-        })
+          if (r.error)
+            return { ...f, status: "error" as const, error: r.error, size: r.original_size };
+          return {
+            ...f,
+            status: "done" as const,
+            compressedSize: r.compressed_size,
+            outputPath: r.output_path,
+            size: r.original_size,
+            alreadyOptimal: r.already_optimal,
+          };
+        }),
       );
     } catch (err) {
       files.update((all) =>
-        all.map((f) => f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f)
+        all.map((f) =>
+          f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f,
+        ),
       );
     }
     if ($summary.done > 0) {
@@ -109,18 +131,23 @@
       activity.add({ type: "compress", fileCount: $summary.done, savedBytes: $summary.savedBytes });
       if (gps) {
         const n = $summary.done;
-        toastMessage = n === 1
-          ? t("compress.gpsRemovedOne", { count: n })
-          : t("compress.gpsRemovedOther", { count: n });
+        toastMessage =
+          n === 1
+            ? t("compress.gpsRemovedOne", { count: n })
+            : t("compress.gpsRemovedOther", { count: n });
         showToast = true;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { showToast = false; }, 3000);
+        toastTimer = setTimeout(() => {
+          showToast = false;
+        }, 3000);
       }
     }
     if ($summary.done > 0 || $summary.failed > 0) {
       compressSuccess = true;
       clearTimeout(successTimer);
-      successTimer = setTimeout(() => { compressSuccess = false; }, 1500);
+      successTimer = setTimeout(() => {
+        compressSuccess = false;
+      }, 1500);
     }
     isCompressing.set(false);
   }
@@ -152,7 +179,7 @@
   let successTimer: ReturnType<typeof setTimeout>;
 
   let showToast = $state(false);
-  let toastMessage = $state('');
+  let toastMessage = $state("");
   let toastTimer: ReturnType<typeof setTimeout>;
 
   // Real savings estimate from preview compression
@@ -228,8 +255,13 @@
   files={$files}
   isProcessing={$isCompressing}
   {targetPct}
-  progressLabel={t("common.progressLabel", { done: $summary.done + $summary.failed, total: $files.length })}
-  progressSublabel={$summary.savedBytes > 0 ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) }) : undefined}
+  progressLabel={t("common.progressLabel", {
+    done: $summary.done + $summary.failed,
+    total: $files.length,
+  })}
+  progressSublabel={$summary.savedBytes > 0
+    ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })
+    : undefined}
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
@@ -241,7 +273,9 @@
 >
   {#snippet headerSub()}
     {#if $summary.savedBytes > 0}
-      <span class="saved-total">{t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}</span>
+      <span class="saved-total">
+        {t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
+      </span>
     {/if}
     {#if $summary.done > 0}
       <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
@@ -277,8 +311,16 @@
         </div>
         <span class="estimate-range">
           {estimatedBanner.count === 1
-            ? t("compress.estimateSummaryOne", { count: estimatedBanner.count, original: formatBytes(estimatedBanner.totalOriginal), estimated: formatBytes(estimatedBytesTween.current) })
-            : t("compress.estimateSummaryOther", { count: estimatedBanner.count, original: formatBytes(estimatedBanner.totalOriginal), estimated: formatBytes(estimatedBytesTween.current) })}
+            ? t("compress.estimateSummaryOne", {
+                count: estimatedBanner.count,
+                original: formatBytes(estimatedBanner.totalOriginal),
+                estimated: formatBytes(estimatedBytesTween.current),
+              })
+            : t("compress.estimateSummaryOther", {
+                count: estimatedBanner.count,
+                original: formatBytes(estimatedBanner.totalOriginal),
+                estimated: formatBytes(estimatedBytesTween.current),
+              })}
         </span>
         {#if estimatedBanner.filesMayIncrease > 0}
           <span class="estimate-warn">
@@ -304,45 +346,86 @@
 
   {#snippet fileStatus(file)}
     {#if file.status === "done"}
-      <button class="btn-icon compare-btn" onclick={() => compareFile = file} title={t("compress.compareTitle")} aria-label={t("common.compareAriaLabel")}>
+      <button
+        class="btn-icon compare-btn"
+        onclick={() => (compareFile = file)}
+        title={t("compress.compareTitle")}
+        aria-label={t("common.compareAriaLabel")}
+      >
         <Eye size={16} />
       </button>
       <CheckCircle size={18} />
     {:else if file.status === "error"}
       <AlertCircle size={18} />
     {:else}
-      <button class="btn-icon" onclick={() => removeFile(file.path)} aria-label={t("common.removeFileAriaLabel", { name: file.name })}>
+      <button
+        class="btn-icon"
+        onclick={() => removeFile(file.path)}
+        aria-label={t("common.removeFileAriaLabel", { name: file.name })}
+      >
         <X size={16} />
       </button>
     {/if}
   {/snippet}
 
   <div class="control-group">
-    <span class="label">{t("common.formatLabel")} <HelperTooltip tip={t("compress.formatTooltip")} /></span>
+    <span class="label">
+      {t("common.formatLabel")}
+      <HelperTooltip tip={t("compress.formatTooltip")} />
+    </span>
     <div class="pills">
       {#each formats as f}
-        <button class="pill" class:active={$format === f.value} aria-pressed={$format === f.value} onclick={() => format.set(f.value)}>
+        <button
+          class="pill"
+          class:active={$format === f.value}
+          aria-pressed={$format === f.value}
+          onclick={() => format.set(f.value)}
+        >
           {f.label}
         </button>
       {/each}
     </div>
   </div>
   <div class="control-group">
-    <span class="label">{t("common.qualityLabel")} <HelperTooltip tip={t("common.qualityTooltip")} /></span>
+    <span class="label">
+      {t("common.qualityLabel")}
+      <HelperTooltip tip={t("common.qualityTooltip")} />
+    </span>
     <div class="pills">
-      <button class="pill" class:active={$qualityPreset === "Smallest"} aria-pressed={$qualityPreset === "Smallest"}
-        onclick={() => qualityPreset.set("Smallest")}>{t("common.qualitySmallest")}</button>
-      <button class="pill" class:active={$qualityPreset === "Balanced"} aria-pressed={$qualityPreset === "Balanced"}
-        onclick={() => qualityPreset.set("Balanced")}>{t("common.qualityBalanced")}</button>
-      <button class="pill" class:active={$qualityPreset === "HighQuality"} aria-pressed={$qualityPreset === "HighQuality"}
-        onclick={() => qualityPreset.set("HighQuality")}>{t("common.qualityHighQuality")}</button>
+      <button
+        class="pill"
+        class:active={$qualityPreset === "Smallest"}
+        aria-pressed={$qualityPreset === "Smallest"}
+        onclick={() => qualityPreset.set("Smallest")}
+      >
+        {t("common.qualitySmallest")}
+      </button>
+      <button
+        class="pill"
+        class:active={$qualityPreset === "Balanced"}
+        aria-pressed={$qualityPreset === "Balanced"}
+        onclick={() => qualityPreset.set("Balanced")}
+      >
+        {t("common.qualityBalanced")}
+      </button>
+      <button
+        class="pill"
+        class:active={$qualityPreset === "HighQuality"}
+        aria-pressed={$qualityPreset === "HighQuality"}
+        onclick={() => qualityPreset.set("HighQuality")}
+      >
+        {t("common.qualityHighQuality")}
+      </button>
     </div>
     {#if $format === "Png"}
       <span class="format-hint">{t("compress.pngLosslessHint")}</span>
     {/if}
   </div>
   <div class="control-group">
-    <span class="label">{t("common.outputLabel")} <HelperTooltip tip={t("compress.outputTooltip")} /></span>
+    <span class="label">
+      {t("common.outputLabel")}
+      <HelperTooltip tip={t("compress.outputTooltip")} />
+    </span>
     <button class="btn-ghost output-btn" onclick={handleBrowseOutputDir}>
       <FolderOpen size={14} />
       {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
@@ -365,7 +448,7 @@
     afterPath={compareFile.outputPath}
     beforeSize={compareFile.size}
     afterSize={compareFile.compressedSize ?? 0}
-    onclose={() => compareFile = null}
+    onclose={() => (compareFile = null)}
   />
 {/if}
 
@@ -395,7 +478,9 @@
     color: var(--text-muted);
     transition: color 0.15s;
   }
-  .compare-btn:hover { color: var(--accent); }
+  .compare-btn:hover {
+    color: var(--accent);
+  }
 
   .open-folder-btn {
     margin-left: 8px;
@@ -445,7 +530,9 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .estimate-hero-num.grow { color: var(--warning-text); }
+  .estimate-hero-num.grow {
+    color: var(--warning-text);
+  }
 
   .estimate-hero-num small {
     font-size: 18px;
@@ -475,7 +562,9 @@
     transition: background-color var(--duration-normal) var(--ease-out);
   }
 
-  .estimate-bar-fill.grow { background: var(--warning); }
+  .estimate-bar-fill.grow {
+    background: var(--warning);
+  }
 
   .estimate-range {
     font-size: 13px;

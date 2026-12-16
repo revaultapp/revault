@@ -20,7 +20,11 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 const mockInvoke = vi.mocked(invoke);
 const mockListen = vi.mocked(listen);
-let progressHandler: ((event: { payload: { request_id?: number; current: number; total: number; phase: string } }) => void) | undefined;
+let progressHandler:
+  | ((event: {
+      payload: { request_id?: number; current: number; total: number; phase: string };
+    }) => void)
+  | undefined;
 
 describe("dedupe store", () => {
   beforeEach(() => {
@@ -36,7 +40,9 @@ describe("dedupe store", () => {
   });
 
   it("clearResults resets all state", () => {
-    duplicateGroups.set([{ hash: "abc", distance: 0, max_distance: 0, files: [{ path: "a", size: 1, modified: 0 }] }]);
+    duplicateGroups.set([
+      { hash: "abc", distance: 0, max_distance: 0, files: [{ path: "a", size: 1, modified: 0 }] },
+    ]);
     totalFound.set(5);
     scanError.set("oops");
     scanProgress.set({ current: 3, total: 10, phase: "hashing" });
@@ -65,7 +71,11 @@ describe("dedupe store", () => {
           hash: "abc",
           distance: 0,
           max_distance: 0,
-          files: [{ path: "a", size: 1, modified: 0 }, { path: "b", size: 1, modified: 0 }, { path: "c", size: 1, modified: 0 }],
+          files: [
+            { path: "a", size: 1, modified: 0 },
+            { path: "b", size: 1, modified: 0 },
+            { path: "c", size: 1, modified: 0 },
+          ],
         },
       ],
       total_scanned: 3,
@@ -82,9 +92,11 @@ describe("dedupe store", () => {
 
   it("passes a requestId and ignores progress for other requests", async () => {
     let resolveScan: (value: unknown) => void = () => {};
-    mockInvoke.mockReturnValueOnce(new Promise((resolve) => {
-      resolveScan = resolve;
-    }));
+    mockInvoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveScan = resolve;
+      }),
+    );
 
     const scanPromise = scanForDuplicates(["/some/folder"]);
     await Promise.resolve();
@@ -98,11 +110,20 @@ describe("dedupe store", () => {
       requestId,
     });
 
-    progressHandler?.({ payload: { request_id: requestId + 1, current: 9, total: 10, phase: "hashing" } });
+    progressHandler?.({
+      payload: { request_id: requestId + 1, current: 9, total: 10, phase: "hashing" },
+    });
     expect(get(scanProgress)).toBeNull();
 
-    progressHandler?.({ payload: { request_id: requestId, current: 3, total: 10, phase: "hashing" } });
-    expect(get(scanProgress)).toEqual({ request_id: requestId, current: 3, total: 10, phase: "hashing" });
+    progressHandler?.({
+      payload: { request_id: requestId, current: 3, total: 10, phase: "hashing" },
+    });
+    expect(get(scanProgress)).toEqual({
+      request_id: requestId,
+      current: 3,
+      total: 10,
+      phase: "hashing",
+    });
 
     resolveScan({ groups: [], total_scanned: 0, errors: [] });
     await scanPromise;
@@ -112,7 +133,9 @@ describe("dedupe store", () => {
     let resolveScan: (value: unknown) => void = () => {};
     mockInvoke.mockImplementation((command) => {
       if (command === "find_duplicates") {
-        return new Promise((resolve) => { resolveScan = resolve; });
+        return new Promise((resolve) => {
+          resolveScan = resolve;
+        });
       }
       return Promise.resolve(null);
     });
@@ -131,7 +154,10 @@ describe("dedupe store", () => {
           hash: "stale",
           distance: 0,
           max_distance: 0,
-          files: [{ path: "a", size: 1, modified: 0 }, { path: "b", size: 1, modified: 0 }],
+          files: [
+            { path: "a", size: 1, modified: 0 },
+            { path: "b", size: 1, modified: 0 },
+          ],
         },
       ],
       total_scanned: 2,
@@ -145,9 +171,11 @@ describe("dedupe store", () => {
 
   it("ignores stale scan results after clearResults", async () => {
     let resolveScan: (value: unknown) => void = () => {};
-    mockInvoke.mockReturnValueOnce(new Promise((resolve) => {
-      resolveScan = resolve;
-    }));
+    mockInvoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveScan = resolve;
+      }),
+    );
 
     const scanPromise = scanForDuplicates(["/some/folder"]);
     clearResults();
@@ -157,7 +185,10 @@ describe("dedupe store", () => {
           hash: "stale",
           distance: 0,
           max_distance: 0,
-          files: [{ path: "a", size: 1, modified: 0 }, { path: "b", size: 1, modified: 0 }],
+          files: [
+            { path: "a", size: 1, modified: 0 },
+            { path: "b", size: 1, modified: 0 },
+          ],
         },
       ],
       total_scanned: 2,

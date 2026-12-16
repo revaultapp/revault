@@ -15,7 +15,13 @@ describe("BeforeAfterSlider focus", () => {
 
     const instance = mount(BeforeAfterSlider, {
       target,
-      props: { beforePath: "/a.jpg", afterPath: "/b.jpg", beforeSize: 10, afterSize: 5, onclose: () => {} },
+      props: {
+        beforePath: "/a.jpg",
+        afterPath: "/b.jpg",
+        beforeSize: 10,
+        afterSize: 5,
+        onclose: () => {},
+      },
     });
     flushSync();
     expect(document.activeElement?.classList.contains("slider-close")).toBe(true);

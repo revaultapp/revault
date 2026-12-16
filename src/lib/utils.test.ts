@@ -222,13 +222,20 @@ describe("addUniqueByPath / removeByPath / moveByPath", () => {
   });
 
   it("removeByPath removes the match and no-ops on unknown paths", () => {
-    const curr = [{ path: "/a", name: "a" }, { path: "/b", name: "b" }];
+    const curr = [
+      { path: "/a", name: "a" },
+      { path: "/b", name: "b" },
+    ];
     expect(removeByPath(curr, "/a").map((f) => f.path)).toEqual(["/b"]);
     expect(removeByPath(curr, "/nope")).toHaveLength(2);
   });
 
   it("moveByPath swaps neighbours and no-ops at the boundaries", () => {
-    const curr = [{ path: "/a", name: "a" }, { path: "/b", name: "b" }, { path: "/c", name: "c" }];
+    const curr = [
+      { path: "/a", name: "a" },
+      { path: "/b", name: "b" },
+      { path: "/c", name: "c" },
+    ];
     expect(moveByPath(curr, "/b", -1).map((f) => f.path)).toEqual(["/b", "/a", "/c"]);
     expect(moveByPath(curr, "/a", -1).map((f) => f.path)).toEqual(["/a", "/b", "/c"]);
     expect(moveByPath(curr, "/c", 1).map((f) => f.path)).toEqual(["/a", "/b", "/c"]);
@@ -240,15 +247,21 @@ describe("withListener", () => {
   it("attaches, forwards payloads, and unlistens after work resolves", async () => {
     const unlisten = vi.fn();
     let handler: ((e: { payload: unknown }) => void) | undefined;
-    mockListen.mockImplementationOnce(async (_evt: string, cb: (e: { payload: unknown }) => void) => {
-      handler = cb;
-      return unlisten;
-    });
+    mockListen.mockImplementationOnce(
+      async (_evt: string, cb: (e: { payload: unknown }) => void) => {
+        handler = cb;
+        return unlisten;
+      },
+    );
     const seen: unknown[] = [];
-    const result = await withListener("test-evt", (p) => seen.push(p), async () => {
-      handler?.({ payload: 42 });
-      return "done";
-    });
+    const result = await withListener(
+      "test-evt",
+      (p) => seen.push(p),
+      async () => {
+        handler?.({ payload: 42 });
+        return "done";
+      },
+    );
     expect(result).toBe("done");
     expect(seen).toEqual([42]);
     expect(unlisten).toHaveBeenCalledOnce();
@@ -258,9 +271,13 @@ describe("withListener", () => {
     const unlisten = vi.fn();
     mockListen.mockImplementationOnce(async () => unlisten);
     await expect(
-      withListener("test-evt", () => {}, async () => {
-        throw new Error("boom");
-      }),
+      withListener(
+        "test-evt",
+        () => {},
+        async () => {
+          throw new Error("boom");
+        },
+      ),
     ).rejects.toThrow("boom");
     expect(unlisten).toHaveBeenCalledOnce();
   });

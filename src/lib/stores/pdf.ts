@@ -3,7 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { activity } from "./activity";
 import { savings } from "./savings";
 import type { BaseFile } from "#lib/types.ts";
-import { addUniqueByPath, isBoolean, isStringOrNull, moveByPath, oneOf, persisted, removeByPath, withListener } from "#lib/utils.ts";
+import {
+  addUniqueByPath,
+  isBoolean,
+  isStringOrNull,
+  moveByPath,
+  oneOf,
+  persisted,
+  removeByPath,
+  withListener,
+} from "#lib/utils.ts";
 import { defaultOutputDir } from "./settings";
 
 export type PdfStatus = "pending" | "processing" | "done" | "error";
@@ -52,7 +61,13 @@ export const summary = derived(files, ($f) => {
     done: done.length,
     failed: $f.filter((f) => f.status === "error").length,
     pending: $f.filter((f) => f.status === "pending" || f.status === "processing").length,
-    savedBytes: Math.max(0, done.reduce((acc, f) => acc + ((f.originalSize ?? 0) - (f.outputSize ?? f.originalSize ?? 0)), 0)),
+    savedBytes: Math.max(
+      0,
+      done.reduce(
+        (acc, f) => acc + ((f.originalSize ?? 0) - (f.outputSize ?? f.originalSize ?? 0)),
+        0,
+      ),
+    ),
   };
 });
 
@@ -154,8 +169,16 @@ export const imageFiles = writable<ImageToPdfFile[]>([]);
 export const isBuildingPdf = writable(false);
 export const imagesResult = writable<ImagesToPdfResultInfo | null>(null);
 export const imagesError = writable<string | null>(null);
-export const pageSize = persisted<PdfPageSize>("revault-pdf-i2p-pagesize", "a4", oneOf("fit", "a4", "letter"));
-export const pageMargin = persisted<PdfPageMargin>("revault-pdf-i2p-margin", "small", oneOf("none", "small", "big"));
+export const pageSize = persisted<PdfPageSize>(
+  "revault-pdf-i2p-pagesize",
+  "a4",
+  oneOf("fit", "a4", "letter"),
+);
+export const pageMargin = persisted<PdfPageMargin>(
+  "revault-pdf-i2p-margin",
+  "small",
+  oneOf("none", "small", "big"),
+);
 
 export function addImageFiles(paths: string[]) {
   imageFiles.update((curr) => addUniqueByPath(curr, paths, (path, name) => ({ path, name })));
@@ -267,7 +290,11 @@ export const isRasterizing = writable(false);
 export const p2iResults = writable<string[]>([]);
 export const p2iError = writable<string | null>(null);
 export const p2iProgress = writable<{ current: number; total: number } | null>(null);
-export const p2iFormat = persisted<PdfRasterFormat>("revault-pdf-p2i-format", "jpg", oneOf("jpg", "png"));
+export const p2iFormat = persisted<PdfRasterFormat>(
+  "revault-pdf-p2i-format",
+  "jpg",
+  oneOf("jpg", "png"),
+);
 export const p2iDpi = persisted<PdfRasterDpi>("revault-pdf-p2i-dpi", 150, oneOf(150, 300));
 
 export function setP2iFile(path: string) {
@@ -371,9 +398,7 @@ export async function processPdfs(
       }),
     );
   } catch (e) {
-    files.update((curr) =>
-      curr.map((f) => ({ ...f, status: "error" as const, error: String(e) })),
-    );
+    files.update((curr) => curr.map((f) => ({ ...f, status: "error" as const, error: String(e) })));
   } finally {
     isProcessing.set(false);
   }

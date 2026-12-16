@@ -52,6 +52,4 @@
     color: var(--text-muted);
     font-weight: 400;
   }
-
-
 </style>

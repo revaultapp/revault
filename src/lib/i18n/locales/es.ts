@@ -17,10 +17,12 @@ export const es: Dictionary = {
     themeDark: "Oscuro",
     themeSystem: "Sistema",
     defaultOutputFolderLabel: "Carpeta de salida predeterminada",
-    defaultOutputFolderDesc: "Se usa cuando no hay una carpeta específica configurada por herramienta",
+    defaultOutputFolderDesc:
+      "Se usa cuando no hay una carpeta específica configurada por herramienta",
     resetOutputTitle: "Restablecer a igual que el origen",
     defaultsTitle: "Valores por defecto",
-    defaultsDesc: "Valores iniciales para nuevas sesiones — puedes cambiarlos en cualquier momento en cada herramienta",
+    defaultsDesc:
+      "Valores iniciales para nuevas sesiones — puedes cambiarlos en cualquier momento en cada herramienta",
     defaultRememberLast: "Recordar último uso",
     defaultImagePresetLabel: "Calidad de imagen",
     defaultImagePresetDesc: "Calidad inicial para comprimir imágenes",
@@ -56,7 +58,8 @@ export const es: Dictionary = {
     installingTitle: "Instalando actualización",
     installingDescription: "ReVault {version} se está instalando. Se reiniciará cuando esté listo.",
     installErrorTitle: "No se pudo instalar ReVault",
-    installErrorDescription: "La actualización se descargó, pero no pudo instalarse. Tu versión actual no ha cambiado.",
+    installErrorDescription:
+      "La actualización se descargó, pero no pudo instalarse. Tu versión actual no ha cambiado.",
     errorTitle: "No se pudo actualizar ReVault",
     errorDescription: "La actualización no se instaló. Tu versión actual no ha cambiado.",
     updateNow: "Actualizar ahora",
@@ -148,7 +151,8 @@ export const es: Dictionary = {
     actionButton: "Comprimir",
     actionButtonAll: "Comprimir todo",
     formatAuto: "Auto (más pequeño)",
-    formatTooltip: "Elige el formato de salida. Auto selecciona el formato que produce el archivo más pequeño.",
+    formatTooltip:
+      "Elige el formato de salida. Auto selecciona el formato que produce el archivo más pequeño.",
     pngLosslessHint: "PNG no tiene pérdida — el preset de calidad no afecta al resultado",
     outputTooltip:
       "Carpeta donde se guardan las imágenes comprimidas. Usa la carpeta predeterminada de Ajustes si está definida; si no, la carpeta del original.",
@@ -178,12 +182,14 @@ export const es: Dictionary = {
     actionButtonAll: "Convertir todo",
     formatTooltip:
       "Elige el formato de imagen de salida. JPEG es ideal para fotos, PNG para gráficos, WebP/AVIF para compresión moderna.",
-    outputTooltip: "Dónde guardar los archivos convertidos. Usa la carpeta predeterminada de Ajustes si está definida; si no, la carpeta de las imágenes de origen.",
+    outputTooltip:
+      "Dónde guardar los archivos convertidos. Usa la carpeta predeterminada de Ajustes si está definida; si no, la carpeta de las imágenes de origen.",
     stripGpsLabel: "Eliminar GPS",
     stripGpsTooltip:
       "Elimina las coordenadas GPS y otros metadatos de ubicación de las imágenes convertidas para proteger tu privacidad.",
     socialExportLabel: "Exportar para redes sociales",
-    socialExportTooltip: "Exporta imágenes optimizadas para las dimensiones y el formato de cada red social.",
+    socialExportTooltip:
+      "Exporta imágenes optimizadas para las dimensiones y el formato de cada red social.",
     platformInstagramPortrait: "Instagram Portrait",
     platformInstagramSquare: "Instagram Square",
     platformYoutube: "YouTube",
@@ -281,8 +287,10 @@ export const es: Dictionary = {
     markedDeletedTag: "Marcado como eliminado",
     modeDescExact: "Solo marca archivos 100 % idénticos.",
     modeDescSimilar: "También detecta casi-duplicados: redimensionados, reguardados o editados.",
-    modeDescExactDetail: "Compara una suma de verificación SHA-256 — una huella digital que solo coincide en archivos idénticos byte a byte.",
-    modeDescSimilarDetail: "Usa hashing perceptual (pHash) para comparar el contenido visual, así que sigue coincidiendo tras redimensionar, recomprimir o cambiar de formato.",
+    modeDescExactDetail:
+      "Compara una suma de verificación SHA-256 — una huella digital que solo coincide en archivos idénticos byte a byte.",
+    modeDescSimilarDetail:
+      "Usa hashing perceptual (pHash) para comparar el contenido visual, así que sigue coincidiendo tras redimensionar, recomprimir o cambiar de formato.",
     flowStepScan: "Escanea",
     flowStepGroup: "Agrupa",
     flowStepReclaim: "Recupera espacio",
@@ -319,7 +327,8 @@ export const es: Dictionary = {
     stripDeviceToggleLabel: "Eliminar metadatos del dispositivo",
     stripDatetimeToggleLabel: "Eliminar fecha y hora",
     stripAuthorToggleLabel: "Eliminar autor",
-    ifd1Hint: "También borra la miniatura EXIF incrustada (IFD1), un lugar que muchas herramientas pasan por alto.",
+    ifd1Hint:
+      "También borra la miniatura EXIF incrustada (IFD1), un lugar que muchas herramientas pasan por alto.",
     noResultError: "Sin resultado",
   },
   video: {
@@ -330,7 +339,8 @@ export const es: Dictionary = {
     audioFormatLabel: "Formato de salida",
     audioFormatAuto: "Auto (sin pérdida)",
     audioFormatMp3: "MP3",
-    audioFormatAutoHint: "Copia el audio sin recomprimir cuando la fuente es AAC (.m4a); otros códecs se convierten a MP3 con la calidad elegida.",
+    audioFormatAutoHint:
+      "Copia el audio sin recomprimir cuando la fuente es AAC (.m4a); otros códecs se convierten a MP3 con la calidad elegida.",
     audioFormatMp3Hint: "Convierte siempre a MP3 — compatible con todo.",
     audioBitrateLabel: "Calidad MP3",
     audioExtractAction: "Extraer audio",
@@ -356,9 +366,11 @@ export const es: Dictionary = {
     privacyGpsOnly: "Solo ubicación",
     privacyFull: "Máximo",
     privacyTooltipOff: "Mantiene el vídeo tal cual, con toda su información original.",
-    privacyTooltipSmart: "Borra dónde se grabó el vídeo y el modelo del móvil, pero conserva la fecha.",
+    privacyTooltipSmart:
+      "Borra dónde se grabó el vídeo y el modelo del móvil, pero conserva la fecha.",
     privacyTooltipGpsOnly: "Solo elimina la ubicación. Conserva fecha, cámara y demás detalles.",
-    privacyTooltipFull: "Borra todo: ubicación, fecha, cámara y cualquier otro rastro del dispositivo.",
+    privacyTooltipFull:
+      "Borra todo: ubicación, fecha, cámara y cualquier otro rastro del dispositivo.",
     privacyChipSmartOne: "Ubicación y dispositivo eliminados en {count} vídeo",
     privacyChipSmartOther: "Ubicación y dispositivo eliminados en {count} vídeos",
     privacyChipGpsOnlyOne: "Ubicación eliminada en {count} vídeo",
@@ -371,7 +383,8 @@ export const es: Dictionary = {
     headerDone: "{done} de {total} comprimidos",
     videosSelectedOne: "{count} vídeo seleccionado",
     videosSelectedOther: "{count} vídeos seleccionados",
-    gifDownloadErrorMessage: "No hemos podido descargar el componente. Comprueba tu conexión e inténtalo de nuevo más tarde.",
+    gifDownloadErrorMessage:
+      "No hemos podido descargar el componente. Comprueba tu conexión e inténtalo de nuevo más tarde.",
     ffmpegSetupAriaLabel: "Configuración de FFmpeg necesaria",
     unlockHeroTitle: "Compresión de vídeo, desbloqueada",
     ffmpegNeedLine1: "ReVault necesita FFmpeg para comprimir vídeos.",
@@ -423,7 +436,8 @@ export const es: Dictionary = {
     clipLengthHint: "Duración del clip: {length}s",
     endAfterStartError: "El final debe ser posterior al inicio",
     losslessBadge: "Sin pérdida · sin recodificar",
-    gifGateIdleMessage: "Para crear GIFs, ReVault necesita descargar un componente extra. Es rápido y solo pasa una vez.",
+    gifGateIdleMessage:
+      "Para crear GIFs, ReVault necesita descargar un componente extra. Es rápido y solo pasa una vez.",
     downloadAction: "Descargar",
     downloadingProgress: "Descargando… {done} de {total}",
     downloadingEllipsis: "Descargando…",

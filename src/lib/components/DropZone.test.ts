@@ -6,7 +6,10 @@ let resolveListener: (fn: () => void) => void = () => {};
 
 vi.mock("@tauri-apps/api/webviewWindow", () => ({
   getCurrentWebviewWindow: () => ({
-    onDragDropEvent: () => new Promise((resolve) => { resolveListener = resolve; }),
+    onDragDropEvent: () =>
+      new Promise((resolve) => {
+        resolveListener = resolve;
+      }),
   }),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));

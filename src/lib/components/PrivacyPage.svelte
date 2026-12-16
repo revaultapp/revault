@@ -3,8 +3,16 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import type { LucideIcon } from "@lucide/svelte";
   import {
-    CircleCheck, CircleAlert, X, FolderOpen,
-    MapPin, Camera, Calendar, User, Settings2, ShieldCheck,
+    CircleCheck,
+    CircleAlert,
+    X,
+    FolderOpen,
+    MapPin,
+    Camera,
+    Calendar,
+    User,
+    Settings2,
+    ShieldCheck,
   } from "@lucide/svelte";
   import ToolShell from "./ToolShell.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
@@ -13,9 +21,18 @@
   import { activity } from "#lib/stores/activity.ts";
   import { history } from "#lib/stores/history.ts";
   import {
-    files, isProcessing, summary, outputDir, resolvedOutputDir,
-    stripGps, stripDevice, stripDatetime, stripAuthor,
-    addFiles, removeFile, clearFiles,
+    files,
+    isProcessing,
+    summary,
+    outputDir,
+    resolvedOutputDir,
+    stripGps,
+    stripDevice,
+    stripDatetime,
+    stripAuthor,
+    addFiles,
+    removeFile,
+    clearFiles,
     type PrivacyFile,
   } from "#lib/stores/privacy.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
@@ -47,58 +64,72 @@
   }
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.stripped + $summary.failed) / $files.length) * 100
+    $files.length === 0 ? 0 : (($summary.stripped + $summary.failed) / $files.length) * 100,
   );
 
   let headerText = $derived(
     $summary.stripped > 0 || $summary.failed > 0
       ? t("privacy.headerDone", { done: $summary.stripped, total: $files.length }) +
-        ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
+          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
       : $files.length === 1
         ? t("common.imagesSelectedOne", { count: $files.length })
-        : t("common.imagesSelectedOther", { count: $files.length })
+        : t("common.imagesSelectedOther", { count: $files.length }),
   );
 
-  let gpsCount = $derived($files.filter(f => f.gps).length);
-  let deviceCount = $derived($files.filter(f => f.device).length);
-  let datetimeCount = $derived($files.filter(f => f.datetime).length);
-  let authorCount = $derived($files.filter(f => f.author).length);
-  let techCount = $derived($files.filter(f => f.technical).length);
+  let gpsCount = $derived($files.filter((f) => f.gps).length);
+  let deviceCount = $derived($files.filter((f) => f.device).length);
+  let datetimeCount = $derived($files.filter((f) => f.datetime).length);
+  let authorCount = $derived($files.filter((f) => f.author).length);
+  let techCount = $derived($files.filter((f) => f.technical).length);
   let totalFound = $derived(gpsCount + deviceCount + datetimeCount + authorCount + techCount);
-  let allStripped = $derived($summary.stripped > 0 && $summary.stripped === $files.filter(f => f.hasMetadata !== undefined).length);
+  let allStripped = $derived(
+    $summary.stripped > 0 &&
+      $summary.stripped === $files.filter((f) => f.hasMetadata !== undefined).length,
+  );
 
   let showToast = $state(false);
-  let toastMessage = $state('');
+  let toastMessage = $state("");
   let toastTimer: ReturnType<typeof setTimeout>;
 
   function showPrivacyToast(strippedCount: number, hadGps: number) {
     if (strippedCount === 0) return;
-    toastMessage = hadGps > 0
-      ? (hadGps === 1 ? t("privacy.gpsRemovedOne", { count: hadGps }) : t("privacy.gpsRemovedOther", { count: hadGps }))
-      : (strippedCount === 1 ? t("privacy.metadataRemovedOne", { count: strippedCount }) : t("privacy.metadataRemovedOther", { count: strippedCount }));
+    toastMessage =
+      hadGps > 0
+        ? hadGps === 1
+          ? t("privacy.gpsRemovedOne", { count: hadGps })
+          : t("privacy.gpsRemovedOther", { count: hadGps })
+        : strippedCount === 1
+          ? t("privacy.metadataRemovedOne", { count: strippedCount })
+          : t("privacy.metadataRemovedOther", { count: strippedCount });
     showToast = true;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { showToast = false; }, 3000);
+    toastTimer = setTimeout(() => {
+      showToast = false;
+    }, 3000);
   }
 
   function showToastMessage(message: string) {
     toastMessage = message;
     showToast = true;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { showToast = false; }, 3000);
+    toastTimer = setTimeout(() => {
+      showToast = false;
+    }, 3000);
   }
 
   async function browseFiles() {
     const selected = await open({
       multiple: true,
-      filters: [{ name: t("privacy.filePickerName"), extensions: [...PRIVACY_SUPPORTED_EXTENSIONS] }],
+      filters: [
+        { name: t("privacy.filePickerName"), extensions: [...PRIVACY_SUPPORTED_EXTENSIONS] },
+      ],
     });
     if (selected) handleAddFiles(selected);
   }
 
   async function scanFile(file: PrivacyFile): Promise<void> {
     files.update((all) =>
-      all.map((f) => f.path === file.path ? { ...f, status: "scanning" as const } : f)
+      all.map((f) => (f.path === file.path ? { ...f, status: "scanning" as const } : f)),
     );
     try {
       const result = await invoke<ScanResult>("read_metadata", { path: file.path });
@@ -117,13 +148,21 @@
             datetime: result.datetime ?? undefined,
             author: result.author ?? undefined,
             technical: result.technical ?? undefined,
-            hasMetadata: !!(result.gps || result.device || result.datetime || result.author || result.technical),
+            hasMetadata: !!(
+              result.gps ||
+              result.device ||
+              result.datetime ||
+              result.author ||
+              result.technical
+            ),
           };
-        })
+        }),
       );
     } catch (err) {
       files.update((all) =>
-        all.map((f) => f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f)
+        all.map((f) =>
+          f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f,
+        ),
       );
     }
   }
@@ -146,15 +185,20 @@
     showToastMessage(
       paths.length === 1
         ? t("privacy.unsupportedFileSkippedOne", { count: paths.length })
-        : t("privacy.unsupportedFileSkippedOther", { count: paths.length })
+        : t("privacy.unsupportedFileSkippedOther", { count: paths.length }),
     );
   }
 
-  interface StripOpts { gps: boolean; device: boolean; datetime: boolean; author: boolean; }
+  interface StripOpts {
+    gps: boolean;
+    device: boolean;
+    datetime: boolean;
+    author: boolean;
+  }
 
   async function stripFile(file: PrivacyFile, opts: StripOpts): Promise<void> {
     files.update((all) =>
-      all.map((f) => f.path === file.path ? { ...f, status: "stripping" as const } : f)
+      all.map((f) => (f.path === file.path ? { ...f, status: "stripping" as const } : f)),
     );
     try {
       const results = await invoke<StripResult[]>("strip_files_selective", {
@@ -169,7 +213,12 @@
       files.update((all) =>
         all.map((f) => {
           if (f.path !== file.path) return f;
-          if (!result || result.error) return { ...f, status: "error" as const, error: result?.error ?? t("privacy.noResultError") };
+          if (!result || result.error)
+            return {
+              ...f,
+              status: "error" as const,
+              error: result?.error ?? t("privacy.noResultError"),
+            };
           return {
             ...f,
             status: "done" as const,
@@ -177,11 +226,13 @@
             originalSize: result.original_size,
             strippedSize: result.stripped_size,
           };
-        })
+        }),
       );
     } catch (err) {
       files.update((all) =>
-        all.map((f) => f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f)
+        all.map((f) =>
+          f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f,
+        ),
       );
     }
   }
@@ -189,18 +240,25 @@
   async function startStrip() {
     const currentFiles = $files;
     if (currentFiles.length === 0) return;
-    const opts: StripOpts = { gps: $stripGps, device: $stripDevice, datetime: $stripDatetime, author: $stripAuthor };
+    const opts: StripOpts = {
+      gps: $stripGps,
+      device: $stripDevice,
+      datetime: $stripDatetime,
+      author: $stripAuthor,
+    };
     if (!opts.gps && !opts.device && !opts.datetime && !opts.author) {
       showToastMessage(t("privacy.selectAtLeastOneCategory"));
       return;
     }
     // Already-stripped files are re-run too, so pick from the snapshot before any status change.
-    const toStrip = currentFiles.filter((f) => f.status === "done" || f.status === "scanned" || f.status === "pending");
+    const toStrip = currentFiles.filter(
+      (f) => f.status === "done" || f.status === "scanned" || f.status === "pending",
+    );
     if (toStrip.length === 0) return;
     const allPaths = new Set(toStrip.map((f) => f.path));
     isProcessing.set(true);
     files.update((all) =>
-      all.map((f) => allPaths.has(f.path) ? { ...f, status: "stripping" as const } : f)
+      all.map((f) => (allPaths.has(f.path) ? { ...f, status: "stripping" as const } : f)),
     );
     try {
       const results = await invoke<StripResult[]>("strip_files_selective", {
@@ -217,7 +275,10 @@
       files.update((all) =>
         all.map((f) => {
           const r = resultMap.get(f.path);
-          if (!r) return allPaths.has(f.path) ? { ...f, status: "error" as const, error: t("privacy.noResultError") } : f;
+          if (!r)
+            return allPaths.has(f.path)
+              ? { ...f, status: "error" as const, error: t("privacy.noResultError") }
+              : f;
           if (r.error) return { ...f, status: "error" as const, error: r.error };
           successCount++;
           if (f.gps && opts.gps) gpsStrippedCount++;
@@ -228,7 +289,7 @@
             originalSize: r.original_size,
             strippedSize: r.stripped_size,
           };
-        })
+        }),
       );
       if (successCount > 0) {
         activity.add({ type: "privacy", fileCount: successCount, savedBytes: 0 });
@@ -237,7 +298,9 @@
       showPrivacyToast(successCount, gpsStrippedCount);
     } catch (err) {
       files.update((all) =>
-        all.map((f) => f.status === "stripping" ? { ...f, status: "error" as const, error: String(err) } : f)
+        all.map((f) =>
+          f.status === "stripping" ? { ...f, status: "error" as const, error: String(err) } : f,
+        ),
       );
     } finally {
       isProcessing.set(false);
@@ -256,7 +319,10 @@
   files={$files}
   isProcessing={$isProcessing}
   {targetPct}
-  progressLabel={t("common.progressLabel", { done: $summary.stripped + $summary.failed, total: $files.length })}
+  progressLabel={t("common.progressLabel", {
+    done: $summary.stripped + $summary.failed,
+    total: $files.length,
+  })}
   onfiles={handleAddFiles}
   onrejectedfiles={handleRejectedFiles}
   onbrowse={browseFiles}
@@ -280,7 +346,12 @@
           {#if file.device}{@render metaChip(Camera, "device", file.device, true)}{/if}
           {#if file.datetime}{@render metaChip(Calendar, "date", file.datetime, true)}{/if}
           {#if file.author}{@render metaChip(User, "author", t("privacy.authorWord"), true)}{/if}
-          {#if file.technical}{@render metaChip(Settings2, "technical", t("privacy.technicalWord"), true)}{/if}
+          {#if file.technical}{@render metaChip(
+              Settings2,
+              "technical",
+              t("privacy.technicalWord"),
+              true,
+            )}{/if}
         </span>
       {/if}
       {#if file.outputPath}<span class="meta-tag">{file.outputPath.split(/[\\/]/).pop()}</span>{/if}
@@ -291,7 +362,12 @@
           {#if file.device}{@render metaChip(Camera, "device", file.device, false)}{/if}
           {#if file.datetime}{@render metaChip(Calendar, "date", file.datetime, false)}{/if}
           {#if file.author}{@render metaChip(User, "author", file.author, false)}{/if}
-          {#if file.technical}{@render metaChip(Settings2, "technical", t("privacy.technicalWord"), false)}{/if}
+          {#if file.technical}{@render metaChip(
+              Settings2,
+              "technical",
+              t("privacy.technicalWord"),
+              false,
+            )}{/if}
         </span>
       {:else}
         {t("privacy.noMetadataFound")}
@@ -307,7 +383,11 @@
     {:else if file.status === "error"}
       <CircleAlert size={18} />
     {:else}
-      <button class="btn-icon" onclick={() => removeFile(file.path)} aria-label={t("common.removeFileAriaLabel", { name: file.name })}>
+      <button
+        class="btn-icon"
+        onclick={() => removeFile(file.path)}
+        aria-label={t("common.removeFileAriaLabel", { name: file.name })}
+      >
         <X size={16} />
       </button>
     {/if}
@@ -319,11 +399,21 @@
       {#if totalFound === 0}
         <span class="pill">{t("privacy.noMetadataPill")}</span>
       {:else}
-        {#if gpsCount > 0}<span class="pill" class:active={allStripped}>{t("privacy.pillGps", { count: gpsCount })}</span>{/if}
-        {#if deviceCount > 0}<span class="pill" class:active={allStripped}>{t("privacy.pillDevice", { count: deviceCount })}</span>{/if}
-        {#if datetimeCount > 0}<span class="pill" class:active={allStripped}>{t("privacy.pillDate", { count: datetimeCount })}</span>{/if}
-        {#if authorCount > 0}<span class="pill" class:active={allStripped}>{t("privacy.pillAuthor", { count: authorCount })}</span>{/if}
-        {#if techCount > 0}<span class="pill" class:active={allStripped}>{t("privacy.pillTechnical", { count: techCount })}</span>{/if}
+        {#if gpsCount > 0}<span class="pill" class:active={allStripped}>
+            {t("privacy.pillGps", { count: gpsCount })}
+          </span>{/if}
+        {#if deviceCount > 0}<span class="pill" class:active={allStripped}>
+            {t("privacy.pillDevice", { count: deviceCount })}
+          </span>{/if}
+        {#if datetimeCount > 0}<span class="pill" class:active={allStripped}>
+            {t("privacy.pillDate", { count: datetimeCount })}
+          </span>{/if}
+        {#if authorCount > 0}<span class="pill" class:active={allStripped}>
+            {t("privacy.pillAuthor", { count: authorCount })}
+          </span>{/if}
+        {#if techCount > 0}<span class="pill" class:active={allStripped}>
+            {t("privacy.pillTechnical", { count: techCount })}
+          </span>{/if}
       {/if}
     </div>
   </div>
@@ -379,7 +469,6 @@
       {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
     </button>
   </div>
-
 </ToolShell>
 
 <PrivacyToast visible={showToast} message={toastMessage} />
@@ -415,10 +504,18 @@
     font-weight: 600;
   }
 
-  .option-name.active :global(.option-icon--gps) { color: var(--cat-blue); }
-  .option-name.active :global(.option-icon--device) { color: var(--cat-violet); }
-  .option-name.active :global(.option-icon--date) { color: var(--cat-amber); }
-  .option-name.active :global(.option-icon--author) { color: var(--cat-pink); }
+  .option-name.active :global(.option-icon--gps) {
+    color: var(--cat-blue);
+  }
+  .option-name.active :global(.option-icon--device) {
+    color: var(--cat-violet);
+  }
+  .option-name.active :global(.option-icon--date) {
+    color: var(--cat-amber);
+  }
+  .option-name.active :global(.option-icon--author) {
+    color: var(--cat-pink);
+  }
 
   .ifd1-hint {
     display: flex;
@@ -468,11 +565,26 @@
     color: var(--chip-icon-color);
   }
 
-  .meta-chip--gps { --chip-color: var(--cat-blue); --chip-icon-color: var(--cat-blue-text); }
-  .meta-chip--device { --chip-color: var(--cat-violet); --chip-icon-color: var(--cat-violet-text); }
-  .meta-chip--date { --chip-color: var(--cat-amber); --chip-icon-color: var(--cat-amber-text); }
-  .meta-chip--author { --chip-color: var(--cat-pink); --chip-icon-color: var(--cat-pink-text); }
-  .meta-chip--technical { --chip-color: var(--cat-cyan); --chip-icon-color: var(--cat-cyan-text); }
+  .meta-chip--gps {
+    --chip-color: var(--cat-blue);
+    --chip-icon-color: var(--cat-blue-text);
+  }
+  .meta-chip--device {
+    --chip-color: var(--cat-violet);
+    --chip-icon-color: var(--cat-violet-text);
+  }
+  .meta-chip--date {
+    --chip-color: var(--cat-amber);
+    --chip-icon-color: var(--cat-amber-text);
+  }
+  .meta-chip--author {
+    --chip-color: var(--cat-pink);
+    --chip-icon-color: var(--cat-pink-text);
+  }
+  .meta-chip--technical {
+    --chip-color: var(--cat-cyan);
+    --chip-icon-color: var(--cat-cyan-text);
+  }
 
   .meta-chip.removed {
     opacity: 0.5;

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { fly, fade } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
-  import { Shield } from '@lucide/svelte';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { fly, fade } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
+  import { Shield } from "@lucide/svelte";
+  import { prefersReducedMotion } from "svelte/motion";
 
   interface Props {
     message: string;
@@ -42,7 +42,9 @@
     border-radius: 20px;
     background: var(--bg-card);
     border: 1px solid rgba(16, 216, 122, 0.25);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(16, 216, 122, 0.1);
+    box-shadow:
+      0 4px 20px rgba(0, 0, 0, 0.2),
+      0 0 0 1px rgba(16, 216, 122, 0.1);
     color: var(--accent-text);
     font-size: 13px;
     font-weight: 600;

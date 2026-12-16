@@ -59,7 +59,9 @@ describe("StorageDonut", () => {
 
   it("keeps five or fewer formats ungrouped and sorted", () => {
     const target = renderStorageDonut({ segments: segments.slice(1) });
-    const labels = [...target.querySelectorAll(".legend-name")].map((node) => node.textContent?.trim());
+    const labels = [...target.querySelectorAll(".legend-name")].map((node) =>
+      node.textContent?.trim(),
+    );
 
     expect(labels).toEqual(["PNG", "WebP", "AVIF", "HEIC", "TIFF"]);
     expect(target.textContent).not.toContain("Other");
@@ -75,10 +77,14 @@ describe("StorageDonut", () => {
     const target = renderStorageDonut();
     const controls = [...target.querySelectorAll<HTMLButtonElement>(".legend-row")];
 
-    expect(target.querySelector("[role='radiogroup']")?.getAttribute("aria-label")).toBe("Storage by format");
+    expect(target.querySelector("[role='radiogroup']")?.getAttribute("aria-label")).toBe(
+      "Storage by format",
+    );
     expect(controls.every((control) => control.getAttribute("role") === "radio")).toBe(true);
     expect(controls.filter((control) => control.tabIndex === 0)).toEqual([controls[0]]);
-    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([controls[0]]);
+    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([
+      controls[0],
+    ]);
 
     controls[0].focus();
     controls[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
@@ -125,10 +131,11 @@ describe("StorageDonut", () => {
   });
 
   it("starts with the total and previews exact localized segment summaries", async () => {
-    const formatPercent = (value: number) => new Intl.NumberFormat("de", {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(value / 100);
+    const formatPercent = (value: number) =>
+      new Intl.NumberFormat("de", {
+        style: "percent",
+        maximumFractionDigits: 0,
+      }).format(value / 100);
     const target = renderStorageDonut({ formatPercent });
     const controls = [...target.querySelectorAll<HTMLButtonElement>(".legend-row")];
 
@@ -201,19 +208,26 @@ describe("StorageDonut", () => {
   });
 
   it("uses supplied locale-aware percent and count formatters", () => {
-    const formatPercent = (value: number) => new Intl.NumberFormat("de", {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(value / 100);
-    const formatCount = (value: number) => new Intl.NumberFormat("de", { maximumFractionDigits: 0 }).format(value);
+    const formatPercent = (value: number) =>
+      new Intl.NumberFormat("de", {
+        style: "percent",
+        maximumFractionDigits: 0,
+      }).format(value / 100);
+    const formatCount = (value: number) =>
+      new Intl.NumberFormat("de", { maximumFractionDigits: 0 }).format(value);
     const chart = renderStorageDonut({
-      segments: [{ label: "JPEG", bytes: 3, count: 1234 }, { label: "PNG", bytes: 1, count: 5 }],
+      segments: [
+        { label: "JPEG", bytes: 3, count: 1234 },
+        { label: "PNG", bytes: 1, count: 5 },
+      ],
       formatPercent,
       formatCount,
     });
 
     expect(chart.querySelector(".legend-percent")?.textContent).toBe(formatPercent(75));
-    expect(chart.querySelector(".legend-row")?.getAttribute("aria-label")).toContain(formatPercent(75));
+    expect(chart.querySelector(".legend-row")?.getAttribute("aria-label")).toContain(
+      formatPercent(75),
+    );
 
     const table = renderStorageDonut({
       view: "table",

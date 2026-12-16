@@ -29,17 +29,31 @@
 
 {#if !isMacOS}
   <div class="window-controls">
-    <button class="ctrl min" onclick={() => win.minimize()} aria-label={t("windowControls.minimizeAriaLabel")}>
+    <button
+      class="ctrl min"
+      onclick={() => win.minimize()}
+      aria-label={t("windowControls.minimizeAriaLabel")}
+    >
       <Minus size={14} />
     </button>
-    <button class="ctrl max" onclick={toggleMax} aria-label={isMaximized ? t("windowControls.restoreAriaLabel") : t("windowControls.maximizeAriaLabel")}>
+    <button
+      class="ctrl max"
+      onclick={toggleMax}
+      aria-label={isMaximized
+        ? t("windowControls.restoreAriaLabel")
+        : t("windowControls.maximizeAriaLabel")}
+    >
       {#if isMaximized}
         <Copy size={12} />
       {:else}
         <Square size={12} />
       {/if}
     </button>
-    <button class="ctrl close" onclick={() => win.close()} aria-label={t("windowControls.closeAriaLabel")}>
+    <button
+      class="ctrl close"
+      onclick={() => win.close()}
+      aria-label={t("windowControls.closeAriaLabel")}
+    >
       <X size={14} />
     </button>
   </div>
@@ -61,7 +75,9 @@
     border: 0;
     color: var(--text-muted);
     cursor: pointer;
-    transition: background 120ms, color 120ms;
+    transition:
+      background 120ms,
+      color 120ms;
   }
 
   .ctrl:hover {

@@ -91,7 +91,14 @@ describe("convert store", () => {
       store.files.set([
         { path: "/a.jpg", name: "a.jpg", size: 100, status: "pending", sourceFormat: "JPG" },
         { path: "/b.jpg", name: "b.jpg", size: 100, status: "converting", sourceFormat: "JPG" },
-        { path: "/c.jpg", name: "c.jpg", size: 200, status: "done", sourceFormat: "JPG", outputSize: 80 },
+        {
+          path: "/c.jpg",
+          name: "c.jpg",
+          size: 200,
+          status: "done",
+          sourceFormat: "JPG",
+          outputSize: 80,
+        },
         { path: "/d.jpg", name: "d.jpg", size: 100, status: "error", sourceFormat: "JPG" },
       ]);
       const s = get(store.summary);
@@ -103,7 +110,14 @@ describe("convert store", () => {
 
     it("clamps savedBytes to 0 when output is larger than input", () => {
       store.files.set([
-        { path: "/a.jpg", name: "a.jpg", size: 50, status: "done", sourceFormat: "JPG", outputSize: 100 },
+        {
+          path: "/a.jpg",
+          name: "a.jpg",
+          size: 50,
+          status: "done",
+          sourceFormat: "JPG",
+          outputSize: 100,
+        },
       ]);
       expect(get(store.summary).savedBytes).toBe(0);
     });

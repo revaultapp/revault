@@ -6,10 +6,15 @@ describe("startup update check", () => {
     const check = vi.fn();
     let frame: FrameRequestCallback | undefined;
 
-    const cancel = scheduleStartupUpdateCheck(true, (callback) => {
-      frame = callback;
-      return 7;
-    }, vi.fn(), check);
+    const cancel = scheduleStartupUpdateCheck(
+      true,
+      (callback) => {
+        frame = callback;
+        return 7;
+      },
+      vi.fn(),
+      check,
+    );
 
     expect(check).not.toHaveBeenCalled();
     frame?.(0);

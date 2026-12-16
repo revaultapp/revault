@@ -50,11 +50,7 @@ function isValidBucket(b: unknown): b is MonthBucket {
 function isValidLastScan(s: unknown): s is LastScan {
   if (!s || typeof s !== "object") return false;
   const scan = s as Record<string, unknown>;
-  return (
-    typeof scan.ts === "number" &&
-    typeof scan.total === "number" &&
-    Array.isArray(scan.types)
-  );
+  return typeof scan.ts === "number" && typeof scan.total === "number" && Array.isArray(scan.types);
 }
 
 function load(): HistoryV1 {
@@ -62,7 +58,13 @@ function load(): HistoryV1 {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return freshState();
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || parsed.v !== 1 || typeof parsed.months !== "object" || parsed.months === null) {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      parsed.v !== 1 ||
+      typeof parsed.months !== "object" ||
+      parsed.months === null
+    ) {
       return freshState();
     }
     const months: Record<string, MonthBucket> = {};
@@ -145,7 +147,14 @@ export { createHistoryStore };
 
 export const monthlySeries = derived(history, ($h) => {
   const now = new Date();
-  const result: { key: string; date: Date; img: number; vid: number; pdf: number; total: number }[] = [];
+  const result: {
+    key: string;
+    date: Date;
+    img: number;
+    vid: number;
+    pdf: number;
+    total: number;
+  }[] = [];
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const key = monthKey(d);
@@ -227,5 +236,5 @@ export const categoryShares = derived([history, monthlySeries], ([$h, $series]) 
 });
 
 export const protectedTotal = derived(history, ($h) =>
-  Object.values($h.months).reduce((acc, b) => acc + b.protected, 0)
+  Object.values($h.months).reduce((acc, b) => acc + b.protected, 0),
 );

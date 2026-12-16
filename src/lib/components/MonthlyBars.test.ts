@@ -58,7 +58,9 @@ describe("MonthlyBars", () => {
       months.map((month, index) => `${month} 2026: ${(index + 1) * 100} B`),
     );
     expect(controls.filter((control) => control.tabIndex === 0)).toEqual([controls[11]]);
-    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([controls[11]]);
+    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([
+      controls[11],
+    ]);
   });
 
   it("shows the current month summary and comparison without a permanent tooltip", () => {
@@ -66,24 +68,25 @@ describe("MonthlyBars", () => {
 
     expect(target.querySelector(".active-month")?.textContent?.trim()).toBe("Dec 2026");
     expect(target.querySelector(".active-value")?.textContent?.trim()).toBe("1200 B");
-    expect(target.querySelector(".month-comparison")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "+25.0% vs previous month",
-    );
+    expect(
+      target.querySelector(".month-comparison")?.textContent?.replace(/\s+/g, " ").trim(),
+    ).toBe("+25.0% vs previous month");
     expect(target.querySelector(".chart-tooltip")).toBeNull();
   });
 
   it("uses the supplied locale-aware formatter for its comparison", () => {
-    const formatPercent = (value: number) => new Intl.NumberFormat("de", {
-      style: "percent",
-      maximumFractionDigits: 1,
-    }).format(value / 100);
+    const formatPercent = (value: number) =>
+      new Intl.NumberFormat("de", {
+        style: "percent",
+        maximumFractionDigits: 1,
+      }).format(value / 100);
     const target = renderMonthlyBars({
       formatPercent,
     });
 
-    expect(target.querySelector(".month-comparison")?.textContent?.replace(/\s+vs/, " vs").trim()).toBe(
-      `+${formatPercent(25)} vs previous month`,
-    );
+    expect(
+      target.querySelector(".month-comparison")?.textContent?.replace(/\s+vs/, " vs").trim(),
+    ).toBe(`+${formatPercent(25)} vs previous month`);
   });
 
   it("moves selection and focus with ArrowLeft, Home, End, and wrapping ArrowRight", async () => {
@@ -186,7 +189,9 @@ describe("MonthlyBars", () => {
     await tick();
     let controls = [...target.querySelectorAll<HTMLButtonElement>(".month-control")];
     expect(controls.filter((control) => control.tabIndex === 0)).toEqual([controls[11]]);
-    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([controls[11]]);
+    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([
+      controls[11],
+    ]);
 
     controls[4].click();
     await tick();
@@ -200,7 +205,9 @@ describe("MonthlyBars", () => {
     await tick();
     controls = [...target.querySelectorAll<HTMLButtonElement>(".month-control")];
     expect(controls.filter((control) => control.tabIndex === 0)).toEqual([controls[3]]);
-    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([controls[3]]);
+    expect(controls.filter((control) => control.getAttribute("aria-checked") === "true")).toEqual([
+      controls[3],
+    ]);
   });
 
   it("ignores a hovered key that disappears from a same-length replacement series", async () => {
@@ -281,7 +288,9 @@ describe("MonthlyBars", () => {
   it("receives the monthly delta and shares the accessible 36px Dashboard toggle target", () => {
     const source = readFileSync(resolve("src/lib/components/DashboardPage.svelte"), "utf8");
 
-    expect(source).toMatch(/<MonthlyBars[\s\S]*?delta=\{\$momDeltas\.saved\}[\s\S]*?deltaSuffix=\{t\("dashboard\.vsPrevMonth"\)\}/);
+    expect(source).toMatch(
+      /<MonthlyBars[\s\S]*?delta=\{\$momDeltas\.saved\}[\s\S]*?deltaSuffix=\{t\("dashboard\.vsPrevMonth"\)\}/,
+    );
     expect(source).toContain('class="card-corner"');
     expect(source).toMatch(/\.card-corner\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s);
     expect(source).toMatch(/\.card-corner:focus-visible\s*\{/);
@@ -292,7 +301,9 @@ describe("MonthlyBars", () => {
     const rowA = source.match(/\.row-a\s*\{([^}]*)\}/)?.[1] ?? "";
     const monthlyCard = source.match(/\.monthly-card\s*\{([^}]*)\}/)?.[1] ?? "";
 
-    expect(source).toContain('<section class="chart-card monthly-card" aria-labelledby="monthly-savings-title">');
+    expect(source).toContain(
+      '<section class="chart-card monthly-card" aria-labelledby="monthly-savings-title">',
+    );
     expect(rowA).toContain("min-height: 230px;");
     expect(rowA.replace("min-height", "")).not.toMatch(/\bheight:/);
     expect(monthlyCard).toContain("contain: size;");

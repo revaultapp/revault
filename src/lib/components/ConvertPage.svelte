@@ -8,10 +8,20 @@
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import { formatBytes, browseOutputDir } from "#lib/utils.ts";
   import {
-    files, targetFormat, outputDir, resolvedOutputDir, isConverting, summary,
-    selectedPlatforms, hasHeicFiles, heicBannerDismissed,
-    addFiles, removeFile, clearFiles,
-    type TargetFormat, type ConvertFile,
+    files,
+    targetFormat,
+    outputDir,
+    resolvedOutputDir,
+    isConverting,
+    summary,
+    selectedPlatforms,
+    hasHeicFiles,
+    heicBannerDismissed,
+    addFiles,
+    removeFile,
+    clearFiles,
+    type TargetFormat,
+    type ConvertFile,
   } from "#lib/stores/convert.ts";
   import { qualityPreset, stripGps } from "#lib/stores/compress.ts";
   import { savings } from "#lib/stores/savings.ts";
@@ -21,24 +31,34 @@
   import { t } from "#lib/stores/locale.svelte.ts";
 
   let socialPlatforms = $derived([
-    { id: "instagram-portrait", label: t("convert.platformInstagramPortrait"), width: 1080, height: 1350 },
-    { id: "instagram-square", label: t("convert.platformInstagramSquare"), width: 1080, height: 1080 },
+    {
+      id: "instagram-portrait",
+      label: t("convert.platformInstagramPortrait"),
+      width: 1080,
+      height: 1350,
+    },
+    {
+      id: "instagram-square",
+      label: t("convert.platformInstagramSquare"),
+      width: 1080,
+      height: 1080,
+    },
     { id: "youtube", label: t("convert.platformYoutube"), width: 1280, height: 720 },
     { id: "linkedin", label: t("convert.platformLinkedin"), width: 1200, height: 627 },
     { id: "tiktok", label: t("convert.platformTiktok"), width: 1080, height: 1920 },
   ]);
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100
+    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
   );
 
   let headerText = $derived(
     $summary.done > 0 || $summary.failed > 0
       ? t("convert.headerDone", { done: $summary.done, total: $files.length }) +
-        ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
+          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
       : $files.length === 1
         ? t("common.imagesSelectedOne", { count: $files.length })
-        : t("common.imagesSelectedOther", { count: $files.length })
+        : t("common.imagesSelectedOther", { count: $files.length }),
   );
 
   interface ConversionResult {
@@ -102,12 +122,20 @@
           const r = resultMap.get(f.path);
           if (!r) return f;
           if (r.error) return { ...f, status: "error" as const, error: r.error };
-          return { ...f, status: "done" as const, outputPath: r.output_path, outputSize: r.compressed_size, size: r.original_size };
-        })
+          return {
+            ...f,
+            status: "done" as const,
+            outputPath: r.output_path,
+            outputSize: r.compressed_size,
+            size: r.original_size,
+          };
+        }),
       );
     } catch (err) {
       files.update((all) =>
-        all.map((f) => f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f)
+        all.map((f) =>
+          f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f,
+        ),
       );
     }
     const doneFiles = $files.filter((f) => f.status === "done");
@@ -139,7 +167,7 @@
         if (!platform) continue;
         for (const file of filesToProcess) {
           files.update((all) =>
-            all.map((f) => f.path === file.path ? { ...f, status: "converting" as const } : f)
+            all.map((f) => (f.path === file.path ? { ...f, status: "converting" as const } : f)),
           );
           try {
             const results = await invoke<ResizeResult[]>("resize_images", {
@@ -156,14 +184,23 @@
             files.update((all) =>
               all.map((f) => {
                 if (f.path !== file.path) return f;
-                if (!result) return { ...f, status: "error" as const, error: t("convert.noResult") };
+                if (!result)
+                  return { ...f, status: "error" as const, error: t("convert.noResult") };
                 if (result.error) return { ...f, status: "error" as const, error: result.error };
-                return { ...f, status: "done" as const, outputPath: result.output_path, outputSize: result.resized_size, size: result.original_size };
-              })
+                return {
+                  ...f,
+                  status: "done" as const,
+                  outputPath: result.output_path,
+                  outputSize: result.resized_size,
+                  size: result.original_size,
+                };
+              }),
             );
           } catch (err) {
             files.update((all) =>
-              all.map((f) => f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f)
+              all.map((f) =>
+                f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f,
+              ),
             );
           }
         }
@@ -187,7 +224,7 @@
 
   function handleTogglePlatform(id: string) {
     selectedPlatforms.update((current) =>
-      current.includes(id) ? current.filter((p) => p !== id) : [...current, id]
+      current.includes(id) ? current.filter((p) => p !== id) : [...current, id],
     );
   }
 
@@ -203,8 +240,13 @@
   files={$files}
   isProcessing={$isConverting}
   {targetPct}
-  progressLabel={t("common.progressLabel", { done: $summary.done + $summary.failed, total: $files.length })}
-  progressSublabel={$summary.savedBytes > 0 ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) }) : undefined}
+  progressLabel={t("common.progressLabel", {
+    done: $summary.done + $summary.failed,
+    total: $files.length,
+  })}
+  progressSublabel={$summary.savedBytes > 0
+    ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })
+    : undefined}
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
@@ -214,7 +256,9 @@
 >
   {#snippet headerSub()}
     {#if $summary.savedBytes > 0}
-      <span class="saved-total">{t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}</span>
+      <span class="saved-total">
+        {t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
+      </span>
     {/if}
   {/snippet}
 
@@ -231,14 +275,22 @@
 
   {#snippet fileStatus(file)}
     {#if file.status === "done"}
-      <button class="btn-icon compare-btn" onclick={() => compareFile = file} aria-label={t("common.compareAriaLabel")}>
+      <button
+        class="btn-icon compare-btn"
+        onclick={() => (compareFile = file)}
+        aria-label={t("common.compareAriaLabel")}
+      >
         <Eye size={16} />
       </button>
       <CheckCircle size={18} />
     {:else if file.status === "error"}
       <AlertCircle size={18} />
     {:else}
-      <button class="btn-icon" onclick={() => removeFile(file.path)} aria-label={t("common.removeFileAriaLabel", { name: file.name })}>
+      <button
+        class="btn-icon"
+        onclick={() => removeFile(file.path)}
+        aria-label={t("common.removeFileAriaLabel", { name: file.name })}
+      >
         <X size={16} />
       </button>
     {/if}
@@ -249,7 +301,11 @@
       <div class="heic-banner">
         <Info size={14} />
         <span>{t("convert.heicBannerText")}</span>
-        <button class="banner-dismiss" onclick={() => heicBannerDismissed.set(true)} aria-label={t("convert.dismissAriaLabel")}>
+        <button
+          class="banner-dismiss"
+          onclick={() => heicBannerDismissed.set(true)}
+          aria-label={t("convert.dismissAriaLabel")}
+        >
           <X size={13} />
         </button>
       </div>
@@ -258,10 +314,18 @@
 
   <div class="controls-row">
     <div class="control-group">
-      <span class="label">{t("common.formatLabel")} <HelperTooltip tip={t("convert.formatTooltip")} /></span>
+      <span class="label">
+        {t("common.formatLabel")}
+        <HelperTooltip tip={t("convert.formatTooltip")} />
+      </span>
       <div class="pills">
         {#each formats as f}
-          <button class="pill" class:active={$targetFormat === f.value} aria-pressed={$targetFormat === f.value} onclick={() => targetFormat.set(f.value)}>
+          <button
+            class="pill"
+            class:active={$targetFormat === f.value}
+            aria-pressed={$targetFormat === f.value}
+            onclick={() => targetFormat.set(f.value)}
+          >
             {f.label}
           </button>
         {/each}
@@ -269,19 +333,43 @@
     </div>
     {#if $targetFormat !== "Png"}
       <div class="control-group">
-        <span class="label">{t("common.qualityLabel")} <HelperTooltip tip={t("common.qualityTooltip")} /></span>
+        <span class="label">
+          {t("common.qualityLabel")}
+          <HelperTooltip tip={t("common.qualityTooltip")} />
+        </span>
         <div class="pills">
-          <button class="pill" class:active={$qualityPreset === "Smallest"} aria-pressed={$qualityPreset === "Smallest"}
-            onclick={() => qualityPreset.set("Smallest")}>{t("common.qualitySmallest")}</button>
-          <button class="pill" class:active={$qualityPreset === "Balanced"} aria-pressed={$qualityPreset === "Balanced"}
-            onclick={() => qualityPreset.set("Balanced")}>{t("common.qualityBalanced")}</button>
-          <button class="pill" class:active={$qualityPreset === "HighQuality"} aria-pressed={$qualityPreset === "HighQuality"}
-            onclick={() => qualityPreset.set("HighQuality")}>{t("common.qualityHighQuality")}</button>
+          <button
+            class="pill"
+            class:active={$qualityPreset === "Smallest"}
+            aria-pressed={$qualityPreset === "Smallest"}
+            onclick={() => qualityPreset.set("Smallest")}
+          >
+            {t("common.qualitySmallest")}
+          </button>
+          <button
+            class="pill"
+            class:active={$qualityPreset === "Balanced"}
+            aria-pressed={$qualityPreset === "Balanced"}
+            onclick={() => qualityPreset.set("Balanced")}
+          >
+            {t("common.qualityBalanced")}
+          </button>
+          <button
+            class="pill"
+            class:active={$qualityPreset === "HighQuality"}
+            aria-pressed={$qualityPreset === "HighQuality"}
+            onclick={() => qualityPreset.set("HighQuality")}
+          >
+            {t("common.qualityHighQuality")}
+          </button>
         </div>
       </div>
     {/if}
     <div class="control-group">
-      <span class="label">{t("common.outputLabel")} <HelperTooltip tip={t("convert.outputTooltip")} /></span>
+      <span class="label">
+        {t("common.outputLabel")}
+        <HelperTooltip tip={t("convert.outputTooltip")} />
+      </span>
       <button class="btn-ghost output-btn" onclick={handleBrowseOutputDir}>
         <FolderOpen size={14} />
         {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
@@ -295,7 +383,10 @@
     <div class="control-group">
       <div class="toggle-row">
         <div class="toggle-label">
-          <span class="label">{t("convert.stripGpsLabel")} <HelperTooltip tip={t("convert.stripGpsTooltip")} /></span>
+          <span class="label">
+            {t("convert.stripGpsLabel")}
+            <HelperTooltip tip={t("convert.stripGpsTooltip")} />
+          </span>
         </div>
         <ToggleSwitch bind:checked={$stripGps} label={t("convert.stripGpsLabel")} />
       </div>
@@ -307,7 +398,10 @@
   <div class="controls-row">
     <div class="social-row">
       <div class="control-group">
-        <span class="label">{t("convert.socialExportLabel")} <HelperTooltip tip={t("convert.socialExportTooltip")} /></span>
+        <span class="label">
+          {t("convert.socialExportLabel")}
+          <HelperTooltip tip={t("convert.socialExportTooltip")} />
+        </span>
         <div class="social-platforms">
           {#each socialPlatforms as platform}
             <button
@@ -341,7 +435,7 @@
     afterPath={compareFile.outputPath}
     beforeSize={compareFile.size}
     afterSize={compareFile.outputSize ?? 0}
-    onclose={() => compareFile = null}
+    onclose={() => (compareFile = null)}
   />
 {/if}
 
@@ -363,7 +457,9 @@
     flex-shrink: 0;
   }
 
-  .heic-banner span { flex: 1; }
+  .heic-banner span {
+    flex: 1;
+  }
 
   .banner-dismiss {
     display: flex;
@@ -376,7 +472,9 @@
     transition: color 0.15s;
   }
 
-  .banner-dismiss:hover { color: var(--text-primary); }
+  .banner-dismiss:hover {
+    color: var(--text-primary);
+  }
 
   .saved-total {
     font-size: 13px;
@@ -394,7 +492,9 @@
     color: var(--text-muted);
     transition: color 0.15s;
   }
-  .compare-btn:hover { color: var(--accent); }
+  .compare-btn:hover {
+    color: var(--accent);
+  }
 
   .social-platforms {
     display: flex;
@@ -431,7 +531,9 @@
     border: 1px solid color-mix(in oklch, var(--accent) 40%, transparent);
     background: var(--accent-subtle);
     width: fit-content;
-    transition: background 0.15s, border-color 0.15s;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
   }
 
   .social-export-btn:hover {

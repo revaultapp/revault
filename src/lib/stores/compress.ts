@@ -1,7 +1,13 @@
 import { writable, derived } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import type { BaseFile } from "#lib/types.ts";
-import { isBoolean, isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/utils.ts";
+import {
+  isBoolean,
+  isStringOrNull,
+  oneOf,
+  persisted,
+  persistedWithGlobalDefault,
+} from "#lib/utils.ts";
 import { defaultOutputDir, defaultImagePreset, isQualityPreset } from "./settings";
 
 export type FileStatus = "pending" | "compressing" | "done" | "error";
@@ -49,7 +55,11 @@ export const qualityPreset = persistedWithGlobalDefault<QualityPreset>(
   defaultImagePreset,
   isQualityPreset,
 );
-export const format = persisted<OutputFormat | null>("compress_format", null, oneOf(null, "Jpeg", "Png", "Webp", "Avif"));
+export const format = persisted<OutputFormat | null>(
+  "compress_format",
+  null,
+  oneOf(null, "Jpeg", "Png", "Webp", "Avif"),
+);
 export const outputDir = persisted<string | null>("compress-output-dir", null, isStringOrNull);
 export const resolvedOutputDir = derived(
   [outputDir, defaultOutputDir],
@@ -62,9 +72,7 @@ export const stripGps = persisted<boolean>("compress_strip_gps", false, isBoolea
 export const summary = derived(files, ($files) => {
   const done = $files.filter((f) => f.status === "done");
   const failed = $files.filter((f) => f.status === "error");
-  const pending = $files.filter(
-    (f) => f.status === "pending" || f.status === "compressing",
-  );
+  const pending = $files.filter((f) => f.status === "pending" || f.status === "compressing");
   const savedBytes = Math.max(
     0,
     done.reduce((acc, f) => acc + (f.size - (f.compressedSize ?? f.size)), 0),

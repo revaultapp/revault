@@ -14,15 +14,17 @@ vi.mock("@tauri-apps/api/event", () => ({
 const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 
 // Helper: build a raw Rust-shaped preview response
-function makeRawPreview(overrides: Partial<{
-  input_path: string;
-  duration_sec: number;
-  original_size_bytes: number;
-  estimated_size_bytes: number;
-  estimated_savings_pct: number;
-  confidence: number;
-  method: string;
-}> = {}) {
+function makeRawPreview(
+  overrides: Partial<{
+    input_path: string;
+    duration_sec: number;
+    original_size_bytes: number;
+    estimated_size_bytes: number;
+    estimated_savings_pct: number;
+    confidence: number;
+    method: string;
+  }> = {},
+) {
   return {
     input_path: "/video.mp4",
     duration_sec: 60,
@@ -114,8 +116,14 @@ describe("video store", () => {
 
   it("falls back to defaults when persisted settings are outside the allowlist", async () => {
     localStorage.setItem("video_mode", JSON.stringify("organize"));
-    localStorage.setItem("gif_settings", JSON.stringify({ startSec: 0, endSec: 3, fps: 60, width: 480, quality: 80 }));
-    localStorage.setItem("audio_extract_settings", JSON.stringify({ format: "flac", bitrateKbps: 192 }));
+    localStorage.setItem(
+      "gif_settings",
+      JSON.stringify({ startSec: 0, endSec: 3, fps: 60, width: 480, quality: 80 }),
+    );
+    localStorage.setItem(
+      "audio_extract_settings",
+      JSON.stringify({ format: "flac", bitrateKbps: 192 }),
+    );
     const { videoMode, gifSettings, audioSettings } = await import("./video");
     expect(get(videoMode)).toBe("compress");
     expect(get(gifSettings).fps).toBe(15);
@@ -133,7 +141,7 @@ describe("video store", () => {
 
   it("gifSettings persists to localStorage", async () => {
     const { gifSettings } = await import("./video");
-    gifSettings.update(s => ({ ...s, fps: 24, quality: 90 }));
+    gifSettings.update((s) => ({ ...s, fps: 24, quality: 90 }));
     const stored = JSON.parse(localStorage.getItem("gif_settings")!);
     expect(stored.fps).toBe(24);
     expect(stored.quality).toBe(90);
@@ -167,10 +175,13 @@ describe("video store", () => {
     expect(get(gifResult)?.size_bytes).toBe(4_200_000);
     expect(get(gifResult)?.fps).toBe(15);
     expect(get(gifError)).toBeNull();
-    expect(mockInvoke).toHaveBeenCalledWith("export_gif", expect.objectContaining({
-      inputPath: "/test/video.mp4",
-      outputPath: "/test/video_gif.gif",
-    }));
+    expect(mockInvoke).toHaveBeenCalledWith(
+      "export_gif",
+      expect.objectContaining({
+        inputPath: "/test/video.mp4",
+        outputPath: "/test/video_gif.gif",
+      }),
+    );
   });
 
   it("exportGif composes the output path from the Settings default folder", async () => {
@@ -249,7 +260,7 @@ describe("video store", () => {
     // download_gifski resolves, check_gifski returns true
     mockInvoke
       .mockResolvedValueOnce(undefined) // download_gifski
-      .mockResolvedValueOnce(true);     // check_gifski
+      .mockResolvedValueOnce(true); // check_gifski
 
     const { gifDownloadProgress, gifskiAvailable } = await import("./video");
 
@@ -290,41 +301,73 @@ describe("video store", () => {
     const { videoFiles, videoPreviews, videoPreviewSummary } = await import("./video");
 
     videoFiles.set([
-      { path: "/a.mp4", name: "a.mp4", status: "idle", originalSize: 0, progress: 0, fps: 0, speed: 0 },
-      { path: "/b.mp4", name: "b.mp4", status: "idle", originalSize: 0, progress: 0, fps: 0, speed: 0 },
-      { path: "/c.mp4", name: "c.mp4", status: "idle", originalSize: 0, progress: 0, fps: 0, speed: 0 },
+      {
+        path: "/a.mp4",
+        name: "a.mp4",
+        status: "idle",
+        originalSize: 0,
+        progress: 0,
+        fps: 0,
+        speed: 0,
+      },
+      {
+        path: "/b.mp4",
+        name: "b.mp4",
+        status: "idle",
+        originalSize: 0,
+        progress: 0,
+        fps: 0,
+        speed: 0,
+      },
+      {
+        path: "/c.mp4",
+        name: "c.mp4",
+        status: "idle",
+        originalSize: 0,
+        progress: 0,
+        fps: 0,
+        speed: 0,
+      },
     ]);
 
-    videoPreviews.set(new Map([
-      ["/a.mp4", {
-        status: "ready",
-        cacheKey: "/a.mp4|Balanced|off",
-        preview: {
-          inputPath: "/a.mp4",
-          durationSec: 30,
-          originalSizeBytes: 100_000_000,
-          estimatedSizeBytes: 70_000_000,
-          estimatedSavingsPct: 30,
-          confidence: 0.9,
-          method: "ffprobe",
-        },
-      }],
-      ["/b.mp4", {
-        status: "ready",
-        cacheKey: "/b.mp4|Balanced|off",
-        preview: {
-          inputPath: "/b.mp4",
-          durationSec: 60,
-          originalSizeBytes: 200_000_000,
-          estimatedSizeBytes: 120_000_000,
-          estimatedSavingsPct: 40,
-          confidence: 0.85,
-          method: "ffprobe",
-        },
-      }],
-      // /c.mp4 is in "loading" state — should NOT be counted
-      ["/c.mp4", { status: "loading" }],
-    ]));
+    videoPreviews.set(
+      new Map([
+        [
+          "/a.mp4",
+          {
+            status: "ready",
+            cacheKey: "/a.mp4|Balanced|off",
+            preview: {
+              inputPath: "/a.mp4",
+              durationSec: 30,
+              originalSizeBytes: 100_000_000,
+              estimatedSizeBytes: 70_000_000,
+              estimatedSavingsPct: 30,
+              confidence: 0.9,
+              method: "ffprobe",
+            },
+          },
+        ],
+        [
+          "/b.mp4",
+          {
+            status: "ready",
+            cacheKey: "/b.mp4|Balanced|off",
+            preview: {
+              inputPath: "/b.mp4",
+              durationSec: 60,
+              originalSizeBytes: 200_000_000,
+              estimatedSizeBytes: 120_000_000,
+              estimatedSavingsPct: 40,
+              confidence: 0.85,
+              method: "ffprobe",
+            },
+          },
+        ],
+        // /c.mp4 is in "loading" state — should NOT be counted
+        ["/c.mp4", { status: "loading" }],
+      ]),
+    );
 
     const summary = get(videoPreviewSummary);
 
@@ -409,7 +452,15 @@ describe("video store", () => {
   it("compressVideoFile reports a missing input with the localized message", async () => {
     mockInvoke.mockRejectedValueOnce(new Error("No such file or directory (os error 2)"));
     const { videoFiles, compressVideoFile } = await import("./video");
-    const file = { path: "/gone.mp4", name: "gone.mp4", status: "idle" as const, originalSize: 0, progress: 0, fps: 0, speed: 0 };
+    const file = {
+      path: "/gone.mp4",
+      name: "gone.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    };
     videoFiles.set([file]);
 
     await compressVideoFile(file, "Balanced", null);
@@ -466,7 +517,7 @@ describe("video store", () => {
     expect(get(audioSettings)).toEqual({ format: "auto", bitrateKbps: 192 });
     audioSettings.set({ format: "mp3", bitrateKbps: 320 });
     expect(localStorage.getItem("audio_extract_settings")).toBe(
-      '{"format":"mp3","bitrateKbps":320}'
+      '{"format":"mp3","bitrateKbps":320}',
     );
   });
 
@@ -477,14 +528,8 @@ describe("video store", () => {
       output_size: 4_000_000,
       was_lossless_copy: true,
     });
-    const {
-      audioState,
-      audioResult,
-      audioError,
-      audioProgress,
-      audioSettings,
-      extractAudioFile,
-    } = await import("./video");
+    const { audioState, audioResult, audioError, audioProgress, audioSettings, extractAudioFile } =
+      await import("./video");
 
     audioSettings.set({ format: "auto", bitrateKbps: 192 });
 

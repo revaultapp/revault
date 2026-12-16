@@ -128,10 +128,7 @@
     <ProgressRing {targetPct} label={progressLabel} sublabel={progressSublabel} />
   </div>
 {:else}
-  <div
-    class="tool-view"
-    in:fly={{ y: 12, duration: rm ? 0 : 280, easing: cubicOut }}
-  >
+  <div class="tool-view" in:fly={{ y: 12, duration: rm ? 0 : 280, easing: cubicOut }}>
     <div class="header">
       <div class="header-left">
         <h2 tabindex="-1" {@attach focusAfterRun}>{headerText}</h2>
@@ -193,14 +190,26 @@
           disabled={actionDisabled}
           success={actionSuccess}
           onclick={onaction}
-        >{actionLabel}</Button>
+        >
+          {actionLabel}
+        </Button>
       {/if}
     </div>
   </div>
 {/if}
 
 <style>
-  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 
   .tool-view {
     display: flex;
@@ -243,8 +252,13 @@
     transition: background 0.15s;
   }
 
-  .btn-ghost:hover { background: var(--navy-bg); }
-  .btn-ghost.danger:hover { color: var(--danger); border-color: var(--danger); }
+  .btn-ghost:hover {
+    background: var(--navy-bg);
+  }
+  .btn-ghost.danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
 
   .file-list {
     display: flex;
@@ -265,7 +279,9 @@
     transition: background 0.15s;
   }
 
-  .file-row.failed { background: rgba(239, 68, 68, 0.06); }
+  .file-row.failed {
+    background: rgba(239, 68, 68, 0.06);
+  }
 
   .file-thumb {
     width: 40px;
@@ -300,8 +316,13 @@
     white-space: nowrap;
   }
 
-  .file-detail { font-size: 12px; color: var(--text-muted); }
-  .file-row.failed .file-detail { color: var(--danger); }
+  .file-detail {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .file-row.failed .file-detail {
+    color: var(--danger);
+  }
 
   .file-status {
     flex-shrink: 0;
@@ -309,8 +330,12 @@
     align-items: center;
   }
 
-  .file-status :global(svg) { color: var(--accent); }
-  .file-row.failed .file-status :global(svg) { color: var(--danger); }
+  .file-status :global(svg) {
+    color: var(--accent);
+  }
+  .file-row.failed .file-status :global(svg) {
+    color: var(--danger);
+  }
 
   .file-status :global(.btn-icon) {
     padding: 4px;
@@ -319,7 +344,9 @@
     transition: color 0.15s;
   }
 
-  .file-status :global(.btn-icon:hover) { color: var(--danger); }
+  .file-status :global(.btn-icon:hover) {
+    color: var(--danger);
+  }
 
   .controls {
     display: flex;
@@ -361,7 +388,10 @@
     color: var(--text-muted);
   }
 
-  .controls :global(.pills) { display: flex; gap: 4px; }
+  .controls :global(.pills) {
+    display: flex;
+    gap: 4px;
+  }
 
   .controls :global(.pill) {
     padding: 4px 11px;
@@ -370,7 +400,9 @@
     font-weight: 500;
     color: var(--text-secondary);
     background: var(--navy-bg);
-    transition: background 0.15s, color 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s;
   }
 
   .controls :global(.pill:hover:not(.active)) {
@@ -381,11 +413,21 @@
     transform: scale(0.97);
   }
 
-  .controls :global(.pill.active) { background: var(--accent); color: var(--text-on-accent); }
+  .controls :global(.pill.active) {
+    background: var(--accent);
+    color: var(--text-on-accent);
+  }
 
-  .controls :global(.quality-value) { color: var(--accent-text); text-transform: none; letter-spacing: 0; }
+  .controls :global(.quality-value) {
+    color: var(--accent-text);
+    text-transform: none;
+    letter-spacing: 0;
+  }
 
-  .controls :global(input[type="range"]) { width: 160px; accent-color: var(--accent); }
+  .controls :global(input[type="range"]) {
+    width: 160px;
+    accent-color: var(--accent);
+  }
 
   .controls :global(.btn-ghost) {
     display: flex;
@@ -397,7 +439,9 @@
     font-weight: 500;
     color: var(--text-secondary);
     border: 1px solid var(--border);
-    transition: background 0.15s, border-color 0.15s;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
   }
 
   .controls :global(.btn-ghost:hover) {

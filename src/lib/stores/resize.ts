@@ -92,7 +92,7 @@ export async function addFiles(paths: string[]) {
       current.map((f) => {
         const idx = newPaths.indexOf(f.path);
         return idx >= 0 && sizes[idx] > 0 ? { ...f, size: sizes[idx] } : f;
-      })
+      }),
     );
   } catch {
     // sizes stay at 0, not critical
@@ -102,9 +102,7 @@ export async function addFiles(paths: string[]) {
       try {
         const [w, h] = await invoke<[number, number]>("get_image_dimensions", { path });
         files.update((current) =>
-          current.map((f) =>
-            f.path === path ? { ...f, originalWidth: w, originalHeight: h } : f,
-          ),
+          current.map((f) => (f.path === path ? { ...f, originalWidth: w, originalHeight: h } : f)),
         );
       } catch {
         // dimensions stay undefined — warning simply won't show

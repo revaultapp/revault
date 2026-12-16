@@ -10,9 +10,22 @@
   import { IMAGE_EXTENSIONS } from "#lib/types.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
   import {
-    files, isResizing, outputDir, resolvedOutputDir, resizeMode, width, height, summary,
-    upscaleWarning, upscaleCount,
-    addFiles, removeFile, clearFiles, willUpscale, isValidDimension, MAX_DIMENSION,
+    files,
+    isResizing,
+    outputDir,
+    resolvedOutputDir,
+    resizeMode,
+    width,
+    height,
+    summary,
+    upscaleWarning,
+    upscaleCount,
+    addFiles,
+    removeFile,
+    clearFiles,
+    willUpscale,
+    isValidDimension,
+    MAX_DIMENSION,
     type ResizeMode,
   } from "#lib/stores/resize.ts";
 
@@ -44,16 +57,16 @@
   ]);
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100
+    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
   );
 
   let headerText = $derived(
     $summary.done > 0 || $summary.failed > 0
       ? t("resize.headerDone", { done: $summary.done, total: $files.length }) +
-        ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
+          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
       : $files.length === 1
         ? t("common.imagesSelectedOne", { count: $files.length })
-        : t("common.imagesSelectedOther", { count: $files.length })
+        : t("common.imagesSelectedOther", { count: $files.length }),
   );
 
   let dimensionsValid = $derived(isValidDimension($width) && isValidDimension($height));
@@ -117,30 +130,38 @@
           if (!r) return f;
           if (r.error) return { ...f, status: "error" as const, error: r.error };
           return {
-            ...f, status: "done" as const,
+            ...f,
+            status: "done" as const,
             outputPath: r.output_path,
-            outputWidth: r.new_width, outputHeight: r.new_height,
-            originalWidth: r.original_width, originalHeight: r.original_height,
-            size: r.original_size, outputSize: r.resized_size,
+            outputWidth: r.new_width,
+            outputHeight: r.new_height,
+            originalWidth: r.original_width,
+            originalHeight: r.original_height,
+            size: r.original_size,
+            outputSize: r.resized_size,
           };
-        })
+        }),
       );
     } catch (err) {
       files.update((all) =>
-        all.map((f) => f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f)
+        all.map((f) =>
+          f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f,
+        ),
       );
     } finally {
       isResizing.set(false);
     }
   }
-
 </script>
 
 <ToolShell
   files={$files}
   isProcessing={$isResizing}
   {targetPct}
-  progressLabel={t("common.progressLabel", { done: $summary.done + $summary.failed, total: $files.length })}
+  progressLabel={t("common.progressLabel", {
+    done: $summary.done + $summary.failed,
+    total: $files.length,
+  })}
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={clearFiles}
@@ -162,7 +183,9 @@
 
   {#snippet fileDetail(file)}
     {#if file.status === "done"}
-      {file.size ? formatBytes(file.size) : '—'} → {file.outputSize ? formatBytes(file.outputSize) : '—'} ({file.originalWidth}×{file.originalHeight} → {file.outputWidth}×{file.outputHeight})
+      {file.size ? formatBytes(file.size) : "—"} → {file.outputSize
+        ? formatBytes(file.outputSize)
+        : "—"} ({file.originalWidth}×{file.originalHeight} → {file.outputWidth}×{file.outputHeight})
     {:else if file.status === "error"}
       {file.error}
     {:else}
@@ -184,7 +207,11 @@
     {:else if file.status === "error"}
       <AlertCircle size={18} />
     {:else}
-      <button class="btn-icon" onclick={() => removeFile(file.path)} aria-label={t("common.removeFileAriaLabel", { name: file.name })}>
+      <button
+        class="btn-icon"
+        onclick={() => removeFile(file.path)}
+        aria-label={t("common.removeFileAriaLabel", { name: file.name })}
+      >
         <X size={16} />
       </button>
     {/if}
@@ -202,9 +229,14 @@
                 class="pill"
                 class:active={$width === p.w && $height === p.h}
                 aria-pressed={$width === p.w && $height === p.h}
-                onclick={() => { width.set(p.w); height.set(p.h); }}
+                onclick={() => {
+                  width.set(p.w);
+                  height.set(p.h);
+                }}
                 title="{p.w}×{p.h}"
-              >{p.label}</button>
+              >
+                {p.label}
+              </button>
             {/each}
           </div>
         </div>
@@ -214,9 +246,25 @@
   <div class="control-group">
     <span class="label">{t("resize.sizeLabel")}</span>
     <div class="dimension-inputs">
-      <input type="number" min="1" max={MAX_DIMENSION} step="1" bind:value={$width} aria-invalid={!isValidDimension($width)} aria-label={t("resize.widthAriaLabel")} />
+      <input
+        type="number"
+        min="1"
+        max={MAX_DIMENSION}
+        step="1"
+        bind:value={$width}
+        aria-invalid={!isValidDimension($width)}
+        aria-label={t("resize.widthAriaLabel")}
+      />
       <span class="dim-sep">×</span>
-      <input type="number" min="1" max={MAX_DIMENSION} step="1" bind:value={$height} aria-invalid={!isValidDimension($height)} aria-label={t("resize.heightAriaLabel")} />
+      <input
+        type="number"
+        min="1"
+        max={MAX_DIMENSION}
+        step="1"
+        bind:value={$height}
+        aria-invalid={!isValidDimension($height)}
+        aria-label={t("resize.heightAriaLabel")}
+      />
     </div>
   </div>
   <div class="control-group">
@@ -226,7 +274,12 @@
     </span>
     <div class="pills">
       {#each modeOptions as [value, label]}
-        <button class="pill" class:active={$resizeMode === value} aria-pressed={$resizeMode === value} onclick={() => resizeMode.set(value)}>
+        <button
+          class="pill"
+          class:active={$resizeMode === value}
+          aria-pressed={$resizeMode === value}
+          onclick={() => resizeMode.set(value)}
+        >
           {label}
         </button>
       {/each}
@@ -238,13 +291,28 @@
       <HelperTooltip tip={t("common.qualityTooltip")} />
     </span>
     <div class="pills">
-      <button class="pill" class:active={$qualityPreset === "Smallest"} aria-pressed={$qualityPreset === "Smallest"} onclick={() => qualityPreset.set("Smallest")}>
+      <button
+        class="pill"
+        class:active={$qualityPreset === "Smallest"}
+        aria-pressed={$qualityPreset === "Smallest"}
+        onclick={() => qualityPreset.set("Smallest")}
+      >
         {t("common.qualitySmallest")}
       </button>
-      <button class="pill" class:active={$qualityPreset === "Balanced"} aria-pressed={$qualityPreset === "Balanced"} onclick={() => qualityPreset.set("Balanced")}>
+      <button
+        class="pill"
+        class:active={$qualityPreset === "Balanced"}
+        aria-pressed={$qualityPreset === "Balanced"}
+        onclick={() => qualityPreset.set("Balanced")}
+      >
         {t("common.qualityBalanced")}
       </button>
-      <button class="pill" class:active={$qualityPreset === "HighQuality"} aria-pressed={$qualityPreset === "HighQuality"} onclick={() => qualityPreset.set("HighQuality")}>
+      <button
+        class="pill"
+        class:active={$qualityPreset === "HighQuality"}
+        aria-pressed={$qualityPreset === "HighQuality"}
+        onclick={() => qualityPreset.set("HighQuality")}
+      >
         {t("common.qualityHighQuality")}
       </button>
     </div>

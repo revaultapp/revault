@@ -15,8 +15,7 @@ function persistedStore<T>(key: string, value: T): Writable<T> {
 }
 
 function readPersisted<T>(key: string, fallback: T, validate?: (v: unknown) => boolean): T {
-  const stored =
-    typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+  const stored = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
   if (stored === null) return fallback;
   try {
     const parsed: unknown = JSON.parse(stored);
@@ -34,7 +33,10 @@ function readPersisted<T>(key: string, fallback: T, validate?: (v: unknown) => b
  * reaching the IPC boundary and dying as a serde error.
  */
 /** Allowlist validator for `persisted`: accepts only the listed values. */
-export const oneOf = (...values: readonly unknown[]) => (v: unknown) => values.includes(v);
+export const oneOf =
+  (...values: readonly unknown[]) =>
+  (v: unknown) =>
+    values.includes(v);
 export const isStringOrNull = (v: unknown) => v === null || typeof v === "string";
 export const isBoolean = (v: unknown) => typeof v === "boolean";
 
@@ -89,7 +91,6 @@ export async function browseOutputDir(): Promise<string | null> {
   return typeof dir === "string" ? dir : null;
 }
 
-
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 // Decimal (SI) units, like Finder and GNOME Files: 1 MB = 1,000,000 bytes.
@@ -106,10 +107,7 @@ export async function runWithConcurrency<T>(
   task: (item: T) => Promise<void>,
 ): Promise<void> {
   if (items.length === 0) return;
-  const concurrency = Math.min(
-    Math.max(2, (navigator.hardwareConcurrency || 4) - 2),
-    items.length,
-  );
+  const concurrency = Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 2), items.length);
   let nextIndex = 0;
   async function worker() {
     while (nextIndex < items.length) {
@@ -119,7 +117,6 @@ export async function runWithConcurrency<T>(
   await new Promise<void>((r) => setTimeout(r, 0));
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 }
-
 
 /**
  * Dedupe-and-append for path-keyed list stores. The same shape was

@@ -40,7 +40,10 @@ export interface UpdateProgress {
 export type UpdateErrorOperation = "check" | "download" | "install" | "restart";
 
 export class UpdateOperationError extends Error {
-  constructor(public readonly operation: "install" | "restart", cause: unknown) {
+  constructor(
+    public readonly operation: "install" | "restart",
+    cause: unknown,
+  ) {
     super(cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "");
     this.name = "UpdateOperationError";
   }
@@ -48,10 +51,7 @@ export class UpdateOperationError extends Error {
 
 export interface UpdateAdapter {
   check(): Promise<AvailableUpdate | null>;
-  download(
-    update: AvailableUpdate,
-    onProgress: (progress: UpdateProgress) => void,
-  ): Promise<void>;
+  download(update: AvailableUpdate, onProgress: (progress: UpdateProgress) => void): Promise<void>;
   restart(): Promise<void>;
 }
 
@@ -107,7 +107,10 @@ interface SemVer {
 }
 
 function parseSemVer(version: string): SemVer | null {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
+  const match =
+    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
+      version,
+    );
   if (!match) return null;
   return {
     core: [Number(match[1]), Number(match[2]), Number(match[3])],
@@ -126,7 +129,11 @@ function isNewerVersion(next: string, current: string): boolean {
   }
   if (nextVersion.prerelease === null) return currentVersion.prerelease !== null;
   if (currentVersion.prerelease === null) return false;
-  for (let index = 0; index < Math.max(nextVersion.prerelease.length, currentVersion.prerelease.length); index += 1) {
+  for (
+    let index = 0;
+    index < Math.max(nextVersion.prerelease.length, currentVersion.prerelease.length);
+    index += 1
+  ) {
     const nextPart = nextVersion.prerelease[index];
     const currentPart = currentVersion.prerelease[index];
     if (nextPart === undefined) return false;
@@ -146,7 +153,11 @@ function isDeferred(version: string, now: () => number): boolean {
   return deferred?.version === version && now() - deferred.timestamp < DEFERRAL_DURATION;
 }
 
-export function createUpdateStore({ adapter: initialAdapter, isProcessing, now = Date.now }: UpdateStoreOptions) {
+export function createUpdateStore({
+  adapter: initialAdapter,
+  isProcessing,
+  now = Date.now,
+}: UpdateStoreOptions) {
   let adapter = initialAdapter;
   let checkTask: Promise<void> | null = null;
   let downloadTask: Promise<void> | null = null;
@@ -188,22 +199,25 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
     errorOperation.set(null);
     let task: Promise<void>;
     try {
-      task = adapter.check().then((update) => {
-        pendingUpdate.set(update);
-        if (update) {
-          const deferred = readDeferral();
-          if (deferred && isNewerVersion(update.version, deferred.version)) {
-            clearDeferral();
+      task = adapter
+        .check()
+        .then((update) => {
+          pendingUpdate.set(update);
+          if (update) {
+            const deferred = readDeferral();
+            if (deferred && isNewerVersion(update.version, deferred.version)) {
+              clearDeferral();
+            }
+            status.set("available");
+          } else {
+            status.set("upToDate");
           }
-          status.set("available");
-        } else {
-          status.set("upToDate");
-        }
-      }).catch((cause) => {
-        status.set("error");
-        errorOperation.set("check");
-        error.set(errorMessage("check", cause));
-      });
+        })
+        .catch((cause) => {
+          status.set("error");
+          errorOperation.set("check");
+          error.set(errorMessage("check", cause));
+        });
     } catch (cause) {
       status.set("error");
       errorOperation.set("check");
@@ -211,7 +225,9 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
       return Promise.resolve();
     }
     checkTask = task;
-    void task.finally(() => { if (checkTask === task) checkTask = null; });
+    void task.finally(() => {
+      if (checkTask === task) checkTask = null;
+    });
     return task;
   }
 
@@ -230,13 +246,16 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
     progress.set({ downloaded: 0, total: 0 });
     let task: Promise<void>;
     try {
-      task = adapter.download(update, progress.set).then(() => {
-        status.set("readyToRestart");
-      }).catch((cause) => {
-        status.set("error");
-        errorOperation.set("download");
-        error.set(errorMessage("download", cause));
-      });
+      task = adapter
+        .download(update, progress.set)
+        .then(() => {
+          status.set("readyToRestart");
+        })
+        .catch((cause) => {
+          status.set("error");
+          errorOperation.set("download");
+          error.set(errorMessage("download", cause));
+        });
     } catch (cause) {
       status.set("error");
       errorOperation.set("download");
@@ -244,7 +263,9 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
       return Promise.resolve();
     }
     downloadTask = task;
-    void task.finally(() => { if (downloadTask === task) downloadTask = null; });
+    void task.finally(() => {
+      if (downloadTask === task) downloadTask = null;
+    });
     return task;
   }
 
@@ -253,7 +274,8 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
     if (get(isProcessing)) return Promise.resolve();
     const currentStatus = get(status);
     const canRetryInstall = currentStatus === "error" && get(errorOperation) === "install";
-    if (restarted || (currentStatus !== "readyToRestart" && !canRetryInstall)) return Promise.resolve();
+    if (restarted || (currentStatus !== "readyToRestart" && !canRetryInstall))
+      return Promise.resolve();
     restarted = true;
     status.set("installing");
     error.set(null);
@@ -262,11 +284,15 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
     try {
       task = adapter.restart().catch((cause) => {
         restarted = false;
-        const operation = cause instanceof UpdateOperationError
-          ? cause.operation
-          : typeof cause === "object" && cause !== null && "operation" in cause && cause.operation === "install"
-            ? "install"
-            : "restart";
+        const operation =
+          cause instanceof UpdateOperationError
+            ? cause.operation
+            : typeof cause === "object" &&
+                cause !== null &&
+                "operation" in cause &&
+                cause.operation === "install"
+              ? "install"
+              : "restart";
         status.set(operation === "install" ? "error" : "readyToRestart");
         errorOperation.set(operation);
         error.set(errorMessage(operation, cause));
@@ -279,7 +305,9 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
       return Promise.resolve();
     }
     restartTask = task;
-    void task.finally(() => { if (restartTask === task) restartTask = null; });
+    void task.finally(() => {
+      if (restartTask === task) restartTask = null;
+    });
     return task;
   }
 
@@ -302,14 +330,22 @@ export function createUpdateStore({ adapter: initialAdapter, isProcessing, now =
     download,
     restart,
     defer,
-    setAdapter: (next: UpdateAdapter) => { adapter = next; },
+    setAdapter: (next: UpdateAdapter) => {
+      adapter = next;
+    },
   };
 }
 
 const unavailableAdapter: UpdateAdapter = {
-  check: async () => { throw new Error("Updater is not configured"); },
-  download: async () => { throw new Error("Updater is not configured"); },
-  restart: async () => { throw new Error("Updater is not configured"); },
+  check: async () => {
+    throw new Error("Updater is not configured");
+  },
+  download: async () => {
+    throw new Error("Updater is not configured");
+  },
+  restart: async () => {
+    throw new Error("Updater is not configured");
+  },
 };
 
 export const isUpdateProcessing = derived(
@@ -366,4 +402,7 @@ export const isUpdateProcessing = derived(
     currentTrimState === "trimming" ||
     currentStorage.scanState === "scanning",
 );
-export const updates = createUpdateStore({ adapter: unavailableAdapter, isProcessing: isUpdateProcessing });
+export const updates = createUpdateStore({
+  adapter: unavailableAdapter,
+  isProcessing: isUpdateProcessing,
+});

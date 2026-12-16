@@ -17,10 +17,12 @@ describe("KpiCard", () => {
   it("shows the full wrapping label with a title fallback", () => {
     const target = document.createElement("div");
     document.body.append(target);
-    instances.push(mount(KpiCard, {
-      target,
-      props: { label: "A very long localized KPI label", icon: Circle, value: "42" },
-    }));
+    instances.push(
+      mount(KpiCard, {
+        target,
+        props: { label: "A very long localized KPI label", icon: Circle, value: "42" },
+      }),
+    );
     const label = target.querySelector(".kpi-label");
     const source = readFileSync(resolve("src/lib/components/KpiCard.svelte"), "utf8");
 
@@ -31,22 +33,25 @@ describe("KpiCard", () => {
   });
 
   it("uses the supplied locale-aware formatter for its delta", () => {
-    const formatPercent = (value: number) => new Intl.NumberFormat("es", {
-      style: "percent",
-      maximumFractionDigits: 1,
-    }).format(value / 100);
+    const formatPercent = (value: number) =>
+      new Intl.NumberFormat("es", {
+        style: "percent",
+        maximumFractionDigits: 1,
+      }).format(value / 100);
     const target = document.createElement("div");
     document.body.append(target);
-    instances.push(mount(KpiCard, {
-      target,
-      props: {
-        label: "Recuperado",
-        icon: Circle,
-        value: "2,84 GB",
-        delta: { pct: 12.5, up: true },
-        formatPercent,
-      },
-    }));
+    instances.push(
+      mount(KpiCard, {
+        target,
+        props: {
+          label: "Recuperado",
+          icon: Circle,
+          value: "2,84 GB",
+          delta: { pct: 12.5, up: true },
+          formatPercent,
+        },
+      }),
+    );
 
     expect(target.querySelector(".delta-pct")?.textContent?.trim()).toBe(`+${formatPercent(12.5)}`);
   });

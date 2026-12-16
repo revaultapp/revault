@@ -1,12 +1,17 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import {
-    DashboardIcon, OptimizeIcon, DuplicatesIcon,
-    PrivacyIcon, VideoIcon, PdfIcon,
-    SettingsIcon, SavedIcon
+    DashboardIcon,
+    OptimizeIcon,
+    DuplicatesIcon,
+    PrivacyIcon,
+    VideoIcon,
+    PdfIcon,
+    SettingsIcon,
+    SavedIcon,
   } from "#lib/components/icons/index.ts";
-  import { Tween, Spring, prefersReducedMotion } from 'svelte/motion';
-  import { tick } from 'svelte';
+  import { Tween, Spring, prefersReducedMotion } from "svelte/motion";
+  import { tick } from "svelte";
   import { activePage } from "#lib/stores/nav.ts";
   import { savings } from "#lib/stores/savings.ts";
   import { formatBytes } from "#lib/utils.ts";
@@ -26,11 +31,13 @@
   // Savings counter animation
   const displayedBytes = new Tween(0, {
     duration: 800,
-    easing: (t: number) => t < 0.5 ? 2*t*t : -1+(4-2*t)*t
+    easing: (t: number) => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t),
   });
 
   $effect(() => {
-    displayedBytes.set($savings.totalSavedBytes, { duration: prefersReducedMotion.current ? 0 : 800 });
+    displayedBytes.set($savings.totalSavedBytes, {
+      duration: prefersReducedMotion.current ? 0 : 800,
+    });
   });
 
   let savingsJustUpdated = $state(false);
@@ -42,7 +49,9 @@
     if (current > prevSavedBytes) {
       savingsJustUpdated = true;
       clearTimeout(savingsGlowTimer);
-      savingsGlowTimer = setTimeout(() => { savingsJustUpdated = false; }, 1200);
+      savingsGlowTimer = setTimeout(() => {
+        savingsJustUpdated = false;
+      }, 1200);
     }
     prevSavedBytes = current;
   });
@@ -61,7 +70,9 @@
       if (!sidebarInnerEl || !activeRef) return;
       const containerRect = sidebarInnerEl.getBoundingClientRect();
       const itemRect = activeRef.getBoundingClientRect();
-      indicatorY.set(itemRect.top - containerRect.top + (itemRect.height / 2) - 14, { instant: prefersReducedMotion.current });
+      indicatorY.set(itemRect.top - containerRect.top + itemRect.height / 2 - 14, {
+        instant: prefersReducedMotion.current,
+      });
       indicatorVisible = true;
     });
   });
@@ -88,7 +99,7 @@
           type="button"
           class="nav-item"
           class:active={$activePage === item.id}
-          aria-current={$activePage === item.id ? 'page' : undefined}
+          aria-current={$activePage === item.id ? "page" : undefined}
           onclick={() => activePage.set(item.id)}
           bind:this={navRefs[item.id]}
         >
@@ -111,16 +122,15 @@
       <button
         type="button"
         class="nav-item settings"
-        class:active={$activePage === 'settings'}
-        aria-current={$activePage === 'settings' ? 'page' : undefined}
-        onclick={() => activePage.set('settings')}
-        bind:this={navRefs['settings']}
+        class:active={$activePage === "settings"}
+        aria-current={$activePage === "settings" ? "page" : undefined}
+        onclick={() => activePage.set("settings")}
+        bind:this={navRefs["settings"]}
       >
         <SettingsIcon size={18} strokeWidth={1.8} />
         <span>{t("sidebar.navSettings")}</span>
       </button>
     </nav>
-
   </div>
 </aside>
 
@@ -194,7 +204,11 @@
     color: var(--chrome-text-muted);
     font-size: 14px;
     font-weight: 500;
-    transition: background var(--duration-fast), backdrop-filter var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast);
+    transition:
+      background var(--duration-fast),
+      backdrop-filter var(--duration-fast),
+      border-color var(--duration-fast),
+      color var(--duration-fast);
   }
 
   .nav-item :global(svg) {
@@ -286,16 +300,29 @@
   }
 
   @keyframes savings-pulse {
-    0%   { box-shadow: 0 0 0 3px rgba(16, 216, 122, 0.35), 0 0 20px rgba(16, 216, 122, 0.2); }
-    100% { box-shadow: 0 0 0 0px rgba(16, 216, 122, 0),   0 0 0px  rgba(16, 216, 122, 0);   }
+    0% {
+      box-shadow:
+        0 0 0 3px rgba(16, 216, 122, 0.35),
+        0 0 20px rgba(16, 216, 122, 0.2);
+    }
+    100% {
+      box-shadow:
+        0 0 0 0px rgba(16, 216, 122, 0),
+        0 0 0px rgba(16, 216, 122, 0);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .saved-badge { animation: none !important; transition: none !important; }
+    .saved-badge {
+      animation: none !important;
+      transition: none !important;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
     /* backdrop-filter no es animación — se mantiene. Solo desactivar transitions */
-    .nav-item { transition: none !important; }
+    .nav-item {
+      transition: none !important;
+    }
   }
 </style>

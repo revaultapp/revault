@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  groupDonutDisplaySegments,
-  nextChartIndex,
-  normalizeChartIndex,
-} from "./charts";
+import { groupDonutDisplaySegments, nextChartIndex, normalizeChartIndex } from "./charts";
 
 describe("groupDonutDisplaySegments", () => {
   it("returns no display segments for empty input", () => {
@@ -111,13 +107,9 @@ describe("groupDonutDisplaySegments", () => {
         { label: "F", bytes: 1, count: 1 },
       ];
 
-      expect(groupDonutDisplaySegments(segments, "Other", maxVisible).map(({ key }) => key)).toEqual([
-        "a",
-        "b",
-        "c",
-        "d",
-        "__other__",
-      ]);
+      expect(
+        groupDonutDisplaySegments(segments, "Other", maxVisible).map(({ key }) => key),
+      ).toEqual(["a", "b", "c", "d", "__other__"]);
     },
   );
 

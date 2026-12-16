@@ -54,7 +54,8 @@ export const en = {
     installingTitle: "Installing update",
     installingDescription: "ReVault {version} is being installed. It will restart when ready.",
     installErrorTitle: "Couldn’t install ReVault",
-    installErrorDescription: "The update was downloaded but couldn’t be installed. Your current version is unchanged.",
+    installErrorDescription:
+      "The update was downloaded but couldn’t be installed. Your current version is unchanged.",
     errorTitle: "Couldn’t update ReVault",
     errorDescription: "The update wasn’t installed. Your current version is unchanged.",
     updateNow: "Update now",
@@ -146,9 +147,11 @@ export const en = {
     actionButton: "Compress",
     actionButtonAll: "Compress All",
     formatAuto: "Auto (smallest)",
-    formatTooltip: "Choose the output format. Auto selects the format that produces the smallest file.",
+    formatTooltip:
+      "Choose the output format. Auto selects the format that produces the smallest file.",
     pngLosslessHint: "PNG is lossless — quality preset doesn't affect output",
-    outputTooltip: "Folder where compressed images are saved. Uses the default folder from Settings if one is set, otherwise the original's folder.",
+    outputTooltip:
+      "Folder where compressed images are saved. Uses the default folder from Settings if one is set, otherwise the original's folder.",
     stripLocationLabel: "Strip Location",
     stripLocationHint: "Remove location data from photos",
     gpsRemovedOne: "GPS removed from {count} file",
@@ -175,12 +178,14 @@ export const en = {
     actionButtonAll: "Convert All",
     formatTooltip:
       "Choose the output image format. JPEG is best for photos, PNG for graphics, WebP/AVIF for modern compression.",
-    outputTooltip: "Where to save converted files. Uses the default folder from Settings if one is set, otherwise the source images' folder.",
+    outputTooltip:
+      "Where to save converted files. Uses the default folder from Settings if one is set, otherwise the source images' folder.",
     stripGpsLabel: "Strip GPS",
     stripGpsTooltip:
       "Removes GPS coordinates and other location metadata from converted images to protect your privacy.",
     socialExportLabel: "Social export",
-    socialExportTooltip: "Export images optimized for each social platform's dimensions and format requirements.",
+    socialExportTooltip:
+      "Export images optimized for each social platform's dimensions and format requirements.",
     platformInstagramPortrait: "Instagram Portrait",
     platformInstagramSquare: "Instagram Square",
     platformYoutube: "YouTube",
@@ -217,7 +222,8 @@ export const en = {
     widthAriaLabel: "Width",
     heightAriaLabel: "Height",
     modeLabel: "Mode",
-    modeTooltip: "Fit: scales to fit within, preserving aspect ratio. Exact: forces exact dimensions, may distort.",
+    modeTooltip:
+      "Fit: scales to fit within, preserving aspect ratio. Exact: forces exact dimensions, may distort.",
     modeFit: "Fit",
     modeExact: "Exact",
     stripGpsLabel: "Strip GPS",
@@ -277,8 +283,10 @@ export const en = {
     markedDeletedTag: "Marked deleted",
     modeDescExact: "Only flags files that are 100% identical.",
     modeDescSimilar: "Also catches near-duplicates — resized, re-saved, or edited copies.",
-    modeDescExactDetail: "Compares a SHA-256 checksum — a digital fingerprint that only matches byte-for-byte identical files.",
-    modeDescSimilarDetail: "Uses perceptual hashing (pHash) to compare visual content, so it still matches after resizing, recompression, or format changes.",
+    modeDescExactDetail:
+      "Compares a SHA-256 checksum — a digital fingerprint that only matches byte-for-byte identical files.",
+    modeDescSimilarDetail:
+      "Uses perceptual hashing (pHash) to compare visual content, so it still matches after resizing, recompression, or format changes.",
     flowStepScan: "Scan",
     flowStepGroup: "Group",
     flowStepReclaim: "Reclaim space",
@@ -326,7 +334,8 @@ export const en = {
     audioFormatLabel: "Output format",
     audioFormatAuto: "Auto (lossless)",
     audioFormatMp3: "MP3",
-    audioFormatAutoHint: "Copies the audio without re-encoding when the source is AAC (.m4a); other codecs convert to MP3 at the chosen quality.",
+    audioFormatAutoHint:
+      "Copies the audio without re-encoding when the source is AAC (.m4a); other codecs convert to MP3 at the chosen quality.",
     audioFormatMp3Hint: "Always converts to MP3 — plays everywhere.",
     audioBitrateLabel: "MP3 quality",
     audioExtractAction: "Extract audio",
@@ -352,9 +361,11 @@ export const en = {
     privacyGpsOnly: "Location only",
     privacyFull: "Maximum",
     privacyTooltipOff: "Keeps the video as-is, with all its original information.",
-    privacyTooltipSmart: "Erases where the video was recorded and the phone model, but keeps the date.",
+    privacyTooltipSmart:
+      "Erases where the video was recorded and the phone model, but keeps the date.",
     privacyTooltipGpsOnly: "Only removes the location. Keeps date, camera, and other details.",
-    privacyTooltipFull: "Erases everything: location, date, camera, and any other trace of the device.",
+    privacyTooltipFull:
+      "Erases everything: location, date, camera, and any other trace of the device.",
     privacyChipSmartOne: "Location and device removed from {count} video",
     privacyChipSmartOther: "Location and device removed from {count} videos",
     privacyChipGpsOnlyOne: "Location removed from {count} video",
@@ -367,7 +378,8 @@ export const en = {
     headerDone: "{done} of {total} compressed",
     videosSelectedOne: "{count} video selected",
     videosSelectedOther: "{count} videos selected",
-    gifDownloadErrorMessage: "We couldn't download the component. Check your connection and try again later.",
+    gifDownloadErrorMessage:
+      "We couldn't download the component. Check your connection and try again later.",
     ffmpegSetupAriaLabel: "FFmpeg setup required",
     unlockHeroTitle: "Video compression, unlocked",
     ffmpegNeedLine1: "ReVault needs FFmpeg to compress videos.",
@@ -419,7 +431,8 @@ export const en = {
     clipLengthHint: "Clip length: {length}s",
     endAfterStartError: "End must be after start",
     losslessBadge: "Lossless · no re-encoding",
-    gifGateIdleMessage: "To create GIFs, ReVault needs to download an extra component. It's quick and only happens once.",
+    gifGateIdleMessage:
+      "To create GIFs, ReVault needs to download an extra component. It's quick and only happens once.",
     downloadAction: "Download",
     downloadingProgress: "Downloading… {done} of {total}",
     downloadingEllipsis: "Downloading…",

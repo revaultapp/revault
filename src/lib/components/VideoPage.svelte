@@ -3,7 +3,24 @@
   import { slide, fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import { Film, Shield, ShieldCheck, Download, Zap, Wifi, CircleCheck, CircleAlert, TriangleAlert, FolderOpen, X, ChevronDown, Minimize2, ImagePlay, Scissors, AudioLines } from "@lucide/svelte";
+  import {
+    Film,
+    Shield,
+    ShieldCheck,
+    Download,
+    Zap,
+    Wifi,
+    CircleCheck,
+    CircleAlert,
+    TriangleAlert,
+    FolderOpen,
+    X,
+    ChevronDown,
+    Minimize2,
+    ImagePlay,
+    Scissors,
+    AudioLines,
+  } from "@lucide/svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import ToolShell from "./ToolShell.svelte";
@@ -123,9 +140,18 @@
   });
 
   let privacyChipText = $derived<Record<Exclude<PrivacyMode, "off">, (n: number) => string>>({
-    smart: (n) => n === 1 ? t("video.privacyChipSmartOne", { count: n }) : t("video.privacyChipSmartOther", { count: n }),
-    gps_only: (n) => n === 1 ? t("video.privacyChipGpsOnlyOne", { count: n }) : t("video.privacyChipGpsOnlyOther", { count: n }),
-    full: (n) => n === 1 ? t("video.privacyChipFullOne", { count: n }) : t("video.privacyChipFullOther", { count: n }),
+    smart: (n) =>
+      n === 1
+        ? t("video.privacyChipSmartOne", { count: n })
+        : t("video.privacyChipSmartOther", { count: n }),
+    gps_only: (n) =>
+      n === 1
+        ? t("video.privacyChipGpsOnlyOne", { count: n })
+        : t("video.privacyChipGpsOnlyOther", { count: n }),
+    full: (n) =>
+      n === 1
+        ? t("video.privacyChipFullOne", { count: n })
+        : t("video.privacyChipFullOther", { count: n }),
   });
 
   // ── Accordion state ─────────────────────────────────────────────────────────
@@ -133,9 +159,9 @@
 
   let accordionHeader = $derived.by(() => {
     const preset = $videoPreset;
-    const presetLabel = presets.find(p => p.value === preset)?.label ?? preset;
+    const presetLabel = presets.find((p) => p.value === preset)?.label ?? preset;
     const mode = $videoPrivacyMode;
-    const privacyLabel = privacySegments.find(s => s.id === mode)?.label ?? mode;
+    const privacyLabel = privacySegments.find((s) => s.id === mode)?.label ?? mode;
     if ($videoMode === "compress") {
       return t("video.accordionHeaderCompress", { preset: presetLabel, privacy: privacyLabel });
     }
@@ -161,16 +187,18 @@
   let targetPct = $derived(
     $videoFiles.length === 0
       ? 0
-      : (($videoSummary.done + $videoSummary.failed) / $videoFiles.length) * 100
+      : (($videoSummary.done + $videoSummary.failed) / $videoFiles.length) * 100,
   );
 
   let headerText = $derived(
     $videoSummary.done > 0 || $videoSummary.failed > 0
       ? t("video.headerDone", { done: $videoSummary.done, total: $videoFiles.length }) +
-        ($videoSummary.failed > 0 ? t("common.failedSuffix", { count: $videoSummary.failed }) : "")
+          ($videoSummary.failed > 0
+            ? t("common.failedSuffix", { count: $videoSummary.failed })
+            : "")
       : $videoFiles.length === 1
         ? t("video.videosSelectedOne", { count: $videoFiles.length })
-        : t("video.videosSelectedOther", { count: $videoFiles.length })
+        : t("video.videosSelectedOther", { count: $videoFiles.length }),
   );
 
   let downloadError = $state<string | null>(null);
@@ -282,9 +310,7 @@
 
   function savedPercent(file: VideoFile): string {
     if (!file.compressedSize || file.originalSize === 0) return "";
-    const pct = Math.round(
-      ((file.originalSize - file.compressedSize) / file.originalSize) * 100
-    );
+    const pct = Math.round(((file.originalSize - file.compressedSize) / file.originalSize) * 100);
     if (pct > 0) return t("video.pctSmaller", { pct });
     if (pct < 0) return t("video.pctLarger", { pct: Math.abs(pct) });
     return t("video.sameSize");
@@ -294,7 +320,6 @@
     if (!file.compressedSize || file.originalSize === 0) return false;
     return file.compressedSize >= file.originalSize;
   }
-
 
   // ── Debounced preview trigger ───────────────────────────────────────────────
   $effect(() => {
@@ -308,9 +333,7 @@
     void presetSnapshot;
     void privacySnapshot;
 
-    const idlePaths = filesSnapshot
-      .filter((f) => f.status === "idle")
-      .map((f) => f.path);
+    const idlePaths = filesSnapshot.filter((f) => f.status === "idle").map((f) => f.path);
 
     if (idlePaths.length === 0) return;
 
@@ -332,9 +355,7 @@
   $effect(() => {
     const files = $videoFiles;
     const privacyActive = $videoPrivacyMode !== "off";
-    const signature = files.length > 0
-      ? files.map((f) => `${f.path}:${f.status}`).join("|")
-      : "";
+    const signature = files.length > 0 ? files.map((f) => `${f.path}:${f.status}`).join("|") : "";
 
     if (signature === lastAllDoneSignature) return;
 
@@ -345,7 +366,9 @@
       showPrivacyChip = true;
 
       if (privacyChipTimer !== null) clearTimeout(privacyChipTimer);
-      privacyChipTimer = setTimeout(() => { showPrivacyChip = false; }, 4000);
+      privacyChipTimer = setTimeout(() => {
+        showPrivacyChip = false;
+      }, 4000);
     } else if (files.length === 0) {
       lastAllDoneSignature = "";
       showPrivacyChip = false;
@@ -401,7 +424,6 @@
       <div class="spinner"></div>
     </div>
   </div>
-
 {:else if $ffmpegStatus === "needs_download"}
   <div class="ffmpeg-state">
     <div class="download-hero" role="region" aria-label={t("video.ffmpegSetupAriaLabel")}>
@@ -441,10 +463,14 @@
       <p class="fine-print">{t("video.downloadFinePrint")}</p>
     </div>
   </div>
-
 {:else if $ffmpegStatus === "downloading"}
   <div class="ffmpeg-state">
-    <div class="download-progress-view" role="region" aria-label={t("video.downloadingAriaLabel")} aria-live="polite">
+    <div
+      class="download-progress-view"
+      role="region"
+      aria-label={t("video.downloadingAriaLabel")}
+      aria-live="polite"
+    >
       <div class="hero-icon downloading">
         <div class="icon-glow pulse"></div>
         <Film size={48} color="var(--accent)" />
@@ -452,558 +478,781 @@
       <h2>{t("video.preparingTitle")}</h2>
       <p class="subtitle">{t("video.preparingSubtitle")}</p>
       <div class="big-progress-wrap">
-        <div class="big-progress-track" role="progressbar" aria-valuenow={Math.round($ffmpegDownloadProgress.percent)} aria-valuemin={0} aria-valuemax={100}>
-          <div class="big-progress-fill" style="transform: scaleX({$ffmpegDownloadProgress.percent / 100})">
+        <div
+          class="big-progress-track"
+          role="progressbar"
+          aria-valuenow={Math.round($ffmpegDownloadProgress.percent)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div
+            class="big-progress-fill"
+            style="transform: scaleX({$ffmpegDownloadProgress.percent / 100})"
+          >
             <div class="progress-shine"></div>
           </div>
         </div>
         <div class="progress-meta">
-          <span>{formatBytes($ffmpegDownloadProgress.downloaded)} / {formatBytes($ffmpegDownloadProgress.total)}</span>
+          <span>
+            {formatBytes($ffmpegDownloadProgress.downloaded)} / {formatBytes(
+              $ffmpegDownloadProgress.total,
+            )}
+          </span>
           <span>{Math.round($ffmpegDownloadProgress.percent)}%</span>
         </div>
       </div>
     </div>
   </div>
-
 {:else}
   <!-- Columna a altura completa: la mode-bar arriba y ToolShell ocupando el
        resto REAL. Sin esto, el wrapper vacío de ToolShell (height:100%) se
        suma a la barra y el DropZone queda descentrado + scroll fantasma. -->
   <div class="video-flow">
-  <!-- Mode toggle: centered, above DropZone / file list -->
-  <div class="mode-bar">
-    <SegmentedControl segments={modeSegments} bind:selected={$videoMode} label={t("video.modeAriaLabel")} />
-  </div>
-
-  <div class="tool-area">
-  <ToolShell
-    files={$videoFiles}
-    isProcessing={$isCompressing || $gifState === "generating" || $audioState === "extracting"}
-    {targetPct}
-    progressLabel={t("common.progressLabel", { done: $videoSummary.done + $videoSummary.failed, total: $videoFiles.length })}
-    progressSublabel={$videoSummary.savedBytes > 0 ? t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) }) : undefined}
-    onfiles={handleFiles}
-    onbrowse={browseFiles}
-    onclear={clearVideoFiles}
-    actionLabel={$videoMode === "gif"
-      ? (!$gifskiAvailable ? "" : $gifState === "generating" ? t("video.gifExportCancel") : t("video.gifExportAction"))
-      : $videoMode === "trim"
-        ? (trimValid ? t("video.trimAction") : "")
-        : $videoMode === "audio"
-          ? ($audioState === "extracting" ? t("video.audioExtractCancel") : t("video.audioExtractAction"))
-          : ($isCompressing ? t("video.compressCancel") : $videoSummary.pending === 0 && $videoFiles.length > 0 ? t("video.compressMoreAction") : t("video.compressAction"))}
-    onaction={$videoMode === "gif"
-      ? ($gifState === "generating" ? cancelGifExport : startGifExport)
-      : $videoMode === "trim"
-        ? startTrim
-        : $videoMode === "audio"
-          ? ($audioState === "extracting" ? cancelAudioExtract : startAudioExtract)
-          : ($isCompressing ? cancelCompression : $videoSummary.pending === 0 && $videoFiles.length > 0 ? compressMore : startCompression)}
-    actionLoading={$videoMode === "trim" && $trimState === "trimming"}
-    {headerText}
-    dropZoneTitle={t("video.dropZoneTitle")}
-    dropZoneFormatTags={["MP4", "MOV", "AVI", "MKV", "WebM", "M4V"]}
-    dropZoneAcceptedExtensions={VIDEO_EXTENSIONS_RE}
-    dropZoneFilePickerName={t("video.filePickerName")}
-    dropZoneFilePickerExtensions={[...VIDEO_EXTENSIONS]}
-    showThumbnails={false}
-    placeholderIcon="video"
-  >
-    {#snippet headerSub()}
-      {#if $videoSummary.savedBytes > 0}
-        <span class="saved-total">{t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })}</span>
-      {/if}
-    {/snippet}
-
-    {#snippet fileDetail(file)}
-      {#if file.status === "idle"}
-        {@const preview = $videoPreviews.get(file.path)}
-        {#if !preview || preview.status === "idle"}
-          {t("video.readyLabel")}
-        {:else if preview.status === "loading"}
-          <span class="preview-loading">{t("video.calculatingEstimate")}</span>
-        {:else if preview.status === "ready"}
-          {#if preview.preview.estimatedSavingsPct < 3}
-            <span class="preview-muted">{t("video.alreadyWellCompressed")}</span>
-          {:else}
-            <span class="preview-muted">
-              {t("video.estimateSavings", {
-                original: formatBytes(preview.preview.originalSizeBytes),
-                estimated: formatBytes(preview.preview.estimatedSizeBytes),
-                pct: Math.round(preview.preview.estimatedSavingsPct),
-              })}
-            </span>
-          {/if}
-        {:else}
-          {t("video.readyLabel")}
-        {/if}
-      {:else if file.status === "compressing"}
-        <span class="compressing-detail">
-          {#if file.fps > 0}
-            {file.fps.toFixed(0)} fps &middot; {file.speed.toFixed(1)}x
-          {:else}
-            {t("video.encodingLabel")}
-          {/if}
-        </span>
-        <span class="progress-bar-track">
-          <span class="progress-bar-fill" style="transform: scaleX({file.progress / 100})"></span>
-        </span>
-      {:else if file.status === "done" && isOutputLarger(file)}
-        <span class="warning-detail">{t("video.alreadyOptimized", { size: formatBytes(file.originalSize) })}</span>
-      {:else if file.status === "done"}
-        {formatBytes(file.originalSize)} &rarr; {formatBytes(file.compressedSize ?? 0)} &middot; {savedPercent(file)}
-      {:else if file.status === "error"}
-        {file.error ?? t("video.compressionFailedFallback")}
-      {:else if file.status === "cancelled"}
-        {t("video.cancelledLabel")}
-      {/if}
-    {/snippet}
-
-    {#snippet fileStatus(file)}
-      {#if file.status === "compressing"}
-        <span class="status-pct">{Math.round(file.progress)}%</span>
-      {:else if file.status === "done" && isOutputLarger(file)}
-        <div class="done-actions">
-          {#if file.outputPath}
-            <button class="btn-icon" aria-label={t("video.revealAriaLabel")} onclick={() => revealVideoOutput(file.outputPath!)}>
-              <FolderOpen size={16} />
-            </button>
-          {/if}
-          <TriangleAlert size={18} color="var(--warning)" />
-        </div>
-      {:else if file.status === "done"}
-        <div class="done-actions">
-          {#if file.outputPath}
-            <button class="btn-icon" aria-label={t("video.revealAriaLabel")} onclick={() => revealVideoOutput(file.outputPath!)}>
-              <FolderOpen size={16} />
-            </button>
-          {/if}
-          <CircleCheck size={18} />
-        </div>
-      {:else if file.status === "error" || file.status === "cancelled"}
-        <CircleAlert size={18} />
-      {:else}
-        <button class="btn-icon" aria-label={t("video.removeFileAriaLabel")} onclick={() => removeVideoFile(file.path)}>
-          <X size={16} />
-        </button>
-      {/if}
-    {/snippet}
-
-    {#snippet estimateCard()}
-      {#if $videoMode === "compress" && $videoFiles.length > 0}
-        {#if estimateState.kind === "loading"}
-          <div class="estimate-card">
-            <span class="estimate-label">{t("video.estimatedLabel")}</span>
-            <span class="estimate-scanning">{t("video.calculatingSavings")}</span>
-          </div>
-        {:else if estimateState.kind === "ready"}
-          <div class="estimate-card">
-            <span class="estimate-label">{t("video.estimatedLabel")}</span>
-            <div class="estimate-hero">
-              <span class="estimate-hero-num">{Math.round(estimatedPctTween.current)}<small>%</small></span>
-              <span class="estimate-hero-word">{t("video.smaller")}</span>
-            </div>
-            <div class="estimate-bar-track">
-              <div
-                class="estimate-bar-fill"
-                style="transform: scaleX({Math.min(Math.max(estimatedPctTween.current, 0), 100) / 100})"
-              ></div>
-            </div>
-            <span class="estimate-range">
-              {estimateState.filesTotal === 1
-                ? t("video.estimateSummaryOne", { count: estimateState.filesTotal, original: formatBytes(estimateState.totalOriginal), estimated: formatBytes(estimatedBytesTween.current) })
-                : t("video.estimateSummaryOther", { count: estimateState.filesTotal, original: formatBytes(estimateState.totalOriginal), estimated: formatBytes(estimatedBytesTween.current) })}
-            </span>
-          </div>
-        {:else if estimateState.kind === "no-gain"}
-          <div class="estimate-card">
-            <span class="estimate-scanning">{t("video.videosAlreadyOptimized")}</span>
-          </div>
-        {/if}
-      {:else if $videoMode === "gif" && $gifskiAvailable && $videoFiles.length > 0 && $gifSizeEstimate !== null}
-        <div class="estimate-card">
-          <div class="estimate-hero">
-            <span class="estimate-hero-num">≈ {formatBytes(gifSizeTween.current)}</span>
-          </div>
-        </div>
-      {/if}
-    {/snippet}
-
-    <!-- Ajustes accordion -->
-    <div class="control-group accordion">
-      <button
-        class="accordion-header"
-        onclick={() => settingsOpen = !settingsOpen}
-        type="button"
-        aria-expanded={settingsOpen}
-        aria-controls="video-settings-body"
-      >
-        <span class="label">{accordionHeader}</span>
-        <span class="accordion-chevron" class:open={settingsOpen}>
-          <ChevronDown size={14} />
-        </span>
-      </button>
-
-      {#if settingsOpen}
-        <div id="video-settings-body" class="accordion-body" transition:slide={{ duration: 180 }}>
-          {#if $videoMode === "compress"}
-            <div class="control-group">
-              <span class="label">{t("video.presetLabel")}</span>
-              <div class="pills">
-                {#each presets as p}
-                  <button
-                    class="pill"
-                    class:active={$videoPreset === p.value}
-                    aria-pressed={$videoPreset === p.value}
-                    onclick={() => videoPreset.set(p.value)}
-                  >{p.label}</button>
-                {/each}
-              </div>
-            </div>
-
-            <div class="control-group privacy-group">
-              <div class="privacy-control-row">
-                <div class="privacy-icon-label">
-                  <div class="privacy-icon" class:on={$videoPrivacyMode !== "off"} aria-hidden="true">
-                    <ShieldCheck size={16} />
-                  </div>
-                  <span class="label">{t("video.privacyLabel")}</span>
-                </div>
-                <SegmentedControl segments={privacySegments} bind:selected={$videoPrivacyMode} label={t("video.privacyModeAriaLabel")} />
-              </div>
-              {#key $videoPrivacyMode}
-                <p
-                  class="privacy-hint"
-                  in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
-                  out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
-                >{privacyTooltips[$videoPrivacyMode]}</p>
-              {/key}
-            </div>
-
-          {:else if $videoMode === "trim"}
-            <!-- Trim mode controls -->
-            <div class="control-group gif-range-group">
-              <span class="label">
-                {t("video.clipRangeLabel")}
-                <span class="lossless-badge"><CircleCheck size={11} />{t("video.losslessBadge")}</span>
-              </span>
-              <div class="range-inputs">
-                <input
-                  type="number"
-                  class="num-input"
-                  min="0"
-                  step="0.5"
-                  aria-label={t("video.startSecondAriaLabel")}
-                  value={$trimSettings.startSec}
-                  oninput={(e) => trimSettings.update(s => ({ ...s, startSec: Math.max(0, parseFloat((e.target as HTMLInputElement).value) || 0) }))}
-                />
-                <span class="range-sep">–</span>
-                <input
-                  type="number"
-                  class="num-input"
-                  min="0"
-                  step="0.5"
-                  aria-label={t("video.endSecondAriaLabel")}
-                  value={$trimSettings.endSec}
-                  oninput={(e) => trimSettings.update(s => ({ ...s, endSec: Math.max(0, parseFloat((e.target as HTMLInputElement).value) || 0) }))}
-                />
-              </div>
-              <p class="trim-length-hint" class:invalid={!trimValid}>
-                {trimValid ? t("video.clipLengthHint", { length: trimClipLength.toFixed(1) }) : t("video.endAfterStartError")}
-              </p>
-            </div>
-
-            <div class="control-group privacy-group">
-              <div class="privacy-control-row">
-                <div class="privacy-icon-label">
-                  <div class="privacy-icon" class:on={$videoPrivacyMode !== "off"} aria-hidden="true">
-                    <ShieldCheck size={16} />
-                  </div>
-                  <span class="label">{t("video.privacyLabel")}</span>
-                </div>
-                <SegmentedControl segments={privacySegments} bind:selected={$videoPrivacyMode} label={t("video.privacyModeAriaLabel")} />
-              </div>
-              {#key $videoPrivacyMode}
-                <p
-                  class="privacy-hint"
-                  in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
-                  out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
-                >{privacyTooltips[$videoPrivacyMode]}</p>
-              {/key}
-            </div>
-
-          {:else if $videoMode === "audio"}
-            <!-- Audio extraction controls -->
-            <div class="control-group">
-              <span class="label">{t("video.audioFormatLabel")}</span>
-              <div class="pills">
-                {#each audioFormatSegments as seg}
-                  <button
-                    class="pill"
-                    class:active={$audioSettings.format === seg.id}
-                    aria-pressed={$audioSettings.format === seg.id}
-                    onclick={() => audioSettings.update(s => ({ ...s, format: seg.id as AudioFormat }))}
-                  >{seg.label}</button>
-                {/each}
-              </div>
-              {#key $audioSettings.format}
-                <p
-                  class="privacy-hint"
-                  in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
-                  out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
-                >{$audioSettings.format === "auto" ? t("video.audioFormatAutoHint") : t("video.audioFormatMp3Hint")}</p>
-              {/key}
-            </div>
-
-            <div class="control-group">
-              <span class="label">{t("video.audioBitrateLabel")}</span>
-              <div class="pills">
-                {#each audioBitrateOptions as kbps}
-                  <button
-                    class="pill"
-                    class:active={$audioSettings.bitrateKbps === kbps}
-                    aria-pressed={$audioSettings.bitrateKbps === kbps}
-                    onclick={() => audioSettings.update(s => ({ ...s, bitrateKbps: kbps as AudioBitrate }))}
-                  >{kbps} kbps</button>
-                {/each}
-              </div>
-            </div>
-
-          {:else}
-            <!-- GIF mode controls -->
-            {#if $gifskiAvailable === false}
-              {#if gifGateState === "idle"}
-                <div class="gif-gate" role="status">
-                  <CircleAlert size={14} />
-                  <span>{t("video.gifGateIdleMessage")}</span>
-                  <button class="btn-ghost" onclick={handleGifDownload}>{t("video.downloadAction")}</button>
-                </div>
-              {:else if gifGateState === "downloading"}
-                <div class="gif-gate gif-gate--progress" role="status" aria-live="polite">
-                  <div class="gif-gate-progress-wrap">
-                    <div class="gif-progress-bar">
-                      <div
-                        class="gif-progress-fill"
-                        style="transform: scaleX({$gifDownloadProgress && $gifDownloadProgress.total > 0 ? $gifDownloadProgress.done / $gifDownloadProgress.total : 0})"
-                      ></div>
-                    </div>
-                    <span class="gif-progress-text">
-                      {#if $gifDownloadProgress && $gifDownloadProgress.total > 0}
-                        {t("video.downloadingProgress", { done: formatBytes($gifDownloadProgress.done), total: formatBytes($gifDownloadProgress.total) })}
-                        <span class="gif-progress-pct">{Math.round(($gifDownloadProgress.done / $gifDownloadProgress.total) * 100)}%</span>
-                      {:else}
-                        {t("video.downloadingEllipsis")}
-                      {/if}
-                    </span>
-                  </div>
-                </div>
-              {:else if gifGateState === "installing"}
-                <div class="gif-gate" role="status" aria-live="polite">
-                  <div class="gif-gate-spinner"></div>
-                  <span>{t("video.almostReady")}</span>
-                </div>
-              {:else if gifGateState === "error"}
-                <div class="gif-gate gif-gate--error" role="alert">
-                  <CircleAlert size={14} />
-                  <div class="gif-gate-error-text">
-                    <span>{t("video.downloadIncompleteError")}</span>
-                    <small>{t("video.downloadRetryHint")}</small>
-                  </div>
-                  <button class="btn-ghost" onclick={handleGifDownload}>{t("video.retryAction")}</button>
-                </div>
-              {/if}
-            {/if}
-
-            {#if $gifskiAvailable}
-              <div class="control-group gif-range-group">
-                <span class="label">{t("video.fragmentLabel")} <span class="sub-hint">{t("video.fragmentMaxHint")}</span></span>
-                <div class="range-inputs">
-                  <input
-                    type="number"
-                    class="num-input"
-                    min="0"
-                    step="0.5"
-                    aria-label={t("video.startSecondGifAriaLabel")}
-                    value={$gifSettings.startSec}
-                    oninput={(e) => gifSettings.update(s => ({ ...s, startSec: Math.max(0, parseFloat((e.target as HTMLInputElement).value) || 0) }))}
-                  />
-                  <span class="range-sep">–</span>
-                  <input
-                    type="number"
-                    class="num-input"
-                    min="0"
-                    step="0.5"
-                    aria-label={t("video.endSecondGifAriaLabel")}
-                    value={$gifSettings.endSec}
-                    oninput={(e) => gifSettings.update(s => ({ ...s, endSec: Math.max(s.startSec + 0.5, Math.min(s.startSec + 15, parseFloat((e.target as HTMLInputElement).value) || s.startSec + 3)) }))}
-                  />
-                </div>
-              </div>
-              <div class="control-group">
-                <span class="label">{t("video.fluidityLabel")}</span>
-                <div class="pills">
-                  {#each fpSegments as seg}
-                    <button
-                      class="pill"
-                      class:active={$gifSettings.fps === parseInt(seg.id)}
-                      aria-pressed={$gifSettings.fps === parseInt(seg.id)}
-                      onclick={() => gifSettings.update(s => ({ ...s, fps: parseInt(seg.id) as 10 | 15 | 24 }))}
-                    >{seg.label}</button>
-                  {/each}
-                </div>
-              </div>
-              <div class="control-group">
-                <span class="label">{t("video.sizeLabel")}</span>
-                <div class="pills">
-                  {#each widthSegments as seg}
-                    <button
-                      class="pill"
-                      class:active={$gifSettings.width === parseInt(seg.id)}
-                      aria-pressed={$gifSettings.width === parseInt(seg.id)}
-                      onclick={() => gifSettings.update(s => ({ ...s, width: parseInt(seg.id) as 320 | 480 | 640 | 720 | 1080 }))}
-                    >{seg.label}</button>
-                  {/each}
-                </div>
-              </div>
-              <div class="control-group">
-                <span class="label">{t("video.qualityLabel")}</span>
-                <input
-                  type="range"
-                  min="1"
-                  max="100"
-                  class="quality-slider"
-                  aria-label={t("video.qualityLabel")}
-                  value={$gifSettings.quality}
-                  oninput={(e) => gifSettings.update(s => ({ ...s, quality: parseInt((e.target as HTMLInputElement).value) }))}
-                />
-                <span class="quality-val">{$gifSettings.quality}</span>
-              </div>
-            {/if}
-          {/if}
-
-          <!-- Carpeta output — visible in both modes -->
-          {#if $videoMode === "compress" || $videoMode === "trim" || $videoMode === "audio" || $gifskiAvailable}
-            <div class="control-group">
-              <span class="label">{t("video.folderLabel")}</span>
-              <button class="btn-ghost output-btn" onclick={browseOutputDir}>
-                <FolderOpen size={14} />
-                {$resolvedVideoOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
-              </button>
-            </div>
-          {/if}
-        </div>
-      {/if}
+    <!-- Mode toggle: centered, above DropZone / file list -->
+    <div class="mode-bar">
+      <SegmentedControl
+        segments={modeSegments}
+        bind:selected={$videoMode}
+        label={t("video.modeAriaLabel")}
+      />
     </div>
 
-    <!-- GIF encoding progress -->
-    {#if $videoMode === "gif" && $gifState === "generating"}
-      <div class="gif-progress-block">
-        <div class="gif-progress-header">
-          <span class="gif-progress-label">
-            {$gifPhase === "complete" ? t("video.finalizingLabel") : t("video.encodingGifLabel")}
-          </span>
-          <span class="gif-progress-pct">{$gifProgress}%</span>
-        </div>
-        <div class="gif-enc-track" role="progressbar" aria-label={t("video.exportingGifAriaLabel")} aria-valuenow={$gifProgress} aria-valuemin={0} aria-valuemax={100}>
-          <div class="gif-enc-fill" style="transform: scaleX({$gifProgress / 100})"></div>
-        </div>
-      </div>
-    {/if}
-
-    <!-- GIF done state -->
-    {#if $videoMode === "gif" && $gifState === "done" && $gifOutputPath}
-      <div class="gif-done">
-        <CircleCheck size={28} color="var(--accent)" />
-        <span class="gif-done-name">{$gifOutputPath.split(/[\\/]/).pop()}</span>
-        {#if $gifResult}
-          <span class="gif-done-meta">
-            {$gifResult.duration_sec.toFixed(1)}s &middot; {$gifResult.width}×{$gifResult.height} &middot; {$gifResult.fps}fps &middot; {formatBytes($gifResult.size_bytes)}
-          </span>
-        {/if}
-        <div class="gif-done-actions">
-          <button class="btn-primary-sm" onclick={() => revealVideoOutput($gifOutputPath!)}>
-            <FolderOpen size={14} />
-            {t("video.openFolderAction")}
-          </button>
-          <button class="btn-ghost" onclick={() => { gifState.set("idle"); gifOutputPath.set(null); gifResult.set(null); }}>
-            {t("video.createAnotherGif")}
-          </button>
-        </div>
-      </div>
-    {:else if $videoMode === "gif" && $gifState === "error" && $gifError}
-      <div class="gif-error-card" role="alert">
-        <CircleAlert size={14} />
-        <span>{$gifError}</span>
-      </div>
-    {/if}
-
-    <!-- Trim done state -->
-    {#if $videoMode === "trim" && $trimState === "done" && $trimOutputPath}
-      <div class="gif-done">
-        <CircleCheck size={28} color="var(--accent)" />
-        <span class="gif-done-name">{$trimOutputPath.split(/[\\/]/).pop()}</span>
-        <div class="gif-done-actions">
-          <button class="btn-primary-sm" onclick={() => revealVideoOutput($trimOutputPath!)}>
-            <FolderOpen size={14} />
-            {t("video.showInFolderAction")}
-          </button>
-          <button class="btn-ghost" onclick={() => { trimState.set("idle"); trimOutputPath.set(null); trimResult.set(null); }}>
-            {t("video.trimAnotherClip")}
-          </button>
-        </div>
-      </div>
-    {:else if $videoMode === "trim" && $trimState === "error" && $trimError}
-      <div class="gif-error-card" role="alert">
-        <CircleAlert size={14} />
-        <span>{$trimError}</span>
-      </div>
-    {/if}
-
-    <!-- Audio extraction progress -->
-    {#if $videoMode === "audio" && $audioState === "extracting"}
-      <div class="gif-progress-block">
-        <div class="gif-progress-header">
-          <span class="gif-progress-label">{t("video.extractingAudioLabel")}</span>
-          <span class="gif-progress-pct">{$audioProgress}%</span>
-        </div>
-        <div class="gif-enc-track" role="progressbar" aria-label={t("video.extractingAudioAriaLabel")} aria-valuenow={$audioProgress} aria-valuemin={0} aria-valuemax={100}>
-          <div class="gif-enc-fill" style="transform: scaleX({$audioProgress / 100})"></div>
-        </div>
-      </div>
-    {/if}
-
-    <!-- Audio done state -->
-    {#if $videoMode === "audio" && $audioState === "done" && $audioResult}
-      <div class="gif-done">
-        <CircleCheck size={28} color="var(--accent)" />
-        <span class="gif-done-name">{$audioResult.output_path.split(/[\\/]/).pop()}</span>
-        <span class="gif-done-meta">
-          {formatBytes($audioResult.output_size)}
-          {#if $audioResult.was_lossless_copy}
-            <span class="lossless-badge"><CircleCheck size={11} />{t("video.losslessBadge")}</span>
+    <div class="tool-area">
+      <ToolShell
+        files={$videoFiles}
+        isProcessing={$isCompressing || $gifState === "generating" || $audioState === "extracting"}
+        {targetPct}
+        progressLabel={t("common.progressLabel", {
+          done: $videoSummary.done + $videoSummary.failed,
+          total: $videoFiles.length,
+        })}
+        progressSublabel={$videoSummary.savedBytes > 0
+          ? t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })
+          : undefined}
+        onfiles={handleFiles}
+        onbrowse={browseFiles}
+        onclear={clearVideoFiles}
+        actionLabel={$videoMode === "gif"
+          ? !$gifskiAvailable
+            ? ""
+            : $gifState === "generating"
+              ? t("video.gifExportCancel")
+              : t("video.gifExportAction")
+          : $videoMode === "trim"
+            ? trimValid
+              ? t("video.trimAction")
+              : ""
+            : $videoMode === "audio"
+              ? $audioState === "extracting"
+                ? t("video.audioExtractCancel")
+                : t("video.audioExtractAction")
+              : $isCompressing
+                ? t("video.compressCancel")
+                : $videoSummary.pending === 0 && $videoFiles.length > 0
+                  ? t("video.compressMoreAction")
+                  : t("video.compressAction")}
+        onaction={$videoMode === "gif"
+          ? $gifState === "generating"
+            ? cancelGifExport
+            : startGifExport
+          : $videoMode === "trim"
+            ? startTrim
+            : $videoMode === "audio"
+              ? $audioState === "extracting"
+                ? cancelAudioExtract
+                : startAudioExtract
+              : $isCompressing
+                ? cancelCompression
+                : $videoSummary.pending === 0 && $videoFiles.length > 0
+                  ? compressMore
+                  : startCompression}
+        actionLoading={$videoMode === "trim" && $trimState === "trimming"}
+        {headerText}
+        dropZoneTitle={t("video.dropZoneTitle")}
+        dropZoneFormatTags={["MP4", "MOV", "AVI", "MKV", "WebM", "M4V"]}
+        dropZoneAcceptedExtensions={VIDEO_EXTENSIONS_RE}
+        dropZoneFilePickerName={t("video.filePickerName")}
+        dropZoneFilePickerExtensions={[...VIDEO_EXTENSIONS]}
+        showThumbnails={false}
+        placeholderIcon="video"
+      >
+        {#snippet headerSub()}
+          {#if $videoSummary.savedBytes > 0}
+            <span class="saved-total">
+              {t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })}
+            </span>
           {/if}
-        </span>
-        <div class="gif-done-actions">
-          <button class="btn-primary-sm" onclick={() => revealVideoOutput($audioResult!.output_path)}>
-            <FolderOpen size={14} />
-            {t("video.showInFolderAction")}
+        {/snippet}
+
+        {#snippet fileDetail(file)}
+          {#if file.status === "idle"}
+            {@const preview = $videoPreviews.get(file.path)}
+            {#if !preview || preview.status === "idle"}
+              {t("video.readyLabel")}
+            {:else if preview.status === "loading"}
+              <span class="preview-loading">{t("video.calculatingEstimate")}</span>
+            {:else if preview.status === "ready"}
+              {#if preview.preview.estimatedSavingsPct < 3}
+                <span class="preview-muted">{t("video.alreadyWellCompressed")}</span>
+              {:else}
+                <span class="preview-muted">
+                  {t("video.estimateSavings", {
+                    original: formatBytes(preview.preview.originalSizeBytes),
+                    estimated: formatBytes(preview.preview.estimatedSizeBytes),
+                    pct: Math.round(preview.preview.estimatedSavingsPct),
+                  })}
+                </span>
+              {/if}
+            {:else}
+              {t("video.readyLabel")}
+            {/if}
+          {:else if file.status === "compressing"}
+            <span class="compressing-detail">
+              {#if file.fps > 0}
+                {file.fps.toFixed(0)} fps &middot; {file.speed.toFixed(1)}x
+              {:else}
+                {t("video.encodingLabel")}
+              {/if}
+            </span>
+            <span class="progress-bar-track">
+              <span class="progress-bar-fill" style="transform: scaleX({file.progress / 100})"
+              ></span>
+            </span>
+          {:else if file.status === "done" && isOutputLarger(file)}
+            <span class="warning-detail">
+              {t("video.alreadyOptimized", { size: formatBytes(file.originalSize) })}
+            </span>
+          {:else if file.status === "done"}
+            {formatBytes(file.originalSize)} &rarr; {formatBytes(file.compressedSize ?? 0)} &middot; {savedPercent(
+              file,
+            )}
+          {:else if file.status === "error"}
+            {file.error ?? t("video.compressionFailedFallback")}
+          {:else if file.status === "cancelled"}
+            {t("video.cancelledLabel")}
+          {/if}
+        {/snippet}
+
+        {#snippet fileStatus(file)}
+          {#if file.status === "compressing"}
+            <span class="status-pct">{Math.round(file.progress)}%</span>
+          {:else if file.status === "done" && isOutputLarger(file)}
+            <div class="done-actions">
+              {#if file.outputPath}
+                <button
+                  class="btn-icon"
+                  aria-label={t("video.revealAriaLabel")}
+                  onclick={() => revealVideoOutput(file.outputPath!)}
+                >
+                  <FolderOpen size={16} />
+                </button>
+              {/if}
+              <TriangleAlert size={18} color="var(--warning)" />
+            </div>
+          {:else if file.status === "done"}
+            <div class="done-actions">
+              {#if file.outputPath}
+                <button
+                  class="btn-icon"
+                  aria-label={t("video.revealAriaLabel")}
+                  onclick={() => revealVideoOutput(file.outputPath!)}
+                >
+                  <FolderOpen size={16} />
+                </button>
+              {/if}
+              <CircleCheck size={18} />
+            </div>
+          {:else if file.status === "error" || file.status === "cancelled"}
+            <CircleAlert size={18} />
+          {:else}
+            <button
+              class="btn-icon"
+              aria-label={t("video.removeFileAriaLabel")}
+              onclick={() => removeVideoFile(file.path)}
+            >
+              <X size={16} />
+            </button>
+          {/if}
+        {/snippet}
+
+        {#snippet estimateCard()}
+          {#if $videoMode === "compress" && $videoFiles.length > 0}
+            {#if estimateState.kind === "loading"}
+              <div class="estimate-card">
+                <span class="estimate-label">{t("video.estimatedLabel")}</span>
+                <span class="estimate-scanning">{t("video.calculatingSavings")}</span>
+              </div>
+            {:else if estimateState.kind === "ready"}
+              <div class="estimate-card">
+                <span class="estimate-label">{t("video.estimatedLabel")}</span>
+                <div class="estimate-hero">
+                  <span class="estimate-hero-num">
+                    {Math.round(estimatedPctTween.current)}<small>%</small>
+                  </span>
+                  <span class="estimate-hero-word">{t("video.smaller")}</span>
+                </div>
+                <div class="estimate-bar-track">
+                  <div
+                    class="estimate-bar-fill"
+                    style="transform: scaleX({Math.min(
+                      Math.max(estimatedPctTween.current, 0),
+                      100,
+                    ) / 100})"
+                  ></div>
+                </div>
+                <span class="estimate-range">
+                  {estimateState.filesTotal === 1
+                    ? t("video.estimateSummaryOne", {
+                        count: estimateState.filesTotal,
+                        original: formatBytes(estimateState.totalOriginal),
+                        estimated: formatBytes(estimatedBytesTween.current),
+                      })
+                    : t("video.estimateSummaryOther", {
+                        count: estimateState.filesTotal,
+                        original: formatBytes(estimateState.totalOriginal),
+                        estimated: formatBytes(estimatedBytesTween.current),
+                      })}
+                </span>
+              </div>
+            {:else if estimateState.kind === "no-gain"}
+              <div class="estimate-card">
+                <span class="estimate-scanning">{t("video.videosAlreadyOptimized")}</span>
+              </div>
+            {/if}
+          {:else if $videoMode === "gif" && $gifskiAvailable && $videoFiles.length > 0 && $gifSizeEstimate !== null}
+            <div class="estimate-card">
+              <div class="estimate-hero">
+                <span class="estimate-hero-num">≈ {formatBytes(gifSizeTween.current)}</span>
+              </div>
+            </div>
+          {/if}
+        {/snippet}
+
+        <!-- Ajustes accordion -->
+        <div class="control-group accordion">
+          <button
+            class="accordion-header"
+            onclick={() => (settingsOpen = !settingsOpen)}
+            type="button"
+            aria-expanded={settingsOpen}
+            aria-controls="video-settings-body"
+          >
+            <span class="label">{accordionHeader}</span>
+            <span class="accordion-chevron" class:open={settingsOpen}>
+              <ChevronDown size={14} />
+            </span>
           </button>
-          <button class="btn-ghost" onclick={() => { audioState.set("idle"); audioResult.set(null); audioProgress.set(0); }}>
-            {t("video.extractAnotherAudio")}
-          </button>
+
+          {#if settingsOpen}
+            <div
+              id="video-settings-body"
+              class="accordion-body"
+              transition:slide={{ duration: 180 }}
+            >
+              {#if $videoMode === "compress"}
+                <div class="control-group">
+                  <span class="label">{t("video.presetLabel")}</span>
+                  <div class="pills">
+                    {#each presets as p}
+                      <button
+                        class="pill"
+                        class:active={$videoPreset === p.value}
+                        aria-pressed={$videoPreset === p.value}
+                        onclick={() => videoPreset.set(p.value)}
+                      >
+                        {p.label}
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+
+                <div class="control-group privacy-group">
+                  <div class="privacy-control-row">
+                    <div class="privacy-icon-label">
+                      <div
+                        class="privacy-icon"
+                        class:on={$videoPrivacyMode !== "off"}
+                        aria-hidden="true"
+                      >
+                        <ShieldCheck size={16} />
+                      </div>
+                      <span class="label">{t("video.privacyLabel")}</span>
+                    </div>
+                    <SegmentedControl
+                      segments={privacySegments}
+                      bind:selected={$videoPrivacyMode}
+                      label={t("video.privacyModeAriaLabel")}
+                    />
+                  </div>
+                  {#key $videoPrivacyMode}
+                    <p
+                      class="privacy-hint"
+                      in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
+                      out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
+                    >
+                      {privacyTooltips[$videoPrivacyMode]}
+                    </p>
+                  {/key}
+                </div>
+              {:else if $videoMode === "trim"}
+                <!-- Trim mode controls -->
+                <div class="control-group gif-range-group">
+                  <span class="label">
+                    {t("video.clipRangeLabel")}
+                    <span class="lossless-badge">
+                      <CircleCheck size={11} />{t("video.losslessBadge")}
+                    </span>
+                  </span>
+                  <div class="range-inputs">
+                    <input
+                      type="number"
+                      class="num-input"
+                      min="0"
+                      step="0.5"
+                      aria-label={t("video.startSecondAriaLabel")}
+                      value={$trimSettings.startSec}
+                      oninput={(e) =>
+                        trimSettings.update((s) => ({
+                          ...s,
+                          startSec: Math.max(
+                            0,
+                            parseFloat((e.target as HTMLInputElement).value) || 0,
+                          ),
+                        }))}
+                    />
+                    <span class="range-sep">–</span>
+                    <input
+                      type="number"
+                      class="num-input"
+                      min="0"
+                      step="0.5"
+                      aria-label={t("video.endSecondAriaLabel")}
+                      value={$trimSettings.endSec}
+                      oninput={(e) =>
+                        trimSettings.update((s) => ({
+                          ...s,
+                          endSec: Math.max(
+                            0,
+                            parseFloat((e.target as HTMLInputElement).value) || 0,
+                          ),
+                        }))}
+                    />
+                  </div>
+                  <p class="trim-length-hint" class:invalid={!trimValid}>
+                    {trimValid
+                      ? t("video.clipLengthHint", { length: trimClipLength.toFixed(1) })
+                      : t("video.endAfterStartError")}
+                  </p>
+                </div>
+
+                <div class="control-group privacy-group">
+                  <div class="privacy-control-row">
+                    <div class="privacy-icon-label">
+                      <div
+                        class="privacy-icon"
+                        class:on={$videoPrivacyMode !== "off"}
+                        aria-hidden="true"
+                      >
+                        <ShieldCheck size={16} />
+                      </div>
+                      <span class="label">{t("video.privacyLabel")}</span>
+                    </div>
+                    <SegmentedControl
+                      segments={privacySegments}
+                      bind:selected={$videoPrivacyMode}
+                      label={t("video.privacyModeAriaLabel")}
+                    />
+                  </div>
+                  {#key $videoPrivacyMode}
+                    <p
+                      class="privacy-hint"
+                      in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
+                      out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
+                    >
+                      {privacyTooltips[$videoPrivacyMode]}
+                    </p>
+                  {/key}
+                </div>
+              {:else if $videoMode === "audio"}
+                <!-- Audio extraction controls -->
+                <div class="control-group">
+                  <span class="label">{t("video.audioFormatLabel")}</span>
+                  <div class="pills">
+                    {#each audioFormatSegments as seg}
+                      <button
+                        class="pill"
+                        class:active={$audioSettings.format === seg.id}
+                        aria-pressed={$audioSettings.format === seg.id}
+                        onclick={() =>
+                          audioSettings.update((s) => ({ ...s, format: seg.id as AudioFormat }))}
+                      >
+                        {seg.label}
+                      </button>
+                    {/each}
+                  </div>
+                  {#key $audioSettings.format}
+                    <p
+                      class="privacy-hint"
+                      in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
+                      out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
+                    >
+                      {$audioSettings.format === "auto"
+                        ? t("video.audioFormatAutoHint")
+                        : t("video.audioFormatMp3Hint")}
+                    </p>
+                  {/key}
+                </div>
+
+                <div class="control-group">
+                  <span class="label">{t("video.audioBitrateLabel")}</span>
+                  <div class="pills">
+                    {#each audioBitrateOptions as kbps}
+                      <button
+                        class="pill"
+                        class:active={$audioSettings.bitrateKbps === kbps}
+                        aria-pressed={$audioSettings.bitrateKbps === kbps}
+                        onclick={() =>
+                          audioSettings.update((s) => ({
+                            ...s,
+                            bitrateKbps: kbps as AudioBitrate,
+                          }))}
+                      >
+                        {kbps} kbps
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              {:else}
+                <!-- GIF mode controls -->
+                {#if $gifskiAvailable === false}
+                  {#if gifGateState === "idle"}
+                    <div class="gif-gate" role="status">
+                      <CircleAlert size={14} />
+                      <span>{t("video.gifGateIdleMessage")}</span>
+                      <button class="btn-ghost" onclick={handleGifDownload}>
+                        {t("video.downloadAction")}
+                      </button>
+                    </div>
+                  {:else if gifGateState === "downloading"}
+                    <div class="gif-gate gif-gate--progress" role="status" aria-live="polite">
+                      <div class="gif-gate-progress-wrap">
+                        <div class="gif-progress-bar">
+                          <div
+                            class="gif-progress-fill"
+                            style="transform: scaleX({$gifDownloadProgress &&
+                            $gifDownloadProgress.total > 0
+                              ? $gifDownloadProgress.done / $gifDownloadProgress.total
+                              : 0})"
+                          ></div>
+                        </div>
+                        <span class="gif-progress-text">
+                          {#if $gifDownloadProgress && $gifDownloadProgress.total > 0}
+                            {t("video.downloadingProgress", {
+                              done: formatBytes($gifDownloadProgress.done),
+                              total: formatBytes($gifDownloadProgress.total),
+                            })}
+                            <span class="gif-progress-pct">
+                              {Math.round(
+                                ($gifDownloadProgress.done / $gifDownloadProgress.total) * 100,
+                              )}%
+                            </span>
+                          {:else}
+                            {t("video.downloadingEllipsis")}
+                          {/if}
+                        </span>
+                      </div>
+                    </div>
+                  {:else if gifGateState === "installing"}
+                    <div class="gif-gate" role="status" aria-live="polite">
+                      <div class="gif-gate-spinner"></div>
+                      <span>{t("video.almostReady")}</span>
+                    </div>
+                  {:else if gifGateState === "error"}
+                    <div class="gif-gate gif-gate--error" role="alert">
+                      <CircleAlert size={14} />
+                      <div class="gif-gate-error-text">
+                        <span>{t("video.downloadIncompleteError")}</span>
+                        <small>{t("video.downloadRetryHint")}</small>
+                      </div>
+                      <button class="btn-ghost" onclick={handleGifDownload}>
+                        {t("video.retryAction")}
+                      </button>
+                    </div>
+                  {/if}
+                {/if}
+
+                {#if $gifskiAvailable}
+                  <div class="control-group gif-range-group">
+                    <span class="label">
+                      {t("video.fragmentLabel")}
+                      <span class="sub-hint">{t("video.fragmentMaxHint")}</span>
+                    </span>
+                    <div class="range-inputs">
+                      <input
+                        type="number"
+                        class="num-input"
+                        min="0"
+                        step="0.5"
+                        aria-label={t("video.startSecondGifAriaLabel")}
+                        value={$gifSettings.startSec}
+                        oninput={(e) =>
+                          gifSettings.update((s) => ({
+                            ...s,
+                            startSec: Math.max(
+                              0,
+                              parseFloat((e.target as HTMLInputElement).value) || 0,
+                            ),
+                          }))}
+                      />
+                      <span class="range-sep">–</span>
+                      <input
+                        type="number"
+                        class="num-input"
+                        min="0"
+                        step="0.5"
+                        aria-label={t("video.endSecondGifAriaLabel")}
+                        value={$gifSettings.endSec}
+                        oninput={(e) =>
+                          gifSettings.update((s) => ({
+                            ...s,
+                            endSec: Math.max(
+                              s.startSec + 0.5,
+                              Math.min(
+                                s.startSec + 15,
+                                parseFloat((e.target as HTMLInputElement).value) || s.startSec + 3,
+                              ),
+                            ),
+                          }))}
+                      />
+                    </div>
+                  </div>
+                  <div class="control-group">
+                    <span class="label">{t("video.fluidityLabel")}</span>
+                    <div class="pills">
+                      {#each fpSegments as seg}
+                        <button
+                          class="pill"
+                          class:active={$gifSettings.fps === parseInt(seg.id)}
+                          aria-pressed={$gifSettings.fps === parseInt(seg.id)}
+                          onclick={() =>
+                            gifSettings.update((s) => ({
+                              ...s,
+                              fps: parseInt(seg.id) as 10 | 15 | 24,
+                            }))}
+                        >
+                          {seg.label}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <div class="control-group">
+                    <span class="label">{t("video.sizeLabel")}</span>
+                    <div class="pills">
+                      {#each widthSegments as seg}
+                        <button
+                          class="pill"
+                          class:active={$gifSettings.width === parseInt(seg.id)}
+                          aria-pressed={$gifSettings.width === parseInt(seg.id)}
+                          onclick={() =>
+                            gifSettings.update((s) => ({
+                              ...s,
+                              width: parseInt(seg.id) as 320 | 480 | 640 | 720 | 1080,
+                            }))}
+                        >
+                          {seg.label}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  <div class="control-group">
+                    <span class="label">{t("video.qualityLabel")}</span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="100"
+                      class="quality-slider"
+                      aria-label={t("video.qualityLabel")}
+                      value={$gifSettings.quality}
+                      oninput={(e) =>
+                        gifSettings.update((s) => ({
+                          ...s,
+                          quality: parseInt((e.target as HTMLInputElement).value),
+                        }))}
+                    />
+                    <span class="quality-val">{$gifSettings.quality}</span>
+                  </div>
+                {/if}
+              {/if}
+
+              <!-- Carpeta output — visible in both modes -->
+              {#if $videoMode === "compress" || $videoMode === "trim" || $videoMode === "audio" || $gifskiAvailable}
+                <div class="control-group">
+                  <span class="label">{t("video.folderLabel")}</span>
+                  <button class="btn-ghost output-btn" onclick={browseOutputDir}>
+                    <FolderOpen size={14} />
+                    {$resolvedVideoOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
+                  </button>
+                </div>
+              {/if}
+            </div>
+          {/if}
         </div>
-      </div>
-    {:else if $videoMode === "audio" && $audioState === "error" && $audioError}
-      <div class="gif-error-card" role="alert">
-        <CircleAlert size={14} />
-        <span>{$audioError}</span>
-      </div>
-    {/if}
-  </ToolShell>
-  </div>
+
+        <!-- GIF encoding progress -->
+        {#if $videoMode === "gif" && $gifState === "generating"}
+          <div class="gif-progress-block">
+            <div class="gif-progress-header">
+              <span class="gif-progress-label">
+                {$gifPhase === "complete"
+                  ? t("video.finalizingLabel")
+                  : t("video.encodingGifLabel")}
+              </span>
+              <span class="gif-progress-pct">{$gifProgress}%</span>
+            </div>
+            <div
+              class="gif-enc-track"
+              role="progressbar"
+              aria-label={t("video.exportingGifAriaLabel")}
+              aria-valuenow={$gifProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div class="gif-enc-fill" style="transform: scaleX({$gifProgress / 100})"></div>
+            </div>
+          </div>
+        {/if}
+
+        <!-- GIF done state -->
+        {#if $videoMode === "gif" && $gifState === "done" && $gifOutputPath}
+          <div class="gif-done">
+            <CircleCheck size={28} color="var(--accent)" />
+            <span class="gif-done-name">{$gifOutputPath.split(/[\\/]/).pop()}</span>
+            {#if $gifResult}
+              <span class="gif-done-meta">
+                {$gifResult.duration_sec.toFixed(1)}s &middot; {$gifResult.width}×{$gifResult.height}
+                &middot; {$gifResult.fps}fps &middot; {formatBytes($gifResult.size_bytes)}
+              </span>
+            {/if}
+            <div class="gif-done-actions">
+              <button class="btn-primary-sm" onclick={() => revealVideoOutput($gifOutputPath!)}>
+                <FolderOpen size={14} />
+                {t("video.openFolderAction")}
+              </button>
+              <button
+                class="btn-ghost"
+                onclick={() => {
+                  gifState.set("idle");
+                  gifOutputPath.set(null);
+                  gifResult.set(null);
+                }}
+              >
+                {t("video.createAnotherGif")}
+              </button>
+            </div>
+          </div>
+        {:else if $videoMode === "gif" && $gifState === "error" && $gifError}
+          <div class="gif-error-card" role="alert">
+            <CircleAlert size={14} />
+            <span>{$gifError}</span>
+          </div>
+        {/if}
+
+        <!-- Trim done state -->
+        {#if $videoMode === "trim" && $trimState === "done" && $trimOutputPath}
+          <div class="gif-done">
+            <CircleCheck size={28} color="var(--accent)" />
+            <span class="gif-done-name">{$trimOutputPath.split(/[\\/]/).pop()}</span>
+            <div class="gif-done-actions">
+              <button class="btn-primary-sm" onclick={() => revealVideoOutput($trimOutputPath!)}>
+                <FolderOpen size={14} />
+                {t("video.showInFolderAction")}
+              </button>
+              <button
+                class="btn-ghost"
+                onclick={() => {
+                  trimState.set("idle");
+                  trimOutputPath.set(null);
+                  trimResult.set(null);
+                }}
+              >
+                {t("video.trimAnotherClip")}
+              </button>
+            </div>
+          </div>
+        {:else if $videoMode === "trim" && $trimState === "error" && $trimError}
+          <div class="gif-error-card" role="alert">
+            <CircleAlert size={14} />
+            <span>{$trimError}</span>
+          </div>
+        {/if}
+
+        <!-- Audio extraction progress -->
+        {#if $videoMode === "audio" && $audioState === "extracting"}
+          <div class="gif-progress-block">
+            <div class="gif-progress-header">
+              <span class="gif-progress-label">{t("video.extractingAudioLabel")}</span>
+              <span class="gif-progress-pct">{$audioProgress}%</span>
+            </div>
+            <div
+              class="gif-enc-track"
+              role="progressbar"
+              aria-label={t("video.extractingAudioAriaLabel")}
+              aria-valuenow={$audioProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div class="gif-enc-fill" style="transform: scaleX({$audioProgress / 100})"></div>
+            </div>
+          </div>
+        {/if}
+
+        <!-- Audio done state -->
+        {#if $videoMode === "audio" && $audioState === "done" && $audioResult}
+          <div class="gif-done">
+            <CircleCheck size={28} color="var(--accent)" />
+            <span class="gif-done-name">{$audioResult.output_path.split(/[\\/]/).pop()}</span>
+            <span class="gif-done-meta">
+              {formatBytes($audioResult.output_size)}
+              {#if $audioResult.was_lossless_copy}
+                <span class="lossless-badge">
+                  <CircleCheck size={11} />{t("video.losslessBadge")}
+                </span>
+              {/if}
+            </span>
+            <div class="gif-done-actions">
+              <button
+                class="btn-primary-sm"
+                onclick={() => revealVideoOutput($audioResult!.output_path)}
+              >
+                <FolderOpen size={14} />
+                {t("video.showInFolderAction")}
+              </button>
+              <button
+                class="btn-ghost"
+                onclick={() => {
+                  audioState.set("idle");
+                  audioResult.set(null);
+                  audioProgress.set(0);
+                }}
+              >
+                {t("video.extractAnotherAudio")}
+              </button>
+            </div>
+          </div>
+        {:else if $videoMode === "audio" && $audioState === "error" && $audioError}
+          <div class="gif-error-card" role="alert">
+            <CircleAlert size={14} />
+            <span>{$audioError}</span>
+          </div>
+        {/if}
+      </ToolShell>
+    </div>
   </div>
 
-  <PrivacyToast visible={showPrivacyChip} message={privacyChipText[privacyChipMode](privacyChipCount)} />
+  <PrivacyToast
+    visible={showPrivacyChip}
+    message={privacyChipText[privacyChipMode](privacyChipCount)}
+  />
 {/if}
 
 <style>
@@ -1058,7 +1307,9 @@
   }
 
   @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   /* ── Hero icon ── */
@@ -1084,8 +1335,15 @@
   }
 
   @keyframes pulse-glow {
-    0%, 100% { opacity: 0.6; transform: scale(1); }
-    50% { opacity: 1; transform: scale(1.12); }
+    0%,
+    100% {
+      opacity: 0.6;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
   }
 
   /* ── Download hero ── */
@@ -1130,7 +1388,9 @@
     transition: border-color 0.2s ease;
   }
 
-  .trust-item:hover { border-color: var(--accent-glow); }
+  .trust-item:hover {
+    border-color: var(--accent-glow);
+  }
 
   .download-error {
     display: flex;
@@ -1159,11 +1419,18 @@
     font-size: 15px;
     font-weight: 600;
     cursor: pointer;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition:
+      opacity 0.15s ease,
+      transform 0.15s ease;
   }
 
-  .btn-download:hover { opacity: 0.92; transform: translateY(-1px); }
-  .btn-download:active { transform: translateY(0) scale(0.98); }
+  .btn-download:hover {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
+  .btn-download:active {
+    transform: translateY(0) scale(0.98);
+  }
 
   .fine-print {
     font-size: 12px;
@@ -1186,7 +1453,9 @@
     margin: 0 0 8px;
   }
 
-  .big-progress-wrap { margin-top: 32px; }
+  .big-progress-wrap {
+    margin-top: 32px;
+  }
 
   .big-progress-track {
     height: 8px;
@@ -1208,15 +1477,21 @@
 
   .progress-shine {
     position: absolute;
-    top: 0; right: 0; bottom: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
     width: 60px;
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
     animation: shine 1.5s ease-in-out infinite;
   }
 
   @keyframes shine {
-    0% { transform: translateX(-100px); }
-    100% { transform: translateX(100px); }
+    0% {
+      transform: translateX(-100px);
+    }
+    100% {
+      transform: translateX(100px);
+    }
   }
 
   .progress-meta {
@@ -1242,11 +1517,21 @@
     transition: color 0.15s ease;
   }
 
-  .done-actions .btn-icon:hover { color: var(--accent); }
+  .done-actions .btn-icon:hover {
+    color: var(--accent);
+  }
 
-  .warning-detail { color: var(--warning-text, #b45309); }
-  .saved-total { font-size: 13px; color: var(--accent-text); font-weight: 500; }
-  .compressing-detail { font-variant-numeric: tabular-nums; }
+  .warning-detail {
+    color: var(--warning-text, #b45309);
+  }
+  .saved-total {
+    font-size: 13px;
+    color: var(--accent-text);
+    font-weight: 500;
+  }
+  .compressing-detail {
+    font-variant-numeric: tabular-nums;
+  }
 
   .progress-bar-track {
     display: block;
@@ -1275,8 +1560,15 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .preview-loading { font-style: italic; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-  .preview-muted { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .preview-loading {
+    font-style: italic;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .preview-muted {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
 
   /* ── Estimate card — mirrors CompressPage's "Estimated" hero panel ── */
   .estimate-card {
@@ -1378,7 +1670,9 @@
     flex-shrink: 0;
   }
 
-  .accordion-chevron.open { transform: rotate(180deg); }
+  .accordion-chevron.open {
+    transform: rotate(180deg);
+  }
 
   .accordion-body {
     display: flex;
@@ -1395,7 +1689,9 @@
   }
 
   /* ── Privacy controls ── */
-  .privacy-group { flex: 1 1 auto; }
+  .privacy-group {
+    flex: 1 1 auto;
+  }
 
   .privacy-control-row {
     display: flex;
@@ -1426,11 +1722,16 @@
     border-radius: var(--radius-sm);
     background: var(--navy-bg);
     color: var(--text-muted);
-    transition: background 0.2s ease, color 0.2s ease;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease;
     flex-shrink: 0;
   }
 
-  .privacy-icon.on { background: var(--accent-subtle); color: var(--accent); }
+  .privacy-icon.on {
+    background: var(--accent-subtle);
+    color: var(--accent);
+  }
 
   /* ── GIF controls ── */
   .num-input {
@@ -1450,8 +1751,15 @@
     gap: 8px;
   }
 
-  .range-sep { color: var(--text-muted); font-size: 13px; }
-  .sub-hint { color: var(--text-muted); font-weight: 400; margin-left: 6px; }
+  .range-sep {
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .sub-hint {
+    color: var(--text-muted);
+    font-weight: 400;
+    margin-left: 6px;
+  }
 
   .lossless-badge {
     display: inline-flex;
@@ -1482,9 +1790,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .trim-length-hint.invalid { color: var(--danger); }
+  .trim-length-hint.invalid {
+    color: var(--danger);
+  }
 
-  .quality-slider { flex: 1; accent-color: var(--accent); }
+  .quality-slider {
+    flex: 1;
+    accent-color: var(--accent);
+  }
 
   .quality-val {
     font-size: 13px;
@@ -1506,10 +1819,22 @@
     color: var(--text-secondary);
   }
 
-  .gif-gate--error { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
-  .gif-gate--progress { flex-direction: column; align-items: stretch; }
+  .gif-gate--error {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+  .gif-gate--progress {
+    flex-direction: column;
+    align-items: stretch;
+  }
 
-  .gif-gate-progress-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .gif-gate-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+  }
 
   .gif-progress-bar {
     height: 4px;
@@ -1527,7 +1852,11 @@
     transition: transform 100ms ease;
   }
 
-  .gif-progress-text { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .gif-progress-text {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
 
   .gif-gate-spinner {
     width: 12px;
@@ -1539,7 +1868,12 @@
     flex-shrink: 0;
   }
 
-  .gif-gate-error-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  .gif-gate-error-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+  }
 
   /* ── GIF done state ── */
   .gif-done {
@@ -1587,11 +1921,18 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: opacity 0.15s ease, transform 0.1s ease;
+    transition:
+      opacity 0.15s ease,
+      transform 0.1s ease;
   }
 
-  .btn-primary-sm:hover { opacity: 0.9; transform: translateY(-1px); }
-  .btn-primary-sm:active { transform: translateY(0) scale(0.98); }
+  .btn-primary-sm:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+  }
+  .btn-primary-sm:active {
+    transform: translateY(0) scale(0.98);
+  }
 
   .gif-error-card {
     display: flex;
@@ -1654,8 +1995,19 @@
 
   /* ── Reduced motion ── */
   @media (prefers-reduced-motion: reduce) {
-    .spinner, .icon-glow.pulse, .progress-shine { animation: none; }
-    .big-progress-fill, .gif-enc-fill { transition: none; }
-    .btn-download, .privacy-icon, .accordion-chevron { transition: none; }
+    .spinner,
+    .icon-glow.pulse,
+    .progress-shine {
+      animation: none;
+    }
+    .big-progress-fill,
+    .gif-enc-fill {
+      transition: none;
+    }
+    .btn-download,
+    .privacy-icon,
+    .accordion-chevron {
+      transition: none;
+    }
   }
 </style>
