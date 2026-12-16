@@ -923,6 +923,38 @@ mod tests {
     }
 
     #[test]
+    fn compress_png_with_strip_gps_drops_xmp_location() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("map.png");
+        create_test_png(input.to_str().unwrap(), 64, 64);
+        let mut png = img_parts::png::Png::from_bytes(fs::read(&input).unwrap().into()).unwrap();
+        png.chunks_mut().insert(
+            1,
+            img_parts::png::PngChunk::new(
+                *b"iTXt",
+                img_parts::Bytes::from_static(
+                    b"XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta><exif:GPSLatitude>40,26N</exif:GPSLatitude></x:xmpmeta>",
+                ),
+            ),
+        );
+        fs::write(&input, png.encoder().bytes()).unwrap();
+
+        let results = compress_batch(
+            &[input.to_str().unwrap().to_string()],
+            QualityPreset::Balanced,
+            None,
+            None,
+            "_compressed",
+            true,
+        );
+
+        assert!(results[0].error.is_none(), "{:?}", results[0].error);
+        let out = fs::read(&results[0].output_path).unwrap();
+        assert!(!out.windows(11).any(|w| w == b"GPSLatitude"));
+        image::load_from_memory(&out).unwrap();
+    }
+
+    #[test]
     fn compress_jpeg_reduces_size() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("test.jpg");

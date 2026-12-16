@@ -303,10 +303,15 @@ fn drop_xmp(data: &[u8], ext: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(match ext {
         "jpg" | "jpeg" => {
             let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes())?;
+            let before = jpeg.segments().len();
             // Standard ("xap/1.0/") and Extended ("xmp/extension/") XMP.
             jpeg.segments_mut().retain(|s| {
                 !(s.marker() == markers::APP1 && s.contents().starts_with(b"http://ns.adobe.com/x"))
             });
+            // Untouched files are returned as-is rather than re-serialized.
+            if jpeg.segments().len() == before {
+                return Ok(data.to_vec());
+            }
             jpeg.encoder().bytes().to_vec()
         }
         "png" => {
@@ -590,23 +595,25 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
 
     let mtime = filetime::FileTime::from_last_modification_time(&fs::metadata(file_path)?);
 
-    let mut metadata = match Metadata::new_from_path(file_path) {
-        Ok(m) => m,
+    match Metadata::new_from_path(file_path) {
+        Ok(mut metadata) => {
+            use little_exif::ifd::ExifTagGroup;
+            remove_tags_by_group(&mut metadata, GPS_TAG_IDS, ExifTagGroup::GPS);
+            metadata.remove_tag_by_hex_group(0x8825, ExifTagGroup::GENERIC);
+            metadata
+                .write_to_file(file_path)
+                .map_err(|e| format!("failed to write metadata: {e}"))?;
+        }
         // little_exif also errors when there is no Exif at all; only GPS it
         // cannot reach is a leak the caller must report.
         Err(e) if has_gps(path) => {
             return Err(format!("GPS found but could not be removed: {e}").into())
         }
-        Err(_) => return Ok(()),
-    };
-
-    use little_exif::ifd::ExifTagGroup;
-    remove_tags_by_group(&mut metadata, GPS_TAG_IDS, ExifTagGroup::GPS);
-    metadata.remove_tag_by_hex_group(0x8825, ExifTagGroup::GENERIC);
-
-    metadata
-        .write_to_file(file_path)
-        .map_err(|e| format!("failed to write metadata: {e}"))?;
+        Err(_) => {}
+    }
+    // XMP can carry the location too, with or without an Exif block
+    // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
+    drop_xmp_in_place(path)?;
 
     filetime::set_file_mtime(path, mtime)?;
 
