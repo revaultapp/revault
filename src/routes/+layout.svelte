@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { isTauri } from "@tauri-apps/api/core";
+  import { isTauri } from "#lib/ipc/index.ts";
   import "@fontsource-variable/plus-jakarta-sans";
   import "../app.css";
-  import { updates } from "#lib/stores/updates.ts";
-  import Sidebar from "#lib/components/Sidebar.svelte";
-  import TopBar from "#lib/components/TopBar.svelte";
-  import UpdateDialog from "#lib/components/UpdateDialog.svelte";
-  import WindowControls from "#lib/components/WindowControls.svelte";
-  import { scheduleStartupUpdateCheck } from "#lib/components/startUpdateCheck.ts";
-  import { tauriUpdateAdapter } from "#lib/components/tauriUpdateAdapter.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { updates } from "#lib/features/updates/updates.ts";
+  import Sidebar from "#lib/shell/Sidebar.svelte";
+  import TopBar from "#lib/shell/TopBar.svelte";
+  import UpdateDialog from "#lib/features/updates/UpdateDialog.svelte";
+  import WindowControls from "#lib/shell/WindowControls.svelte";
+  import { scheduleStartupUpdateCheck } from "#lib/features/updates/startUpdateCheck.ts";
+  import { tauriUpdateAdapter } from "#lib/ipc/updater.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let { children } = $props();
 
@@ -20,7 +20,9 @@
       isTauri(),
       requestAnimationFrame,
       cancelAnimationFrame,
-      () => { void updates.checkForUpdates(); },
+      () => {
+        void updates.checkForUpdates();
+      },
     );
   });
 </script>
@@ -28,8 +30,13 @@
 <a
   class="skip-link"
   href="#main-content"
-  onclick={(e) => { e.preventDefault(); document.getElementById("main-content")?.focus(); }}
->{t("common.skipToContent")}</a>
+  onclick={(e) => {
+    e.preventDefault();
+    document.getElementById("main-content")?.focus();
+  }}
+>
+  {t("common.skipToContent")}
+</a>
 
 <div class="titlebar" data-tauri-drag-region>
   <WindowControls />

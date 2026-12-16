@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { Minimize2, Combine, Scissors, Images, FileImage } from "@lucide/svelte";
+  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
+  import OptimizePanel from "./OptimizePanel.svelte";
+  import MergePanel from "./MergePanel.svelte";
+  import SplitPanel from "./SplitPanel.svelte";
+  import ImagesToPdfPanel from "./ImagesToPdfPanel.svelte";
+  import PdfToImagesPanel from "./PdfToImagesPanel.svelte";
+  import { ThumbCache } from "./thumbs.svelte.ts";
+  import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
+
+  let showToast = $state(false);
+  let toastMessage = $state("");
+  let toastTimer: ReturnType<typeof setTimeout>;
+
+  let modes = $derived([
+    { id: "optimize", label: t("pdf.modeOptimize"), icon: Minimize2 },
+    { id: "merge", label: t("pdf.modeMerge"), icon: Combine },
+    { id: "split", label: t("pdf.modeSplit"), icon: Scissors },
+    { id: "imagesToPdf", label: t("pdf.modeImagesToPdf"), icon: Images },
+    { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
+  ] as const);
+
+  let mode = $state<"optimize" | "merge" | "split" | "imagesToPdf" | "pdfToImages">("optimize");
+
+  // Per-mode UI state lives here, not in the panels, so it survives switching
+  // modes (each panel unmounts when another mode is selected).
+  let revealError = $state("");
+  let splitOpts = $state({ kind: "range" as SplitKind, start: 1, end: 1 });
+  let p2iOpts = $state({ pages: "all" as PdfPagesMode, start: 1, end: 1 });
+  const imageThumbs = new ThumbCache(() => $imageFiles.map((f) => f.path));
+  // Lazily fetch a thumbnail for each rasterized output image.
+  const p2iThumbs = new ThumbCache(() => $p2iResults);
+
+  function showPrivacyToast(count: number) {
+    toastMessage =
+      count === 1
+        ? t("pdf.metadataRemovedOne", { count })
+        : t("pdf.metadataRemovedOther", { count });
+    showToast = true;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      showToast = false;
+    }, 3000);
+  }
+</script>
+
+<div class="pdf-page">
+  <div class="mode-header">
+    <SegmentedControl segments={modes} bind:selected={mode} label={t("pdf.modeAriaLabel")} />
+  </div>
+
+  <div class="mode-content">
+    {#if mode === "optimize"}
+      <OptimizePanel bind:revealError onprivacy={showPrivacyToast} />
+    {:else if mode === "merge"}
+      <MergePanel />
+    {:else if mode === "imagesToPdf"}
+      <ImagesToPdfPanel thumbs={imageThumbs} />
+    {:else if mode === "split"}
+      <SplitPanel bind:opts={splitOpts} />
+    {:else if mode === "pdfToImages"}
+      <PdfToImagesPanel bind:opts={p2iOpts} thumbs={p2iThumbs} />
+    {/if}
+  </div>
+</div>
+
+<PrivacyToast visible={showToast} message={toastMessage} />
+
+<style>
+  .pdf-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .mode-header {
+    display: flex;
+    justify-content: center;
+    padding-bottom: 20px;
+  }
+
+  .mode-content {
+    flex: 1;
+    min-height: 0;
+  }
+</style>
