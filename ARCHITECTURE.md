@@ -1,14 +1,11 @@
 # ReVault architecture
 
-> The layout below is the result of the 2026-12 restructure, including the IPC
-> error contract. Decisions and their reasons are in
-> [Key decisions](#key-decisions).
-
 ReVault is an offline desktop app for images, video and PDFs: compress, convert,
 resize, find duplicates, strip private metadata, trim and compress video, export
 GIFs, and PDF tools. It is a Tauri v2 app: a Rust backend that does all the
 work, and a Svelte 5 + TypeScript frontend that only shows state and starts
 jobs. There is no server, no account and no telemetry ([offline only](#offline-only-zero-telemetry)).
+The reasons behind the layout are in [Key decisions](#key-decisions).
 
 ## Layout
 
@@ -196,4 +193,4 @@ location and device data before sharing, so files never leave the machine.
   user-started sidecar downloads above. Neither sends file contents, names
   or usage data.
 - A PR that adds any other network call, or any telemetry (even opt-in), is
-  out of scope. Priorities come from issues, discussions and bug reports.
+  out of scope. Priorities come from issues and bug reports.

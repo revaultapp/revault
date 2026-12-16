@@ -1,6 +1,6 @@
 # Contributing to ReVault
 
-Thank you for your interest in contributing to ReVault!
+Thanks for helping. Bug reports, fixes and translations are all welcome. For a new feature, open an issue first so we can agree on scope before you write code.
 
 ## Development Setup
 
@@ -8,7 +8,7 @@ Thank you for your interest in contributing to ReVault!
 - [Rust](https://rustup.rs/) 1.94 or newer (latest stable recommended; `rust-toolchain.toml` selects stable)
 - [Node.js](https://nodejs.org/) (v22.19+)
 - [pnpm](https://pnpm.io/) 11 (pinned in `package.json`; a newer pnpm switches to it automatically)
-- Platform-specific Tauri dependencies: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/)
+- Platform-specific Tauri dependencies: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/) (the Debian/Ubuntu package list is in the [README](../README.md#prerequisites))
 
 ### Getting Started
 
@@ -19,6 +19,9 @@ cd revault
 
 # Install frontend dependencies
 pnpm install
+
+# Once per clone: fetch the pinned pdfium library used by PDF → Images
+./scripts/fetch-pdfium.sh
 
 # Run in development mode
 pnpm tauri dev
@@ -56,6 +59,9 @@ See [ARCHITECTURE.md](../ARCHITECTURE.md) for the full layout and the key decisi
 ## Guidelines
 
 - All code, comments, commits, and docs in **English**
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`fix(privacy): ...`, `feat(video): ...`, `docs: ...`)
+- User-facing strings go through i18n and need an entry in every locale under `src/lib/shared/i18n/locales/`
+- No new network calls or telemetry; see [Offline only](../ARCHITECTURE.md#offline-only-zero-telemetry)
 - Rust code: `cargo fmt` + `cargo clippy`
 - Frontend code: TypeScript strict mode, formatted with Prettier (`pnpm format`)
 - Test your changes on macOS/Windows/Linux when possible
