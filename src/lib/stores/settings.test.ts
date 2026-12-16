@@ -18,19 +18,19 @@ describe("settings store", () => {
 
   it("defaultOutputDir persists value to localStorage", async () => {
     const { defaultOutputDir } = await import("./settings");
-    defaultOutputDir.set("/Users/mike/Desktop");
+    defaultOutputDir.set("/Users/test/Desktop");
     expect(localStorage.getItem("settings-default-output-dir")).toBe(
-      JSON.stringify("/Users/mike/Desktop"),
+      JSON.stringify("/Users/test/Desktop"),
     );
   });
 
   it("defaultOutputDir rehydrates from localStorage on reimport", async () => {
     localStorage.setItem(
       "settings-default-output-dir",
-      JSON.stringify("/Users/mike/Documents"),
+      JSON.stringify("/Users/test/Documents"),
     );
     const { defaultOutputDir } = await import("./settings");
-    expect(get(defaultOutputDir)).toBe("/Users/mike/Documents");
+    expect(get(defaultOutputDir)).toBe("/Users/test/Documents");
   });
 
   describe("global processing defaults", () => {
