@@ -13,7 +13,9 @@ use crate::core::compression::{
     detect_format, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, OutputFormat,
     QualityPreset,
 };
-use crate::core::image_io::{checked_size, open_image, write_preserving_timestamps};
+use crate::core::image_io::{
+    checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
+};
 use crate::core::privacy;
 
 fn encode_jpeg_mozjpeg(
@@ -120,6 +122,13 @@ pub fn resize_image(
 ) -> Result<ResizeResult, Box<dyn std::error::Error>> {
     if width == 0 || height == 0 {
         return Err("target width and height must be greater than zero".into());
+    }
+    // Trust boundary: an IPC caller could ask for a 100000x100000 canvas.
+    if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
+        return Err(format!(
+            "target size must be at most {MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}"
+        )
+        .into());
     }
     crate::core::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
@@ -380,6 +389,29 @@ mod tests {
         assert_eq!(result.original_width, 400);
         assert_eq!(result.original_height, 300);
         assert!(output.exists());
+    }
+
+    #[test]
+    fn resize_rejects_oversized_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("test.png");
+        let output = dir.path().join("test_resized.png");
+        create_test_png(input.to_str().unwrap(), 40, 30);
+
+        let Err(err) = resize_image(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            MAX_IMAGE_DIMENSION + 1,
+            100,
+            &ResizeMode::Exact,
+            None,
+            false,
+        ) else {
+            panic!("oversized target must be rejected");
+        };
+
+        assert!(err.to_string().contains("at most"));
+        assert!(!output.exists());
     }
 
     #[test]
