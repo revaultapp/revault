@@ -68,7 +68,6 @@ fn split_range_contains_only_its_pages() {
 }
 
 #[test]
-#[ignore = "bug: orphaned Info/XMP objects survive the strip, see the fix(pdf) commit"]
 fn metadata_strip_removes_author_and_creator() {
     let dir = tempfile::tempdir().unwrap();
     for compress_streams in [false, true] {
