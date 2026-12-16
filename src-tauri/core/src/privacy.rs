@@ -192,6 +192,7 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
         Err(e) if !matches!(e, exif::Error::NotFound(_)) => {
             return Err(format!("metadata could not be read, file may not be clean: {e}").into())
         }
+        Err(_) if ext_lowercase(path).as_deref() == Some("png") => png_raw_profile_exif(path),
         Err(_) => None,
     };
     let exif = exif.as_ref();
@@ -222,6 +223,16 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
         technical,
         has_metadata,
     })
+}
+
+// little_exif (our selective strip) and ImageMagick store PNG Exif in a zTXt
+// "Raw profile type exif" chunk, which kamadak-exif only reads from eXIf.
+fn png_raw_profile_exif(path: &str) -> Option<exif::Exif> {
+    let tiff = Metadata::new_from_path(Path::new(path))
+        .ok()?
+        .encode()
+        .ok()?;
+    Reader::new().read_raw(tiff).ok()
 }
 
 /// XMP GPS coordinate "DDD,MM.mmk" or "DDD,MM,SSk" (k = N/S/E/W) to degrees.
