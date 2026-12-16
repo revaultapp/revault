@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Info } from "@lucide/svelte";
-  import { t } from "$lib/stores/locale.svelte";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   interface Props {
     tip: string;

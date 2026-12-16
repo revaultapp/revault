@@ -6,19 +6,19 @@
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
-  import { formatBytes, browseOutputDir } from "$lib/utils";
+  import { formatBytes, browseOutputDir } from "#lib/utils.ts";
   import {
     files, targetFormat, outputDir, resolvedOutputDir, isConverting, summary,
     selectedPlatforms, hasHeicFiles, heicBannerDismissed,
     addFiles, removeFile, clearFiles,
     type TargetFormat, type ConvertFile,
-  } from "$lib/stores/convert";
-  import { qualityPreset, stripGps } from "$lib/stores/compress";
-  import { savings } from "$lib/stores/savings";
-  import { activity } from "$lib/stores/activity";
-  import { history } from "$lib/stores/history";
-  import { IMAGE_EXTENSIONS } from "$lib/types";
-  import { t } from "$lib/stores/locale.svelte";
+  } from "#lib/stores/convert.ts";
+  import { qualityPreset, stripGps } from "#lib/stores/compress.ts";
+  import { savings } from "#lib/stores/savings.ts";
+  import { activity } from "#lib/stores/activity.ts";
+  import { history } from "#lib/stores/history.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/types.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let socialPlatforms = $derived([
     { id: "instagram-portrait", label: t("convert.platformInstagramPortrait"), width: 1080, height: 1350 },

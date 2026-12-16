@@ -4,8 +4,8 @@
   import { onMount, onDestroy } from "svelte";
   import { Upload } from "@lucide/svelte";
   import { fade } from "svelte/transition";
-  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "$lib/types";
-  import { t } from "$lib/stores/locale.svelte";
+  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/types.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let {
     onfiles,

@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
+import adapter from "@sveltejs/adapter-static";
 import { readFileSync } from "node:fs";
 
 const host = process.env.TAURI_DEV_HOST;
@@ -7,7 +8,11 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-  plugins: [sveltekit()],
+  // Tauri has no Node server for SSR: adapter-static with an index.html
+  // fallback builds an SPA (ssr = false lives in src/routes/+layout.ts).
+  // https://svelte.dev/docs/kit/single-page-apps
+  // https://v2.tauri.app/start/frontend/sveltekit/
+  plugins: [sveltekit({ adapter: adapter({ fallback: "index.html" }) })],
 
   // Build-time constant — see src/app.d.ts for the ambient declaration.
   // Read from package.json so the Settings → About version never drifts.

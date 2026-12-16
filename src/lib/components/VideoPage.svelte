@@ -8,9 +8,9 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import ToolShell from "./ToolShell.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { formatBytes } from "$lib/utils";
-  import { animatedNumber } from "$lib/motion";
-  import { VIDEO_EXTENSIONS, VIDEO_EXTENSIONS_RE } from "$lib/types";
+  import { formatBytes } from "#lib/utils.ts";
+  import { animatedNumber } from "#lib/motion.ts";
+  import { VIDEO_EXTENSIONS, VIDEO_EXTENSIONS_RE } from "#lib/types.ts";
   import {
     videoFiles,
     videoPreset,
@@ -67,8 +67,8 @@
     type VideoFile,
     type VideoPreset,
     type PrivacyMode,
-  } from "$lib/stores/video";
-  import { t } from "$lib/stores/locale.svelte";
+  } from "#lib/stores/video.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   const rm = $derived(prefersReducedMotion.current);
 

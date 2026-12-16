@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { Minus, Square, X, Copy } from "@lucide/svelte";
-  import { t } from "$lib/stores/locale.svelte";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let isMacOS = $state(false);
   let isMaximized = $state(false);

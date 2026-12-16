@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { activePage } from "$lib/stores/nav";
-  import DashboardPage from "$lib/components/DashboardPage.svelte";
-  import SettingsPage from "$lib/components/SettingsPage.svelte";
-  import ToolsPage from "$lib/components/ToolsPage.svelte";
-  import PrivacyPage from "$lib/components/PrivacyPage.svelte";
-  import AnalyzePage from "$lib/components/AnalyzePage.svelte";
-  import VideoPage from "$lib/components/VideoPage.svelte";
-  import PdfPage from "$lib/components/PdfPage.svelte";
+  import { activePage } from "#lib/stores/nav.ts";
+  import DashboardPage from "#lib/components/DashboardPage.svelte";
+  import SettingsPage from "#lib/components/SettingsPage.svelte";
+  import ToolsPage from "#lib/components/ToolsPage.svelte";
+  import PrivacyPage from "#lib/components/PrivacyPage.svelte";
+  import AnalyzePage from "#lib/components/AnalyzePage.svelte";
+  import VideoPage from "#lib/components/VideoPage.svelte";
+  import PdfPage from "#lib/components/PdfPage.svelte";
 </script>
 
 {#if $activePage === "dashboard"}

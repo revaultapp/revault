@@ -1,7 +1,7 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { formatBytes } from "$lib/utils";
-  import { t } from "$lib/stores/locale.svelte";
+  import { formatBytes } from "#lib/utils.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let { beforePath, afterPath, beforeSize, afterSize, onclose }: {
     beforePath: string;

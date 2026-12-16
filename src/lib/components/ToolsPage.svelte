@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Minimize2, Repeat, Maximize2 } from "@lucide/svelte";
-  import { activeTool } from "$lib/stores/nav";
-  import { t } from "$lib/stores/locale.svelte";
+  import { activeTool } from "#lib/stores/nav.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
   import SegmentedControl from "./SegmentedControl.svelte";
   import CompressPage from "./CompressPage.svelte";
   import ConvertPage from "./ConvertPage.svelte";

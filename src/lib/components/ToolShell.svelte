@@ -9,8 +9,8 @@
   import DropZone from "./DropZone.svelte";
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
-  import type { BaseFile } from "$lib/types";
-  import { t } from "$lib/stores/locale.svelte";
+  import type { BaseFile } from "#lib/types.ts";
+  import { t } from "#lib/stores/locale.svelte.ts";
 
   let thumbnails = $state<Record<string, string>>({});
   const rm = $derived(prefersReducedMotion.current);

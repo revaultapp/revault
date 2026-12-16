@@ -9,7 +9,7 @@ Core positioning: open source, local-only processing, cross-platform desktop, no
 ## Stack
 
 - Tauri v2 desktop app.
-- Frontend: Svelte 5 runes, TypeScript, SvelteKit SPA/static adapter, Vite 6.
+- Frontend: Svelte 5 runes, TypeScript, SvelteKit 3 SPA/static adapter, Vite 8. Kit config lives in the `sveltekit()` plugin call in `vite.config.js` (there is no `svelte.config.js`).
 - Backend: Rust. Business logic belongs in Rust, not TypeScript.
 - Package manager: `pnpm` only.
 - Font: Plus Jakarta Sans.
@@ -73,6 +73,7 @@ Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, 
 - `src/routes/+layout.svelte`: shell with sidebar/topbar/content.
 - `src/routes/+page.svelte`: manual page switch based on `activePage`.
 - `src/lib/components/`: page and shared UI components.
+- Import from `src/lib` with the `#lib` subpath alias (`package.json` `imports`) and the real file extension, e.g. `#lib/stores/nav.ts`, `#lib/i18n/index.ts`. SvelteKit 3 no longer provides `$lib`.
 - `src/lib/stores/`: shared state and store tests.
 - Routing is manual via `src/lib/stores/nav.ts`, not SvelteKit file routes.
 - Use Svelte 5 runes in components. Avoid legacy reactive patterns in new code.
