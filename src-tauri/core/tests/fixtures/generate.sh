@@ -68,6 +68,9 @@ open("exif_xmp_text.png", "wb").write(b[:idat] + chunk + b[idat:])
 for _, kind, data in png_chunks(b):
     if kind == b"eXIf":
         open(tmp + "/exif.tiff", "wb").write(data)
+for _, kind, data in png_chunks(open("portrait_orientation6.png", "rb").read()):
+    if kind == b"eXIf":
+        open(tmp + "/portrait_exif.tiff", "wb").write(data)
 open(tmp + "/xmp.xml", "w").write(LIGHTROOM)
 EOF
 
@@ -78,6 +81,9 @@ mv "$tmp/com.jpg" photo_gps_iptc.jpg
 cwebp -quiet -q 80 "$tmp/alpha.png" -o "$tmp/a.webp"
 webpmux -set exif "$tmp/exif.tiff" "$tmp/a.webp" -o "$tmp/b.webp"
 webpmux -set xmp "$tmp/xmp.xml" "$tmp/b.webp" -o alpha_exif_xmp.webp
+# Lossy WebP with only an EXIF chunk carrying Orientation 6 (and Make/Model).
+cwebp -quiet -q 80 "$tmp/base.png" -o "$tmp/p.webp"
+webpmux -set exif "$tmp/portrait_exif.tiff" "$tmp/p.webp" -o portrait_orientation6.webp
 
 cargo run -q -p revault-core --example make_pdf_fixture -- three_pages.pdf
 ls -l

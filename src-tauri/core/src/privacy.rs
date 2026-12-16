@@ -409,12 +409,30 @@ fn blank_xmp(buf: &mut [u8]) {
     }
 }
 
+/// Replaces the file's Exif with `tiff` (raw TIFF) through img-parts: JPEG
+/// APP1, PNG eXIf, WebP EXIF chunk + VP8X flag. Pixels and every other
+/// segment or chunk are copied as-is.
+fn with_exif(data: Vec<u8>, tiff: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+    use img_parts::ImageEXIF;
+    let mut img = img_parts::DynImage::from_bytes(data.into())?.ok_or("not a JPEG, PNG or WebP")?;
+    img.set_exif(Some(tiff.into()));
+    Ok(img.encoder().bytes().to_vec())
+}
+
+/// Big-endian TIFF with one IFD0 entry, Orientation (0x0112, SHORT, count 1).
+fn orientation_only_exif(orientation: u8) -> Vec<u8> {
+    let mut tiff = b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01".to_vec();
+    tiff.extend([0, orientation, 0, 0, 0, 0, 0, 0]); // value + padding, no next IFD
+    tiff
+}
+
 pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
     let original_size = checked_size(input)?;
     let data = fs::read(input)?;
+    let ext = ext_lowercase(input);
 
-    let stripped = match ext_lowercase(input).as_deref() {
+    let stripped = match ext.as_deref() {
         Some("jpg" | "jpeg") => strip_jpeg(data)?,
         Some("png") => {
             let mut png = img_parts::png::Png::from_bytes(data.into())?;
@@ -432,6 +450,16 @@ pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn 
         }
         Some(ext) => return Err(format!("metadata stripping not supported for .{ext}").into()),
         None => return Err("file has no extension".into()),
+    };
+    // Rotated photos must still display upright, and rotating the pixels
+    // would re-encode them: write back an Exif block holding only the
+    // Orientation. HEIF keeps its irot/imir boxes and little_exif's clear
+    // keeps Orientation, so it needs nothing here.
+    let orientation = crate::image::io::exif_orientation(input).to_exif();
+    let stripped = if orientation == 1 || matches!(ext.as_deref(), Some("heic" | "heif")) {
+        stripped
+    } else {
+        with_exif(stripped, orientation_only_exif(orientation))?
     };
 
     write_preserving_timestamps(input, output, &stripped)?;

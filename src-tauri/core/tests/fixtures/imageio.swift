@@ -38,7 +38,14 @@ write("photo_gps_iptc.jpg", .jpeg, [
     ],
 ])
 // Stored landscape 64x48; Orientation 6 = display rotated 90 degrees clockwise.
-write("portrait_orientation6.jpg", .jpeg, [kCGImagePropertyTIFFDictionary: tiff("TestCam Phone", orientation: 6)])
+// HEIC and PNG only take it from the top-level key (HEIC as an irot box too).
+let portrait: [CFString: Any] = [
+    kCGImagePropertyOrientation: 6,
+    kCGImagePropertyTIFFDictionary: tiff("TestCam Phone", orientation: 6),
+]
+write("portrait_orientation6.jpg", .jpeg, portrait)
+write("portrait_orientation6.png", .png, portrait)
+write("portrait_orientation6.heic", .heic, portrait)
 write("drone_xmp_gps.jpg", .jpeg, [kCGImagePropertyTIFFDictionary: tiff("TestCam Drone")])
 write("exif_xmp_text.png", .png, [kCGImagePropertyTIFFDictionary: tiff("TestCam One"), kCGImagePropertyGPSDictionary: gps])
 write("photo_gps.heic", .heic, [

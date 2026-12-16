@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Convert/HEIC**: Native HEIC decoding (macOS ImageIO, Windows WIC), format conversion (PNG/JPEG/WebP), auto-detect iPhone photos
 - **Resize**: Batch image resize engine with anti-upscaling warnings and default output folder; uses the same quality preset as Optimize and Convert, mapped per output format
 - **Duplicates**: Exact duplicate detection (SHA256) and Similar mode for perceptual duplicates (pHash DoubleGradient)
-- **Privacy**: Metadata stripping for JPEG, PNG, WebP and HEIC images: full strip removes Exif, XMP, IPTC, comments and text chunks; selective controls for GPS (including XMP location), device, date and author
+- **Privacy**: Metadata stripping for JPEG, PNG, WebP and HEIC images: full strip removes Exif, XMP, IPTC, comments and text chunks, writing back only the Orientation tag of rotated photos so they stay upright without re-encoding; selective controls for GPS (including XMP location), device, date and author
 - **Video Compression**: FFmpeg backend with CRF presets (Smallest/Balanced/HighQuality), MOV→MP4 remux, privacy modes (Off/Smart/GPS-only/Full), size prediction
 - **Video Trim**: Cut a video to a start/end range with fast, lossless stream-copy (ffmpeg -c copy); non-clobbering output, range validated against real media duration; the selected privacy mode is applied to trimmed output too
 - **Audio Extraction**: Extract the audio track from MP4/MOV to lossless M4A (stream copy when the source is AAC) or MP3 at 128/192/320 kbps

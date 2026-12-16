@@ -11,7 +11,8 @@ list of commands; this table says which tool wrote what.
 | File | Shape | Written by |
 |------|-------|------------|
 | `photo_gps_iptc.jpg` | 64x48, Exif (Make, GPS IFD) + XMP (`exif:GPSLatitude/Longitude`, Lightroom style elements) + IPTC (APP13) + COM | ImageIO (`imageio.swift`), XMP packet set by the inline Python, COM by `wrjpgcom` |
-| `portrait_orientation6.jpg` | stored 64x48, red block top-left, Exif Orientation 6 (shows 48x64, red top-right) | ImageIO |
+| `portrait_orientation6.{jpg,png,heic}` | stored 64x48, red block top-left, Exif Orientation 6 (shows 48x64, red top-right); the HEIC also has an `irot` box | ImageIO |
+| `portrait_orientation6.webp` | same pixels, EXIF chunk (Make, Model, Orientation 6) | `cwebp`, then `webpmux -set exif` with the PNG's `eXIf` |
 | `drone_xmp_gps.jpg` | Exif Make only, GPS only in XMP (attribute form, plus `drone-dji:*`) | ImageIO + inline Python |
 | `exif_xmp_text.png` | `eXIf` (Make, GPS) + `iTXt` XMP with `exif:GPS*` + `tEXt` Comment | ImageIO + inline Python (`tEXt`) |
 | `alpha_exif_xmp.webp` | lossy with alpha: VP8X + ALPH + VP8 + EXIF (raw TIFF) + XMP | `cwebp`, then `webpmux -set exif/xmp` |

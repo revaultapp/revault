@@ -10,6 +10,13 @@ use std::io::Cursor;
 use std::path::Path;
 
 const PORTRAIT: &str = "portrait_orientation6.jpg";
+/// The same Orientation 6 photo in every format full strip handles.
+const ROTATED: [&str; 4] = [
+    PORTRAIT,
+    "portrait_orientation6.png",
+    "portrait_orientation6.webp",
+    "portrait_orientation6.heic",
+];
 /// Fixtures that carry a location, in Exif, XMP or both.
 const GPS_FIXTURES: [&str; 5] = [
     "photo_gps_iptc.jpg",
@@ -146,13 +153,79 @@ fn full_strip_removes_all_metadata_and_keeps_pixels() {
         .all(|c| !matches!(&c.kind(), b"tEXt" | b"iTXt" | b"zTXt" | b"eXIf")));
 }
 
+fn read_exif(bytes: &[u8]) -> Result<exif::Exif, exif::Error> {
+    exif::Reader::new().read_from_container(&mut Cursor::new(bytes))
+}
+
 #[test]
-#[ignore = "bug: full strip drops Exif Orientation without rotating the pixels, so portrait photos come out sideways"]
 fn full_strip_keeps_rotated_photo_upright() {
+    use exif::Tag;
     let dir = tempfile::tempdir().unwrap();
-    let out = dir.path().join(PORTRAIT).to_string_lossy().into_owned();
-    strip_metadata(&fixture(PORTRAIT), &out).unwrap();
-    assert_eq!(open_image(&out).unwrap().to_rgba8().dimensions(), (48, 64));
+    for name in ROTATED {
+        let out = dir.path().join(name).to_string_lossy().into_owned();
+        strip_metadata(&fixture(name), &out).unwrap_or_else(|e| panic!("{name}: {e}"));
+
+        let bytes = fs::read(&out).unwrap();
+        for text in PERSONAL_TEXT {
+            assert!(!contains(&bytes, text), "{name} still contains {text:?}");
+        }
+        assert_eq!(gps_leaks(&out), Vec::<String>::new(), "{name}");
+        // Orientation is all that is written back (little_exif's HEIF clear
+        // also keeps the non-identifying resolution tags).
+        let exif = read_exif(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let orientation = exif.get_field(Tag::Orientation, exif::In::PRIMARY);
+        assert_eq!(
+            orientation.and_then(|f| f.value.get_uint(0)),
+            Some(6),
+            "{name}"
+        );
+        let allowed = [
+            Tag::Orientation,
+            Tag::XResolution,
+            Tag::YResolution,
+            Tag::ResolutionUnit,
+        ];
+        assert!(
+            exif.fields().all(|f| allowed.contains(&f.tag)),
+            "{name}: {:?}",
+            exif.fields().map(|f| f.tag).collect::<Vec<_>>()
+        );
+        if name.ends_with(".jpg") {
+            let jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes.clone().into()).unwrap();
+            use img_parts::jpeg::markers::{APP1, APP13, COM};
+            let markers: Vec<u8> = jpeg.segments().iter().map(|s| s.marker()).collect();
+            assert!(!markers.contains(&APP13) && !markers.contains(&COM));
+            assert_eq!(markers.iter().filter(|&&m| m == APP1).count(), 1);
+        }
+        if name.ends_with(".heic") {
+            // HEIF viewers rotate by the irot box (angle 3 = 270 ccw), not the Exif.
+            let irot = bytes.windows(4).position(|w| w == b"irot").unwrap();
+            assert_eq!(bytes[irot + 4], 3);
+        }
+        if decodable(name) {
+            let img = open_image(&out).unwrap().to_rgba8();
+            assert_eq!(img.dimensions(), (48, 64), "{name}");
+            assert!(is_red(&img, 0.9, 0.05), "{name}: red corner not top-right");
+        }
+    }
+}
+
+#[test]
+fn full_strip_writes_no_exif_back_for_unrotated_photos() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in GPS_FIXTURES.into_iter().filter(|n| !n.ends_with(".heic")) {
+        assert!(
+            read_exif(&fs::read(fixture(name)).unwrap()).is_ok(),
+            "{name}"
+        );
+        let out = dir.path().join(name).to_string_lossy().into_owned();
+        strip_metadata(&fixture(name), &out).unwrap();
+        let exif = read_exif(&fs::read(&out).unwrap()).err();
+        assert!(
+            matches!(exif, Some(exif::Error::NotFound(_))),
+            "{name}: {exif:?}"
+        );
+    }
 }
 
 #[test]
