@@ -71,25 +71,6 @@ impl GifOptions {
     }
 }
 
-#[cfg(test)]
-fn resolve_gif_output_path(input_path: &str, output_dir: Option<&str>) -> Result<String, String> {
-    let path = Path::new(input_path);
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("Invalid filename")?;
-    let dir = match output_dir {
-        Some(d) => crate::paths::validate_output_dir(d)?,
-        None => path.parent().ok_or("No parent directory")?.to_path_buf(),
-    };
-    let mut reserved = std::collections::HashSet::new();
-    let output = first_available_path(&dir.join(format!("{}_gif.gif", stem)), &mut reserved);
-    output
-        .to_str()
-        .map(|s| s.to_string())
-        .ok_or("Invalid path".to_string())
-}
-
 fn validate_gif_output_path(output_path: &str) -> Result<PathBuf, String> {
     let requested = Path::new(output_path);
     if requested
@@ -326,46 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_gif_output_path_default_dir() {
-        let result = resolve_gif_output_path("/tmp/clip.mp4", None).unwrap();
-        let expected = Path::new("/tmp")
-            .join("clip_gif.gif")
-            .to_string_lossy()
-            .to_string();
-        assert_eq!(result, expected);
-    }
-
-    #[test]
-    fn resolve_gif_output_path_with_output_dir() {
-        let dir = tempfile::tempdir().unwrap();
-        let dir_str = dir.path().to_str().unwrap();
-        let result = resolve_gif_output_path("/tmp/clip.mov", Some(dir_str)).unwrap();
-        let expected = std::fs::canonicalize(dir.path())
-            .unwrap()
-            .join("clip_gif.gif")
-            .to_string_lossy()
-            .to_string();
-        assert_eq!(result, expected);
-    }
-
-    #[test]
-    fn resolve_gif_output_path_does_not_clobber_existing_output() {
-        let dir = tempfile::tempdir().unwrap();
-        let existing = dir.path().join("clip_gif.gif");
-        std::fs::write(&existing, b"old").unwrap();
-
-        let result =
-            resolve_gif_output_path("/tmp/clip.mov", Some(dir.path().to_str().unwrap())).unwrap();
-        let expected = std::fs::canonicalize(dir.path())
-            .unwrap()
-            .join("clip_gif_2.gif")
-            .to_string_lossy()
-            .to_string();
-        assert_eq!(result, expected);
-        assert_eq!(std::fs::read(&existing).unwrap(), b"old");
-    }
-
-    #[test]
     fn validate_gif_output_path_rejects_non_gif_and_missing_parent() {
         let dir = tempfile::tempdir().unwrap();
         let not_gif = dir.path().join("clip.png");
@@ -402,12 +343,6 @@ mod tests {
 
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new");
         assert!(!temp.exists());
-    }
-
-    #[test]
-    fn resolve_gif_output_path_rejects_missing_dir() {
-        let err = resolve_gif_output_path("/tmp/clip.mp4", Some("/nonexistent/xyz")).unwrap_err();
-        assert!(err.contains("Invalid output dir"), "got: {}", err);
     }
 
     #[test]
