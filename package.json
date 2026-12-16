@@ -1,7 +1,7 @@
 {
   "name": "revault",
   "version": "0.1.0",
-  "description": "Ultra-lightweight desktop app for image compression, conversion, analysis, and organization. Open source, offline-first, cross-platform.",
+  "description": "Offline-first desktop app for image & video compression, privacy, and duplicate cleanup.",
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"

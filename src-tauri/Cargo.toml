@@ -14,7 +14,7 @@ rust-version = "1.94"
 [package]
 name = "revault"
 version = "0.1.0"
-description = "Image compression, conversion, analysis and organization tool"
+description = "Offline-first desktop app for image & video compression, privacy, and duplicate cleanup."
 authors = ["ReVault Contributors"]
 license.workspace = true
 edition.workspace = true

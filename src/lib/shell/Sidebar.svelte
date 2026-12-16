@@ -90,7 +90,7 @@
 
     <div class="logo-row">
       <img class="logo-icon" src="/logo-mark.png" alt="" />
-      <span class="logo-text">Revault</span>
+      <span class="logo-text">ReVault</span>
     </div>
 
     <nav class="nav" aria-label={t("sidebar.primaryNavAriaLabel")}>
