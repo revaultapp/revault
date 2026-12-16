@@ -6,9 +6,9 @@ authors = ["ReVault Contributors"]
 license = "MIT"
 edition = "2021"
 # MSRV = the highest rust-version declared across the resolved dependency tree
-# (`cargo metadata` → max, currently time-macros 1.88). CI's "Verify MSRV" step
+# (`cargo metadata` → max, currently tauri-plugin-dialog/fs 1.94). CI's "Verify MSRV" step
 # (`cargo +<ver> check`) is the enforcing gate; bump this if a dep raises its own.
-rust-version = "1.88"
+rust-version = "1.94"
 
 [lib]
 name = "revault_lib"
@@ -47,7 +47,7 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 flate2 = "1"
 tar = "0.4"
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 lopdf = "0.42"
 # pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
@@ -55,7 +55,8 @@ lopdf = "0.42"
 # (upstream issue #262); ALL Pdfium access is serialized through the
 # single-owner thread in core/pdf_render.rs instead. pdfium_7881 is the newest
 # stable binding ≤ the pinned chromium/7947 binary (the C API is additive).
-pdfium-render = { version = "0.9.3", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
+# <0.9.7: 0.9.7 segfaults in the real-render test against the pinned chromium/7947 binary.
+pdfium-render = { version = ">=0.9.3, <0.9.7", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
 
 # mozjpeg: enable SIMD (nasm_simd) on macOS/Linux; skip on Windows where nasm is unavailable
 [target.'cfg(not(target_os = "windows"))'.dependencies]
@@ -71,5 +72,5 @@ core-graphics = "0.25"
 foreign-types = "0.5"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
-tauri-plugin-process = "2.3.1"
-tauri-plugin-updater = "2.10.1"
+tauri-plugin-process = "2.4.0"
+tauri-plugin-updater = "2.14.1"
