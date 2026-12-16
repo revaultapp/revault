@@ -42,7 +42,7 @@ describe("DashboardPage integration contracts", () => {
   });
 
   it("uses locale-aware formatters for dashboard values and visible counts", () => {
-    expect(source).toContain("formatBytesLocalized(bytes, getLocale())");
+    expect(source).toContain("formatBytes(bytes, getLocale())");
     expect(source).toContain('style: "percent"');
     expect(source).toContain("maximumFractionDigits: 0");
     expect(source).toContain("formatValue={formatDashboardBytes}");

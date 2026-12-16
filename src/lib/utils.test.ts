@@ -4,7 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import {
   addUniqueByPath,
   formatBytes,
-  formatBytesLocalized,
   moveByPath,
   persisted,
   persistedWithGlobalDefault,
@@ -20,50 +19,29 @@ vi.mock("@tauri-apps/api/event", () => ({
 const mockListen = listen as ReturnType<typeof vi.fn>;
 
 describe("formatBytes", () => {
-  it("formats zero", () => {
-    expect(formatBytes(0)).toBe("0 B");
+  it("uses decimal (SI) units like Finder: 1 MB = 1,000,000 bytes", () => {
+    expect(formatBytes(500, "en")).toBe("500 B");
+    expect(formatBytes(1_500, "en")).toBe("1.5 KB");
+    expect(formatBytes(2_500_000, "en")).toBe("2.5 MB");
+    expect(formatBytes(1_048_576, "en")).toBe("1 MB");
+    expect(formatBytes(2_840_000_000, "en")).toBe("2.84 GB");
+    expect(formatBytes(1_100_000_000_000, "en")).toBe("1.1 TB");
   });
 
-  it("formats sub-KB values as bytes", () => {
-    expect(formatBytes(500)).toBe("500 B");
+  it("formats with the requested locale and drops trailing zeros", () => {
+    expect(formatBytes(2_840_000_000, "es")).toBe("2,84 GB");
+    expect(formatBytes(2_000, "de")).toBe("2 KB");
+    expect(formatBytes(500.5, "en")).toBe("501 B");
   });
 
-  it("formats KB", () => {
-    expect(formatBytes(1536)).toBe("1.5 KB");
+  it("keeps the sign for negative deltas", () => {
+    expect(formatBytes(-500, "en")).toBe("-500 B");
+    expect(formatBytes(-2_000, "en")).toBe("-2 KB");
   });
 
-  it("formats MB", () => {
-    expect(formatBytes(1024 * 1024 * 2.5)).toBe("2.5 MB");
-  });
-
-  it("formats GB", () => {
-    expect(formatBytes(1024 * 1024 * 1024 * 1.25)).toBe("1.25 GB");
-  });
-
-  it("formats negative values by prefixing the positive format", () => {
-    expect(formatBytes(-500)).toBe("-500 B");
-    expect(formatBytes(-2048)).toBe("-2.0 KB");
-  });
-
-});
-
-describe("formatBytesLocalized", () => {
-  it("uses the requested locale and compact decimal storage units", () => {
-    expect(formatBytesLocalized(2_840_000_000, "en")).toBe("2.84 GB");
-    expect(formatBytesLocalized(2_840_000_000, "es")).toBe("2,84 GB");
-    expect(formatBytesLocalized(1_024, "de")).toBe("1 KB");
-  });
-
-  it("supports bytes through terabytes without forced trailing decimals", () => {
-    expect(formatBytesLocalized(500, "en")).toBe("500 B");
-    expect(formatBytesLocalized(500.5, "en")).toBe("501 B");
-    expect(formatBytesLocalized(1_500_000, "en")).toBe("1.5 MB");
-    expect(formatBytesLocalized(1024 ** 4, "en")).toBe("1 TB");
-  });
-
-  it("returns zero bytes for zero, negative, and non-finite inputs", () => {
-    for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(formatBytesLocalized(value, "de")).toBe("0 B");
+  it("returns zero bytes for zero and non-finite inputs", () => {
+    for (const value of [0, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(formatBytes(value, "de")).toBe("0 B");
     }
   });
 });

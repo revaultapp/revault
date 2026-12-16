@@ -19,7 +19,7 @@
   import Button from "./Button.svelte";
   import { savings } from "#lib/stores/savings.ts";
   import { activePage } from "#lib/stores/nav.ts";
-  import { formatBytesLocalized } from "#lib/utils.ts";
+  import { formatBytes } from "#lib/utils.ts";
   import { animatedNumber } from "#lib/motion.ts";
   import { storage, breakdown } from "#lib/stores/storage.ts";
   import { history, monthlySeries, momDeltas, categoryShares, protectedTotal } from "#lib/stores/history.ts";
@@ -51,7 +51,7 @@
   }
 
   function formatDashboardBytes(bytes: number): string {
-    return formatBytesLocalized(bytes, getLocale());
+    return formatBytes(bytes, getLocale());
   }
 
   function formatDashboardCount(count: number): string {

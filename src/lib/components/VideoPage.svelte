@@ -295,12 +295,6 @@
     return file.compressedSize >= file.originalSize;
   }
 
-  function formatMB(bytes: number): string {
-    const mb = bytes / (1024 * 1024);
-    if (mb >= 100) return `${Math.round(mb)} MB`;
-    if (mb >= 10) return `${mb.toFixed(0)} MB`;
-    return `${mb.toFixed(1)} MB`;
-  }
 
   // ── Debounced preview trigger ───────────────────────────────────────────────
   $effect(() => {
@@ -534,8 +528,8 @@
           {:else}
             <span class="preview-muted">
               {t("video.estimateSavings", {
-                original: formatMB(preview.preview.originalSizeBytes),
-                estimated: formatMB(preview.preview.estimatedSizeBytes),
+                original: formatBytes(preview.preview.originalSizeBytes),
+                estimated: formatBytes(preview.preview.estimatedSizeBytes),
                 pct: Math.round(preview.preview.estimatedSavingsPct),
               })}
             </span>
@@ -923,7 +917,7 @@
         <span class="gif-done-name">{$gifOutputPath.split(/[\\/]/).pop()}</span>
         {#if $gifResult}
           <span class="gif-done-meta">
-            {$gifResult.duration_sec.toFixed(1)}s &middot; {$gifResult.width}×{$gifResult.height} &middot; {$gifResult.fps}fps &middot; {formatMB($gifResult.size_bytes)}
+            {$gifResult.duration_sec.toFixed(1)}s &middot; {$gifResult.width}×{$gifResult.height} &middot; {$gifResult.fps}fps &middot; {formatBytes($gifResult.size_bytes)}
           </span>
         {/if}
         <div class="gif-done-actions">
@@ -984,7 +978,7 @@
         <CircleCheck size={28} color="var(--accent)" />
         <span class="gif-done-name">{$audioResult.output_path.split(/[\\/]/).pop()}</span>
         <span class="gif-done-meta">
-          {formatMB($audioResult.output_size)}
+          {formatBytes($audioResult.output_size)}
           {#if $audioResult.was_lossless_copy}
             <span class="lossless-badge"><CircleCheck size={11} />{t("video.losslessBadge")}</span>
           {/if}

@@ -2,6 +2,7 @@ import { get, writable } from "svelte/store";
 import type { Readable, Writable } from "svelte/store";
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
+import { getLocale } from "#lib/stores/locale.svelte.ts";
 
 function persistedStore<T>(key: string, value: T): Writable<T> {
   const store = writable<T>(value);
@@ -89,22 +90,15 @@ export async function browseOutputDir(): Promise<string | null> {
 }
 
 
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  if (bytes < 0) return `-${formatBytes(-bytes)}`;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-export function formatBytesLocalized(bytes: number, locale: string): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const unitIndex = Math.max(0, Math.min(Math.floor(Math.log(bytes) / Math.log(1000)), units.length - 1));
-  const scaled = bytes / 1000 ** unitIndex;
-  const value = unitIndex > 0 && bytes === 1024 ** unitIndex ? 1 : scaled;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: unitIndex === 0 ? 0 : 2 }).format(value)} ${units[unitIndex]}`;
+// Decimal (SI) units, like Finder and GNOME Files: 1 MB = 1,000,000 bytes.
+export function formatBytes(bytes: number, locale: string = getLocale()): string {
+  if (!Number.isFinite(bytes) || bytes === 0) return "0 B";
+  if (bytes < 0) return `-${formatBytes(-bytes, locale)}`;
+  const i = Math.max(0, Math.min(Math.floor(Math.log10(bytes) / 3), BYTE_UNITS.length - 1));
+  const digits = i === 0 ? 0 : i < 3 ? 1 : 2;
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
 }
 
 export async function runWithConcurrency<T>(
