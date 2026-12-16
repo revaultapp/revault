@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { get } from "svelte/store";
-import { createSavingsStore } from "./savings";
+import { createSavingsStore, recordResult, savings } from "./savings";
+import { history } from "./history";
 
 const SAVED_KEY = "revault_saved_bytes";
 const OPS_KEY = "revault_operations_count";
@@ -116,5 +117,19 @@ describe("savings store", () => {
       const fresh = createSavingsStore();
       expect(get(fresh).totalSavedBytes).toBe(0);
     });
+  });
+});
+
+describe("recordResult", () => {
+  it("feeds the all-time totals and the monthly history", () => {
+    const before = get(savings);
+    recordResult("pdf", 2, 1000, 600, 300);
+    recordResult("img", 1, 500, 700); // grew: net saved is negative, add() ignores it
+    const after = get(savings);
+    expect(after.operationsCount - before.operationsCount).toBe(3);
+    expect(after.totalOriginalBytes - before.totalOriginalBytes).toBe(1500);
+    expect(after.totalCompressedBytes - before.totalCompressedBytes).toBe(1300);
+    expect(after.totalSavedBytes - before.totalSavedBytes).toBe(300);
+    expect(Object.values(get(history).months).some((b) => b.pdf >= 400 && b.ops >= 2)).toBe(true);
   });
 });

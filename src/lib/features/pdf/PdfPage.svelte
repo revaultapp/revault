@@ -27,8 +27,7 @@
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { history } from "#lib/shared/history.ts";
-  import { savings } from "#lib/shared/savings.ts";
+  import { recordResult, savings } from "#lib/shared/savings.ts";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import {
     files,
@@ -159,14 +158,7 @@
         return acc;
       }, 0);
       activity.add({ type: "compress", fileCount: doneCount, savedBytes });
-      history.recordSavings("pdf", originalBytes, compressedBytes);
-      // PDF Optimize is a real compression flow — it must feed the same
-      // all-time savings store the Dashboard headline KPIs and the Sidebar
-      // badge read from (history above only covers the monthly charts).
-      savings.incrementOps(doneCount);
-      savings.addOriginalBytes(originalBytes);
-      savings.addCompressedBytes(compressedBytes);
-      if (savedBytes > 0) savings.add(savedBytes);
+      recordResult("pdf", doneCount, originalBytes, compressedBytes, savedBytes);
       if ($stripMetadata) showPrivacyToast(doneCount);
     }
   }

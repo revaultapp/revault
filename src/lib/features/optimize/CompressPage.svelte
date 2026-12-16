@@ -27,9 +27,8 @@
     type CompressFile,
     type SavingsEstimate,
   } from "./compress.ts";
-  import { savings } from "#lib/shared/savings.ts";
+  import { recordResult } from "#lib/shared/savings.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { history } from "#lib/shared/history.ts";
   import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
@@ -121,11 +120,7 @@
       const doneFiles = $files.filter((f) => f.status === "done");
       const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
       const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.compressedSize ?? f.size), 0);
-      savings.incrementOps($summary.done);
-      savings.addOriginalBytes(originalBytes);
-      savings.addCompressedBytes(compressedBytes);
-      savings.add($summary.savedBytes);
-      history.recordSavings("img", originalBytes, compressedBytes);
+      recordResult("img", $summary.done, originalBytes, compressedBytes, $summary.savedBytes);
       activity.add({ type: "compress", fileCount: $summary.done, savedBytes: $summary.savedBytes });
       if (gps) {
         const n = $summary.done;

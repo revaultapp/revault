@@ -23,9 +23,8 @@
     type ConvertFile,
   } from "./convert.ts";
   import { qualityPreset, stripGps } from "./compress.ts";
-  import { savings } from "#lib/shared/savings.ts";
+  import { recordResult, savings } from "#lib/shared/savings.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { history } from "#lib/shared/history.ts";
   import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
@@ -142,13 +141,9 @@
       const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
       const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.outputSize ?? f.size), 0);
       const savedBytes = originalBytes - compressedBytes;
-      savings.incrementOps(doneFiles.length);
-      savings.addOriginalBytes(originalBytes);
-      savings.addCompressedBytes(compressedBytes);
-      if (savedBytes > 0) savings.add(savedBytes);
+      recordResult("img", doneFiles.length, originalBytes, compressedBytes);
       const heicCount = doneFiles.filter((f) => /\.(heic|heif)$/i.test(f.path)).length;
       if (heicCount > 0) savings.incrementHeic(heicCount);
-      history.recordSavings("img", originalBytes, compressedBytes);
       activity.add({ type: "convert", fileCount: doneFiles.length, savedBytes });
     }
     isConverting.set(false);
@@ -209,11 +204,7 @@
         const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
         const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.outputSize ?? f.size), 0);
         const savedBytes = originalBytes - compressedBytes;
-        savings.incrementOps(doneFiles.length);
-        savings.addOriginalBytes(originalBytes);
-        savings.addCompressedBytes(compressedBytes);
-        if (savedBytes > 0) savings.add(savedBytes);
-        history.recordSavings("img", originalBytes, compressedBytes);
+        recordResult("img", doneFiles.length, originalBytes, compressedBytes);
         activity.add({ type: "convert", fileCount: doneFiles.length, savedBytes });
       }
     } finally {

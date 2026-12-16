@@ -1,4 +1,5 @@
 import { writable } from "svelte/store";
+import { history, type SavingsKind } from "./history";
 
 const SAVED_KEY = "revault_saved_bytes";
 const OPS_KEY = "revault_operations_count";
@@ -96,3 +97,22 @@ function createSavingsStore() {
 
 export const savings = createSavingsStore();
 export { createSavingsStore };
+
+/**
+ * One finished Compress/Convert/PDF batch: all-time totals (Dashboard KPIs,
+ * Sidebar badge) plus the monthly history. `saved` defaults to the net delta;
+ * callers that clamp per file pass their own.
+ */
+export function recordResult(
+  kind: SavingsKind,
+  ops: number,
+  original: number,
+  compressed: number,
+  saved = original - compressed,
+) {
+  savings.incrementOps(ops);
+  savings.addOriginalBytes(original);
+  savings.addCompressedBytes(compressed);
+  savings.add(saved);
+  history.recordSavings(kind, original, compressed);
+}
