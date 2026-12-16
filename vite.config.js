@@ -20,6 +20,13 @@ export default defineConfig(async () => ({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
 
+  // Tauri uses Chromium (WebView2) on Windows and WebKit on macOS/Linux.
+  // Targets from the Tauri v2 Vite guide; Vite 8's default (safari16.4)
+  // would stop lowering JS syntax for older macOS WebKit.
+  build: {
+    target: process.env.TAURI_ENV_PLATFORM == "windows" ? "chrome105" : "safari13",
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors
