@@ -246,6 +246,49 @@ describe("video store", () => {
     expect(get(gifError)).toContain("gifski not found");
   });
 
+  it("exportGif cancelled path resets to idle without an error", async () => {
+    mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
+    const { gifState, gifError, exportGif } = await import("./video");
+
+    await exportGif({
+      path: "/test/video.mp4",
+      name: "video.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    });
+
+    expect(get(gifState)).toBe("idle");
+    expect(get(gifError)).toBeNull();
+  });
+
+  it("compressVideoFile tells a cancel from a failure by tag, not by text", async () => {
+    const { videoFiles, compressVideoFile } = await import("./video");
+    const file = {
+      path: "/a.mp4",
+      name: "a.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    };
+    videoFiles.set([file]);
+
+    mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
+    await compressVideoFile(file, "Balanced", null);
+    expect(get(videoFiles)[0]).toMatchObject({ status: "cancelled", error: undefined });
+
+    mockInvoke.mockRejectedValueOnce({ kind: "failed", message: "encoder cancelled the GOP" });
+    await compressVideoFile(file, "Balanced", null);
+    expect(get(videoFiles)[0]).toMatchObject({
+      status: "error",
+      error: "encoder cancelled the GOP",
+    });
+  });
+
   it("gifDownloadProgress can be updated and reset", async () => {
     const { gifDownloadProgress } = await import("./video");
 
