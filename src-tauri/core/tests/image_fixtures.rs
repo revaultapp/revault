@@ -1,0 +1,307 @@
+//! Regression tests on real-world-shaped image exports (see fixtures/README.md).
+use revault_core::image::compress::{compress_batch, OutputFormat, QualityPreset};
+use revault_core::image::io::open_image;
+use revault_core::image::resize::{resize_batch, ResizeMode};
+use revault_core::privacy::{
+    read_metadata, strip_gps_in_place, strip_metadata, strip_metadata_selective, StripOptions,
+};
+use std::fs;
+use std::io::Cursor;
+use std::path::Path;
+
+const PORTRAIT: &str = "portrait_orientation6.jpg";
+/// Fixtures that carry a location, in Exif, XMP or both.
+const GPS_FIXTURES: [&str; 5] = [
+    "photo_gps_iptc.jpg",
+    "drone_xmp_gps.jpg",
+    "exif_xmp_text.png",
+    "alpha_exif_xmp.webp",
+    "photo_gps.heic",
+];
+/// Every fake identifying string the generator writes (Exif, IPTC, COM, tEXt, XMP).
+const PERSONAL_TEXT: [&str; 4] = ["TestCam", "Test Author", "Fakeville", "Fake comment"];
+
+fn fixture(name: &str) -> String {
+    format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// HEIC decoding is native (ImageIO/WIC); only macOS runners are sure to have it.
+fn decodable(name: &str) -> bool {
+    !name.ends_with(".heic") || cfg!(target_os = "macos")
+}
+
+fn contains(haystack: &[u8], needle: &str) -> bool {
+    let needle = needle.to_ascii_lowercase();
+    haystack
+        .to_ascii_lowercase()
+        .windows(needle.len())
+        .any(|w| w == needle.as_bytes())
+}
+
+/// Exif GPS IFD tags plus any XMP / vendor GPS text or the fake coordinates.
+fn gps_leaks(path: &str) -> Vec<String> {
+    let bytes = fs::read(path).unwrap();
+    let mut leaks: Vec<String> = exif::Reader::new()
+        .read_from_container(&mut Cursor::new(&bytes))
+        .map(|e| {
+            e.fields()
+                .filter(|f| f.tag.context() == exif::Context::Gps)
+                .map(|f| format!("exif {}", f.tag))
+                .collect()
+        })
+        .unwrap_or_default();
+    for text in ["GPSLatitude", "GPSLongitude", "26.772", "40.4462", "42.498"] {
+        if contains(&bytes, text) {
+            leaks.push(format!("text {text}"));
+        }
+    }
+    leaks
+}
+
+fn magic_ext(bytes: &[u8]) -> &'static str {
+    match bytes {
+        [0xFF, 0xD8, 0xFF, ..] => "jpg",
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f', ..] => "avif",
+        _ => "unknown",
+    }
+}
+
+fn is_red(img: &image::RgbaImage, fx: f32, fy: f32) -> bool {
+    let x = (img.width() as f32 * fx) as u32;
+    let y = (img.height() as f32 * fy) as u32;
+    let p = img.get_pixel(x, y);
+    p[0] > 180 && p[1] < 90 && p[2] < 90
+}
+
+#[test]
+fn fixtures_carry_the_metadata_the_tests_rely_on() {
+    let lightroom = gps_leaks(&fixture("photo_gps_iptc.jpg"));
+    assert!(
+        lightroom.iter().any(|l| l.starts_with("exif")),
+        "{lightroom:?}"
+    );
+    assert!(
+        lightroom.iter().any(|l| l.starts_with("text")),
+        "{lightroom:?}"
+    );
+    let drone = gps_leaks(&fixture("drone_xmp_gps.jpg"));
+    assert!(drone.iter().all(|l| l.starts_with("text")) && !drone.is_empty());
+    for name in GPS_FIXTURES {
+        assert!(!gps_leaks(&fixture(name)).is_empty(), "{name} has no GPS");
+    }
+}
+
+#[test]
+fn full_strip_removes_all_metadata_and_keeps_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in GPS_FIXTURES {
+        let out = dir.path().join(name).to_string_lossy().into_owned();
+        strip_metadata(&fixture(name), &out).unwrap_or_else(|e| panic!("{name}: {e}"));
+
+        assert_eq!(gps_leaks(&out), Vec::<String>::new(), "{name}");
+        let bytes = fs::read(&out).unwrap();
+        for text in PERSONAL_TEXT {
+            assert!(!contains(&bytes, text), "{name} still contains {text:?}");
+        }
+        if name.ends_with(".jpg") {
+            let jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes.clone().into()).unwrap();
+            use img_parts::jpeg::markers::{APP1, APP13, COM};
+            assert!(jpeg
+                .segments()
+                .iter()
+                .all(|s| ![APP1, APP13, COM].contains(&s.marker())));
+        }
+        if decodable(name) {
+            let (before, after) = (
+                open_image(&fixture(name)).unwrap(),
+                open_image(&out).unwrap(),
+            );
+            assert_eq!(
+                (before.width(), before.height()),
+                (after.width(), after.height()),
+                "{name}"
+            );
+            assert_eq!(before.color().has_alpha(), after.color().has_alpha());
+        }
+    }
+
+    let webp = img_parts::webp::WebP::from_bytes(
+        fs::read(dir.path().join("alpha_exif_xmp.webp"))
+            .unwrap()
+            .into(),
+    )
+    .unwrap();
+    assert!(webp.chunks().iter().any(|c| &c.id() == b"ALPH"));
+    let png = img_parts::png::Png::from_bytes(
+        fs::read(dir.path().join("exif_xmp_text.png"))
+            .unwrap()
+            .into(),
+    )
+    .unwrap();
+    assert!(png
+        .chunks()
+        .iter()
+        .all(|c| !matches!(&c.kind(), b"tEXt" | b"iTXt" | b"zTXt" | b"eXIf")));
+}
+
+#[test]
+#[ignore = "bug: full strip drops Exif Orientation without rotating the pixels, so portrait photos come out sideways"]
+fn full_strip_keeps_rotated_photo_upright() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join(PORTRAIT).to_string_lossy().into_owned();
+    strip_metadata(&fixture(PORTRAIT), &out).unwrap();
+    assert_eq!(open_image(&out).unwrap().to_rgba8().dimensions(), (48, 64));
+}
+
+#[test]
+#[ignore = "bug: PNG and WebP selective GPS strip, see the fix(privacy) commits"]
+fn selective_gps_strip_removes_exif_and_xmp_gps_but_keeps_make() {
+    let dir = tempfile::tempdir().unwrap();
+    let opts = StripOptions {
+        gps: true,
+        device: false,
+        datetime: false,
+        author: false,
+    };
+    for name in GPS_FIXTURES {
+        let out = dir.path().join(name).to_string_lossy().into_owned();
+        strip_metadata_selective(&fixture(name), &out, opts)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(gps_leaks(&out), Vec::<String>::new(), "{name}");
+        let device = read_metadata(&out).unwrap().device.unwrap_or_default();
+        assert!(
+            device.contains("TestCam"),
+            "{name} lost its Make: {device:?}"
+        );
+
+        // Same-format compress falls back to copying the original, then strips in place.
+        let copy = dir.path().join(format!("copy_{name}"));
+        fs::copy(fixture(name), &copy).unwrap();
+        let copy = copy.to_string_lossy();
+        strip_gps_in_place(&copy).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(gps_leaks(&copy), Vec::<String>::new(), "in place {name}");
+    }
+}
+
+#[test]
+fn read_metadata_reports_xmp_only_gps() {
+    let gps = read_metadata(&fixture("drone_xmp_gps.jpg"))
+        .unwrap()
+        .gps
+        .expect("XMP GPS not reported");
+    assert!((gps.latitude - 40.4462).abs() < 1e-4, "{}", gps.latitude);
+    assert!((gps.longitude + 3.7083).abs() < 1e-4, "{}", gps.longitude);
+}
+
+#[test]
+fn compress_with_strip_gps_leaves_no_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let out_dir = dir.path().to_str().unwrap();
+    let paths: Vec<String> = GPS_FIXTURES
+        .into_iter()
+        .filter(|n| decodable(n))
+        .map(fixture)
+        .collect();
+    let results = compress_batch(
+        &paths,
+        QualityPreset::Balanced,
+        None,
+        Some(out_dir),
+        "_c",
+        true,
+    );
+    for r in results {
+        assert_eq!(r.error, None, "{}", r.input_path);
+        assert_eq!(
+            gps_leaks(&r.output_path),
+            Vec::<String>::new(),
+            "{}",
+            r.input_path
+        );
+        let ext = Path::new(&r.output_path).extension().unwrap();
+        assert_eq!(ext, magic_ext(&fs::read(&r.output_path).unwrap()));
+    }
+}
+
+#[test]
+fn rotated_phone_photo_comes_out_upright() {
+    let dir = tempfile::tempdir().unwrap();
+    let out_dir = dir.path().to_str().unwrap();
+    let input = vec![fixture(PORTRAIT)];
+    let mut outputs: Vec<(String, (u32, u32))> = [None, Some(OutputFormat::Png)]
+        .into_iter()
+        .map(|fmt| {
+            let r = compress_batch(
+                &input,
+                QualityPreset::Balanced,
+                fmt,
+                Some(out_dir),
+                "_c",
+                false,
+            )
+            .remove(0);
+            assert_eq!(r.error, None);
+            (r.output_path, (48, 64))
+        })
+        .collect();
+    let r = resize_batch(
+        &input,
+        32,
+        32,
+        ResizeMode::Fit,
+        None,
+        Some(out_dir),
+        false,
+        None,
+    )
+    .remove(0);
+    assert_eq!(r.error, None);
+    outputs.push((r.output_path, (24, 32)));
+
+    for (path, size) in outputs {
+        let img = open_image(&path).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), size, "{path}");
+        // The red block is stored top-left; Orientation 6 shows it top-right.
+        assert!(is_red(&img, 0.9, 0.05), "{path}: red corner not top-right");
+        assert!(!is_red(&img, 0.1, 0.05), "{path}: red at top-left");
+    }
+}
+
+#[test]
+fn resize_output_extension_matches_encoded_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths: Vec<String> = GPS_FIXTURES
+        .into_iter()
+        .chain([PORTRAIT])
+        .filter(|n| decodable(n))
+        .map(fixture)
+        .collect();
+    let results = resize_batch(
+        &paths,
+        32,
+        32,
+        ResizeMode::Fit,
+        Some(QualityPreset::Balanced),
+        Some(dir.path().to_str().unwrap()),
+        true,
+        None,
+    );
+    for r in results {
+        assert_eq!(r.error, None, "{}", r.input_path);
+        let ext = Path::new(&r.output_path).extension().unwrap();
+        assert_eq!(
+            ext,
+            magic_ext(&fs::read(&r.output_path).unwrap()),
+            "{}",
+            r.input_path
+        );
+        assert_eq!(
+            gps_leaks(&r.output_path),
+            Vec::<String>::new(),
+            "{}",
+            r.input_path
+        );
+    }
+}
