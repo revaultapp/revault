@@ -1,13 +1,11 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { browseOutputDir, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "./ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { formatBytes, browseOutputDir } from "#lib/utils.ts";
+  import { formatBytes } from "#lib/utils.ts";
   import { animatedNumber } from "#lib/motion.ts";
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import {

@@ -22,7 +22,7 @@
     AudioLines,
   } from "@lucide/svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { open } from "#lib/ipc/index.ts";
   import ToolShell from "./ToolShell.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
   import { formatBytes } from "#lib/utils.ts";

@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWebview, invoke, open } from "#lib/ipc/index.ts";
   import { onMount } from "svelte";
   import { slide, scale } from "svelte/transition";
   import { flip } from "svelte/animate";

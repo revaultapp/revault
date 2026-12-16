@@ -1,6 +1,5 @@
 import { writable, derived } from "svelte/store";
-import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke, open } from "#lib/ipc/index.ts";
 import { history } from "./history";
 
 export interface ImageInfo {

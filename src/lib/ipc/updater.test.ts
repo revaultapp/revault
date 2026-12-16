@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createTauriUpdateAdapter, type NativeUpdate } from "./tauriUpdateAdapter";
+import { createTauriUpdateAdapter, type NativeUpdate } from "./updater";
 
 describe("Tauri update adapter", () => {
   it("maps metadata and accumulates chunk progress", async () => {

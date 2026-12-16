@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { getCurrentWindow } from "#lib/ipc/index.ts";
   import { Minus, Square, X, Copy } from "@lucide/svelte";
   import { t } from "#lib/stores/locale.svelte.ts";
 

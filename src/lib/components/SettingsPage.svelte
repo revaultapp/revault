@@ -12,7 +12,8 @@
   } from "#lib/stores/settings.ts";
   import type { QualityPreset } from "#lib/stores/compress.ts";
   import type { VideoPreset, PrivacyMode } from "#lib/stores/video.ts";
-  import { browseOutputDir, formatBytes } from "#lib/utils.ts";
+  import { formatBytes } from "#lib/utils.ts";
+  import { browseOutputDir } from "#lib/ipc/index.ts";
   import { getLocale, setLocale, t } from "#lib/stores/locale.svelte.ts";
   import { updates } from "#lib/stores/updates.ts";
   import type { Locale } from "#lib/i18n/index.ts";

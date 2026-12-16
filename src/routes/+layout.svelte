@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { isTauri } from "@tauri-apps/api/core";
+  import { isTauri } from "#lib/ipc/index.ts";
   import "@fontsource-variable/plus-jakarta-sans";
   import "../app.css";
   import { updates } from "#lib/stores/updates.ts";
@@ -9,7 +9,7 @@
   import UpdateDialog from "#lib/components/UpdateDialog.svelte";
   import WindowControls from "#lib/components/WindowControls.svelte";
   import { scheduleStartupUpdateCheck } from "#lib/components/startUpdateCheck.ts";
-  import { tauriUpdateAdapter } from "#lib/components/tauriUpdateAdapter.ts";
+  import { tauriUpdateAdapter } from "#lib/ipc/updater.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
 
   let { children } = $props();

@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, AlertTriangle, X } from "@lucide/svelte";
   import ToolShell from "./ToolShell.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
-  import { browseOutputDir, formatBytes } from "#lib/utils.ts";
+  import { formatBytes } from "#lib/utils.ts";
   import { stripGps, qualityPreset } from "#lib/stores/compress.ts";
   import { IMAGE_EXTENSIONS } from "#lib/types.ts";
   import { t } from "#lib/stores/locale.svelte.ts";

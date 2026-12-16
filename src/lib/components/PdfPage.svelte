@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { invoke } from "@tauri-apps/api/core";
+  import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
   import {
     CircleCheck,
     CircleAlert,
@@ -26,7 +25,7 @@
   import DropZone from "./DropZone.svelte";
   import Button from "./Button.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { browseOutputDir, formatBytes, runWithConcurrency } from "#lib/utils.ts";
+  import { formatBytes, runWithConcurrency } from "#lib/utils.ts";
   import { activity } from "#lib/stores/activity.ts";
   import { history } from "#lib/stores/history.ts";
   import { savings } from "#lib/stores/savings.ts";

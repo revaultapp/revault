@@ -1,6 +1,6 @@
 import { writable, get } from "svelte/store";
-import { invoke } from "@tauri-apps/api/core";
-import { oneOf, persisted, withListener } from "#lib/utils.ts";
+import { invoke, withListener } from "#lib/ipc/index.ts";
+import { oneOf, persisted } from "#lib/utils.ts";
 
 export interface DuplicateFile {
   path: string;

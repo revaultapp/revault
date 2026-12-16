@@ -1,5 +1,5 @@
 import { writable, derived, get } from "svelte/store";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, withListener } from "#lib/ipc/index.ts";
 import { activity } from "./activity";
 import { savings } from "./savings";
 import type { BaseFile } from "#lib/types.ts";
@@ -11,7 +11,6 @@ import {
   oneOf,
   persisted,
   removeByPath,
-  withListener,
 } from "#lib/utils.ts";
 import { defaultOutputDir } from "./settings";
 

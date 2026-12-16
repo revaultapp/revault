@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { convertFileSrc } from "@tauri-apps/api/core";
+  import { convertFileSrc } from "#lib/ipc/index.ts";
   import { formatBytes } from "#lib/utils.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
 

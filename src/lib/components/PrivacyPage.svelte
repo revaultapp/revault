@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
   import type { LucideIcon } from "@lucide/svelte";
   import {
     CircleCheck,
@@ -17,7 +16,7 @@
   import ToolShell from "./ToolShell.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { runWithConcurrency, browseOutputDir } from "#lib/utils.ts";
+  import { runWithConcurrency } from "#lib/utils.ts";
   import { activity } from "#lib/stores/activity.ts";
   import { history } from "#lib/stores/history.ts";
   import {

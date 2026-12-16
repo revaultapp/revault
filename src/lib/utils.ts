@@ -1,7 +1,5 @@
 import { get, writable } from "svelte/store";
 import type { Readable, Writable } from "svelte/store";
-import { open } from "@tauri-apps/plugin-dialog";
-import { listen } from "@tauri-apps/api/event";
 import { getLocale } from "#lib/stores/locale.svelte.ts";
 
 function persistedStore<T>(key: string, value: T): Writable<T> {
@@ -86,11 +84,6 @@ export function persistedWithGlobalDefault<T>(
   return store;
 }
 
-export async function browseOutputDir(): Promise<string | null> {
-  const dir = await open({ directory: true, multiple: false });
-  return typeof dir === "string" ? dir : null;
-}
-
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 // Decimal (SI) units, like Finder and GNOME Files: 1 MB = 1,000,000 bytes.
@@ -153,24 +146,4 @@ export function moveByPath<T extends { path: string }>(
   const next = [...curr];
   [next[idx], next[target]] = [next[target], next[idx]];
   return next;
-}
-
-/**
- * Runs `work` with a Tauri event listener attached, guaranteeing the listener
- * is removed on every exit path — including a rejection from `listen()`
- * itself. Replaces the listen-before-try pattern that could leave stores
- * stuck in a busy state if listen() rejected outside the caller's try/catch.
- */
-export async function withListener<T, P>(
-  event: string,
-  onEvent: (payload: P) => void,
-  work: () => Promise<T>,
-): Promise<T> {
-  let unlisten: (() => void) | null = null;
-  try {
-    unlisten = await listen<P>(event, (e) => onEvent(e.payload));
-    return await work();
-  } finally {
-    unlisten?.();
-  }
 }

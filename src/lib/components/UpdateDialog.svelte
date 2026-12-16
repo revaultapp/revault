@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowDownToLine, Clock3, RefreshCw, RotateCcw } from "@lucide/svelte";
-  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { openUrl } from "#lib/ipc/index.ts";
   import { formatBytes } from "#lib/utils.ts";
   import { t } from "#lib/stores/locale.svelte.ts";
   import { updates } from "#lib/stores/updates.ts";
