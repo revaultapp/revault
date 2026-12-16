@@ -450,7 +450,10 @@ describe("video store", () => {
   });
 
   it("compressVideoFile reports a missing input with the localized message", async () => {
-    mockInvoke.mockRejectedValueOnce(new Error("No such file or directory (os error 2)"));
+    mockInvoke.mockRejectedValueOnce({
+      kind: "failed",
+      message: "Cannot read input file '/gone.mp4': No such file or directory (os error 2)",
+    });
     const { videoFiles, compressVideoFile } = await import("./video");
     const file = {
       path: "/gone.mp4",
@@ -580,7 +583,7 @@ describe("video store", () => {
   });
 
   it("extractAudioFile cancelled path resets to idle", async () => {
-    mockInvoke.mockRejectedValueOnce(new Error("extraction cancelled"));
+    mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
     const { audioState, audioError, audioProgress, extractAudioFile } = await import("./video");
 
     const file = {

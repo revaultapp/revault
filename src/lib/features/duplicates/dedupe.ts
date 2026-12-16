@@ -1,5 +1,5 @@
 import { writable, get } from "svelte/store";
-import { invoke, withListener } from "#lib/ipc/index.ts";
+import { errorMessage, invoke, withListener } from "#lib/ipc/index.ts";
 import { oneOf, persisted } from "#lib/shared/utils.ts";
 
 export interface DuplicateFile {
@@ -81,7 +81,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     scanComplete.set(true);
   } catch (err) {
     if (requestId !== scanRequestId) return;
-    scanError.set(String(err));
+    scanError.set(errorMessage(err));
   } finally {
     if (requestId === scanRequestId) {
       isScanning.set(false);
@@ -98,7 +98,7 @@ export async function cancelScan() {
   try {
     await invoke("cancel_dedupe_scan");
   } catch (err) {
-    scanError.set(String(err));
+    scanError.set(errorMessage(err));
   }
 }
 

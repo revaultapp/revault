@@ -1,5 +1,5 @@
 import { writable, derived, get } from "svelte/store";
-import { invoke, withListener } from "#lib/ipc/index.ts";
+import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { savings } from "#lib/shared/savings.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
@@ -145,7 +145,7 @@ export async function mergePdfs(outDir: string | null) {
       pageCount: result.page_count,
     });
   } catch (e) {
-    mergeError.set(String(e));
+    mergeError.set(errorMessage(e));
   } finally {
     isMerging.set(false);
   }
@@ -217,7 +217,7 @@ export async function imagesToPdf(outDir: string | null) {
       pageCount: result.page_count,
     });
   } catch (e) {
-    imagesError.set(String(e));
+    imagesError.set(errorMessage(e));
   } finally {
     isBuildingPdf.set(false);
   }
@@ -270,7 +270,7 @@ export async function splitPdf(
     });
     splitResults.set(paths);
   } catch (e) {
-    splitError.set(String(e));
+    splitError.set(errorMessage(e));
   } finally {
     isSplitting.set(false);
   }
@@ -348,11 +348,10 @@ export async function pdfToImages(
     activity.add({ type: "convert", fileCount: paths.length, savedBytes: 0 });
     savings.incrementOps(1);
   } catch (e) {
-    const msg = String(e);
-    if (msg.includes("cancelled")) {
+    if (isCancelled(e)) {
       p2iProgress.set(null);
     } else {
-      p2iError.set(msg);
+      p2iError.set(errorMessage(e));
     }
   } finally {
     isRasterizing.set(false);
@@ -400,7 +399,9 @@ export async function processPdfs(
       }),
     );
   } catch (e) {
-    files.update((curr) => curr.map((f) => ({ ...f, status: "error" as const, error: String(e) })));
+    files.update((curr) =>
+      curr.map((f) => ({ ...f, status: "error" as const, error: errorMessage(e) })),
+    );
   } finally {
     isProcessing.set(false);
   }

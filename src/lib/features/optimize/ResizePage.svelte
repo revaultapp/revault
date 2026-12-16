@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, AlertTriangle, X } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
@@ -144,7 +144,7 @@
     } catch (err) {
       files.update((all) =>
         all.map((f) =>
-          f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f,
+          f.status === "pending" ? { ...f, status: "error" as const, error: errorMessage(err) } : f,
         ),
       );
     } finally {

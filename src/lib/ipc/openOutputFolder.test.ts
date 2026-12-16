@@ -10,7 +10,7 @@ describe("Open output folder", () => {
     for (const page of ["optimize/CompressPage", "pdf/OptimizePanel"]) {
       const source = read(`src/lib/features/${page}.svelte`);
       expect(source).not.toMatch(/\bopenPath\(/);
-      expect(source).toMatch(/revealError = String\(e\)/);
+      expect(source).toMatch(/revealError = errorMessage\(e\)/);
     }
   });
 });

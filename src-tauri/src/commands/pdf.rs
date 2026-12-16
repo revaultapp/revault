@@ -1,5 +1,6 @@
 use revault_core::cancel::CancelSlot;
 use revault_core::pdf;
+use revault_core::Error;
 use std::path::PathBuf;
 use tauri::path::BaseDirectory;
 use tauri::{Emitter, Manager};
@@ -7,10 +8,11 @@ use tauri::{Emitter, Manager};
 static PDF_RENDER_CANCEL: CancelSlot = CancelSlot::new();
 
 #[tauri::command]
-pub async fn reveal_pdf_output(path: String) -> Result<(), String> {
+pub async fn reveal_pdf_output(path: String) -> Result<(), Error> {
     tauri::async_runtime::spawn_blocking(move || revault_core::tools::reveal_in_file_manager(&path))
         .await
         .map_err(|e| e.to_string())?
+        .map_err(Error::from)
 }
 
 #[tauri::command]
@@ -20,9 +22,9 @@ pub async fn process_pdfs(
     strip_metadata: bool,
     compress_streams: bool,
     compress_images: bool,
-) -> Result<Vec<pdf::optimize::PdfResult>, String> {
+) -> Result<Vec<pdf::optimize::PdfResult>, Error> {
     tauri::async_runtime::spawn_blocking(move || {
-        Ok(pdf::optimize::process_batch(
+        pdf::optimize::process_batch(
             &paths,
             output_dir.as_deref(),
             pdf::optimize::PdfOptions {
@@ -30,22 +32,23 @@ pub async fn process_pdfs(
                 compress_streams,
                 compress_images,
             },
-        ))
+        )
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string().into())
 }
 
 #[tauri::command]
 pub async fn merge_pdfs(
     paths: Vec<String>,
     output_dir: Option<String>,
-) -> Result<pdf::merge_split::MergeResult, String> {
+) -> Result<pdf::merge_split::MergeResult, Error> {
     tauri::async_runtime::spawn_blocking(move || {
         pdf::merge_split::merge_pdfs(&paths, output_dir.as_deref()).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
+    .map_err(Error::from)
 }
 
 #[tauri::command]
@@ -54,18 +57,18 @@ pub async fn images_to_pdf(
     output_dir: Option<String>,
     page_size: String,
     margin: String,
-) -> Result<pdf::from_images::ImagesToPdfResult, String> {
+) -> Result<pdf::from_images::ImagesToPdfResult, Error> {
     let page_size = match page_size.as_str() {
         "fit" => pdf::from_images::PageSize::Fit,
         "a4" => pdf::from_images::PageSize::A4,
         "letter" => pdf::from_images::PageSize::Letter,
-        other => return Err(format!("unknown page size: {other}")),
+        other => return Err(format!("unknown page size: {other}").into()),
     };
     let margin = match margin.as_str() {
         "none" => pdf::from_images::PageMargin::None,
         "small" => pdf::from_images::PageMargin::Small,
         "big" => pdf::from_images::PageMargin::Big,
-        other => return Err(format!("unknown margin: {other}")),
+        other => return Err(format!("unknown margin: {other}").into()),
     };
     tauri::async_runtime::spawn_blocking(move || {
         pdf::from_images::images_to_pdf(
@@ -77,6 +80,7 @@ pub async fn images_to_pdf(
     })
     .await
     .map_err(|e| e.to_string())?
+    .map_err(Error::from)
 }
 
 // IPC boundary: each param is deserialized by name from the JS invoke call,
@@ -92,19 +96,19 @@ pub async fn pdf_to_images(
     dpi: u32,
     format: String,
     output_dir: Option<String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Error> {
     let pages = match pages_mode.as_str() {
         "all" => pdf::render::PageSelection::All,
         "range" => pdf::render::PageSelection::Range {
             start: start.ok_or("start is required for range mode")?,
             end: end.ok_or("end is required for range mode")?,
         },
-        other => return Err(format!("unknown pages mode: {other}")),
+        other => return Err(format!("unknown pages mode: {other}").into()),
     };
     let format = match format.as_str() {
         "jpg" => pdf::render::RasterFormat::Jpg,
         "png" => pdf::render::RasterFormat::Png,
-        other => return Err(format!("unknown image format: {other}")),
+        other => return Err(format!("unknown image format: {other}").into()),
     };
     // Bundled dylib directory. In debug builds only, REVAULT_PDFIUM_PATH (the
     // library FILE) overrides it for dev without a full bundle — gated behind
@@ -148,8 +152,8 @@ pub async fn pdf_to_images(
 }
 
 #[tauri::command]
-pub async fn cancel_pdf_to_images() -> Result<(), String> {
-    PDF_RENDER_CANCEL.cancel()
+pub async fn cancel_pdf_to_images() -> Result<(), Error> {
+    Ok(PDF_RENDER_CANCEL.cancel()?)
 }
 
 #[tauri::command]
@@ -159,14 +163,14 @@ pub async fn split_pdf(
     start: Option<u32>,
     end: Option<u32>,
     output_dir: Option<String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Error> {
     let split_mode = match mode.as_str() {
         "each" => pdf::merge_split::SplitMode::EachPage,
         "range" => pdf::merge_split::SplitMode::Range {
             start: start.ok_or("start is required for range mode")?,
             end: end.ok_or("end is required for range mode")?,
         },
-        other => return Err(format!("unknown split mode: {other}")),
+        other => return Err(format!("unknown split mode: {other}").into()),
     };
     tauri::async_runtime::spawn_blocking(move || {
         pdf::merge_split::split_pdf(&input, split_mode, output_dir.as_deref())
@@ -174,4 +178,5 @@ pub async fn split_pdf(
     })
     .await
     .map_err(|e| e.to_string())?
+    .map_err(Error::from)
 }

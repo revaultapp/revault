@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
@@ -132,7 +132,7 @@
     } catch (err) {
       files.update((all) =>
         all.map((f) =>
-          f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f,
+          f.status === "pending" ? { ...f, status: "error" as const, error: errorMessage(err) } : f,
         ),
       );
     }
@@ -193,7 +193,9 @@
           } catch (err) {
             files.update((all) =>
               all.map((f) =>
-                f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f,
+                f.path === file.path
+                  ? { ...f, status: "error" as const, error: errorMessage(err) }
+                  : f,
               ),
             );
           }

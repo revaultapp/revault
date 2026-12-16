@@ -1,4 +1,5 @@
 use revault_core::image::compress;
+use revault_core::Error;
 
 #[tauri::command]
 pub async fn compress_images(
@@ -8,7 +9,7 @@ pub async fn compress_images(
     format: Option<compress::OutputFormat>,
     output_dir: Option<String>,
     strip_gps: Option<bool>,
-) -> Result<Vec<compress::CompressionResult>, String> {
+) -> Result<Vec<compress::CompressionResult>, Error> {
     let results = tauri::async_runtime::spawn_blocking(move || {
         compress::compress_batch(
             &paths,
@@ -36,11 +37,12 @@ pub async fn preview_compress(
     all_paths: Vec<String>,
     quality_preset: Option<compress::QualityPreset>,
     format: Option<compress::OutputFormat>,
-) -> Result<compress::PreviewResponse, String> {
+) -> Result<compress::PreviewResponse, Error> {
     let preset = quality_preset.unwrap_or(compress::QualityPreset::Balanced);
     tauri::async_runtime::spawn_blocking(move || {
         compress::preview_batch(&all_paths, preset, format)
     })
     .await
     .map_err(|e| e.to_string())?
+    .map_err(Error::from)
 }

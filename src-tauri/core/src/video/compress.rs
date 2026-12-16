@@ -17,7 +17,8 @@ pub struct VideoCompressionResult {
     pub output_path: String,
     pub original_size: u64,
     pub compressed_size: u64,
-    pub error: Option<String>,
+    /// The encode came out larger, so the original was copied instead.
+    pub kept_original: bool,
 }
 
 pub fn build_scale_filter(max_height: Option<u32>) -> Option<String> {
@@ -35,7 +36,7 @@ pub fn compress_video(
     privacy: PrivacyMode,
     cancelled: Arc<AtomicBool>,
     progress_cb: impl Fn(VideoProgress) + Send,
-) -> Result<VideoCompressionResult, String> {
+) -> Result<VideoCompressionResult, crate::Error> {
     crate::paths::validate_input_path(input_path, false)?;
     let output_path = resolve_video_output_path(input_path, output_dir, "_compressed", true)?;
     let output_file = PathBuf::from(&output_path);
@@ -62,7 +63,7 @@ pub fn compress_video(
     };
 
     if cancelled.load(Ordering::SeqCst) {
-        return Err("cancelled".to_string());
+        return Err(crate::Error::Cancelled);
     }
 
     let ffmpeg_bin = get_ffmpeg_path();
@@ -174,7 +175,7 @@ pub fn compress_video(
             output_path,
             original_size,
             compressed_size: original_size,
-            error: Some("Output was larger — original copied".to_string()),
+            kept_original: true,
         });
     }
 
@@ -185,7 +186,7 @@ pub fn compress_video(
         output_path,
         original_size,
         compressed_size,
-        error: None,
+        kept_original: false,
     })
 }
 

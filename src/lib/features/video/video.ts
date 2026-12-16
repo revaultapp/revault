@@ -1,6 +1,6 @@
 import { writable, derived, get } from "svelte/store";
 import type { Readable } from "svelte/store";
-import { invoke, withListener } from "#lib/ipc/index.ts";
+import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { savings } from "#lib/shared/savings.ts";
 import { history } from "#lib/shared/history.ts";
@@ -111,7 +111,8 @@ export interface VideoCompressionResult {
   output_path: string;
   original_size: number;
   compressed_size: number;
-  error: string | null;
+  /** The encode came out larger, so the original was copied instead. */
+  kept_original: boolean;
 }
 
 // ── Stores ─────────────────────────────────────────────────────────────────────
@@ -280,49 +281,44 @@ export async function compressVideoFile(
         }),
     );
 
-    const isWarning = result.error?.includes("Output was larger") ?? false;
-    const succeeded = !result.error || isWarning;
-
     videoFiles.update((all) =>
       all.map((f) =>
         f.path === result.input_path
           ? {
               ...f,
-              status: (result.error && !isWarning ? "error" : "done") as VideoFileStatus,
+              status: "done" as const,
               compressedSize: result.compressed_size,
               outputPath: result.output_path,
               originalSize: result.original_size,
-              error: isWarning ? undefined : (result.error ?? undefined),
-              progress: succeeded ? 100 : f.progress,
+              error: undefined,
+              progress: 100,
             }
           : f,
       ),
     );
 
-    if (succeeded) {
-      const savedBytes = result.original_size - result.compressed_size;
-      activity.add({ type: "video", fileCount: 1, savedBytes: Math.max(0, savedBytes) });
-      if (savedBytes > 0) {
-        savings.add(savedBytes);
-        savings.incrementOps(1);
-        savings.addOriginalBytes(result.original_size);
-        savings.addCompressedBytes(result.compressed_size);
-      }
-      history.recordSavings("vid", result.original_size, result.compressed_size);
+    const savedBytes = result.original_size - result.compressed_size;
+    activity.add({ type: "video", fileCount: 1, savedBytes: Math.max(0, savedBytes) });
+    if (savedBytes > 0) {
+      savings.add(savedBytes);
+      savings.incrementOps(1);
+      savings.addOriginalBytes(result.original_size);
+      savings.addCompressedBytes(result.compressed_size);
     }
+    history.recordSavings("vid", result.original_size, result.compressed_size);
   } catch (err) {
-    let msg = String(err);
+    const cancelled = isCancelled(err);
+    let msg = errorMessage(err);
     if (msg.includes("os error 2") || msg.includes("No such file")) {
       msg = t("video.fileNotFound", { path: file.path });
     }
-    const isCancelled = msg.includes("cancelled");
     videoFiles.update((all) =>
       all.map((f) =>
         f.path === file.path
           ? {
               ...f,
-              status: isCancelled ? ("cancelled" as const) : ("error" as const),
-              error: isCancelled ? undefined : msg,
+              status: cancelled ? ("cancelled" as const) : ("error" as const),
+              error: cancelled ? undefined : msg,
             }
           : f,
       ),
@@ -505,14 +501,13 @@ export async function exportGif(file: VideoFile): Promise<void> {
     activity.add({ type: "gif", fileCount: 1, savedBytes: 0 });
     savings.incrementOps(1);
   } catch (e) {
-    const msg = String(e);
-    if (msg.includes("cancelled")) {
+    if (isCancelled(e)) {
       gifState.set("idle");
       gifProgress.set(0);
       gifPhase.set("idle");
     } else {
       gifState.set("error");
-      gifError.set(msg);
+      gifError.set(errorMessage(e));
     }
   }
 }
@@ -580,7 +575,7 @@ export async function trimVideoFile(file: VideoFile): Promise<void> {
     // No cancelled-branch: trim has no cancel command (lossless stream copy
     // is near-instant), so any rejection here is a genuine error.
     trimState.set("error");
-    trimError.set(String(e));
+    trimError.set(errorMessage(e));
   }
 }
 
@@ -647,13 +642,12 @@ export async function extractAudioFile(file: VideoFile): Promise<void> {
     activity.add({ type: "video", fileCount: 1, savedBytes: 0 });
     savings.incrementOps(1);
   } catch (e) {
-    const msg = String(e);
-    if (msg.includes("cancelled")) {
+    if (isCancelled(e)) {
       audioState.set("idle");
       audioProgress.set(0);
     } else {
       audioState.set("error");
-      audioError.set(msg);
+      audioError.set(errorMessage(e));
     }
   }
 }
@@ -742,7 +736,7 @@ export function computeVideoPreview(path: string): Promise<void> {
     } catch (err) {
       if (inflightKeys.get(path) !== cacheKey) return;
 
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
 
       videoPreviews.update((m) => {
         const next = new Map(m);

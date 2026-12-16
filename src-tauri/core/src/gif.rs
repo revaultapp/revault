@@ -155,7 +155,7 @@ pub fn export_gif(
     opts: GifOptions,
     cancelled: Arc<AtomicBool>,
     progress_cb: impl Fn(GifProgress) + Send,
-) -> Result<GifResult, String> {
+) -> Result<GifResult, crate::Error> {
     opts.validate()?;
     validate_input_path(input_path, false)?;
     let output_path = validate_gif_output_path(output_path)?;
@@ -168,7 +168,7 @@ pub fn export_gif(
     let (pre_seek, inner_seek, duration) = build_gif_seek_args(&opts);
 
     if cancelled.load(Ordering::SeqCst) {
-        return Err("cancelled".to_string());
+        return Err(crate::Error::Cancelled);
     }
 
     let filter = format!("fps={},scale={}:-1:flags=lanczos", opts.fps, opts.width);
@@ -215,7 +215,7 @@ pub fn export_gif(
         .map_err(|e| format!("gifski spawn: {}", e))?;
 
     let mut ffmpeg_errors: Vec<String> = Vec::new();
-    let mut iter_err: Option<String> = None;
+    let mut iter_err: Option<crate::Error> = None;
 
     // An iter() failure must not return early: both children still need reaping.
     let events = match child.iter() {
@@ -223,7 +223,7 @@ pub fn export_gif(
         Err(e) => {
             let _ = gifski_child.kill();
             let _ = child.kill();
-            iter_err = Some(e.to_string());
+            iter_err = Some(e.to_string().into());
             None
         }
     };
@@ -254,7 +254,7 @@ pub fn export_gif(
             // Kill gifski FIRST → ffmpeg gets EPIPE → exits on its own
             let _ = gifski_child.kill();
             let _ = child.kill();
-            iter_err = Some("cancelled".to_string());
+            iter_err = Some(crate::Error::Cancelled);
             break 'event_loop;
         }
     }
@@ -268,14 +268,14 @@ pub fn export_gif(
             return Err(e);
         }
         if !ffmpeg_errors.is_empty() {
-            return Err(format!("ffmpeg failed: {}", ffmpeg_errors.join("; ")));
+            return Err(format!("ffmpeg failed: {}", ffmpeg_errors.join("; ")).into());
         }
         let gifski_out = gifski_out.map_err(|e| format!("gifski wait: {}", e))?;
         if !gifski_out.status.success() {
             let stderr = String::from_utf8_lossy(&gifski_out.stderr);
-            return Err(format!("gifski failed: {}", stderr));
+            return Err(format!("gifski failed: {}", stderr).into());
         }
-        ffmpeg_exit.map_err(|e| format!("ffmpeg failed: {e}"))
+        Ok(ffmpeg_exit.map_err(|e| format!("ffmpeg failed: {e}"))?)
     })();
     if let Err(e) = result {
         let _ = std::fs::remove_file(&temp_output);

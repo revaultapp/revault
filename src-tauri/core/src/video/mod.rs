@@ -393,10 +393,10 @@ fn run_ffmpeg(
     cancelled: &AtomicBool,
     temp_output: &Path,
     progress_cb: impl Fn(VideoProgress),
-) -> Result<(), String> {
+) -> Result<(), crate::Error> {
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
 
-    let encode_result: Result<(), String> = (|| {
+    let encode_result: Result<(), crate::Error> = (|| {
         let mut ffmpeg_errors: Vec<String> = Vec::new();
         for event in child.iter().map_err(|e| e.to_string())? {
             match event {
@@ -426,11 +426,11 @@ fn run_ffmpeg(
             if cancelled.load(Ordering::SeqCst) {
                 let _ = child.kill();
                 let _ = std::fs::remove_file(temp_output);
-                return Err("cancelled".to_string());
+                return Err(crate::Error::Cancelled);
             }
         }
         if !ffmpeg_errors.is_empty() {
-            return Err(ffmpeg_errors.join("; "));
+            return Err(ffmpeg_errors.join("; ").into());
         }
         Ok(())
     })();
@@ -438,7 +438,7 @@ fn run_ffmpeg(
     // zombie ffmpeg processes (the PR #71 bug class).
     let exit = wait_ffmpeg(&mut child);
 
-    if let Err(e) = encode_result.and(exit) {
+    if let Err(e) = encode_result.and(exit.map_err(crate::Error::from)) {
         let _ = std::fs::remove_file(temp_output);
         return Err(e);
     }
@@ -925,7 +925,10 @@ mod tests {
         let cmd = FfmpegCommand::new_with_path("false");
         let err =
             run_ffmpeg(cmd, "in.mp4", 0.0, &AtomicBool::new(false), &temp, |_| {}).unwrap_err();
-        assert!(err.contains("exited"), "got: {err}");
+        assert!(
+            matches!(&err, crate::Error::Failed(m) if m.contains("exited")),
+            "got: {err:?}"
+        );
         assert!(!temp.exists());
     }
 }

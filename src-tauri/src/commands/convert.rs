@@ -1,4 +1,5 @@
 use revault_core::image::compress;
+use revault_core::Error;
 
 #[tauri::command]
 pub async fn convert_images(
@@ -8,7 +9,7 @@ pub async fn convert_images(
     quality_preset: Option<compress::QualityPreset>,
     output_dir: Option<String>,
     strip_gps: Option<bool>,
-) -> Result<Vec<compress::CompressionResult>, String> {
+) -> Result<Vec<compress::CompressionResult>, Error> {
     let strip_gps = strip_gps.unwrap_or(false);
     let results = tauri::async_runtime::spawn_blocking(move || {
         compress::compress_batch(

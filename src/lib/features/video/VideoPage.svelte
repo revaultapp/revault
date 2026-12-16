@@ -19,7 +19,7 @@
     AudioLines,
   } from "@lucide/svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
-  import { open } from "#lib/ipc/index.ts";
+  import { errorMessage, open } from "#lib/ipc/index.ts";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import CompressPanel, { presetOptions } from "./CompressPanel.svelte";
@@ -189,7 +189,7 @@
     try {
       await downloadFfmpeg();
     } catch (e) {
-      downloadError = String(e);
+      downloadError = errorMessage(e);
     }
   }
 

@@ -1,5 +1,6 @@
 pub mod cancel;
 pub mod dedupe;
+pub mod error;
 pub mod gif;
 pub mod image;
 pub mod paths;
@@ -8,3 +9,5 @@ pub mod privacy;
 pub mod scanner;
 pub mod tools;
 pub mod video;
+
+pub use error::Error;

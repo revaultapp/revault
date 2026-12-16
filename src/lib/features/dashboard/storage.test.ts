@@ -50,7 +50,7 @@ describe("storage store", () => {
     await storage.scanFolder();
 
     expect(get(storage).scanState).toBe("error");
-    expect(get(storage).errorMessage).toBe("Error: scan failed");
+    expect(get(storage).errorMessage).toBe("scan failed");
   });
 
   it("derives extension breakdown sorted by total size", async () => {

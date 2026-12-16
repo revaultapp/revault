@@ -1,5 +1,6 @@
 use revault_core::image::compress;
 use revault_core::image::resize;
+use revault_core::Error;
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
@@ -13,7 +14,7 @@ pub async fn resize_images(
     output_dir: Option<String>,
     strip_gps: Option<bool>,
     suffix: Option<String>,
-) -> Result<Vec<resize::ResizeResult>, String> {
+) -> Result<Vec<resize::ResizeResult>, Error> {
     let strip_gps = strip_gps.unwrap_or(false);
     let results = tauri::async_runtime::spawn_blocking(move || {
         resize::resize_batch(

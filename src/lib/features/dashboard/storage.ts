@@ -1,5 +1,5 @@
 import { writable, derived } from "svelte/store";
-import { invoke, open } from "#lib/ipc/index.ts";
+import { errorMessage, invoke, open } from "#lib/ipc/index.ts";
 import { history } from "#lib/shared/history.ts";
 
 export interface ImageInfo {
@@ -72,7 +72,7 @@ function createStorageStore() {
         update((s) => ({
           ...s,
           scanState: "error",
-          errorMessage: String(err),
+          errorMessage: errorMessage(err),
         }));
       }
     },
