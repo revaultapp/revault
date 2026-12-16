@@ -42,6 +42,7 @@
       "icons/icon.ico"
     ],
     "macOS": {
+      "minimumSystemVersion": "13.1",
       "signingIdentity": "-",
       "entitlements": "./Entitlements.plist",
       "hardenedRuntime": true

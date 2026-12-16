@@ -36,6 +36,8 @@ ReVault is an offline-first desktop app that compresses, converts, and cleans up
 
 An unsigned build is normal for a small open-source project, not a red flag — the warnings below appear because the app isn't code-signed yet, not because it's unsafe. The source is fully auditable in this repo.
 
+Requires **macOS 13.1 (Ventura) or later** on Mac.
+
 Download the latest release for your platform and bypass the warning as follows:
 
 - **macOS:** On first launch, macOS will block the app (Gatekeeper). Go to **System Settings → Privacy & Security** and click the **Open Anyway** button next to ReVault. Alternatively, remove the quarantine flag in Terminal:
