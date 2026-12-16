@@ -155,6 +155,14 @@ pub fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>) -> Pat
     }
 }
 
+pub fn validated_file_size(path: &str) -> Result<u64, String> {
+    validate_input_path(path, false).and_then(|canonical| {
+        std::fs::metadata(&canonical)
+            .map(|m| m.len())
+            .map_err(|e| format!("{}: {}", canonical.display(), e))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,5 +337,20 @@ mod tests {
         assert!(err.contains("refusing to overwrite"));
         assert_eq!(std::fs::read(&final_path).unwrap(), b"old");
         assert!(!temp.exists());
+    }
+
+    #[test]
+    fn validated_file_size_rejects_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = validated_file_size(dir.path().to_str().unwrap()).unwrap_err();
+        assert!(err.contains("not a regular file"));
+    }
+
+    #[test]
+    fn validated_file_size_returns_regular_file_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("x.jpg");
+        std::fs::write(&file, b"12345").unwrap();
+        assert_eq!(validated_file_size(file.to_str().unwrap()).unwrap(), 5);
     }
 }
