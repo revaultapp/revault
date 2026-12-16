@@ -178,8 +178,9 @@
     display: block;
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: white;
+    /* currentColor = --text-on-accent on primary; white was ~1.9:1 on the accent fill. */
+    border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+    border-top-color: currentColor;
     border-radius: 50%;
     animation: btn-spin 600ms linear infinite;
   }
