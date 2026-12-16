@@ -12,6 +12,7 @@ import {
   isVideoPreset,
   isPrivacyMode,
 } from "./settings";
+import { t } from "./locale.svelte";
 
 // ── FFmpeg availability ───────────────────────────────────────────────────────
 
@@ -318,7 +319,7 @@ export async function compressVideoFile(
   } catch (err) {
     let msg = String(err);
     if (msg.includes("os error 2") || msg.includes("No such file")) {
-      msg = `File not found: ${file.path}`;
+      msg = t("video.fileNotFound", { path: file.path });
     }
     const isCancelled = msg.includes("cancelled");
     videoFiles.update((all) =>

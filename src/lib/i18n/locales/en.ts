@@ -400,6 +400,7 @@ export const en = {
     pctLarger: "{pct}% larger",
     sameSize: "Same size",
     compressionFailedFallback: "Compression failed",
+    fileNotFound: "File not found: {path}",
     cancelledLabel: "Cancelled",
     revealAriaLabel: "Reveal in file manager",
     removeFileAriaLabel: "Remove file",

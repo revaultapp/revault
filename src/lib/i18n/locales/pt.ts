@@ -402,6 +402,7 @@ export const pt: Dictionary = {
     pctLarger: "{pct}% maior",
     sameSize: "Mesmo tamanho",
     compressionFailedFallback: "Falha na compressão",
+    fileNotFound: "Arquivo não encontrado: {path}",
     cancelledLabel: "Cancelado",
     revealAriaLabel: "Mostrar no gerenciador de arquivos",
     removeFileAriaLabel: "Remover arquivo",

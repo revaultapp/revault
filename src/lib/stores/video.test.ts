@@ -406,6 +406,17 @@ describe("video store", () => {
     );
   });
 
+  it("compressVideoFile reports a missing input with the localized message", async () => {
+    mockInvoke.mockRejectedValueOnce(new Error("No such file or directory (os error 2)"));
+    const { videoFiles, compressVideoFile } = await import("./video");
+    const file = { path: "/gone.mp4", name: "gone.mp4", status: "idle" as const, originalSize: 0, progress: 0, fps: 0, speed: 0 };
+    videoFiles.set([file]);
+
+    await compressVideoFile(file, "Balanced", null);
+
+    expect(get(videoFiles)[0].error).toBe("File not found: /gone.mp4");
+  });
+
   it("trimVideoFile error path sets error state", async () => {
     mockInvoke.mockRejectedValueOnce(new Error("end_sec exceeds media duration"));
     const { trimState, trimOutputPath, trimError, trimVideoFile } = await import("./video");
