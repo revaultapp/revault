@@ -125,11 +125,11 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-16, after the R7 error contract, the real-export fixtures and the full-strip orientation fix):
+Current test suite (verified 2026-12-16, after the cleanup pass that removed the test-only `resolve_gif_output_path` and its 4 tests):
 
-- Rust: 283 tests via `cd src-tauri && cargo test`, all in `revault-core`: 269 unit tests plus 14 integration tests on real-export fixtures in `src-tauri/core/tests/` (10 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
+- Rust: 279 tests via `cd src-tauri && cargo test`, all in `revault-core`: 265 unit tests plus 14 integration tests on real-export fixtures in `src-tauri/core/tests/` (10 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
 - Frontend: 364 Vitest tests in 43 files via `pnpm test`.
-- Total: 647 passing tests.
+- Total: 643 passing tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 
