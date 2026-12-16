@@ -8,7 +8,10 @@ Thanks for helping. Bug reports, fixes and translations are all welcome. For a n
 - [Rust](https://rustup.rs/) 1.94 or newer (latest stable recommended; `rust-toolchain.toml` selects stable)
 - [Node.js](https://nodejs.org/) (v22.19+)
 - [pnpm](https://pnpm.io/) 11 (pinned in `package.json`; a newer pnpm switches to it automatically)
-- Platform-specific Tauri dependencies: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/) (the Debian/Ubuntu package list is in the [README](../README.md#prerequisites))
+- Platform-specific Tauri dependencies: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/). On Debian or Ubuntu, CI installs:
+  ```bash
+  sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm
+  ```
 
 ### Getting Started
 
@@ -20,7 +23,7 @@ cd revault
 # Install frontend dependencies
 pnpm install
 
-# Once per clone: fetch the pinned pdfium library used by PDF → Images
+# Once per clone: fetch the pinned pdfium library used by PDF → Images (bash; use Git Bash on Windows)
 ./scripts/fetch-pdfium.sh
 
 # Run in development mode
