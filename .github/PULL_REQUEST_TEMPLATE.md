@@ -24,8 +24,8 @@
 
 - [ ] Tests added or updated for new logic (unit tests in `src-tauri/core/src/**/*.rs` or Vitest in `src/lib/**/*.test.ts`)
 - [ ] **OR** N/A — no testable logic added (e.g., pure documentation, config-only changes)
-- [ ] `cargo nextest run --workspace` passes (Rust, 267+ tests)
-- [ ] `pnpm test` passes (Frontend, 359+ tests)
+- [ ] `cargo nextest run --workspace` passes (Rust, 283+ tests)
+- [ ] `pnpm test` passes (Frontend, 364+ tests)
 
 ## Platform Testing
 

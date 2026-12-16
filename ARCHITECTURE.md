@@ -82,8 +82,10 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 ## Tests
 
 - Rust: inline `#[cfg(test)] mod tests` next to the code they test, mostly in
-  `revault-core`. Run `cd src-tauri && cargo test`. One `#[ignore]` real-render
-  pdfium test runs in CI on Ubuntu.
+  `revault-core`, plus integration tests on real-export fixtures in
+  `src-tauri/core/tests/` (see `tests/fixtures/README.md`). Run
+  `cd src-tauri && cargo test`. One `#[ignore]` real-render pdfium test runs in
+  CI on Ubuntu.
 - Frontend: Vitest, `*.test.ts` next to the source (`src/**/*.test.ts`, jsdom).
   Includes the IPC boundary test, locale key parity and color contrast checks.
 - CI: one Ubuntu job runs Prettier, build, type check, Vitest, `cargo fmt`, strict clippy,

@@ -49,7 +49,7 @@ cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
 - Frontend stores/components handle UI state and orchestration only.
 - File path validation must go through `revault_core::paths` before filesystem operations.
 - Output paths must avoid clobbering existing files.
-- Error types: the core error families and the IPC error contract are defined in `ARCHITECTURE.md` (Errors) and `docs/adr/0002-ipc-error-contract.md`. That contract is changing on a parallel branch; read those two files for the current rule before adding or changing an error type, and match what they say.
+- Error types (ADR 0002, landed): every Tauri command returns `Result<T, revault_core::Error>`, on the wire `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the frontend only via `isCancelled(e)` / `errorMessage(e)` from `src/lib/ipc/`. In core, encode/decode returns `Box<dyn Error>` and the cancellable jobs (video compress, audio extract, GIF export, PDF to images) return `revault_core::Error`, with `Error::Cancelled` for a cancel (never a message string); match the family you extend. Full rules: `ARCHITECTURE.md` (Errors) and `docs/adr/0002-ipc-error-contract.md`.
 - Design-system exception: the Dashboard scan CTA intentionally uses the `--chart-hero-a/b` gradient to tie it to the chart's hero bar (contrast pre-validated in `app.css`). It is the only permitted gradient button; don't replicate it elsewhere or "fix" it back to flat.
 
 ## Current Modules
@@ -125,13 +125,13 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-16 on the restructured layout):
+Current test suite (verified 2026-12-16, after the R7 error contract, the real-export fixtures and the full-strip orientation fix):
 
-- Rust: 267 unit tests via `cd src-tauri && cargo test`, all in `revault-core` (+1 `#[ignore]` real-render test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set). The app crate `revault` has none.
-- Frontend: 359 Vitest tests in 43 files via `pnpm test`.
-- Total: 626 passing tests.
+- Rust: 283 tests via `cd src-tauri && cargo test`, all in `revault-core`: 269 unit tests plus 14 integration tests on real-export fixtures in `src-tauri/core/tests/` (10 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
+- Frontend: 364 Vitest tests in 43 files via `pnpm test`.
+- Total: 647 passing tests.
 
-More tests are landing on parallel branches; refresh these counts once they merge. Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
+Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 
 ## Git Notes
 
