@@ -159,6 +159,10 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           draft: true
+          # Pre-release so it can never become the repo's "Latest" release: the
+          # app updater reads releases/latest/download/latest.json, which only
+          # app releases carry. The fixed-tag download URL in gif.rs still works.
+          prerelease: true
           name: gifski ${{ steps.meta.outputs.version }} binaries
           body: |
             Pre-built gifski ${{ steps.meta.outputs.version }} sidecar binaries for ReVault.
