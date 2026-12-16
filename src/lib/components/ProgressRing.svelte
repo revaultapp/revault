@@ -13,11 +13,8 @@
 
   const circumference = 2 * Math.PI * 54;
   let displayPct = $state(0);
-  let rafId = $state(0);
 
   $effect(() => {
-    if (rafId) cancelAnimationFrame(rafId);
-
     const target = targetPct;
 
     if (target === 0) {
@@ -36,8 +33,8 @@
       currentRafId = requestAnimationFrame(tick);
     }
 
-    tick();
-    rafId = currentRafId;
+    // Start on the next frame: running tick() here would make the effect read and write displayPct, re-triggering itself.
+    currentRafId = requestAnimationFrame(tick);
 
     return () => cancelAnimationFrame(currentRafId);
   });
