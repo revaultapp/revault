@@ -34,6 +34,13 @@ describe("formatBytes", () => {
     expect(formatBytes(500.5, "en")).toBe("501 B");
   });
 
+  it("moves to the next unit when rounding reaches 1000", () => {
+    expect(formatBytes(999_949, "en")).toBe("999.9 KB");
+    expect(formatBytes(999_950, "en")).toBe("1 MB");
+    expect(formatBytes(999.6, "en")).toBe("1 KB");
+    expect(formatBytes(999_999_999, "en")).toBe("1 GB");
+  });
+
   it("keeps the sign for negative deltas", () => {
     expect(formatBytes(-500, "en")).toBe("-500 B");
     expect(formatBytes(-2_000, "en")).toBe("-2 KB");

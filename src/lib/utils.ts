@@ -96,9 +96,11 @@ const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 export function formatBytes(bytes: number, locale: string = getLocale()): string {
   if (!Number.isFinite(bytes) || bytes === 0) return "0 B";
   if (bytes < 0) return `-${formatBytes(-bytes, locale)}`;
-  const i = Math.max(0, Math.min(Math.floor(Math.log10(bytes) / 3), BYTE_UNITS.length - 1));
-  const digits = i === 0 ? 0 : i < 3 ? 1 : 2;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
+  const fractionDigits = (unit: number) => (unit === 0 ? 0 : unit < 3 ? 1 : 2);
+  let i = Math.max(0, Math.min(Math.floor(Math.log10(bytes) / 3), BYTE_UNITS.length - 1));
+  // Rounding can reach 1000 (999,950 B -> "1,000 KB"): step up to the next unit instead.
+  if (i < BYTE_UNITS.length - 1 && Number((bytes / 1000 ** i).toFixed(fractionDigits(i))) >= 1000) i++;
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(i) }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
 }
 
 export async function runWithConcurrency<T>(
