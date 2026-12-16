@@ -1,6 +1,7 @@
 use revault_core::cancel::CancelSlot;
 use revault_core::gif;
 use revault_core::tools::gifski;
+use revault_core::Error;
 use serde_json::json;
 use tauri::{Emitter, Manager};
 
@@ -12,7 +13,7 @@ pub async fn export_gif(
     input_path: String,
     output_path: String,
     options: gif::GifOptions,
-) -> Result<gif::GifResult, String> {
+) -> Result<gif::GifResult, Error> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let cancel_flag = ACTIVE_GIF_CANCEL.start("GIF export already running")?;
     let cancel_for_worker = cancel_flag.clone();
@@ -36,26 +37,27 @@ pub async fn export_gif(
 }
 
 #[tauri::command]
-pub async fn cancel_gif_export() -> Result<(), String> {
-    ACTIVE_GIF_CANCEL.cancel()
+pub async fn cancel_gif_export() -> Result<(), Error> {
+    Ok(ACTIVE_GIF_CANCEL.cancel()?)
 }
 
 #[tauri::command]
-pub fn estimate_gif_size(options: gif::GifOptions) -> Result<u64, String> {
+pub fn estimate_gif_size(options: gif::GifOptions) -> Result<u64, Error> {
     options.validate()?;
     Ok(gif::estimate_gif_size(&options))
 }
 
 #[tauri::command]
-pub async fn check_gifski(app: tauri::AppHandle) -> Result<bool, String> {
+pub async fn check_gifski(app: tauri::AppHandle) -> Result<bool, Error> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || gifski::check_gifski(&app_data))
         .await
         .map_err(|e| e.to_string())?
+        .map_err(Error::from)
 }
 
 #[tauri::command]
-pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), Error> {
     eprintln!("[gifski] download_gifski command invoked");
     let app_data = app.path().app_data_dir().map_err(|e| {
         eprintln!("[gifski] app_data_dir failed: {}", e);
@@ -85,5 +87,5 @@ pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), String> {
         ),
         Err(e) => eprintln!("[gifski] download_gifski command ERR: {}", e),
     }
-    result.map(|_| ())
+    result.map(|_| ()).map_err(Error::from)
 }

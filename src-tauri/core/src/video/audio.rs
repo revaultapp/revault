@@ -206,7 +206,7 @@ pub fn extract_audio(
     opts: AudioExtractOptions,
     cancelled: Arc<AtomicBool>,
     progress_cb: impl Fn(VideoProgress) + Send,
-) -> Result<AudioExtractResult, String> {
+) -> Result<AudioExtractResult, crate::Error> {
     crate::paths::validate_input_path(input_path, false)?;
     // Duration for progress %; probe failure is a hard error (same policy as
     // compress_video: media we can't probe is media we can't reliably process).
@@ -224,7 +224,7 @@ pub fn extract_audio(
         .to_string();
 
     if cancelled.load(Ordering::SeqCst) {
-        return Err("cancelled".to_string());
+        return Err(crate::Error::Cancelled);
     }
 
     let total_duration = stats.duration_sec;

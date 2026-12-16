@@ -1,6 +1,6 @@
 # 0002. One IPC error contract: cancelled or failed
 
-- Status: Proposed (lands in the same release as the restructure)
+- Status: Accepted
 - Date: 2026-12-16
 
 ## Context

@@ -1,5 +1,6 @@
 use revault_core::cancel::CancelSlot;
 use revault_core::dedupe;
+use revault_core::Error;
 use tauri::{AppHandle, Emitter};
 
 static DEDUPE_CANCEL: CancelSlot = CancelSlot::new();
@@ -19,7 +20,7 @@ pub async fn find_duplicates(
     recursive: bool,
     mode: dedupe::ScanMode,
     request_id: Option<u64>,
-) -> Result<dedupe::FindDuplicatesResult, String> {
+) -> Result<dedupe::FindDuplicatesResult, Error> {
     let request_id = request_id.unwrap_or(0);
     let cancel_flag = DEDUPE_CANCEL.start("dedupe scan already running")?;
     let cancel_for_worker = cancel_flag.clone();
@@ -47,10 +48,10 @@ pub async fn find_duplicates(
     .await;
 
     DEDUPE_CANCEL.finish(&cancel_flag)?;
-    join_result.map_err(|e| e.to_string())?
+    join_result.map_err(|e| e.to_string())?.map_err(Error::from)
 }
 
 #[tauri::command]
-pub async fn cancel_dedupe_scan() -> Result<(), String> {
-    DEDUPE_CANCEL.cancel()
+pub async fn cancel_dedupe_scan() -> Result<(), Error> {
+    Ok(DEDUPE_CANCEL.cancel()?)
 }

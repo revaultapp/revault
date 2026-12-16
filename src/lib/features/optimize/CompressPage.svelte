@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browseOutputDir, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
@@ -112,7 +112,7 @@
     } catch (err) {
       files.update((all) =>
         all.map((f) =>
-          f.status === "pending" ? { ...f, status: "error" as const, error: String(err) } : f,
+          f.status === "pending" ? { ...f, status: "error" as const, error: errorMessage(err) } : f,
         ),
       );
     }
@@ -164,7 +164,7 @@
     try {
       await revealItemInDir(output);
     } catch (e) {
-      revealError = String(e);
+      revealError = errorMessage(e);
     }
   }
 

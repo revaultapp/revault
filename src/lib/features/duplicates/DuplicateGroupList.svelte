@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "#lib/ipc/index.ts";
+  import { errorMessage, invoke } from "#lib/ipc/index.ts";
   import { slide, scale } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";
@@ -51,7 +51,7 @@
         scanError.set(result.error ?? t("analyze.failedToDeleteFile"));
       }
     } catch (e) {
-      scanError.set(String(e));
+      scanError.set(errorMessage(e));
     }
   }
 </script>

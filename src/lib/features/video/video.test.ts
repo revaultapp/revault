@@ -246,6 +246,49 @@ describe("video store", () => {
     expect(get(gifError)).toContain("gifski not found");
   });
 
+  it("exportGif cancelled path resets to idle without an error", async () => {
+    mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
+    const { gifState, gifError, exportGif } = await import("./video");
+
+    await exportGif({
+      path: "/test/video.mp4",
+      name: "video.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    });
+
+    expect(get(gifState)).toBe("idle");
+    expect(get(gifError)).toBeNull();
+  });
+
+  it("compressVideoFile tells a cancel from a failure by tag, not by text", async () => {
+    const { videoFiles, compressVideoFile } = await import("./video");
+    const file = {
+      path: "/a.mp4",
+      name: "a.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    };
+    videoFiles.set([file]);
+
+    mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
+    await compressVideoFile(file, "Balanced", null);
+    expect(get(videoFiles)[0]).toMatchObject({ status: "cancelled", error: undefined });
+
+    mockInvoke.mockRejectedValueOnce({ kind: "failed", message: "encoder cancelled the GOP" });
+    await compressVideoFile(file, "Balanced", null);
+    expect(get(videoFiles)[0]).toMatchObject({
+      status: "error",
+      error: "encoder cancelled the GOP",
+    });
+  });
+
   it("gifDownloadProgress can be updated and reset", async () => {
     const { gifDownloadProgress } = await import("./video");
 
@@ -450,7 +493,10 @@ describe("video store", () => {
   });
 
   it("compressVideoFile reports a missing input with the localized message", async () => {
-    mockInvoke.mockRejectedValueOnce(new Error("No such file or directory (os error 2)"));
+    mockInvoke.mockRejectedValueOnce({
+      kind: "failed",
+      message: "Cannot read input file '/gone.mp4': No such file or directory (os error 2)",
+    });
     const { videoFiles, compressVideoFile } = await import("./video");
     const file = {
       path: "/gone.mp4",
@@ -466,6 +512,37 @@ describe("video store", () => {
     await compressVideoFile(file, "Balanced", null);
 
     expect(get(videoFiles)[0].error).toBe("File not found: /gone.mp4");
+  });
+
+  it("compressVideoFile counts every finished file, clamping saved bytes at 0", async () => {
+    const { videoFiles, compressVideoFile } = await import("./video");
+    const { savings } = await import("#lib/shared/savings.ts");
+    const file = {
+      path: "/a.mp4",
+      name: "a.mp4",
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    };
+    const result = (compressed_size: number, kept_original: boolean) => ({
+      input_path: "/a.mp4",
+      output_path: "/a_compressed.mp4",
+      original_size: 1000,
+      compressed_size,
+      kept_original,
+    });
+    videoFiles.set([file]);
+
+    mockInvoke.mockResolvedValueOnce(result(400, false));
+    await compressVideoFile(file, "Balanced", null);
+    mockInvoke.mockResolvedValueOnce(result(1000, true));
+    await compressVideoFile(file, "Balanced", null);
+
+    expect(get(videoFiles)[0].status).toBe("done");
+    expect(get(savings).operationsCount).toBe(2);
+    expect(get(savings).totalSavedBytes).toBe(600);
   });
 
   it("trimVideoFile error path sets error state", async () => {
@@ -580,7 +657,7 @@ describe("video store", () => {
   });
 
   it("extractAudioFile cancelled path resets to idle", async () => {
-    mockInvoke.mockRejectedValueOnce(new Error("extraction cancelled"));
+    mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
     const { audioState, audioError, audioProgress, extractAudioFile } = await import("./video");
 
     const file = {

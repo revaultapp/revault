@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from "#lib/ipc/index.ts";
+  import { errorMessage, open } from "#lib/ipc/index.ts";
   import { CircleCheck, CircleAlert, X, FolderOpen } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
@@ -77,7 +77,7 @@
     try {
       await revealPdfOutput(output);
     } catch (e) {
-      revealError = String(e);
+      revealError = errorMessage(e);
     }
   }
 

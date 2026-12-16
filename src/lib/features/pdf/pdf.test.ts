@@ -515,7 +515,7 @@ describe("pdf store", () => {
 
     it("cancelled path leaves no error", async () => {
       setP2iFile("/docs/report.pdf");
-      mockInvoke.mockRejectedValueOnce("cancelled");
+      mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
       await pdfToImages("all", undefined, undefined, null);
       expect(get(p2iError)).toBeNull();
       expect(get(p2iResults)).toEqual([]);

@@ -10,6 +10,20 @@ export { getCurrentWindow } from "@tauri-apps/api/window";
 export { open } from "@tauri-apps/plugin-dialog";
 export { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
+/** How every ReVault command rejects (ADR 0002; `revault_core::Error` in Rust). */
+export type IpcError = { kind: "cancelled" } | { kind: "failed"; message: string };
+
+export function isCancelled(e: unknown): boolean {
+  return (e as { kind?: unknown } | null)?.kind === "cancelled";
+}
+
+/** Readable text for any rejection: an IpcError, a plugin's plain string, or an Error. */
+export function errorMessage(e: unknown): string {
+  if (isCancelled(e)) return "cancelled";
+  const message = (e as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : String(e);
+}
+
 export async function browseOutputDir(): Promise<string | null> {
   const dir = await open({ directory: true, multiple: false });
   return typeof dir === "string" ? dir : null;

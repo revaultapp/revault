@@ -1,9 +1,8 @@
 # ReVault architecture
 
-> The layout below is the result of the 2026-12 restructure. The one piece not
-> yet in place is `error.rs` and the IPC error contract of
-> [ADR 0002](docs/adr/0002-ipc-error-contract.md). Decisions and their reasons
-> are in [docs/adr/](docs/adr/).
+> The layout below is the result of the 2026-12 restructure, including the IPC
+> error contract of [ADR 0002](docs/adr/0002-ipc-error-contract.md). Decisions
+> and their reasons are in [docs/adr/](docs/adr/).
 
 ReVault is an offline desktop app for images, video and PDFs: compress, convert,
 resize, find duplicates, strip private metadata, trim and compress video, export
@@ -67,12 +66,16 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 ## Errors
 
 - Inside core, two families on purpose: in-process encode/decode returns
-  `Box<dyn Error>`; cancellable jobs (video, GIF, PDF render) return a
-  formatted `String`. Extend the family you are in.
-- At the IPC boundary everything becomes one type:
-  `{kind: "cancelled"} | {kind: "failed", message}`, read in the frontend with
-  `isCancelled` / `errorMessage` from `ipc/` ([ADR 0002](docs/adr/0002-ipc-error-contract.md),
-  proposed, lands this release; until then commands return `Result<T, String>`).
+  `Box<dyn Error>`; helpers return a formatted `String`. Extend the family you
+  are in.
+- The four cancellable jobs (video compress, audio extract, GIF export, PDF to
+  images) return `revault_core::Error` and signal a cancel with
+  `Error::Cancelled`, never with a message string.
+- Every command returns `Result<T, revault_core::Error>`; the other families
+  convert at the boundary (`?`, `.map_err(Error::from)`). On the wire it is
+  `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the
+  frontend only through `isCancelled(e)` / `errorMessage(e)` from `ipc/`
+  ([ADR 0002](docs/adr/0002-ipc-error-contract.md)).
 - Per-file failures in a batch are data in the result, not an IPC error.
 - No `unwrap()` / `expect()` in production code without a `// SAFETY:` comment.
 

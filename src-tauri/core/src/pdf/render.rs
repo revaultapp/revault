@@ -113,7 +113,7 @@ struct RenderRequest {
     opts: PdfToImagesOptions,
     cancelled: Arc<AtomicBool>,
     progress: Box<dyn Fn(RasterizeProgress) + Send>,
-    reply: mpsc::Sender<Result<Vec<String>, String>>,
+    reply: mpsc::Sender<Result<Vec<String>, crate::Error>>,
 }
 
 static RENDER_TX: Mutex<Option<mpsc::Sender<RenderRequest>>> = Mutex::new(None);
@@ -156,7 +156,7 @@ fn render_thread_main(rx: mpsc::Receiver<RenderRequest>) {
                 .map(|s| s.to_string())
                 .or_else(|| payload.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "unknown panic".to_string());
-            Err(format!("Internal error while rendering PDF: {msg}"))
+            Err(format!("Internal error while rendering PDF: {msg}").into())
         });
         let _ = req.reply.send(result);
     }
@@ -165,7 +165,7 @@ fn render_thread_main(rx: mpsc::Receiver<RenderRequest>) {
 fn handle_request(
     pdfium_slot: &mut Option<Pdfium>,
     req: &RenderRequest,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, crate::Error> {
     let pdfium: &Pdfium = match pdfium_slot {
         Some(p) => p,
         None => {
@@ -185,7 +185,7 @@ fn handle_request(
     // queue skips validation/probing entirely (symmetry with compress_video
     // and extract_audio's up-front checks).
     if req.cancelled.load(Ordering::SeqCst) {
-        return Err("cancelled".to_string());
+        return Err(crate::Error::Cancelled);
     }
 
     crate::paths::validate_input_path(&req.input, false)?;
@@ -217,10 +217,10 @@ fn handle_request(
     // write error) — removes everything already written. "No half-finished
     // batches" must hold on the error paths too, or a failure on page 7 of 10
     // strands 6 orphaned files the frontend never learns about.
-    let render_result: Result<(), String> = (|| {
+    let render_result: Result<(), crate::Error> = (|| {
         for (i, n) in (start..=end).enumerate() {
             if req.cancelled.load(Ordering::SeqCst) {
-                return Err("cancelled".to_string());
+                return Err(crate::Error::Cancelled);
             }
 
             let page = doc
@@ -294,7 +294,7 @@ pub fn pdf_to_images(
     opts: PdfToImagesOptions,
     cancelled: Arc<AtomicBool>,
     progress_cb: impl Fn(RasterizeProgress) + Send + 'static,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, crate::Error> {
     validate_dpi(opts.dpi)?;
     let (reply_tx, reply_rx) = mpsc::channel();
     let request = RenderRequest {

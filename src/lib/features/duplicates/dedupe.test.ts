@@ -60,7 +60,7 @@ describe("dedupe store", () => {
 
     await scanForDuplicates(["/some/folder"]);
 
-    expect(get(scanError)).toBe("Error: scan failed");
+    expect(get(scanError)).toBe("scan failed");
     expect(get(isScanning)).toBe(false);
   });
 

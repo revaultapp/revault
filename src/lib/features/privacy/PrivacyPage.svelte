@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
   import type { LucideIcon } from "@lucide/svelte";
   import {
     CircleCheck,
@@ -160,7 +160,7 @@
     } catch (err) {
       files.update((all) =>
         all.map((f) =>
-          f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f,
+          f.path === file.path ? { ...f, status: "error" as const, error: errorMessage(err) } : f,
         ),
       );
     }
@@ -262,7 +262,9 @@
     } catch (err) {
       files.update((all) =>
         all.map((f) =>
-          f.status === "stripping" ? { ...f, status: "error" as const, error: String(err) } : f,
+          f.status === "stripping"
+            ? { ...f, status: "error" as const, error: errorMessage(err) }
+            : f,
         ),
       );
     } finally {
