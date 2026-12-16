@@ -140,7 +140,7 @@ fn render_thread_main(rx: mpsc::Receiver<RenderRequest>) {
     let mut pdfium: Option<Pdfium> = None;
     while let Ok(req) = rx.recv() {
         // catch_unwind so a panic inside the pdfium FFI / image-encode path
-        // (mirroring the mozjpeg guard in core/compression.rs) becomes an Err
+        // (mirroring the mozjpeg guard in image/codec.rs) becomes an Err
         // reply instead of killing this actor thread — a dead thread would
         // leave the cached RENDER_TX sender permanently disconnected, breaking
         // the feature for the rest of the app session.

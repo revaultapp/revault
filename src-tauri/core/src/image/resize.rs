@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn encode_params_map_preset_per_format() {
-        // Must match compression.rs exactly so both tools stay tuned identically.
+        // Must match image/compress.rs exactly so both tools stay tuned identically.
         let cases = [
             (QualityPreset::Smallest, 45.0, 40.0, 50.0, 2),
             (QualityPreset::Balanced, 75.0, 72.0, 72.0, 4),

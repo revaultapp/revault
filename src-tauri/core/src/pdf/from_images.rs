@@ -42,7 +42,7 @@ pub struct ImagesToPdfResult {
 const FIT_DPI: f32 = 150.0;
 
 /// JPEG quality for photo re-encodes in both PDF directions (images→PDF here,
-/// PDF→images in `pdf_render.rs`) — single source of truth so the two features
+/// PDF→images in `render.rs`) — single source of truth so the two features
 /// can't drift apart again.
 pub(crate) const PDF_JPEG_QUALITY: f32 = 90.0;
 

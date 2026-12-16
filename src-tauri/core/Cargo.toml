@@ -38,7 +38,7 @@ lopdf = "0.42"
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
 # false deliberately drops `thread_safe` — its Send+Sync impl is unsound
 # (upstream issue #262); ALL Pdfium access is serialized through the
-# single-owner thread in src/pdf_render.rs instead. pdfium_7881 is the newest
+# single-owner thread in src/pdf/render.rs instead. pdfium_7881 is the newest
 # stable binding ≤ the pinned chromium/7947 binary (the C API is additive).
 # <0.9.7: 0.9.7 segfaults in the real-render test against the pinned chromium/7947 binary.
 pdfium-render = { version = ">=0.9.3, <0.9.7", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
