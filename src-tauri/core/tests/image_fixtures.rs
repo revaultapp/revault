@@ -156,7 +156,6 @@ fn full_strip_keeps_rotated_photo_upright() {
 }
 
 #[test]
-#[ignore = "bug: PNG and WebP selective GPS strip, see the fix(privacy) commits"]
 fn selective_gps_strip_removes_exif_and_xmp_gps_but_keeps_make() {
     let dir = tempfile::tempdir().unwrap();
     let opts = StripOptions {
