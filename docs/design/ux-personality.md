@@ -1,3 +1,5 @@
+> Design-intent doc (Spanish): the reasoning behind ReVault's motion and UX personality. The code and `src/app.css` are the source of truth.
+
 # ReVault — UX Personality Spec
 
 > **Propósito de este documento:** guía de implementación quirúrgica para dar a ReVault una
