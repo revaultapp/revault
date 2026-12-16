@@ -10,8 +10,6 @@
 
 </div>
 
-<!-- demo GIF goes here (visual assets tier) -->
-
 ReVault is an offline-first desktop app that compresses, converts, and cleans up your photos and videos — fast, private, and entirely on your machine.
 
 ## Privacy & Offline
@@ -29,8 +27,10 @@ ReVault is an offline-first desktop app that compresses, converts, and cleans up
 - **Duplicates** — find exact duplicates (SHA256) or perceptually similar images (pHash)
 - **Privacy** — strip EXIF, GPS, camera info, and metadata from images
 - **Video** — compress with CRF presets, privacy modes, MOV→MP4 remux, lossless trim
+- **Audio Extraction** — pull the audio track out of a video
 - **GIF Export** — create animated GIFs from video clips via gifski
-- **PDF Tools** — strip metadata, compress streams, and merge/split PDFs
+- **PDF Tools** — strip metadata, compress streams, merge/split, Images → PDF, and PDF → Images
+- **In-app updates** — signed updates, checked against the GitHub release feed
 
 ## Installing
 
@@ -64,9 +64,9 @@ embedded public updater key; it does not replace platform code signing.
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) (latest stable)
-- [Node.js](https://nodejs.org/) (v22.17+)
-- [pnpm](https://pnpm.io/)
+- [Rust](https://rustup.rs/) (latest stable; `rust-toolchain.toml` selects it)
+- [Node.js](https://nodejs.org/) (v22.19+)
+- [pnpm](https://pnpm.io/) 11 (pinned in `package.json`; a newer pnpm switches to it automatically)
 - [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ### Setup
@@ -85,7 +85,7 @@ cargo test
 
 ## Contributing
 
-See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Security
 

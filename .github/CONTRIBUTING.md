@@ -5,9 +5,9 @@ Thank you for your interest in contributing to ReVault!
 ## Development Setup
 
 ### Prerequisites
-- [Rust](https://rustup.rs/) 1.94 or newer (latest stable recommended)
-- [Node.js](https://nodejs.org/) (v22.17+)
-- [pnpm](https://pnpm.io/) (v9+)
+- [Rust](https://rustup.rs/) 1.94 or newer (latest stable recommended; `rust-toolchain.toml` selects stable)
+- [Node.js](https://nodejs.org/) (v22.19+)
+- [pnpm](https://pnpm.io/) 11 (pinned in `package.json`; a newer pnpm switches to it automatically)
 - Platform-specific Tauri dependencies: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ### Getting Started
@@ -51,7 +51,7 @@ Rust coverage: `cargo cov` (HTML report) or `cargo cov-summary` from `src-tauri/
 - `src-tauri/src/commands/` — Tauri IPC commands (thin layer, app crate `revault`)
 - `src-tauri/core/` — Core Rust logic, crate `revault-core` (no Tauri dependency, testable)
 
-See [ARCHITECTURE.md](../ARCHITECTURE.md) for the full layout.
+See [ARCHITECTURE.md](../ARCHITECTURE.md) for the full layout and the key decisions behind it.
 
 ## Guidelines
 

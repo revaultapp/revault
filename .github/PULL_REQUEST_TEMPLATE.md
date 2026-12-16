@@ -17,15 +17,15 @@
 - [ ] **Filesystem I/O validated via `revault_core::paths`** — All new filesystem operations pass through `src-tauri/core/src/paths.rs` validation before touching the system.
 - [ ] **No secrets in diff** — No API keys, credentials, private keys, or sensitive data committed.
 - [ ] **No Tauri in `revault-core`** — Business logic stays in `src-tauri/core/` (no Tauri dependency, so a `tauri::` import fails to compile); only `src/lib/ipc/` imports `@tauri-apps/*` (enforced by `ipc/boundary.test.ts`).
-- [ ] **New dependencies reviewed for license** — If adding a crate, license is compatible (MIT, Apache 2.0, BSD, etc.) and cross-platform. Run `cargo license` to verify.
+- [ ] **New dependencies reviewed for license** — If adding a crate, license is compatible (MIT, Apache 2.0, BSD, etc.) and cross-platform. Run `cargo deny check licenses` (from `src-tauri/`) to verify.
 - [ ] **`unsafe` blocks justified** — Every `unsafe` has a `// SAFETY:` comment explaining why it's sound.
 
 ## Testing
 
 - [ ] Tests added or updated for new logic (unit tests in `src-tauri/core/src/**/*.rs` or Vitest in `src/lib/**/*.test.ts`)
 - [ ] **OR** N/A — no testable logic added (e.g., pure documentation, config-only changes)
-- [ ] `cargo nextest run --workspace` passes (Rust, 283+ tests)
-- [ ] `pnpm test` passes (Frontend, 364+ tests)
+- [ ] `cargo nextest run --workspace` passes (Rust)
+- [ ] `pnpm test` passes (Frontend)
 
 ## Platform Testing
 
