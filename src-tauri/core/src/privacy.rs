@@ -192,6 +192,7 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
         Err(e) if !matches!(e, exif::Error::NotFound(_)) => {
             return Err(format!("metadata could not be read, file may not be clean: {e}").into())
         }
+        Err(_) if ext_lowercase(path).as_deref() == Some("png") => png_raw_profile_exif(path),
         Err(_) => None,
     };
     let exif = exif.as_ref();
@@ -222,6 +223,16 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
         technical,
         has_metadata,
     })
+}
+
+// little_exif (our selective strip) and ImageMagick store PNG Exif in a zTXt
+// "Raw profile type exif" chunk, which kamadak-exif only reads from eXIf.
+fn png_raw_profile_exif(path: &str) -> Option<exif::Exif> {
+    let tiff = Metadata::new_from_path(Path::new(path))
+        .ok()?
+        .encode()
+        .ok()?;
+    Reader::new().read_raw(tiff).ok()
 }
 
 /// XMP GPS coordinate "DDD,MM.mmk" or "DDD,MM,SSk" (k = N/S/E/W) to degrees.
@@ -541,6 +552,15 @@ pub fn strip_metadata_selective(
 
     fs::copy(input, output)?;
 
+    // XMP goes first: little_exif mis-sizes a WebP whose raw-TIFF EXIF chunk
+    // is followed by an XMP chunk (cwebp/webpmux layout) and fails the write.
+    if opts.gps {
+        if let Err(e) = drop_xmp_in_place(output) {
+            let _ = fs::remove_file(output);
+            return Err(format!("failed to remove XMP location data: {e}").into());
+        }
+    }
+
     let output_path = Path::new(output);
     // Fall back to full strip (img-parts) if selective parsing fails — safer to over-strip
     let mut metadata = match Metadata::new_from_path(output_path) {
@@ -583,12 +603,6 @@ pub fn strip_metadata_selective(
     if let Err(e) = metadata.write_to_file(output_path) {
         let _ = fs::remove_file(output);
         return Err(format!("failed to write metadata: {e}").into());
-    }
-    if opts.gps {
-        if let Err(e) = drop_xmp_in_place(output) {
-            let _ = fs::remove_file(output);
-            return Err(format!("failed to remove XMP location data: {e}").into());
-        }
     }
 
     crate::image::io::set_mtime(output, mtime)?;
@@ -634,6 +648,11 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
 
     let mtime = fs::metadata(file_path)?.modified()?;
 
+    // XMP can carry the location too, with or without an Exif block
+    // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
+    // Before little_exif, which fails on WebP EXIF + XMP (see strip_metadata_selective).
+    drop_xmp_in_place(path)?;
+
     match Metadata::new_from_path(file_path) {
         Ok(mut metadata) => {
             use little_exif::ifd::ExifTagGroup;
@@ -650,9 +669,6 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
         }
         Err(_) => {}
     }
-    // XMP can carry the location too, with or without an Exif block
-    // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
-    drop_xmp_in_place(path)?;
 
     crate::image::io::set_mtime(path, mtime)?;
 

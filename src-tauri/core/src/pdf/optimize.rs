@@ -59,6 +59,8 @@ pub fn process_pdf(
         if let Ok(catalog) = doc.catalog_mut() {
             catalog.remove(b"Metadata");
         }
+        // Unlinked objects are still written out; drop the orphaned Info/XMP.
+        doc.prune_objects();
     }
 
     if opts.compress_streams {
