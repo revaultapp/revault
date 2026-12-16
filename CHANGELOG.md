@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Image Compression**: JPEG (mozjpeg SIMD), PNG (oxipng+zopfli), WebP, AVIF (ravif) with quality control; JXL decode support (thumbnails)
-- **Convert/HEIC**: Native HEIC decoding (macOS ImageIO, Windows WIC), format conversion (PNG/JPEG/WebP), auto-detect iPhone photos
+- **Convert/HEIC**: Native HEIC decoding on macOS (ImageIO) and Windows (WIC, with Microsoft's HEVC Video Extensions installed), format conversion to JPEG/PNG/WebP/AVIF, auto-detect iPhone photos
 - **Resize**: Batch image resize engine with anti-upscaling warnings and default output folder; uses the same quality preset as Optimize and Convert, mapped per output format
-- **Duplicates**: Exact duplicate detection (SHA256) and Similar mode for perceptual duplicates (pHash DoubleGradient)
+- **Duplicates**: Exact duplicate detection (SHA-256) and Similar mode for perceptual duplicates (pHash DoubleGradient); duplicates are moved to the system trash, never deleted outright
 - **Privacy**: Metadata stripping for JPEG, PNG, WebP and HEIC images: full strip removes Exif, XMP, IPTC, comments and text chunks, writing back only the Orientation tag of rotated photos so they stay upright without re-encoding; selective controls for GPS, device, date and author, where any selection also drops XMP, IPTC, JPEG comments and PNG text chunks, since they mirror those categories in free-form text that Exif tag edits cannot reach; motion photos and HDR gain maps (images appended after the main JPEG) are removed whenever metadata is stripped, since they carry their own Exif and GPS
 - **Video Compression**: FFmpeg backend with CRF presets (Smallest/Balanced/HighQuality), MOV→MP4 remux, privacy modes (Off/Smart/GPS-only/Full), size prediction
 - **Video Trim**: Cut a video to a start/end range with fast, lossless stream-copy (ffmpeg -c copy); non-clobbering output, range validated against real media duration; the selected privacy mode is applied to trimmed output too
@@ -24,14 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings**: Light/dark/system theme (follows the OS appearance on first launch), default output folder, global processing defaults (image preset, video preset, video privacy mode), app version, and a zero-telemetry statement
 - **In-app updates**: Signed updates delivered through GitHub Releases; checks after startup, can be postponed for 24 hours, never interrupts active processing, and installs only when the user restarts
 - **Internationalization**: Full English, Spanish, French, German and Brazilian Portuguese UI translation with a language selector in Settings, persisted preference (localStorage), and automatic browser-locale detection on first launch
-- **UI/UX**: Locked-dark chrome, cross-platform window controls, Svelte 5 runes reactivity, animated progress indicators, before/after slider with keyboard navigation
+- **UI/UX**: Custom window chrome with cross-platform window controls, progress indicators, before/after comparison slider with keyboard navigation
 - **Accessibility**: ARIA roles and full keyboard navigation for segmented controls, sidebar, and toggles; global `prefers-reduced-motion` support
-- **Security**: Input path validation across all command entry points, memory limits on HEIC/JXL decode, gifski archive SHA-256 verification, dependency auditing; developer-only binary path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`) are ignored by release builds
+- **Security**: Input path validation across all command entry points, memory limits on HEIC/JXL decode, ffmpeg and gifski archive SHA-256 verification, dependency auditing; developer-only binary path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`) are ignored by release builds
 - **Packaging**: macOS ad-hoc code signing for Apple Silicon Gatekeeper compatibility; requires macOS 13.1 (Ventura) or later
-- **FFmpeg (Apple Silicon)**: automatic FFmpeg download now works out of the box on Apple Silicon Macs (previously required a manual `brew install ffmpeg`)
-
-### Changed
-- Removed Organize/Rename feature (out of scope)
-- Removed Watermark feature (pending UX redesign)
-- Deferred Cloud sync (offline-first design decision)
-- Deferred OCR (complex scope, no timeline)
+- **On-demand tools**: ffmpeg and gifski are not bundled; the Video page downloads them once when first needed, from fixed URLs with pinned SHA-256 checksums, including a native Apple Silicon ffmpeg build
