@@ -31,6 +31,11 @@ export const resizeMode = writable<ResizeMode>("Fit");
 export const width = writable(1920);
 export const height = writable(1080);
 
+/** Rust takes width/height as u32; the number inputs can yield null or decimals. */
+export function isValidDimension(n: number | null): boolean {
+  return Number.isInteger(n) && n! >= 1 && n! <= 10000;
+}
+
 export function willUpscale(
   file: Pick<ResizeFile, "originalWidth" | "originalHeight">,
   targetWidth: number,

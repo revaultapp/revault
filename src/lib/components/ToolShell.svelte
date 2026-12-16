@@ -37,6 +37,7 @@
     actionLabel: string;
     onaction: () => void;
     actionLoading?: boolean;
+    actionDisabled?: boolean;
     actionSuccess?: boolean;
     headerText: string;
     headerSub?: Snippet;
@@ -60,6 +61,7 @@
     actionLabel,
     onaction,
     actionLoading = false,
+    actionDisabled = false,
     actionSuccess = false,
     headerText,
     headerSub,
@@ -177,6 +179,7 @@
         <Button
           class="action-btn"
           loading={actionLoading}
+          disabled={actionDisabled}
           success={actionSuccess}
           onclick={onaction}
         >{actionLabel}</Button>
