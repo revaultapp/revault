@@ -45,7 +45,7 @@ hasta que estén sólidas.
 
 ### 1. DropZone viva
 
-**Archivo:** `src/lib/components/DropZone.svelte`
+**Archivo:** `src/lib/ui/DropZone.svelte`
 
 El DropZone es la puerta de entrada a cada feature. Si se siente bien aquí, la app se
 siente bien desde el primer segundo, en cada pantalla.
@@ -257,7 +257,7 @@ la señal accesible completa.
 > **una sola vez en `ToolShell.svelte`** y todas las features las heredan gratis.
 > No tocar los `*Page.svelte` para este punto.
 
-**Archivo:** `src/lib/components/ToolShell.svelte`
+**Archivo:** `src/lib/ui/ToolShell.svelte`
 
 El switch actual usa dos condiciones booleanas (no un enum `phase`):
 ```
@@ -323,7 +323,7 @@ Añadir en `ProgressRing.svelte` un estado de completado que se dispara cuando
 
 <span class="pct" class:complete={isComplete}>
   {#if isComplete}
-    <!-- CheckCircle icon de lucide-svelte, tamaño 42 -->
+    <!-- CheckCircle icon de @lucide/svelte, tamaño 42 -->
     <span in:scale={{ duration: 300, start: 0.6, easing: cubicOut }} class="check-icon">
       <CheckCircle size={42} strokeWidth={1.5} color="var(--accent)" />
     </span>
@@ -371,7 +371,7 @@ Ring expansivo de completado (elemento `::after` en `.circle-wrap`):
 
 ### 3. Savings counter vivo
 
-**Archivo:** `src/lib/components/Sidebar.svelte`
+**Archivo:** `src/lib/shell/Sidebar.svelte`
 
 El `.saved-badge` actualmente muestra `formatBytes($savings.totalSavedBytes)` estático.
 Cuando cualquier operación completa y llama `savings.add(bytes)`, el número en el sidebar
@@ -383,8 +383,8 @@ en tiempo real.
 ```svelte
 <script lang="ts">
   import { Tween } from 'svelte/motion';
-  import { savings } from '$lib/stores/savings';
-  import { formatBytes } from '$lib/utils';
+  import { savings } from '#lib/shared/savings.ts';
+  import { formatBytes } from '#lib/shared/utils.ts';
 
   // Tween que sigue el valor real con suavizado
   const displayedBytes = new Tween(0, {
@@ -470,7 +470,7 @@ calculado por índice — el timing natural de la completación es suficiente.
 
 ### Sidebar — active indicator deslizante
 
-**Archivo:** `src/lib/components/Sidebar.svelte`
+**Archivo:** `src/lib/shell/Sidebar.svelte`
 
 Actualmente el `.accent-bar` se renderiza con `{#if $activePage === item.id}` —
 aparece y desaparece bruscamente. El indicador debería deslizarse entre items.
@@ -480,7 +480,7 @@ aparece y desaparece bruscamente. El indicador debería deslizarse entre items.
 ```svelte
 <script lang="ts">
   import { Spring } from 'svelte/motion';
-  import { activePage } from '$lib/stores/nav';
+  import { activePage } from '#lib/shared/nav.ts';
 
   // Referencias DOM para medir posición Y de cada item
   let navRefs: Record<string, HTMLElement> = {};
@@ -549,7 +549,7 @@ pero sin riesgo de bugs de layout.
 
 ### Button — estado loading y success
 
-**Archivo:** `src/lib/components/Button.svelte`
+**Archivo:** `src/lib/ui/Button.svelte`
 
 El Button actual ya tiene `translateY(-1px)` hover y `scale(0.98)` active. Lo que falta
 es feedback de operaciones asíncronas.
@@ -582,7 +582,7 @@ Añadir props `loading` y `success`:
     <span class="spinner" aria-hidden="true"></span>
   {:else if success}
     <span in:scale={{ duration: 280, start: 0.5, easing: cubicOut }}>
-      <!-- CheckIcon de lucide-svelte, size 14 -->
+      <!-- CheckIcon de @lucide/svelte, size 14 -->
     </span>
   {/if}
   {@render children()}
@@ -624,13 +624,13 @@ y a `success=true` al completar (durante 1.5s antes de volver a idle).
 Este es el "signature moment" #3 — el más diferenciador. Aparece SOLO cuando una operación
 ha extraído/eliminado metadatos GPS o EXIF.
 
-**Archivo nuevo:** `src/lib/components/PrivacyToast.svelte`
+**Archivo nuevo:** `src/lib/ui/PrivacyToast.svelte`
 
 ```svelte
 <script lang="ts">
   import { fly, fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { Shield } from 'lucide-svelte';
+  import { Shield } from '@lucide/svelte';
 
   interface Props {
     message: string;       // "GPS removed from 23 files"

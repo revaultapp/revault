@@ -19,7 +19,7 @@ ReVault is an offline-first desktop app that compresses, converts, and cleans up
 - 100% local processing — images and video never leave your machine
 - No account, no server, no cloud
 - No telemetry, no tracking
-- Open source and auditable — all processing logic lives in `src-tauri/src/core/`
+- Open source and auditable — all processing logic lives in the `revault-core` crate at `src-tauri/core/`
 
 ## Features
 
@@ -65,7 +65,7 @@ embedded public updater key; it does not replace platform code signing.
 ### Prerequisites
 
 - [Rust](https://rustup.rs/) (latest stable)
-- [Node.js](https://nodejs.org/) (v20+)
+- [Node.js](https://nodejs.org/) (v22.17+)
 - [pnpm](https://pnpm.io/)
 - [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 

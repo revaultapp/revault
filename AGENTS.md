@@ -8,12 +8,12 @@ Core positioning: open source, local-only processing, cross-platform desktop, no
 
 ## Stack
 
-- Tauri v2 desktop app.
+- Tauri 2.13 desktop app. Rust MSRV 1.94 (`rust-version` in `src-tauri/Cargo.toml`).
 - Frontend: Svelte 5 runes, TypeScript, SvelteKit 3 SPA/static adapter, Vite 8. Kit config lives in the `sveltekit()` plugin call in `vite.config.js` (there is no `svelte.config.js`).
 - Backend: Rust. Business logic belongs in Rust, not TypeScript.
 - Package manager: `pnpm` only.
 - Font: Plus Jakarta Sans.
-- Icons: `@lucide/svelte` by default. Two deliberate branded exceptions use custom duotone SVGs: the sidebar set in `src/lib/components/icons/`, and the Settings-only set in `src/lib/components/settings-icons/`. Both use a complete primary stroke plus a non-essential `--icon-duo` fill layer; do not extend either exception to unrelated pages.
+- Icons: `@lucide/svelte` by default. Two deliberate branded exceptions use custom duotone SVGs: the sidebar set in `src/lib/ui/icons/`, and the Settings-only set in `src/lib/features/settings/icons/`. Both use a complete primary stroke plus a non-essential `--icon-duo` fill layer; do not extend either exception to unrelated pages.
 
 ## Commands
 
@@ -27,6 +27,8 @@ pnpm tauri dev
 pnpm build
 pnpm check
 pnpm test
+pnpm format        # Prettier, writes
+pnpm format:check  # Prettier, CI gate
 
 cd src-tauri && cargo test
 cd src-tauri && cargo fmt --all -- --check
@@ -42,29 +44,32 @@ cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
 
 ## Architecture Rules
 
-- `src-tauri/src/core/`: pure Rust business logic. No `tauri::` imports.
-- `src-tauri/src/commands/`: thin Tauri IPC wrappers only. Validate/receive args, call `core`, return results.
+- `src-tauri/core/` (crate `revault-core`): pure Rust business logic. It has no Tauri dependency, so a `tauri::` import there does not compile (ADR 0001).
+- `src-tauri/src/commands/` (app crate `revault`): thin Tauri IPC wrappers only. Validate/receive args, call `revault_core`, return results.
 - Frontend stores/components handle UI state and orchestration only.
-- File path validation must go through `core::paths` before filesystem operations.
+- File path validation must go through `revault_core::paths` before filesystem operations.
 - Output paths must avoid clobbering existing files.
-- Error types in `core/` follow a deliberate split: simple in-process encode/decode ops return `Box<dyn Error>` (wrapping heterogeneous library errors); cancellable job/progress-callback ops (`video`, `gif`, `pdf_render`) return `String` (errors are already-formatted human messages, and the IPC boundary normalizes to `String` anyway). Match the family you're extending.
+- Error types: the core error families and the IPC error contract are defined in `ARCHITECTURE.md` (Errors) and `docs/adr/0002-ipc-error-contract.md`. That contract is changing on a parallel branch; read those two files for the current rule before adding or changing an error type, and match what they say.
 - Design-system exception: the Dashboard scan CTA intentionally uses the `--chart-hero-a/b` gradient to tie it to the chart's hero bar (contrast pre-validated in `app.css`). It is the only permitted gradient button; don't replicate it elsewhere or "fix" it back to flat.
 
 ## Current Modules
 
-Rust core modules:
+Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 
-- `compression`: JPEG/PNG/WebP/AVIF image optimization and output path resolution (JXL is decode-only, used for thumbnails — no JXL encoding).
+- `image::compress`: JPEG/PNG/WebP/AVIF image optimization and output path resolution.
+- `image::codec`: shared decode/encode helpers (JPEG, WebP, AVIF) used by the `image` and `pdf` modules.
+- `image::heic`: native HEIC decode helpers.
+- `image::io`: format detection, decoding, thumbnails, dimensions (JXL is decode-only, used for thumbnails — no JXL encoding).
+- `image::resize`: image resize engine.
 - `dedupe`: SHA256 exact duplicate detection and pHash similar mode.
-- `gif`: GIF export via gifski sidecar.
-- `heic`: native HEIC decode helpers.
-- `image_io`: format detection, thumbnails, dimensions.
+- `gif`: GIF export via the gifski sidecar.
+- `video::{compress, trim, audio}`: FFmpeg sidecar video compression, trim, audio extract, privacy modes, preview/size estimation.
+- `pdf::{optimize, merge_split, from_images, render}`: PDF metadata stripping and stream compression, merge/split, images to PDF, page rendering (pdfium).
+- `tools::{ffmpeg, gifski}`: on-demand sidecar downloads and pinned versions.
+- `cancel`: shared cancellation flag for long jobs.
 - `paths`: shared input path and output suffix validation.
-- `pdf`: PDF metadata stripping, stream compression, and merge/split.
 - `privacy`: EXIF/GPS/metadata reading and stripping.
-- `resize`: image resize engine.
 - `scanner`: folder image scanning.
-- `video`: FFmpeg sidecar video compression, trim, privacy modes, preview/size estimation.
 
 Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, `delete`, `gif`, `pdf`, `privacy`, `resize`, `scanner`, `thumbnail`, `video`.
 
@@ -72,10 +77,14 @@ Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, 
 
 - `src/routes/+layout.svelte`: shell with sidebar/topbar/content.
 - `src/routes/+page.svelte`: manual page switch based on `activePage`.
-- `src/lib/components/`: page and shared UI components.
-- Import from `src/lib` with the `#lib` subpath alias (`package.json` `imports`) and the real file extension, e.g. `#lib/stores/nav.ts`, `#lib/i18n/index.ts`. SvelteKit 3 no longer provides `$lib`.
-- `src/lib/stores/`: shared state and store tests.
-- Routing is manual via `src/lib/stores/nav.ts`, not SvelteKit file routes.
+- `src/lib/ipc/`: the only code that imports `@tauri-apps/*`. `ipc/boundary.test.ts` fails the test run if any other non-test source file does.
+- `src/lib/features/<feature>/`: page, panels, store and tests of one feature (`dashboard`, `optimize`, `duplicates`, `privacy`, `video`, `pdf`, `settings`, `updates`).
+- `src/lib/ui/`: reusable components (Button, DropZone, ToolShell, icons, ...).
+- `src/lib/shell/`: app chrome (Sidebar, TopBar, WindowControls).
+- `src/lib/shared/`: i18n, locale, navigation, history, savings, utils, types. `ui/`, `shell/` and `shared/` do not import from `features/`.
+- Import from `src/lib` with the `#lib` subpath alias (`package.json` `imports`) and the real file extension, e.g. `#lib/shared/nav.ts`, `#lib/shared/i18n/index.ts`. SvelteKit 3 no longer provides `$lib`.
+- Routing is manual via `src/lib/shared/nav.ts`, not SvelteKit file routes.
+- Formatting is Prettier (`pnpm format`); CI fails on `pnpm format:check`.
 - Use Svelte 5 runes in components. Avoid legacy reactive patterns in new code.
 - Use component-scoped CSS and tokens from `src/app.css`; no Tailwind.
 
@@ -92,7 +101,7 @@ Current sidebar pages:
 ## Feature Status
 
 - Image compression: mature. JPEG via mozjpeg, PNG via oxipng, WebP, AVIF, screenshots warnings, output-folder support.
-- Convert/resize: implemented, with default output folder fallback and anti-upscale UX for resize. Optimize, Convert, and Resize share one `qualityPreset` store (compress-owned); resize maps the preset per-format in Rust (`resolve_encode_params`, values pinned to `compression.rs`).
+- Convert/resize: implemented, with default output folder fallback and anti-upscale UX for resize. Optimize, Convert, and Resize share one `qualityPreset` store (compress-owned); resize maps the preset per-format in Rust (`resolve_encode_params`, values pinned to `image/compress.rs`).
 - Duplicate analysis: exact SHA mode plus Similar pHash mode for near duplicates.
 - Privacy: image metadata scan/strip UI, selective GPS/device/date/author stripping.
 - Video: FFmpeg sidecar, presets, cancellation, size prediction, privacy modes `off | smart | gps_only | full` (applied to both compress and trim — trim stays a lossless stream-copy; privacy args are container-level via `trim_privacy_args`), trim to start/end range.
@@ -100,7 +109,7 @@ Current sidebar pages:
 - PDF Tools: metadata stripping, stream compression with embedded image re-encoding, and merge/split (combine PDFs, extract page ranges).
 - Dashboard: implemented with savings, storage analysis, quick actions, and recent activity; charts, component interactions, localization, responsive layout, and accessibility are covered by frontend tests.
 - Settings: theme (light/dark/system), language selector, default output folder, global processing defaults (image preset, video preset, video privacy — `null` = remember last use; non-null values seed the tool stores at init AND propagate to them live, wired via `persistedWithGlobalDefault` in `utils.ts`; persisted values are guarded by try/catch + allowlist validators), a static zero-telemetry statement, and the app version injected from `package.json` via `__APP_VERSION__` (Vite `define`).
-- Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `i18n/index.ts` + `stores/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Plus Jakarta Sans has no CJK coverage.
+- Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/shared/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `shared/i18n/index.ts` + `shared/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Plus Jakarta Sans has no CJK coverage.
 - Removed/deferred scope: organize/rename, collage, watermark, cloud, OCR.
 
 ## Design Tokens
@@ -116,13 +125,13 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-07-19, including the cross-screen coherence package and Dashboard chart/component, localization, responsive, and accessibility coverage):
+Current test suite (verified 2026-12-16 on the restructured layout):
 
-- Rust: 247 unit tests via `cd src-tauri && cargo test` (+1 `#[ignore]` real-render test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set).
-- Frontend: 340 Vitest tests via `pnpm test`.
-- Total: 587 passing tests.
+- Rust: 267 unit tests via `cd src-tauri && cargo test`, all in `revault-core` (+1 `#[ignore]` real-render test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set). The app crate `revault` has none.
+- Frontend: 359 Vitest tests in 43 files via `pnpm test`.
+- Total: 626 passing tests.
 
-Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
+More tests are landing on parallel branches; refresh these counts once they merge. Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 
 ## Git Notes
 
