@@ -14,6 +14,9 @@ import {
 } from "#lib/shared/utils.ts";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
+export const PDF_SUPPORTED_EXTENSIONS = ["pdf"] as const;
+export const PDF_SUPPORTED_RE = /\.pdf$/i;
+
 export type PdfStatus = "pending" | "processing" | "done" | "error";
 
 export interface PdfFile extends BaseFile {
