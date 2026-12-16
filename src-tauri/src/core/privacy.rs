@@ -276,20 +276,66 @@ fn strip_jpeg(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(out)
 }
 
-fn strip_webp(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
+fn filter_webp(
+    data: &[u8],
+    keep: impl Fn(&[u8; 4]) -> bool,
+    clear_flags: u8,
+) -> Result<Vec<u8>, Box<dyn Error>> {
     use img_parts::riff::{RiffChunk, RiffContent};
-    let mut webp = img_parts::webp::WebP::from_bytes(data.into())?;
-    webp.chunks_mut()
-        .retain(|c| WEBP_RENDER_CHUNKS.contains(&c.id()));
+    let mut webp = img_parts::webp::WebP::from_bytes(img_parts::Bytes::copy_from_slice(data))?;
+    webp.chunks_mut().retain(|c| keep(&c.id()));
     for chunk in webp.chunks_mut().iter_mut().filter(|c| &c.id() == b"VP8X") {
         if let Some(mut flags) = chunk.content().data().map(|d| d.to_vec()) {
             if let Some(f) = flags.first_mut() {
-                *f &= !0x0C; // EXIF (0x08) and XMP (0x04) presence bits
+                *f &= !clear_flags; // VP8X presence bits: EXIF 0x08, XMP 0x04
             }
             *chunk = RiffChunk::new(*b"VP8X", RiffContent::Data(flags.into()));
         }
     }
     Ok(webp.encoder().bytes().to_vec())
+}
+
+/// Drops XMP packets whole: they can carry exif:GPS* and editing the XML in
+/// place is not safe. Other metadata (Exif, ICC) is left alone.
+fn drop_xmp(data: &[u8], ext: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+    use img_parts::jpeg::markers;
+    let bytes = || img_parts::Bytes::copy_from_slice(data);
+    Ok(match ext {
+        "jpg" | "jpeg" => {
+            let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes())?;
+            // Standard ("xap/1.0/") and Extended ("xmp/extension/") XMP.
+            jpeg.segments_mut().retain(|s| {
+                !(s.marker() == markers::APP1 && s.contents().starts_with(b"http://ns.adobe.com/x"))
+            });
+            jpeg.encoder().bytes().to_vec()
+        }
+        "png" => {
+            let mut png = img_parts::png::Png::from_bytes(bytes())?;
+            // iTXt "XML:com.adobe.xmp" and tEXt/zTXt "Raw profile type xmp".
+            png.chunks_mut().retain(|c| {
+                let keyword = c.contents().split(|&b| b == 0).next().unwrap_or_default();
+                !(matches!(&c.kind(), b"iTXt" | b"tEXt" | b"zTXt")
+                    && find(&keyword.to_ascii_lowercase(), b"xmp").is_some())
+            });
+            png.encoder().bytes().to_vec()
+        }
+        "webp" => filter_webp(data, |id| id != b"XMP ", 0x04)?,
+        "heic" | "heif" => {
+            let mut data = data.to_vec();
+            blank_xmp(&mut data);
+            data
+        }
+        _ => data.to_vec(),
+    })
+}
+
+fn drop_xmp_in_place(path: &str) -> Result<(), Box<dyn Error>> {
+    let data = fs::read(path)?;
+    let out = drop_xmp(&data, &ext_lowercase(path).unwrap_or_default())?;
+    if out != data {
+        fs::write(path, out)?;
+    }
+    Ok(())
 }
 
 // shortcut: HEIF XMP is blanked in place (same length, so iloc offsets stay
@@ -319,7 +365,7 @@ pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn 
             });
             png.encoder().bytes().to_vec()
         }
-        Some("webp") => strip_webp(data)?,
+        Some("webp") => filter_webp(&data, |id| WEBP_RENDER_CHUNKS.contains(id), 0x0C)?,
         Some("heic" | "heif") => {
             let mut data = data;
             Metadata::clear_metadata(&mut data, FileExtension::HEIF)?;
@@ -492,6 +538,12 @@ pub fn strip_metadata_selective(
     if let Err(e) = metadata.write_to_file(output_path) {
         let _ = fs::remove_file(output);
         return Err(format!("failed to write metadata: {e}").into());
+    }
+    if opts.gps {
+        if let Err(e) = drop_xmp_in_place(output) {
+            let _ = fs::remove_file(output);
+            return Err(format!("failed to remove XMP location data: {e}").into());
+        }
     }
 
     filetime::set_file_mtime(output, mtime)?;
@@ -988,6 +1040,36 @@ mod tests {
         assert_eq!(buf.len(), len);
         assert!(find(&buf, b"GPS").is_none());
         assert!(buf.starts_with(b"mime") && buf.ends_with(b"mdat"));
+    }
+
+    #[test]
+    fn selective_gps_strip_drops_xmp_gps_but_keeps_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("phone.jpg");
+        let clean = encode(image::ImageFormat::Jpeg);
+        let xmp = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta><exif:GPSLatitude>40,26N</exif:GPSLatitude></x:xmpmeta>";
+        let mut data = clean[..2].to_vec();
+        data.extend([0xFF, 0xE1]);
+        data.extend(((xmp.len() + 2) as u16).to_be_bytes());
+        data.extend(xmp);
+        data.extend(&clean[2..]);
+        fs::write(&input, data).unwrap();
+        let mut md = Metadata::new();
+        md.set_tag(little_exif::exif_tag::ExifTag::Make("ACME".to_string()));
+        md.write_to_file(&input).unwrap();
+        let output = dir.path().join("phone_stripped.jpg");
+        let opts = StripOptions {
+            gps: true,
+            device: false,
+            datetime: false,
+            author: false,
+        };
+
+        strip_metadata_selective(input.to_str().unwrap(), output.to_str().unwrap(), opts).unwrap();
+
+        let out = fs::read(&output).unwrap();
+        assert_no_leaks(&out, &[b"GPSLatitude"]);
+        assert!(find(&out, b"ACME").is_some(), "non-GPS Exif must survive");
     }
 
     #[test]
