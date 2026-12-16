@@ -262,6 +262,7 @@ pub fn download_ffmpeg(progress_cb: impl Fn(u64, u64) + Send + 'static) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use ffmpeg_sidecar::command::FfmpegCommand;
 
     #[test]
