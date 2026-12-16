@@ -1,9 +1,8 @@
+use revault_core::cancel::CancelSlot;
 use revault_core::dedupe;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 
-static ACTIVE_DEDUPE_CANCEL: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+static DEDUPE_CANCEL: CancelSlot = CancelSlot::new();
 
 #[derive(Clone, serde::Serialize)]
 pub struct ScanProgress {
@@ -22,14 +21,7 @@ pub async fn find_duplicates(
     request_id: Option<u64>,
 ) -> Result<dedupe::FindDuplicatesResult, String> {
     let request_id = request_id.unwrap_or(0);
-    let cancel_flag = Arc::new(AtomicBool::new(false));
-    {
-        let mut active = ACTIVE_DEDUPE_CANCEL.lock().map_err(|e| e.to_string())?;
-        if active.is_some() {
-            return Err("dedupe scan already running".to_string());
-        }
-        *active = Some(cancel_flag.clone());
-    }
+    let cancel_flag = DEDUPE_CANCEL.start("dedupe scan already running")?;
     let cancel_for_worker = cancel_flag.clone();
     let app_clone = app.clone();
     let join_result = tauri::async_runtime::spawn_blocking(move || {
@@ -54,25 +46,11 @@ pub async fn find_duplicates(
     })
     .await;
 
-    let mut active = ACTIVE_DEDUPE_CANCEL.lock().map_err(|e| e.to_string())?;
-    if active
-        .as_ref()
-        .map(|flag| Arc::ptr_eq(flag, &cancel_flag))
-        .unwrap_or(false)
-    {
-        *active = None;
-    }
+    DEDUPE_CANCEL.finish(&cancel_flag)?;
     join_result.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn cancel_dedupe_scan() -> Result<(), String> {
-    if let Some(flag) = ACTIVE_DEDUPE_CANCEL
-        .lock()
-        .map_err(|e| e.to_string())?
-        .as_ref()
-    {
-        flag.store(true, Ordering::SeqCst);
-    }
-    Ok(())
+    DEDUPE_CANCEL.cancel()
 }
