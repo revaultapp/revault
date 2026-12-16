@@ -248,7 +248,7 @@ describe("CategoryLines", () => {
 
   it("uses container queries, keyed state, distinct line styles, and a delta-free legend", () => {
     const target = renderCategoryLines();
-    const source = readFileSync(resolve("src/lib/components/CategoryLines.svelte"), "utf8");
+    const source = readFileSync(resolve("src/lib/features/dashboard/CategoryLines.svelte"), "utf8");
 
     expect(source).toContain("container: category-lines / inline-size");
     expect(source).toContain("@container category-lines (max-width: 460px)");

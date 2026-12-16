@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { activePage } from "#lib/stores/nav.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { activePage } from "#lib/shared/nav.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let titles: Record<string, [string, string]> = $derived({
     dashboard: [t("topBar.dashboardTitle"), t("topBar.dashboardSubtitle")],

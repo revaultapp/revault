@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { donutSegments, groupDonutDisplaySegments, nextChartIndex } from "#lib/charts.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { donutSegments, groupDonutDisplaySegments, nextChartIndex } from "./charts.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   interface Segment {
     label: string;

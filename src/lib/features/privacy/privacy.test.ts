@@ -44,7 +44,7 @@ describe("privacy store", () => {
   });
 
   it("per-tool outputDir never writes back to the Settings default", async () => {
-    const { defaultOutputDir } = await import("./settings");
+    const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
     const { outputDir } = await import("./privacy");
     outputDir.set("/tool");
     expect(get(defaultOutputDir)).toBeNull();
@@ -64,7 +64,7 @@ describe("privacy store", () => {
   describe("resolvedOutputDir derived", () => {
     it("prefers the local outputDir over the default", async () => {
       const { outputDir, resolvedOutputDir } = await import("./privacy");
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
 
       defaultOutputDir.set("/default/output");
       outputDir.set("/custom/output");
@@ -74,7 +74,7 @@ describe("privacy store", () => {
 
     it("falls back to defaultOutputDir when outputDir is null", async () => {
       const { outputDir, resolvedOutputDir } = await import("./privacy");
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
 
       defaultOutputDir.set("/default/output");
       outputDir.set(null);
@@ -84,7 +84,7 @@ describe("privacy store", () => {
 
     it("is null when neither outputDir nor defaultOutputDir is set", async () => {
       const { outputDir, resolvedOutputDir } = await import("./privacy");
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
 
       defaultOutputDir.set(null);
       outputDir.set(null);

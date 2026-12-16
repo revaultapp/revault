@@ -270,7 +270,7 @@ describe("MonthlyBars", () => {
   });
 
   it("uses component container queries without JS width measurement or horizontal scrolling", () => {
-    const source = readFileSync(resolve("src/lib/components/MonthlyBars.svelte"), "utf8");
+    const source = readFileSync(resolve("src/lib/features/dashboard/MonthlyBars.svelte"), "utf8");
 
     expect(source).toContain("container: monthly-bars / inline-size");
     expect(source).toContain("@container monthly-bars (max-width: 479px)");
@@ -286,7 +286,7 @@ describe("MonthlyBars", () => {
   });
 
   it("receives the monthly delta and shares the accessible 36px Dashboard toggle target", () => {
-    const source = readFileSync(resolve("src/lib/components/DashboardPage.svelte"), "utf8");
+    const source = readFileSync(resolve("src/lib/features/dashboard/DashboardPage.svelte"), "utf8");
 
     expect(source).toMatch(
       /<MonthlyBars[\s\S]*?delta=\{\$momDeltas\.saved\}[\s\S]*?deltaSuffix=\{t\("dashboard\.vsPrevMonth"\)\}/,
@@ -297,7 +297,7 @@ describe("MonthlyBars", () => {
   });
 
   it("keeps row-a unchanged and constrains table scrolling to the monthly card", () => {
-    const source = readFileSync(resolve("src/lib/components/DashboardPage.svelte"), "utf8");
+    const source = readFileSync(resolve("src/lib/features/dashboard/DashboardPage.svelte"), "utf8");
     const rowA = source.match(/\.row-a\s*\{([^}]*)\}/)?.[1] ?? "";
     const monthlyCard = source.match(/\.monthly-card\s*\{([^}]*)\}/)?.[1] ?? "";
 

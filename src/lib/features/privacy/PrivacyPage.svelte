@@ -13,12 +13,12 @@
     Settings2,
     ShieldCheck,
   } from "@lucide/svelte";
-  import ToolShell from "./ToolShell.svelte";
-  import ToggleSwitch from "./ToggleSwitch.svelte";
-  import PrivacyToast from "./PrivacyToast.svelte";
-  import { runWithConcurrency } from "#lib/utils.ts";
-  import { activity } from "#lib/stores/activity.ts";
-  import { history } from "#lib/stores/history.ts";
+  import ToolShell from "#lib/ui/ToolShell.svelte";
+  import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
+  import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
+  import { runWithConcurrency } from "#lib/shared/utils.ts";
+  import { activity } from "#lib/shared/activity.ts";
+  import { history } from "#lib/shared/history.ts";
   import {
     files,
     isProcessing,
@@ -33,8 +33,8 @@
     removeFile,
     clearFiles,
     type PrivacyFile,
-  } from "#lib/stores/privacy.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  } from "./privacy.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   const PRIVACY_SUPPORTED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif"] as const;
   const PRIVACY_SUPPORTED_RE = /\.(jpe?g|png|webp|heic|heif)$/i;

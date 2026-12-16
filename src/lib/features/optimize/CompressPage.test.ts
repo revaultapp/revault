@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 import CompressPage from "./CompressPage.svelte";
-import { files, qualityPreset } from "#lib/stores/compress.ts";
+import { files, qualityPreset } from "./compress.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get, writable } from "svelte/store";
-import { isCompressing as isImageCompressing, isEstimating } from "./compress";
-import { trimState } from "./video";
+import {
+  isCompressing as isImageCompressing,
+  isEstimating,
+} from "#lib/features/optimize/compress.ts";
+import { trimState } from "#lib/features/video/video.ts";
 import { createUpdateStore, isUpdateProcessing, type UpdateAdapter } from "./updates";
 
 const DAY = 24 * 60 * 60 * 1000;

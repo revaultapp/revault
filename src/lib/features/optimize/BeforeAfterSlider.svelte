@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { convertFileSrc } from "#lib/ipc/index.ts";
-  import { formatBytes } from "#lib/utils.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let {
     beforePath,

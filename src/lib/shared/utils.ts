@@ -1,6 +1,6 @@
 import { get, writable } from "svelte/store";
 import type { Readable, Writable } from "svelte/store";
-import { getLocale } from "#lib/stores/locale.svelte.ts";
+import { getLocale } from "./locale.svelte.ts";
 
 function persistedStore<T>(key: string, value: T): Writable<T> {
   const store = writable<T>(value);

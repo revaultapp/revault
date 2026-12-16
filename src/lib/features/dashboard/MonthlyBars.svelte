@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { untrack } from "svelte";
   import { TrendingUp } from "@lucide/svelte";
-  import { nextChartIndex, niceMax, normalizeChartIndex } from "#lib/charts.ts";
+  import { nextChartIndex, niceMax, normalizeChartIndex } from "./charts.ts";
 
   interface MonthPoint {
     key: string;

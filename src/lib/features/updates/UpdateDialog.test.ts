@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const source = readFileSync("src/lib/components/UpdateDialog.svelte", "utf8");
-const settingsSource = readFileSync("src/lib/components/SettingsPage.svelte", "utf8");
+const source = readFileSync("src/lib/features/updates/UpdateDialog.svelte", "utf8");
+const settingsSource = readFileSync("src/lib/features/settings/SettingsPage.svelte", "utf8");
 
 describe("UpdateDialog accessibility contract", () => {
   it("is a labelled non-modal dialog with live progress", () => {

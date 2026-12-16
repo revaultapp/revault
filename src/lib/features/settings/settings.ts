@@ -1,6 +1,6 @@
-import { persisted } from "#lib/utils.ts";
-import type { QualityPreset } from "./compress";
-import type { VideoPreset, PrivacyMode } from "./video";
+import { persisted } from "#lib/shared/utils.ts";
+import type { QualityPreset } from "#lib/features/optimize/compress.ts";
+import type { VideoPreset, PrivacyMode } from "#lib/features/video/video.ts";
 
 // Allowlist guards for persisted enum values. They live here (not in the tool
 // stores) because compress/video already import settings at runtime — the

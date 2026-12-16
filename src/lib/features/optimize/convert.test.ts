@@ -125,21 +125,21 @@ describe("convert store", () => {
 
   describe("resolvedOutputDir derived", () => {
     it("falls back to defaultOutputDir when outputDir is null", async () => {
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
       defaultOutputDir.set("/default/output");
       store.outputDir.set(null);
       expect(get(store.resolvedOutputDir)).toBe("/default/output");
     });
 
     it("prefers the local outputDir over default", async () => {
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
       defaultOutputDir.set("/default/output");
       store.outputDir.set("/custom/output");
       expect(get(store.resolvedOutputDir)).toBe("/custom/output");
     });
 
     it("per-tool outputDir never writes back to the Settings default", async () => {
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
       defaultOutputDir.set(null);
       store.outputDir.set("/tool");
       expect(get(defaultOutputDir)).toBeNull();

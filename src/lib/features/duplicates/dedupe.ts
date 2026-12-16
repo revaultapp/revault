@@ -1,6 +1,6 @@
 import { writable, get } from "svelte/store";
 import { invoke, withListener } from "#lib/ipc/index.ts";
-import { oneOf, persisted } from "#lib/utils.ts";
+import { oneOf, persisted } from "#lib/shared/utils.ts";
 
 export interface DuplicateFile {
   path: string;

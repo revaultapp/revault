@@ -193,7 +193,7 @@ describe("video store", () => {
       height: 270,
       fps: 15,
     });
-    const { defaultOutputDir } = await import("./settings");
+    const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
     defaultOutputDir.set("/dest");
     const { exportGif } = await import("./video");
 
@@ -216,7 +216,7 @@ describe("video store", () => {
   });
 
   it("per-tool video output dir never writes back to the Settings default", async () => {
-    const { defaultOutputDir } = await import("./settings");
+    const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
     const { videoOutputDir } = await import("./video");
     videoOutputDir.set("/tool");
     expect(get(defaultOutputDir)).toBeNull();
@@ -426,7 +426,7 @@ describe("video store", () => {
       input_path: "/test/video.mp4",
       output_path: "/dest/video_trimmed.mp4",
     });
-    const { defaultOutputDir } = await import("./settings");
+    const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
     defaultOutputDir.set("/dest");
     const { trimSettings, trimVideoFile, videoPrivacyMode } = await import("./video");
 
@@ -603,7 +603,7 @@ describe("video store", () => {
   describe("resolvedVideoOutputDir derived", () => {
     it("prefers the local videoOutputDir over the default", async () => {
       const { videoOutputDir, resolvedVideoOutputDir } = await import("./video");
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
 
       defaultOutputDir.set("/default/output");
       videoOutputDir.set("/custom/output");
@@ -613,7 +613,7 @@ describe("video store", () => {
 
     it("falls back to defaultOutputDir when videoOutputDir is null", async () => {
       const { videoOutputDir, resolvedVideoOutputDir } = await import("./video");
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
 
       defaultOutputDir.set("/default/output");
       videoOutputDir.set(null);
@@ -623,7 +623,7 @@ describe("video store", () => {
 
     it("is null when neither videoOutputDir nor defaultOutputDir is set", async () => {
       const { videoOutputDir, resolvedVideoOutputDir } = await import("./video");
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
 
       defaultOutputDir.set(null);
       videoOutputDir.set(null);
@@ -634,7 +634,7 @@ describe("video store", () => {
 
   describe("videoPreset / videoPrivacyMode global default semantics", () => {
     it("videoPreset uses the global default from Settings when set", async () => {
-      const { defaultVideoPreset } = await import("./settings");
+      const { defaultVideoPreset } = await import("#lib/features/settings/settings.ts");
       defaultVideoPreset.set("Smallest");
       const { videoPreset } = await import("./video");
       expect(get(videoPreset)).toBe("Smallest");
@@ -652,7 +652,7 @@ describe("video store", () => {
     });
 
     it("videoPrivacyMode uses the global default from Settings when set", async () => {
-      const { defaultVideoPrivacy } = await import("./settings");
+      const { defaultVideoPrivacy } = await import("#lib/features/settings/settings.ts");
       defaultVideoPrivacy.set("full");
       const { videoPrivacyMode } = await import("./video");
       expect(get(videoPrivacyMode)).toBe("full");
@@ -665,7 +665,7 @@ describe("video store", () => {
     });
 
     it("still persists user changes made after init from a global default", async () => {
-      const { defaultVideoPreset } = await import("./settings");
+      const { defaultVideoPreset } = await import("#lib/features/settings/settings.ts");
       defaultVideoPreset.set("Smallest");
       const { videoPreset } = await import("./video");
       videoPreset.set("HighQuality");
@@ -673,7 +673,8 @@ describe("video store", () => {
     });
 
     it("applies Settings changes made after init immediately, and remember-last never overrides", async () => {
-      const { defaultVideoPreset, defaultVideoPrivacy } = await import("./settings");
+      const { defaultVideoPreset, defaultVideoPrivacy } =
+        await import("#lib/features/settings/settings.ts");
       const { videoPreset, videoPrivacyMode } = await import("./video");
       expect(get(videoPreset)).toBe("Balanced");
       expect(get(videoPrivacyMode)).toBe("smart");

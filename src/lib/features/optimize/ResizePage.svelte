@@ -1,13 +1,13 @@
 <script lang="ts">
   import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, AlertTriangle, X } from "@lucide/svelte";
-  import ToolShell from "./ToolShell.svelte";
+  import ToolShell from "#lib/ui/ToolShell.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
-  import ToggleSwitch from "./ToggleSwitch.svelte";
-  import { formatBytes } from "#lib/utils.ts";
-  import { stripGps, qualityPreset } from "#lib/stores/compress.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/types.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { stripGps, qualityPreset } from "./compress.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import {
     files,
     isResizing,
@@ -26,7 +26,7 @@
     isValidDimension,
     MAX_DIMENSION,
     type ResizeMode,
-  } from "#lib/stores/resize.ts";
+  } from "./resize.ts";
 
   type Preset = { label: string; w: number; h: number };
   type PresetGroup = { group: string; presets: Preset[] };

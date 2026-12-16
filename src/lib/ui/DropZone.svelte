@@ -3,8 +3,8 @@
   import { onMount } from "svelte";
   import { Upload } from "@lucide/svelte";
   import { fade } from "svelte/transition";
-  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/types.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let {
     onfiles,

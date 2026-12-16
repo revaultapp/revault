@@ -48,7 +48,7 @@ describe("locale store", () => {
 
   it("t() falls back to the English dictionary when the key is missing in the current locale", async () => {
     const mod = await import("./locale.svelte");
-    const { dictionaries } = await import("#lib/i18n/index.ts");
+    const { dictionaries } = await import("#lib/shared/i18n/index.ts");
     mod.setLocale("es");
     delete (dictionaries.es.common as Record<string, unknown>).outputLabel;
     expect(mod.t("common.outputLabel")).toBe("Output");
@@ -77,7 +77,7 @@ describe("locale store", () => {
   });
 
   it("every dictionary exposes the exact same set of dot-path keys as en", async () => {
-    const { dictionaries } = await import("#lib/i18n/index.ts");
+    const { dictionaries } = await import("#lib/shared/i18n/index.ts");
     const enKeys = new Set(collectKeys(dictionaries.en));
     for (const locale of Object.keys(dictionaries) as (keyof typeof dictionaries)[]) {
       if (locale === "en") continue;
@@ -86,7 +86,7 @@ describe("locale store", () => {
   });
 
   it("every locale explains the Settings choices that need context", async () => {
-    const { dictionaries } = await import("#lib/i18n/index.ts");
+    const { dictionaries } = await import("#lib/shared/i18n/index.ts");
     const contextualKeys = [
       "languageDesc",
       "defaultImagePresetDesc",

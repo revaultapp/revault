@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { untrack } from "svelte";
   import { LineChart } from "@lucide/svelte";
-  import { nextChartIndex, niceMax, smoothPath } from "#lib/charts.ts";
+  import { nextChartIndex, niceMax, smoothPath } from "./charts.ts";
 
   type Kind = "img" | "vid" | "pdf";
 

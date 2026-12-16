@@ -1,18 +1,18 @@
 import { writable, derived, get } from "svelte/store";
 import type { Readable } from "svelte/store";
 import { invoke, withListener } from "#lib/ipc/index.ts";
-import { activity } from "./activity";
-import { savings } from "./savings";
-import { history } from "./history";
-import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/utils.ts";
+import { activity } from "#lib/shared/activity.ts";
+import { savings } from "#lib/shared/savings.ts";
+import { history } from "#lib/shared/history.ts";
+import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/shared/utils.ts";
 import {
   defaultOutputDir,
   defaultVideoPreset,
   defaultVideoPrivacy,
   isVideoPreset,
   isPrivacyMode,
-} from "./settings";
-import { t } from "./locale.svelte";
+} from "#lib/features/settings/settings.ts";
+import { t } from "#lib/shared/locale.svelte.ts";
 
 // ── FFmpeg availability ───────────────────────────────────────────────────────
 

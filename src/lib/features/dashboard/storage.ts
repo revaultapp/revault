@@ -1,6 +1,6 @@
 import { writable, derived } from "svelte/store";
 import { invoke, open } from "#lib/ipc/index.ts";
-import { history } from "./history";
+import { history } from "#lib/shared/history.ts";
 
 export interface ImageInfo {
   path: string;

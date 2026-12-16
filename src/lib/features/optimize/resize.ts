@@ -1,9 +1,9 @@
 import { writable, derived } from "svelte/store";
 import type { Readable } from "svelte/store";
 import { invoke } from "#lib/ipc/index.ts";
-import type { BaseFile } from "#lib/types.ts";
-import { isStringOrNull, persisted } from "#lib/utils.ts";
-import { defaultOutputDir } from "./settings";
+import type { BaseFile } from "#lib/shared/types.ts";
+import { isStringOrNull, persisted } from "#lib/shared/utils.ts";
+import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
 export type FileStatus = "pending" | "resizing" | "done" | "error";
 export type ResizeMode = "Fit" | "Exact";

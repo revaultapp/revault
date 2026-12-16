@@ -1,4 +1,4 @@
-import type { UpdateErrorOperation, UpdateProgress, UpdateStatus } from "#lib/stores/updates.ts";
+import type { UpdateErrorOperation, UpdateProgress, UpdateStatus } from "./updates.ts";
 
 export function shouldShowUpdateDialog(
   status: UpdateStatus,

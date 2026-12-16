@@ -1,5 +1,5 @@
-import { dictionaries } from "#lib/i18n/index.ts";
-import type { Locale } from "#lib/i18n/index.ts";
+import { dictionaries } from "#lib/shared/i18n/index.ts";
+import type { Locale } from "#lib/shared/i18n/index.ts";
 
 const STORAGE_KEY = "revault:locale";
 

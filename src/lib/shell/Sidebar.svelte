@@ -9,13 +9,13 @@
     PdfIcon,
     SettingsIcon,
     SavedIcon,
-  } from "#lib/components/icons/index.ts";
+  } from "#lib/ui/icons/index.ts";
   import { Tween, Spring, prefersReducedMotion } from "svelte/motion";
   import { tick } from "svelte";
-  import { activePage } from "#lib/stores/nav.ts";
-  import { savings } from "#lib/stores/savings.ts";
-  import { formatBytes } from "#lib/utils.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { activePage } from "#lib/shared/nav.ts";
+  import { savings } from "#lib/shared/savings.ts";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   type IconComponent = Component<{ size?: number; strokeWidth?: number; class?: string }>;
   type NavItem = { icon: IconComponent; id: string; label: string };

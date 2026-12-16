@@ -1,18 +1,26 @@
 import { derived, get, writable, type Readable } from "svelte/store";
-import { isCompressing as isImageCompressing, isEstimating } from "./compress";
-import { isConverting } from "./convert";
-import { isScanning as isDuplicateScanRunning } from "./dedupe";
+import {
+  isCompressing as isImageCompressing,
+  isEstimating,
+} from "#lib/features/optimize/compress.ts";
+import { isConverting } from "#lib/features/optimize/convert.ts";
+import { isScanning as isDuplicateScanRunning } from "#lib/features/duplicates/dedupe.ts";
 import {
   isBuildingPdf,
   isMerging,
   isProcessing as isPdfProcessing,
   isRasterizing,
   isSplitting,
-} from "./pdf";
-import { isProcessing as isPrivacyProcessing } from "./privacy";
-import { isResizing } from "./resize";
-import { storage } from "./storage";
-import { audioState, gifState, isCompressing as isVideoCompressing, trimState } from "./video";
+} from "#lib/features/pdf/pdf.ts";
+import { isProcessing as isPrivacyProcessing } from "#lib/features/privacy/privacy.ts";
+import { isResizing } from "#lib/features/optimize/resize.ts";
+import { storage } from "#lib/features/dashboard/storage.ts";
+import {
+  audioState,
+  gifState,
+  isCompressing as isVideoCompressing,
+  trimState,
+} from "#lib/features/video/video.ts";
 
 const DEFERRAL_KEY = "revault_update_deferral";
 const DEFERRAL_DURATION = 24 * 60 * 60 * 1000;

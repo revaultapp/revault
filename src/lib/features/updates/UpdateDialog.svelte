@@ -1,10 +1,10 @@
 <script lang="ts">
   import { ArrowDownToLine, Clock3, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { openUrl } from "#lib/ipc/index.ts";
-  import { formatBytes } from "#lib/utils.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
-  import { updates } from "#lib/stores/updates.ts";
-  import Button from "./Button.svelte";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
+  import { updates } from "./updates.ts";
+  import Button from "#lib/ui/Button.svelte";
   import { progressPercent, shouldShowUpdateDialog } from "./updatePresentation";
 
   const updateStatus = updates.status;

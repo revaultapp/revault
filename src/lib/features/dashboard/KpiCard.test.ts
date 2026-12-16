@@ -24,7 +24,7 @@ describe("KpiCard", () => {
       }),
     );
     const label = target.querySelector(".kpi-label");
-    const source = readFileSync(resolve("src/lib/components/KpiCard.svelte"), "utf8");
+    const source = readFileSync(resolve("src/lib/features/dashboard/KpiCard.svelte"), "utf8");
 
     expect(label?.getAttribute("title")).toBe("A very long localized KPI label");
     expect(source).toMatch(/\.kpi-label\s*\{[^}]*overflow-wrap:\s*anywhere;/s);

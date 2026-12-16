@@ -16,20 +16,20 @@
   import MonthlyBars from "./MonthlyBars.svelte";
   import CategoryLines from "./CategoryLines.svelte";
   import StorageDonut from "./StorageDonut.svelte";
-  import Button from "./Button.svelte";
-  import { savings } from "#lib/stores/savings.ts";
-  import { activePage } from "#lib/stores/nav.ts";
-  import { formatBytes } from "#lib/utils.ts";
-  import { animatedNumber } from "#lib/motion.ts";
-  import { storage, breakdown } from "#lib/stores/storage.ts";
+  import Button from "#lib/ui/Button.svelte";
+  import { savings } from "#lib/shared/savings.ts";
+  import { activePage } from "#lib/shared/nav.ts";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { animatedNumber } from "#lib/ui/motion.ts";
+  import { storage, breakdown } from "./storage.ts";
   import {
     history,
     monthlySeries,
     momDeltas,
     categoryShares,
     protectedTotal,
-  } from "#lib/stores/history.ts";
-  import { t, getLocale } from "#lib/stores/locale.svelte.ts";
+  } from "#lib/shared/history.ts";
+  import { t, getLocale } from "#lib/shared/locale.svelte.ts";
 
   let avgCompression = $derived(
     $savings.totalOriginalBytes > 0

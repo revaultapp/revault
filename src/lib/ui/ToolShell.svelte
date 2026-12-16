@@ -9,9 +9,9 @@
   import DropZone from "./DropZone.svelte";
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
-  import type { BaseFile } from "#lib/types.ts";
-  import { runWithConcurrency } from "#lib/utils.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import type { BaseFile } from "#lib/shared/types.ts";
+  import { runWithConcurrency } from "#lib/shared/utils.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let thumbnails = $state<Record<string, string>>({});
   const rm = $derived(prefersReducedMotion.current);

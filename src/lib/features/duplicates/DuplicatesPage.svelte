@@ -17,9 +17,9 @@
     HardDrive,
     ImageIcon,
   } from "@lucide/svelte";
-  import ProgressRing from "./ProgressRing.svelte";
-  import Button from "./Button.svelte";
-  import SegmentedControl from "./SegmentedControl.svelte";
+  import ProgressRing from "#lib/ui/ProgressRing.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import {
     type DuplicateGroup,
     duplicateGroups,
@@ -34,10 +34,10 @@
     scanMode,
     setMode,
     wastedBytes,
-  } from "#lib/stores/dedupe.ts";
-  import { formatBytes, runWithConcurrency } from "#lib/utils.ts";
-  import { activity } from "#lib/stores/activity.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  } from "./dedupe.ts";
+  import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
+  import { activity } from "#lib/shared/activity.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let modeSegments = $derived([
     { id: "exact", label: t("analyze.modeExact") },

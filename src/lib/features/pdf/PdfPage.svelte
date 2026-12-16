@@ -19,17 +19,17 @@
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import ToolShell from "./ToolShell.svelte";
-  import ToggleSwitch from "./ToggleSwitch.svelte";
-  import SegmentedControl from "./SegmentedControl.svelte";
-  import DropZone from "./DropZone.svelte";
-  import Button from "./Button.svelte";
-  import PrivacyToast from "./PrivacyToast.svelte";
-  import { formatBytes, runWithConcurrency } from "#lib/utils.ts";
-  import { activity } from "#lib/stores/activity.ts";
-  import { history } from "#lib/stores/history.ts";
-  import { savings } from "#lib/stores/savings.ts";
-  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/types.ts";
+  import ToolShell from "#lib/ui/ToolShell.svelte";
+  import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
+  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import DropZone from "#lib/ui/DropZone.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
+  import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
+  import { activity } from "#lib/shared/activity.ts";
+  import { history } from "#lib/shared/history.ts";
+  import { savings } from "#lib/shared/savings.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import {
     files,
     isProcessing,
@@ -87,8 +87,8 @@
     type PdfPagesMode,
     type PdfRasterFormat,
     type PdfRasterDpi,
-  } from "#lib/stores/pdf.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  } from "./pdf.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let showToast = $state(false);
   let toastMessage = $state("");

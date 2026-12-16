@@ -1,13 +1,13 @@
 <script lang="ts">
   import { browseOutputDir, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
-  import ToolShell from "./ToolShell.svelte";
+  import ToolShell from "#lib/ui/ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
-  import PrivacyToast from "./PrivacyToast.svelte";
-  import { formatBytes } from "#lib/utils.ts";
-  import { animatedNumber } from "#lib/motion.ts";
-  import ToggleSwitch from "./ToggleSwitch.svelte";
+  import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { animatedNumber } from "#lib/ui/motion.ts";
+  import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import {
     files,
     qualityPreset,
@@ -26,12 +26,12 @@
     type OutputFormat,
     type CompressFile,
     type SavingsEstimate,
-  } from "#lib/stores/compress.ts";
-  import { savings } from "#lib/stores/savings.ts";
-  import { activity } from "#lib/stores/activity.ts";
-  import { history } from "#lib/stores/history.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/types.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  } from "./compress.ts";
+  import { savings } from "#lib/shared/savings.ts";
+  import { activity } from "#lib/shared/activity.ts";
+  import { history } from "#lib/shared/history.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let targetPct = $derived(
     $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,

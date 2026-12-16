@@ -1,7 +1,7 @@
 import { writable, derived } from "svelte/store";
 import { invoke } from "#lib/ipc/index.ts";
-import type { BaseFile } from "#lib/types.ts";
-import { defaultOutputDir } from "./settings";
+import type { BaseFile } from "#lib/shared/types.ts";
+import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
 export type FileStatus = "pending" | "converting" | "done" | "error";
 export type TargetFormat = "Jpeg" | "Png" | "Webp" | "Avif";

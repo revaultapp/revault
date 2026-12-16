@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from "svelte";
   import { getCurrentWindow } from "#lib/ipc/index.ts";
   import { Minus, Square, X, Copy } from "@lucide/svelte";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let isMacOS = $state(false);
   let isMaximized = $state(false);

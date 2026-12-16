@@ -153,7 +153,7 @@ describe("compress store", () => {
     });
 
     it("uses the global default from Settings when set", async () => {
-      const { defaultImagePreset } = await import("./settings");
+      const { defaultImagePreset } = await import("#lib/features/settings/settings.ts");
       defaultImagePreset.set("Smallest");
       const { qualityPreset } = await import("./compress");
       expect(get(qualityPreset)).toBe("Smallest");
@@ -171,7 +171,7 @@ describe("compress store", () => {
     });
 
     it("still persists user changes made after init from a global default", async () => {
-      const { defaultImagePreset } = await import("./settings");
+      const { defaultImagePreset } = await import("#lib/features/settings/settings.ts");
       defaultImagePreset.set("Smallest");
       const { qualityPreset } = await import("./compress");
       qualityPreset.set("HighQuality");
@@ -179,7 +179,7 @@ describe("compress store", () => {
     });
 
     it("applies a Settings change made after init immediately, and remember-last never overrides", async () => {
-      const { defaultImagePreset } = await import("./settings");
+      const { defaultImagePreset } = await import("#lib/features/settings/settings.ts");
       const { qualityPreset } = await import("./compress");
       expect(get(qualityPreset)).toBe("Balanced");
 
@@ -191,7 +191,7 @@ describe("compress store", () => {
     });
 
     it("per-tool output dir never writes back to the Settings default", async () => {
-      const { defaultOutputDir } = await import("./settings");
+      const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
       const { outputDir } = await import("./compress");
       outputDir.set("/tool");
       expect(get(defaultOutputDir)).toBeNull();

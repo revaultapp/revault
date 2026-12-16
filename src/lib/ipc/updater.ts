@@ -5,7 +5,7 @@ import {
   UpdateOperationError,
   type AvailableUpdate,
   type UpdateAdapter,
-} from "#lib/stores/updates.ts";
+} from "#lib/features/updates/updates.ts";
 
 export interface NativeUpdate {
   version: string;

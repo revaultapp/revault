@@ -88,7 +88,7 @@ describe("resize store — cross-screen output-dir contract", () => {
   // shares compress's qualityPreset store (like ConvertPage), covered in
   // compress.test.ts.
   it("per-tool outputDir never writes back to the Settings default", async () => {
-    const { defaultOutputDir } = await import("./settings");
+    const { defaultOutputDir } = await import("#lib/features/settings/settings.ts");
     const { outputDir } = await import("./resize");
     outputDir.set("/tool");
     expect(get(defaultOutputDir)).toBeNull();

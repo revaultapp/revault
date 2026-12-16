@@ -21,13 +21,13 @@
     Scissors,
     AudioLines,
   } from "@lucide/svelte";
-  import PrivacyToast from "./PrivacyToast.svelte";
+  import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import { open } from "#lib/ipc/index.ts";
-  import ToolShell from "./ToolShell.svelte";
-  import SegmentedControl from "./SegmentedControl.svelte";
-  import { formatBytes } from "#lib/utils.ts";
-  import { animatedNumber } from "#lib/motion.ts";
-  import { VIDEO_EXTENSIONS, VIDEO_EXTENSIONS_RE } from "#lib/types.ts";
+  import ToolShell from "#lib/ui/ToolShell.svelte";
+  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import { animatedNumber } from "#lib/ui/motion.ts";
+  import { VIDEO_EXTENSIONS, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import {
     videoFiles,
     videoPreset,
@@ -84,8 +84,8 @@
     type VideoFile,
     type VideoPreset,
     type PrivacyMode,
-  } from "#lib/stores/video.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  } from "./video.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   const rm = $derived(prefersReducedMotion.current);
 

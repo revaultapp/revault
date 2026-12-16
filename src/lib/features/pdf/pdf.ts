@@ -1,8 +1,8 @@
 import { writable, derived, get } from "svelte/store";
 import { invoke, withListener } from "#lib/ipc/index.ts";
-import { activity } from "./activity";
-import { savings } from "./savings";
-import type { BaseFile } from "#lib/types.ts";
+import { activity } from "#lib/shared/activity.ts";
+import { savings } from "#lib/shared/savings.ts";
+import type { BaseFile } from "#lib/shared/types.ts";
 import {
   addUniqueByPath,
   isBoolean,
@@ -11,8 +11,8 @@ import {
   oneOf,
   persisted,
   removeByPath,
-} from "#lib/utils.ts";
-import { defaultOutputDir } from "./settings";
+} from "#lib/shared/utils.ts";
+import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
 export type PdfStatus = "pending" | "processing" | "done" | "error";
 

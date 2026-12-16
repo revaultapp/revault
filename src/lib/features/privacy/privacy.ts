@@ -1,7 +1,7 @@
 import { writable, derived } from "svelte/store";
-import type { BaseFile } from "#lib/types.ts";
-import { isStringOrNull, persisted } from "#lib/utils.ts";
-import { defaultOutputDir } from "./settings";
+import type { BaseFile } from "#lib/shared/types.ts";
+import { isStringOrNull, persisted } from "#lib/shared/utils.ts";
+import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
 export const outputDir = persisted<string | null>(
   "revault-privacy-outputDir",

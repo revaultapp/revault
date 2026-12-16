@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve("src/lib/components/DashboardPage.svelte"), "utf8");
+const source = readFileSync(resolve("src/lib/features/dashboard/DashboardPage.svelte"), "utf8");
 
 describe("DashboardPage integration contracts", () => {
   it("only renders a donut for positive scan data and localizes its grouped label", () => {

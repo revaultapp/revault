@@ -240,7 +240,7 @@ describe("StorageDonut", () => {
 
   it("uses responsive container styles, reduced motion, a neutral track, and a passive SVG", () => {
     const target = renderStorageDonut();
-    const source = readFileSync(resolve("src/lib/components/StorageDonut.svelte"), "utf8");
+    const source = readFileSync(resolve("src/lib/features/dashboard/StorageDonut.svelte"), "utf8");
     const svg = target.querySelector("svg");
 
     expect(source).toMatch(/\.storage-donut-shell\s*\{\s*container: storage-donut \/ inline-size;/);

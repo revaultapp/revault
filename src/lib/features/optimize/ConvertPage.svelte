@@ -1,11 +1,11 @@
 <script lang="ts">
   import { browseOutputDir, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "@lucide/svelte";
-  import ToolShell from "./ToolShell.svelte";
+  import ToolShell from "#lib/ui/ToolShell.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
-  import ToggleSwitch from "./ToggleSwitch.svelte";
-  import { formatBytes } from "#lib/utils.ts";
+  import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
+  import { formatBytes } from "#lib/shared/utils.ts";
   import {
     files,
     targetFormat,
@@ -21,13 +21,13 @@
     clearFiles,
     type TargetFormat,
     type ConvertFile,
-  } from "#lib/stores/convert.ts";
-  import { qualityPreset, stripGps } from "#lib/stores/compress.ts";
-  import { savings } from "#lib/stores/savings.ts";
-  import { activity } from "#lib/stores/activity.ts";
-  import { history } from "#lib/stores/history.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/types.ts";
-  import { t } from "#lib/stores/locale.svelte.ts";
+  } from "./convert.ts";
+  import { qualityPreset, stripGps } from "./compress.ts";
+  import { savings } from "#lib/shared/savings.ts";
+  import { activity } from "#lib/shared/activity.ts";
+  import { history } from "#lib/shared/history.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let socialPlatforms = $derived([
     {

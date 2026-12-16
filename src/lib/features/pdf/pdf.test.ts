@@ -50,7 +50,7 @@ import {
   clearP2i,
   pdfToImages,
 } from "./pdf";
-import { defaultOutputDir } from "./settings";
+import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
