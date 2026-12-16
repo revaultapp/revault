@@ -16,11 +16,10 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "tauri": "tauri",
-    "build:tauri": "tauri build && npm run build:dmg",
-    "build:dmg": "hdiutil create -volname 'Revault' -srcfolder src-tauri/target/release/bundle/macos/Revault.app -ov -format UDZO -imagekey zlib-level=9 src-tauri/target/release/bundle/macos/Revault.dmg"
+    "tauri": "tauri"
   },
   "license": "MIT",
+  "packageManager": "pnpm@11.7.0",
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@lucide/svelte": "^1.92.0",

@@ -27,12 +27,10 @@ jobs:
           node-version: lts/*
 
       - name: Setup pnpm
+        # Version comes from package.json "packageManager" (pnpm@11.7.0, pinned
+        # exact: 11.12.0 ships a broken self-installer that crashes this action's
+        # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
-        with:
-          # Pinned exact: pnpm 11.12.0 (2026-07-12) ships a broken self-installer
-          # ("Cannot use 'in' operator to search for 'integrity'") that crashes
-          # action-setup's version switch. Unpin to a range once fixed upstream.
-          version: 11.7.0
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -112,12 +110,10 @@ jobs:
           node-version: lts/*
 
       - name: Setup pnpm
+        # Version comes from package.json "packageManager" (pnpm@11.7.0, pinned
+        # exact: 11.12.0 ships a broken self-installer that crashes this action's
+        # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
-        with:
-          # Pinned exact: pnpm 11.12.0 (2026-07-12) ships a broken self-installer
-          # ("Cannot use 'in' operator to search for 'integrity'") that crashes
-          # action-setup's version switch. Unpin to a range once fixed upstream.
-          version: 11.7.0
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
