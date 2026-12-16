@@ -52,8 +52,8 @@
   bind:this={el}
   class={buttonClass}
   {style}
-  disabled={loading || rest.disabled}
   {...rest}
+  disabled={loading || rest.disabled}
 >
   {#if loading}
     <span class="btn-icon" aria-hidden="true">
