@@ -187,31 +187,27 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
 
     let file = fs::File::open(path)?;
     let exif = match Reader::new().read_from_container(&mut BufReader::new(&file)) {
-        Ok(e) => e,
+        Ok(e) => Some(e),
         // Any other error means Exif may be there but unreadable; reporting
         // "no metadata" would be a false all-clear, so surface it instead.
         Err(e) if !matches!(e, exif::Error::NotFound(_)) => {
             return Err(format!("metadata could not be read, file may not be clean: {e}").into())
         }
-        Err(_) => {
-            return Ok(MetadataResult {
-                path: path.to_string(),
-                gps: None,
-                device: None,
-                datetime: None,
-                author: None,
-                technical: None,
-                has_metadata: false,
-            });
-        }
+        Err(_) => None,
     };
+    let exif = exif.as_ref();
 
-    let gps = extract_gps(&exif);
-    let device = extract_device(&exif);
-    let datetime = field_as_string(&exif, Tag::DateTimeOriginal);
-    let author =
-        field_as_string(&exif, Tag::Artist).or_else(|| field_as_string(&exif, Tag::Copyright));
-    let technical = extract_technical(&exif);
+    // Editors and phones may store the location only in XMP.
+    let gps = match exif.and_then(extract_gps) {
+        Some(gps) => Some(gps),
+        None => xmp_gps(&fs::read(path)?),
+    };
+    let device = exif.and_then(extract_device);
+    let datetime = exif.and_then(|e| field_as_string(e, Tag::DateTimeOriginal));
+    let author = exif.and_then(|e| {
+        field_as_string(e, Tag::Artist).or_else(|| field_as_string(e, Tag::Copyright))
+    });
+    let technical = exif.and_then(extract_technical);
     let has_metadata = gps.is_some()
         || device.is_some()
         || datetime.is_some()
@@ -226,6 +222,48 @@ pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
         author,
         technical,
         has_metadata,
+    })
+}
+
+/// XMP GPS coordinate "DDD,MM.mmk" or "DDD,MM,SSk" (k = N/S/E/W) to degrees.
+fn xmp_coord(value: &str) -> Option<f64> {
+    let value = value.trim();
+    let dir = value.chars().last()?;
+    let parts: Vec<f64> = value[..value.len() - dir.len_utf8()]
+        .split(',')
+        .map(|p| p.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let deg = match parts[..] {
+        [d, m] => d + m / 60.0,
+        [d, m, s] => d + m / 60.0 + s / 3600.0,
+        _ => return None,
+    };
+    match dir {
+        'N' | 'E' => Some(deg),
+        'S' | 'W' => Some(-deg),
+        _ => None,
+    }
+}
+
+/// Value of an XMP property in attribute (`tag="v"`) or element (`<tag>v<`) form.
+fn xmp_value<'a>(xmp: &'a str, tag: &str) -> Option<&'a str> {
+    let rest = &xmp[xmp.find(tag)? + tag.len()..];
+    let rest = rest.strip_prefix('>').or_else(|| {
+        rest.trim_start()
+            .strip_prefix('=')
+            .map(|r| r.trim_start().trim_start_matches(['"', '\'']))
+    })?;
+    rest.split(['"', '\'', '<']).next()
+}
+
+fn xmp_gps(data: &[u8]) -> Option<GpsInfo> {
+    let start = find(data, b"<x:xmpmeta")?;
+    let end = start + find(&data[start..], b"</x:xmpmeta>")?;
+    let xmp = String::from_utf8_lossy(&data[start..end]);
+    Some(GpsInfo {
+        latitude: xmp_coord(xmp_value(&xmp, "exif:GPSLatitude")?)?,
+        longitude: xmp_coord(xmp_value(&xmp, "exif:GPSLongitude")?)?,
+        altitude: None,
     })
 }
 
@@ -682,6 +720,37 @@ mod tests {
         let err = read_metadata(path.to_str().unwrap()).unwrap_err();
 
         assert!(err.to_string().contains("could not be read"));
+    }
+
+    #[test]
+    fn read_metadata_finds_gps_stored_only_in_xmp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("xmp_gps.jpg");
+        let clean = encode(image::ImageFormat::Jpeg);
+        let xmp = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta><rdf:Description \
+            exif:GPSLatitude=\"40,26.7766N\"><exif:GPSLongitude>3,42.5W</exif:GPSLongitude>\
+            </rdf:Description></x:xmpmeta>";
+        let mut data = clean[..2].to_vec();
+        data.extend([0xFF, 0xE1]);
+        data.extend(((xmp.len() + 2) as u16).to_be_bytes());
+        data.extend(xmp);
+        data.extend(&clean[2..]);
+        fs::write(&path, data).unwrap();
+
+        let result = read_metadata(path.to_str().unwrap()).unwrap();
+
+        let gps = result.gps.expect("XMP-only GPS must be reported");
+        assert!((gps.latitude - 40.44628).abs() < 1e-4);
+        assert!((gps.longitude - -3.70833).abs() < 1e-4);
+        assert!(result.has_metadata);
+    }
+
+    #[test]
+    fn xmp_coord_parses_both_spec_forms() {
+        assert!((xmp_coord("33,51,54S").unwrap() - -33.865).abs() < 1e-9);
+        assert!((xmp_coord("40,30.0E").unwrap() - 40.5).abs() < 1e-9);
+        assert!(xmp_coord("40,30.0").is_none());
+        assert!(xmp_coord("").is_none());
     }
 
     #[test]
