@@ -12,6 +12,7 @@ import {
   cancelScan,
   clearResults,
   scanForDuplicates,
+  wastedBytes,
 } from "./dedupe";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -181,5 +182,20 @@ describe("dedupe store", () => {
 
     expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan");
     expect(get(isScanning)).toBe(false);
+  });
+
+  it("wastedBytes keeps the largest file and skips deleted duplicates", () => {
+    const group = {
+      hash: "g",
+      distance: 0,
+      max_distance: 0,
+      files: [
+        { path: "small", size: 10, modified: 0 },
+        { path: "big", size: 50, modified: 0 },
+        { path: "mid", size: 20, modified: 0 },
+      ],
+    };
+    expect(wastedBytes(group, new Set())).toBe(30);
+    expect(wastedBytes(group, new Set(["mid"]))).toBe(10);
   });
 });

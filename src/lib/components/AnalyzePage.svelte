@@ -11,7 +11,7 @@
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode } from "$lib/stores/dedupe";
+  import { type DuplicateGroup, duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode, wastedBytes } from "$lib/stores/dedupe";
   import { formatBytes, runWithConcurrency } from "$lib/utils";
   import { activity } from "$lib/stores/activity";
   import { t } from "$lib/stores/locale.svelte";
@@ -72,18 +72,15 @@
     };
   });
 
-  let totalWastedSpace = $derived(
-    $duplicateGroups.reduce((acc, group) => {
-      const sorted = [...group.files].sort((a, b) => b.size - a.size);
-      const originals = sorted.slice(1);
-      return acc + originals.reduce((a, f) => a + f.size, 0);
-    }, 0)
-  );
+  function remaining(g: DuplicateGroup) {
+    return g.files.filter((f) => !deletedPaths.has(f.path)).length;
+  }
 
-  let visibleGroups = $derived(
-    $duplicateGroups.filter((g) =>
-      g.files.some((f) => !deletedPaths.has(f.path))
-    )
+  // A group stops being a duplicate group once only its original is left.
+  let visibleGroups = $derived($duplicateGroups.filter((g) => remaining(g) > 1));
+
+  let totalWastedSpace = $derived(
+    visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0)
   );
 
   let groupsTitle = $derived.by(() => {
@@ -95,7 +92,7 @@
   });
 
   let visibleFileCount = $derived(
-    visibleGroups.reduce((acc, g) => acc + g.files.length, 0)
+    visibleGroups.reduce((acc, g) => acc + remaining(g), 0)
   );
 
   // Lazily fetch thumbnails only for files inside expanded groups (collapsed
@@ -351,7 +348,7 @@
     <div class="groups-list">
       {#each visibleGroups as group (group.hash)}
         {@const sortedFiles = [...group.files].sort((a, b) => b.size - a.size)}
-        {@const wasted = sortedFiles.slice(1).reduce((a, f) => a + f.size, 0)}
+        {@const wasted = wastedBytes(group, deletedPaths)}
         {@const isExpanded = expandedGroups.has(group.hash)}
         <div
           class="group-card"

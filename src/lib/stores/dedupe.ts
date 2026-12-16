@@ -109,3 +109,9 @@ export function clearResults() {
   scanProgress.set(null);
   scanComplete.set(false);
 }
+
+/** Bytes reclaimable in a group: every file but the largest (the kept original), minus files already deleted. */
+export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number {
+  const [, ...dupes] = [...group.files].sort((a, b) => b.size - a.size);
+  return dupes.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
+}
