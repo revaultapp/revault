@@ -43,6 +43,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
+Rust coverage: `cargo cov` (HTML report) or `cargo cov-summary` from `src-tauri/`, after `cargo install cargo-llvm-cov`.
+
 ## Project Structure
 
 - `src/` — Frontend (Svelte 5 + TypeScript). `src/lib/ipc/` is the only code that talks to Tauri; features live in `src/lib/features/<feature>/`, shared components in `src/lib/ui/`. Import with `#lib/<path>.<ext>`.
