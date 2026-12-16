@@ -1,12 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { slide, fade } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
-  import { prefersReducedMotion } from "svelte/motion";
+  import { slide } from "svelte/transition";
   import {
     Film,
     Shield,
-    ShieldCheck,
     Download,
     Zap,
     Wifi,
@@ -25,6 +22,11 @@
   import { open } from "#lib/ipc/index.ts";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import CompressPanel, { presetOptions } from "./CompressPanel.svelte";
+  import TrimPanel from "./TrimPanel.svelte";
+  import AudioPanel from "./AudioPanel.svelte";
+  import GifPanel from "./GifPanel.svelte";
+  import { privacyOptions } from "./PrivacyModeControl.svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { animatedNumber } from "#lib/ui/motion.ts";
   import { VIDEO_EXTENSIONS, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
@@ -79,15 +81,10 @@
     audioProgress,
     extractAudioFile,
     cancelAudioExtract,
-    type AudioFormat,
-    type AudioBitrate,
     type VideoFile,
-    type VideoPreset,
     type PrivacyMode,
   } from "./video.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
-
-  const rm = $derived(prefersReducedMotion.current);
 
   // Icon rule: same concept → same glyph across the app. Minimize2 mirrors
   // PdfPage's Optimize mode and Scissors mirrors its Split mode.
@@ -97,47 +94,6 @@
     { id: "trim", label: t("video.modeTrim"), icon: Scissors },
     { id: "audio", label: t("video.modeAudio"), icon: AudioLines },
   ] as const);
-
-  let audioFormatSegments = $derived([
-    { id: "auto", label: t("video.audioFormatAuto") },
-    { id: "mp3", label: t("video.audioFormatMp3") },
-  ] as const);
-
-  const audioBitrateOptions = [128, 192, 320] as const;
-
-  let fpSegments = $derived([
-    { id: "10", label: t("video.fpLow") },
-    { id: "15", label: t("video.fpMedium") },
-    { id: "24", label: t("video.fpHigh") },
-  ] as const);
-
-  let widthSegments = $derived([
-    { id: "320", label: t("video.widthChat") },
-    { id: "480", label: t("video.widthWhatsapp") },
-    { id: "640", label: t("video.widthLarge") },
-    { id: "720", label: t("video.widthHd") },
-    { id: "1080", label: t("video.widthFullHd") },
-  ] as const);
-
-  let presets = $derived<{ value: VideoPreset; label: string }[]>([
-    { value: "Smallest", label: t("video.presetSmallest") },
-    { value: "Balanced", label: t("video.presetBalanced") },
-    { value: "HighQuality", label: t("video.presetHighQuality") },
-  ]);
-
-  let privacySegments = $derived([
-    { id: "off" satisfies PrivacyMode, label: t("video.privacyOff") },
-    { id: "smart" satisfies PrivacyMode, label: t("video.privacySmart") },
-    { id: "gps_only" satisfies PrivacyMode, label: t("video.privacyGpsOnly") },
-    { id: "full" satisfies PrivacyMode, label: t("video.privacyFull") },
-  ] as const);
-
-  let privacyTooltips = $derived<Record<PrivacyMode, string>>({
-    off: t("video.privacyTooltipOff"),
-    smart: t("video.privacyTooltipSmart"),
-    gps_only: t("video.privacyTooltipGpsOnly"),
-    full: t("video.privacyTooltipFull"),
-  });
 
   let privacyChipText = $derived<Record<Exclude<PrivacyMode, "off">, (n: number) => string>>({
     smart: (n) =>
@@ -159,9 +115,9 @@
 
   let accordionHeader = $derived.by(() => {
     const preset = $videoPreset;
-    const presetLabel = presets.find((p) => p.value === preset)?.label ?? preset;
+    const presetLabel = presetOptions().find((p) => p.value === preset)?.label ?? preset;
     const mode = $videoPrivacyMode;
-    const privacyLabel = privacySegments.find((s) => s.id === mode)?.label ?? mode;
+    const privacyLabel = privacyOptions().find((s) => s.id === mode)?.label ?? mode;
     if ($videoMode === "compress") {
       return t("video.accordionHeaderCompress", { preset: presetLabel, privacy: privacyLabel });
     }
@@ -180,7 +136,6 @@
   });
 
   // ── Trim validity ───────────────────────────────────────────────────────────
-  let trimClipLength = $derived(Math.max(0, $trimSettings.endSec - $trimSettings.startSec));
   let trimValid = $derived($trimSettings.endSec >= $trimSettings.startSec + 0.1);
 
   // ── Progress & header ───────────────────────────────────────────────────────
@@ -750,338 +705,13 @@
               transition:slide={{ duration: 180 }}
             >
               {#if $videoMode === "compress"}
-                <div class="control-group">
-                  <span class="label">{t("video.presetLabel")}</span>
-                  <div class="pills">
-                    {#each presets as p}
-                      <button
-                        class="pill"
-                        class:active={$videoPreset === p.value}
-                        aria-pressed={$videoPreset === p.value}
-                        onclick={() => videoPreset.set(p.value)}
-                      >
-                        {p.label}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-
-                <div class="control-group privacy-group">
-                  <div class="privacy-control-row">
-                    <div class="privacy-icon-label">
-                      <div
-                        class="privacy-icon"
-                        class:on={$videoPrivacyMode !== "off"}
-                        aria-hidden="true"
-                      >
-                        <ShieldCheck size={16} />
-                      </div>
-                      <span class="label">{t("video.privacyLabel")}</span>
-                    </div>
-                    <SegmentedControl
-                      segments={privacySegments}
-                      bind:selected={$videoPrivacyMode}
-                      label={t("video.privacyModeAriaLabel")}
-                    />
-                  </div>
-                  {#key $videoPrivacyMode}
-                    <p
-                      class="privacy-hint"
-                      in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
-                      out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
-                    >
-                      {privacyTooltips[$videoPrivacyMode]}
-                    </p>
-                  {/key}
-                </div>
+                <CompressPanel />
               {:else if $videoMode === "trim"}
-                <!-- Trim mode controls -->
-                <div class="control-group gif-range-group">
-                  <span class="label">
-                    {t("video.clipRangeLabel")}
-                    <span class="lossless-badge">
-                      <CircleCheck size={11} />{t("video.losslessBadge")}
-                    </span>
-                  </span>
-                  <div class="range-inputs">
-                    <input
-                      type="number"
-                      class="num-input"
-                      min="0"
-                      step="0.5"
-                      aria-label={t("video.startSecondAriaLabel")}
-                      value={$trimSettings.startSec}
-                      oninput={(e) =>
-                        trimSettings.update((s) => ({
-                          ...s,
-                          startSec: Math.max(
-                            0,
-                            parseFloat((e.target as HTMLInputElement).value) || 0,
-                          ),
-                        }))}
-                    />
-                    <span class="range-sep">–</span>
-                    <input
-                      type="number"
-                      class="num-input"
-                      min="0"
-                      step="0.5"
-                      aria-label={t("video.endSecondAriaLabel")}
-                      value={$trimSettings.endSec}
-                      oninput={(e) =>
-                        trimSettings.update((s) => ({
-                          ...s,
-                          endSec: Math.max(
-                            0,
-                            parseFloat((e.target as HTMLInputElement).value) || 0,
-                          ),
-                        }))}
-                    />
-                  </div>
-                  <p class="trim-length-hint" class:invalid={!trimValid}>
-                    {trimValid
-                      ? t("video.clipLengthHint", { length: trimClipLength.toFixed(1) })
-                      : t("video.endAfterStartError")}
-                  </p>
-                </div>
-
-                <div class="control-group privacy-group">
-                  <div class="privacy-control-row">
-                    <div class="privacy-icon-label">
-                      <div
-                        class="privacy-icon"
-                        class:on={$videoPrivacyMode !== "off"}
-                        aria-hidden="true"
-                      >
-                        <ShieldCheck size={16} />
-                      </div>
-                      <span class="label">{t("video.privacyLabel")}</span>
-                    </div>
-                    <SegmentedControl
-                      segments={privacySegments}
-                      bind:selected={$videoPrivacyMode}
-                      label={t("video.privacyModeAriaLabel")}
-                    />
-                  </div>
-                  {#key $videoPrivacyMode}
-                    <p
-                      class="privacy-hint"
-                      in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
-                      out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
-                    >
-                      {privacyTooltips[$videoPrivacyMode]}
-                    </p>
-                  {/key}
-                </div>
+                <TrimPanel />
               {:else if $videoMode === "audio"}
-                <!-- Audio extraction controls -->
-                <div class="control-group">
-                  <span class="label">{t("video.audioFormatLabel")}</span>
-                  <div class="pills">
-                    {#each audioFormatSegments as seg}
-                      <button
-                        class="pill"
-                        class:active={$audioSettings.format === seg.id}
-                        aria-pressed={$audioSettings.format === seg.id}
-                        onclick={() =>
-                          audioSettings.update((s) => ({ ...s, format: seg.id as AudioFormat }))}
-                      >
-                        {seg.label}
-                      </button>
-                    {/each}
-                  </div>
-                  {#key $audioSettings.format}
-                    <p
-                      class="privacy-hint"
-                      in:fade={{ duration: rm ? 0 : 150, easing: cubicOut }}
-                      out:fade={{ duration: rm ? 0 : 100, easing: cubicOut }}
-                    >
-                      {$audioSettings.format === "auto"
-                        ? t("video.audioFormatAutoHint")
-                        : t("video.audioFormatMp3Hint")}
-                    </p>
-                  {/key}
-                </div>
-
-                <div class="control-group">
-                  <span class="label">{t("video.audioBitrateLabel")}</span>
-                  <div class="pills">
-                    {#each audioBitrateOptions as kbps}
-                      <button
-                        class="pill"
-                        class:active={$audioSettings.bitrateKbps === kbps}
-                        aria-pressed={$audioSettings.bitrateKbps === kbps}
-                        onclick={() =>
-                          audioSettings.update((s) => ({
-                            ...s,
-                            bitrateKbps: kbps as AudioBitrate,
-                          }))}
-                      >
-                        {kbps} kbps
-                      </button>
-                    {/each}
-                  </div>
-                </div>
+                <AudioPanel />
               {:else}
-                <!-- GIF mode controls -->
-                {#if $gifskiAvailable === false}
-                  {#if gifGateState === "idle"}
-                    <div class="gif-gate" role="status">
-                      <CircleAlert size={14} />
-                      <span>{t("video.gifGateIdleMessage")}</span>
-                      <button class="btn-ghost" onclick={handleGifDownload}>
-                        {t("video.downloadAction")}
-                      </button>
-                    </div>
-                  {:else if gifGateState === "downloading"}
-                    <div class="gif-gate gif-gate--progress" role="status" aria-live="polite">
-                      <div class="gif-gate-progress-wrap">
-                        <div class="gif-progress-bar">
-                          <div
-                            class="gif-progress-fill"
-                            style="transform: scaleX({$gifDownloadProgress &&
-                            $gifDownloadProgress.total > 0
-                              ? $gifDownloadProgress.done / $gifDownloadProgress.total
-                              : 0})"
-                          ></div>
-                        </div>
-                        <span class="gif-progress-text">
-                          {#if $gifDownloadProgress && $gifDownloadProgress.total > 0}
-                            {t("video.downloadingProgress", {
-                              done: formatBytes($gifDownloadProgress.done),
-                              total: formatBytes($gifDownloadProgress.total),
-                            })}
-                            <span class="gif-progress-pct">
-                              {Math.round(
-                                ($gifDownloadProgress.done / $gifDownloadProgress.total) * 100,
-                              )}%
-                            </span>
-                          {:else}
-                            {t("video.downloadingEllipsis")}
-                          {/if}
-                        </span>
-                      </div>
-                    </div>
-                  {:else if gifGateState === "installing"}
-                    <div class="gif-gate" role="status" aria-live="polite">
-                      <div class="gif-gate-spinner"></div>
-                      <span>{t("video.almostReady")}</span>
-                    </div>
-                  {:else if gifGateState === "error"}
-                    <div class="gif-gate gif-gate--error" role="alert">
-                      <CircleAlert size={14} />
-                      <div class="gif-gate-error-text">
-                        <span>{t("video.downloadIncompleteError")}</span>
-                        <small>{t("video.downloadRetryHint")}</small>
-                      </div>
-                      <button class="btn-ghost" onclick={handleGifDownload}>
-                        {t("video.retryAction")}
-                      </button>
-                    </div>
-                  {/if}
-                {/if}
-
-                {#if $gifskiAvailable}
-                  <div class="control-group gif-range-group">
-                    <span class="label">
-                      {t("video.fragmentLabel")}
-                      <span class="sub-hint">{t("video.fragmentMaxHint")}</span>
-                    </span>
-                    <div class="range-inputs">
-                      <input
-                        type="number"
-                        class="num-input"
-                        min="0"
-                        step="0.5"
-                        aria-label={t("video.startSecondGifAriaLabel")}
-                        value={$gifSettings.startSec}
-                        oninput={(e) =>
-                          gifSettings.update((s) => ({
-                            ...s,
-                            startSec: Math.max(
-                              0,
-                              parseFloat((e.target as HTMLInputElement).value) || 0,
-                            ),
-                          }))}
-                      />
-                      <span class="range-sep">–</span>
-                      <input
-                        type="number"
-                        class="num-input"
-                        min="0"
-                        step="0.5"
-                        aria-label={t("video.endSecondGifAriaLabel")}
-                        value={$gifSettings.endSec}
-                        oninput={(e) =>
-                          gifSettings.update((s) => ({
-                            ...s,
-                            endSec: Math.max(
-                              s.startSec + 0.5,
-                              Math.min(
-                                s.startSec + 15,
-                                parseFloat((e.target as HTMLInputElement).value) || s.startSec + 3,
-                              ),
-                            ),
-                          }))}
-                      />
-                    </div>
-                  </div>
-                  <div class="control-group">
-                    <span class="label">{t("video.fluidityLabel")}</span>
-                    <div class="pills">
-                      {#each fpSegments as seg}
-                        <button
-                          class="pill"
-                          class:active={$gifSettings.fps === parseInt(seg.id)}
-                          aria-pressed={$gifSettings.fps === parseInt(seg.id)}
-                          onclick={() =>
-                            gifSettings.update((s) => ({
-                              ...s,
-                              fps: parseInt(seg.id) as 10 | 15 | 24,
-                            }))}
-                        >
-                          {seg.label}
-                        </button>
-                      {/each}
-                    </div>
-                  </div>
-                  <div class="control-group">
-                    <span class="label">{t("video.sizeLabel")}</span>
-                    <div class="pills">
-                      {#each widthSegments as seg}
-                        <button
-                          class="pill"
-                          class:active={$gifSettings.width === parseInt(seg.id)}
-                          aria-pressed={$gifSettings.width === parseInt(seg.id)}
-                          onclick={() =>
-                            gifSettings.update((s) => ({
-                              ...s,
-                              width: parseInt(seg.id) as 320 | 480 | 640 | 720 | 1080,
-                            }))}
-                        >
-                          {seg.label}
-                        </button>
-                      {/each}
-                    </div>
-                  </div>
-                  <div class="control-group">
-                    <span class="label">{t("video.qualityLabel")}</span>
-                    <input
-                      type="range"
-                      min="1"
-                      max="100"
-                      class="quality-slider"
-                      aria-label={t("video.qualityLabel")}
-                      value={$gifSettings.quality}
-                      oninput={(e) =>
-                        gifSettings.update((s) => ({
-                          ...s,
-                          quality: parseInt((e.target as HTMLInputElement).value),
-                        }))}
-                    />
-                    <span class="quality-val">{$gifSettings.quality}</span>
-                  </div>
-                {/if}
+                <GifPanel gateState={gifGateState} ondownload={handleGifDownload} />
               {/if}
 
               <!-- Carpeta output — visible in both modes -->
@@ -1681,86 +1311,6 @@
     padding-top: 12px;
   }
 
-  /* Reinforces ToolShell's global accent-bg active state, same treatment as
-     CompressPage/ConvertPage/ResizePage's preset/format/quality pills. */
-  .pill.active {
-    font-weight: 600;
-    box-shadow: var(--shadow-xs);
-  }
-
-  /* ── Privacy controls ── */
-  .privacy-group {
-    flex: 1 1 auto;
-  }
-
-  .privacy-control-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .privacy-hint {
-    margin: 8px 0 0;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--text-muted);
-  }
-
-  .privacy-icon-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .privacy-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--navy-bg);
-    color: var(--text-muted);
-    transition:
-      background 0.2s ease,
-      color 0.2s ease;
-    flex-shrink: 0;
-  }
-
-  .privacy-icon.on {
-    background: var(--accent-subtle);
-    color: var(--accent);
-  }
-
-  /* ── GIF controls ── */
-  .num-input {
-    width: 72px;
-    padding: 6px 10px;
-    background: var(--navy-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .gif-range-group .range-inputs {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .range-sep {
-    color: var(--text-muted);
-    font-size: 13px;
-  }
-  .sub-hint {
-    color: var(--text-muted);
-    font-weight: 400;
-    margin-left: 6px;
-  }
-
   .lossless-badge {
     display: inline-flex;
     align-items: center;
@@ -1781,98 +1331,6 @@
        badge's tinted light-mode background (WCAG 1.4.11 needs 3:1). */
     color: var(--accent-text);
     flex-shrink: 0;
-  }
-
-  .trim-length-hint {
-    margin: 6px 0 0;
-    font-size: 12px;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .trim-length-hint.invalid {
-    color: var(--danger);
-  }
-
-  .quality-slider {
-    flex: 1;
-    accent-color: var(--accent);
-  }
-
-  .quality-val {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-    min-width: 28px;
-    text-align: right;
-  }
-
-  .gif-gate {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    background: var(--navy-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 13px;
-    color: var(--text-secondary);
-  }
-
-  .gif-gate--error {
-    border-color: var(--danger);
-    background: var(--danger-bg);
-    color: var(--danger);
-  }
-  .gif-gate--progress {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .gif-gate-progress-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 100%;
-  }
-
-  .gif-progress-bar {
-    height: 4px;
-    background: var(--border);
-    border-radius: 2px;
-    overflow: hidden;
-  }
-
-  .gif-progress-fill {
-    height: 100%;
-    width: 100%;
-    background: var(--accent);
-    border-radius: 2px;
-    transform-origin: left;
-    transition: transform 100ms ease;
-  }
-
-  .gif-progress-text {
-    font-size: 12px;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .gif-gate-spinner {
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--border);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    flex-shrink: 0;
-  }
-
-  .gif-gate-error-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    flex: 1;
   }
 
   /* ── GIF done state ── */
@@ -2005,7 +1463,6 @@
       transition: none;
     }
     .btn-download,
-    .privacy-icon,
     .accordion-chevron {
       transition: none;
     }
