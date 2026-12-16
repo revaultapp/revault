@@ -195,47 +195,53 @@ pub fn build_strip_flags(privacy: PrivacyMode) -> Vec<&'static str> {
     }
 }
 
-/// Complete privacy-related output args for the stream-copy trim context.
-/// Pure — unit-testable without spawning ffmpeg (same reasoning as
-/// `audio_extract_plan`). Unlike compress, which maps only v+a, trim keeps
-/// ALL streams: when stripping we emit an explicit `-map 0` base so the
-/// negative `-map -0:d` from `build_strip_flags` is valid and subtitle/
-/// attachment streams survive while data streams (iPhone GPS/mebx tracks)
-/// drop. Off returns no args at all — ffmpeg default stream selection,
-/// byte-identical to the pre-privacy trim.
-fn trim_privacy_args(privacy: PrivacyMode, creation_time: Option<&str>) -> Vec<String> {
+/// `-metadata` wipes for the location tags phones write: `location` and
+/// `location-eng` (QuickTime/Android) and Apple's ISO 6709 key. MP4/MOV
+/// muxers drop the Apple key anyway, but the MP3 (ID3) muxer writes every tag.
+const LOCATION_WIPE: [&str; 6] = [
+    "-metadata",
+    "location=",
+    "-metadata",
+    "location-eng=",
+    "-metadata",
+    "com.apple.quicktime.location.ISO6709=",
+];
+
+/// Container-tag args of a privacy mode for an output that picks its own
+/// streams: Off keeps every tag, GpsOnly wipes only the location tags,
+/// Smart/Full drop them all (Smart re-injects a sanitized creation_time so
+/// chronological order survives in file managers, same policy as compress)
+/// plus `build_strip_flags`. Pure, so unit-testable without ffmpeg.
+fn privacy_tag_args(privacy: PrivacyMode, creation_time: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = Vec::new();
     match privacy {
         PrivacyMode::Off => {}
-        PrivacyMode::GpsOnly => {
-            // Parity with compress GpsOnly: wipe only the location tags
-            // Apple/Android write, keep every other tag and the default maps.
-            args.extend(
-                ["-metadata", "location=", "-metadata", "location-eng="]
-                    .into_iter()
-                    .map(String::from),
-            );
-        }
+        PrivacyMode::GpsOnly => args.extend(LOCATION_WIPE.map(String::from)),
         PrivacyMode::Smart | PrivacyMode::Full => {
-            args.extend(
-                ["-map", "0", "-map_metadata", "-1"]
-                    .into_iter()
-                    .map(String::from),
-            );
-            // Smart re-injects sanitized creation_time after -map_metadata -1
-            // so chronological order survives in file managers (same policy
-            // as compress).
+            args.extend(["-map_metadata".into(), "-1".into()]);
             if matches!(privacy, PrivacyMode::Smart) {
                 if let Some(valid) = creation_time.and_then(sanitize_iso8601) {
                     args.push("-metadata".into());
                     args.push(format!("creation_time={}", valid));
                 }
             }
-            // -map -0:d, -map_chapters -1, ±bitexact — the negative map is
-            // valid here because -map 0 above establishes the positive base.
             args.extend(build_strip_flags(privacy).into_iter().map(String::from));
         }
     }
+    args
+}
+
+/// Privacy args for the stream-copy trim. Unlike compress, which maps only
+/// v+a, trim keeps ALL streams: when stripping, an explicit `-map 0` base
+/// makes the negative `-map -0:d` valid, so subtitle/attachment streams
+/// survive while data streams (iPhone GPS/mebx tracks) drop. Off returns no
+/// args at all: default stream selection, byte-identical to a plain trim.
+fn trim_privacy_args(privacy: PrivacyMode, creation_time: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    if matches!(privacy, PrivacyMode::Smart | PrivacyMode::Full) {
+        args.extend(["-map".into(), "0".into()]);
+    }
+    args.extend(privacy_tag_args(privacy, creation_time));
     args
 }
 

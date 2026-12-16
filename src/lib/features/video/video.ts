@@ -626,6 +626,7 @@ export async function extractAudioFile(file: VideoFile): Promise<void> {
           outputDir: get(resolvedVideoOutputDir),
           format: settings.format,
           bitrateKbps: settings.bitrateKbps,
+          privacy: get(videoPrivacyMode),
         }),
     );
     audioProgress.set(100);

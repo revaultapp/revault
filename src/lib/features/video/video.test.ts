@@ -632,6 +632,7 @@ describe("video store", () => {
       outputDir: null,
       format: "auto",
       bitrateKbps: 192,
+      privacy: "smart",
     });
   });
 

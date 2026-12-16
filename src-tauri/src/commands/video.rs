@@ -77,6 +77,7 @@ pub async fn extract_audio(
     output_dir: Option<String>,
     format: String,
     bitrate_kbps: u32,
+    privacy: video::PrivacyMode,
 ) -> Result<video::audio::AudioExtractResult, Error> {
     let format = match format.as_str() {
         "auto" => video::audio::AudioExtractFormat::Auto,
@@ -93,6 +94,7 @@ pub async fn extract_audio(
             video::audio::AudioExtractOptions {
                 format,
                 bitrate_kbps,
+                privacy,
             },
             cancel_for_worker,
             move |progress| {
