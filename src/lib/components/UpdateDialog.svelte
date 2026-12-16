@@ -32,6 +32,23 @@
     $updateStatus === "readyToRestart" && $updateErrorOperation === "restart",
   );
 
+  let title = $derived.by(() => {
+    if (isRestartError) return t("updates.restartErrorTitle");
+    if (isInstallError) return t("updates.installErrorTitle");
+    if ($updateStatus === "installing") return t("updates.installingTitle");
+    if ($updateStatus === "readyToRestart") return t("updates.readyTitle");
+    if (isDownloadError) return t("updates.errorTitle");
+    return t("updates.availableTitle");
+  });
+  let isError = $derived(isRestartError || isInstallError || isDownloadError);
+  // Announce state changes only, never byte-level download progress.
+  let statusAnnouncement = $derived.by(() => {
+    if (!visible || !$pendingUpdate || isError) return "";
+    if ($updateStatus === "available") return t("updates.availableAnnouncement", { version: $pendingUpdate.version });
+    if ($updateStatus === "downloading") return t("updates.downloading");
+    return title;
+  });
+
   function postpone() {
     updates.defer();
   }
@@ -47,11 +64,8 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="visually-hidden" role="status" aria-live="polite">
-  {#if $updateStatus === "available" && $canShowDialog && $pendingUpdate}
-    {t("updates.availableAnnouncement", { version: $pendingUpdate.version })}
-  {/if}
-</div>
+<div class="visually-hidden" role="status" aria-live="polite">{statusAnnouncement}</div>
+<div class="visually-hidden" role="alert">{visible && isError ? title : ""}</div>
 
 {#if visible && $pendingUpdate}
   <div
@@ -71,22 +85,8 @@
       {/if}
     </div>
 
-    <div class="dialog-copy" aria-live="polite">
-      <h2 id="update-dialog-title">
-        {#if isRestartError}
-          {t("updates.restartErrorTitle")}
-        {:else if isInstallError}
-          {t("updates.installErrorTitle")}
-        {:else if $updateStatus === "installing"}
-          {t("updates.installingTitle")}
-        {:else if $updateStatus === "readyToRestart"}
-          {t("updates.readyTitle")}
-        {:else if isDownloadError}
-          {t("updates.errorTitle")}
-        {:else}
-          {t("updates.availableTitle")}
-        {/if}
-      </h2>
+    <div class="dialog-copy">
+      <h2 id="update-dialog-title">{title}</h2>
       <p id="update-dialog-description">
         {#if isRestartError}
           {t("updates.restartErrorDescription")}

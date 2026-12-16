@@ -86,6 +86,14 @@
     )
   );
 
+  let groupsTitle = $derived.by(() => {
+    const count = visibleGroups.length;
+    if ($scanMode === "similar") {
+      return count === 1 ? t("analyze.groupsFoundSimilarOne", { count }) : t("analyze.groupsFoundSimilarOther", { count });
+    }
+    return count === 1 ? t("analyze.groupsFoundDuplicateOne", { count }) : t("analyze.groupsFoundDuplicateOther", { count });
+  });
+
   let visibleFileCount = $derived(
     visibleGroups.reduce((acc, g) => acc + g.files.length, 0)
   );
@@ -198,6 +206,10 @@
   }
 </script>
 
+<p class="visually-hidden" role="status">
+  {$scanComplete ? ($duplicateGroups.length > 0 ? groupsTitle : t("analyze.noDuplicatesTitle")) : ""}
+</p>
+
 {#snippet errorBanner()}
   {#if $scanError}
     <div class="error-banner" role="alert">
@@ -302,17 +314,7 @@
     <div class="header">
       <div class="header-left">
         <div class="title-row">
-          <h2>
-            {#if $scanMode === "similar"}
-              {visibleGroups.length === 1
-                ? t("analyze.groupsFoundSimilarOne", { count: visibleGroups.length })
-                : t("analyze.groupsFoundSimilarOther", { count: visibleGroups.length })}
-            {:else}
-              {visibleGroups.length === 1
-                ? t("analyze.groupsFoundDuplicateOne", { count: visibleGroups.length })
-                : t("analyze.groupsFoundDuplicateOther", { count: visibleGroups.length })}
-            {/if}
-          </h2>
+          <h2>{groupsTitle}</h2>
           <span class="mode-tag">{$scanMode === "similar" ? t("analyze.modeTagSimilar") : t("analyze.modeTagExact")}</span>
         </div>
         <span class="sub">{t("analyze.filesWastedSummary", { count: visibleFileCount, size: formatBytes(totalWastedSpace) })}</span>
@@ -418,6 +420,8 @@
 {/if}
 
 <style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
   .empty-view {
     display: flex;
     align-items: center;

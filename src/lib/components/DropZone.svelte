@@ -65,7 +65,8 @@
           clearTimeout(dropTimer);
           isInvalid = true;
           clearTimeout(invalidTimer);
-          invalidTimer = setTimeout(() => { isInvalid = false; }, 400);
+          // Long enough to read; the shake itself is a one-shot 400ms animation.
+          invalidTimer = setTimeout(() => { isInvalid = false; }, 3000);
         }
       } else {
         isDragging = false;
@@ -128,9 +129,11 @@
         <span class="tag">{tag}</span>
       {/each}
     </div>
-    {#if isInvalid}
-      <p class="invalid-msg" transition:fade={{ duration: 200 }}>{t("dropZone.formatNotSupported")}</p>
-    {/if}
+    <p class="invalid-msg" role="alert">
+      {#if isInvalid}
+        <span transition:fade={{ duration: 200 }}>{t("dropZone.formatNotSupported")}</span>
+      {/if}
+    </p>
   </div>
 </div>
 

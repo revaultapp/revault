@@ -314,7 +314,7 @@
           </div>
         </div>
         <div class="version-row">
-          <div class="version-copy" aria-live="polite">
+          <div class="version-copy">
             <span class="name">{t("settings.versionLabel")}</span>
             <span class="version-val">{settingsUpdateStatus}</span>
           </div>

@@ -92,6 +92,9 @@
   });
 </script>
 
+<!-- Persistent so the result summary is announced when processing ends; progress milestones come from ProgressRing. -->
+<p class="visually-hidden" role="status">{files.length > 0 && !isProcessing ? headerText : ""}</p>
+
 {#if files.length === 0}
   <div style="height: 100%" out:fade={{ duration: rm ? 0 : 150 }}>
     <DropZone
@@ -183,6 +186,8 @@
 {/if}
 
 <style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
   .tool-view {
     display: flex;
     flex-direction: column;
