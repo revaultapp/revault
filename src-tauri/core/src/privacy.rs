@@ -348,8 +348,9 @@ fn filter_webp(
     Ok(webp.encoder().bytes().to_vec())
 }
 
-/// Drops XMP packets whole: they can carry exif:GPS* and editing the XML in
-/// place is not safe. Other metadata (Exif, ICC) is left alone.
+/// Drops XMP packets whole: they can carry GPS, device, date and author
+/// fields, and editing the XML in place is not safe. Other metadata (Exif,
+/// ICC) is left alone.
 fn drop_xmp(data: &[u8], ext: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     use img_parts::jpeg::markers;
     let bytes = || img_parts::Bytes::copy_from_slice(data);
@@ -580,12 +581,11 @@ pub fn strip_metadata_selective(
 
     fs::copy(input, output)?;
 
-    // XMP can carry the location too (exif:GPS*, vendor tags).
-    if opts.gps {
-        if let Err(e) = drop_xmp_in_place(output) {
-            let _ = fs::remove_file(output);
-            return Err(format!("failed to remove XMP location data: {e}").into());
-        }
+    // XMP mirrors every category (exif:GPS*, tiff:Make, xmp:CreateDate,
+    // dc:creator) and is never needed to render, so any selection drops it.
+    if let Err(e) = drop_xmp_in_place(output) {
+        let _ = fs::remove_file(output);
+        return Err(format!("failed to remove XMP metadata: {e}").into());
     }
 
     let output_path = Path::new(output);

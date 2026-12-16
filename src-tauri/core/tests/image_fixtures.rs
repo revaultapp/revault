@@ -278,16 +278,15 @@ fn selective_non_gps_strip_works_on_webp_exif_plus_xmp() {
     assert!(exif.get_field(Tag::GPSLatitude, In::PRIMARY).is_some());
     let webp = img_parts::webp::WebP::from_bytes(bytes.into()).unwrap();
     let ids: Vec<[u8; 4]> = webp.chunks().iter().map(|c| c.id()).collect();
-    for id in [b"ALPH", b"EXIF", b"XMP "] {
-        assert!(ids.contains(id), "{ids:?}");
-    }
+    assert!(ids.contains(b"ALPH") && ids.contains(b"EXIF"), "{ids:?}");
+    assert!(!ids.contains(b"XMP "), "{ids:?}");
     let flags = webp
         .chunk_by_id(*b"VP8X")
         .unwrap()
         .content()
         .data()
         .unwrap()[0];
-    assert_eq!(flags & 0x0C, 0x0C, "VP8X must still flag EXIF and XMP");
+    assert_eq!(flags & 0x0C, 0x08, "VP8X must flag EXIF and no longer XMP");
     assert_eq!(open_image(&out).unwrap().to_rgba8().dimensions(), (64, 48));
 }
 
