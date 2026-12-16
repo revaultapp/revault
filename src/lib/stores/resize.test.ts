@@ -105,12 +105,13 @@ describe("resize store — cross-screen output-dir contract", () => {
 });
 
 describe("resize store — isValidDimension", () => {
-  it("accepts only integers the u32 IPC args can take, within the input range", async () => {
+  it("accepts only integers in 1..8192 (u32 IPC args, Rust MAX_IMAGE_DIMENSION)", async () => {
     const { isValidDimension } = await import("./resize");
     expect(isValidDimension(1920)).toBe(true);
     expect(isValidDimension(null)).toBe(false);
     expect(isValidDimension(12.5)).toBe(false);
     expect(isValidDimension(0)).toBe(false);
-    expect(isValidDimension(10001)).toBe(false);
+    expect(isValidDimension(8192)).toBe(true);
+    expect(isValidDimension(8193)).toBe(false);
   });
 });

@@ -12,7 +12,7 @@
   import {
     files, isResizing, outputDir, resolvedOutputDir, resizeMode, width, height, summary,
     upscaleWarning, upscaleCount,
-    addFiles, removeFile, clearFiles, willUpscale, isValidDimension,
+    addFiles, removeFile, clearFiles, willUpscale, isValidDimension, MAX_DIMENSION,
     type ResizeMode,
   } from "$lib/stores/resize";
 
@@ -214,9 +214,9 @@
   <div class="control-group">
     <span class="label">{t("resize.sizeLabel")}</span>
     <div class="dimension-inputs">
-      <input type="number" min="1" max="10000" step="1" bind:value={$width} aria-invalid={!isValidDimension($width)} aria-label={t("resize.widthAriaLabel")} />
+      <input type="number" min="1" max={MAX_DIMENSION} step="1" bind:value={$width} aria-invalid={!isValidDimension($width)} aria-label={t("resize.widthAriaLabel")} />
       <span class="dim-sep">×</span>
-      <input type="number" min="1" max="10000" step="1" bind:value={$height} aria-invalid={!isValidDimension($height)} aria-label={t("resize.heightAriaLabel")} />
+      <input type="number" min="1" max={MAX_DIMENSION} step="1" bind:value={$height} aria-invalid={!isValidDimension($height)} aria-label={t("resize.heightAriaLabel")} />
     </div>
   </div>
   <div class="control-group">
