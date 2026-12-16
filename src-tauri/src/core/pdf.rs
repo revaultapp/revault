@@ -690,9 +690,14 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
                     if img.origin_dict.get(b"SMask").is_ok() {
                         return None;
                     }
+                    // Only a bare JPEG stream: a filter chain or DecodeParms
+                    // (e.g. ColorTransform) would no longer describe new bytes.
+                    if img.origin_dict.get(b"DecodeParms").is_ok() {
+                        return None;
+                    }
                     img.filters.as_ref().map(|f| (img.id, f.clone()))
                 })
-                .filter(|(_, filters)| filters.iter().any(|f| f == "DCTDecode"))
+                .filter(|(_, filters)| filters == &["DCTDecode"])
                 .collect(),
             Err(_) => continue,
         };
@@ -708,12 +713,16 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
                 None => continue,
             };
 
-            if let Ok(new_bytes) = crate::core::compression::compress_jpeg_data(&jpeg_bytes, 78.0) {
+            if let Ok((new_bytes, w, h)) =
+                crate::core::compression::compress_jpeg_data(&jpeg_bytes, 78.0)
+            {
                 if let Some(obj) = doc.objects.get_mut(&obj_id) {
                     if let Ok(stream) = obj.as_stream_mut() {
                         let len = new_bytes.len();
                         stream.content = new_bytes;
                         stream.dict.set("Length", Object::Integer(len as i64));
+                        stream.dict.set("Width", Object::Integer(w as i64));
+                        stream.dict.set("Height", Object::Integer(h as i64));
                         count += 1;
                     }
                 }
@@ -1000,6 +1009,55 @@ mod tests {
             .unwrap();
         let declared_len = stream.dict.get(b"Length").unwrap().as_i64().unwrap();
         assert_eq!(declared_len as usize, stream.content.len());
+    }
+
+    #[test]
+    fn compress_images_keeps_grayscale_and_updates_dimensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        let output = dir.path().join("out.pdf");
+        let (w, h) = (2400usize, 100usize);
+        let pixels: Vec<u8> = (0..w * h).map(|i| (i % w % 256) as u8).collect();
+        let mut cinfo = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_GRAYSCALE);
+        cinfo.set_size(w, h);
+        cinfo.set_quality(100.0);
+        let mut cinfo = cinfo.start_compress(Vec::new()).unwrap();
+        cinfo.write_scanlines(&pixels).unwrap();
+        let gray_jpeg = cinfo.finish().unwrap();
+
+        let mut doc = pdf_with_jpeg_image(&gray_jpeg, w as i64, h as i64);
+        let image_id = doc
+            .objects
+            .iter()
+            .find(|(_, o)| o.as_stream().is_ok())
+            .map(|(id, _)| *id)
+            .unwrap();
+        doc.get_object_mut(image_id)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .dict
+            .set("ColorSpace", "DeviceGray");
+        fs::write(&input, save_doc(&mut doc)).unwrap();
+
+        let opts = PdfOptions {
+            strip_metadata: false,
+            compress_streams: false,
+            compress_images: true,
+        };
+        process_pdf(input.to_str().unwrap(), output.to_str().unwrap(), opts).unwrap();
+
+        let out_doc = Document::load(output.to_str().unwrap()).unwrap();
+        let stream = out_doc.get_object(image_id).unwrap().as_stream().unwrap();
+        let int = |k: &[u8]| stream.dict.get(k).unwrap().as_i64().unwrap();
+        assert_eq!((int(b"Width"), int(b"Height")), (1920, 80));
+        assert_eq!(
+            stream.dict.get(b"ColorSpace").unwrap().as_name().unwrap(),
+            b"DeviceGray"
+        );
+        let decoded = image::load_from_memory(&stream.content).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::L8);
+        assert_eq!((decoded.width(), decoded.height()), (1920, 80));
     }
 
     #[test]

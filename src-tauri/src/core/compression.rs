@@ -1,6 +1,6 @@
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::metadata::Orientation;
-use image::ImageEncoder;
+use image::{ImageDecoder, ImageEncoder};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -768,13 +768,23 @@ fn compress_single(
     }
 }
 
+/// Re-encodes a PDF-embedded JPEG and returns `(bytes, width, height)`; the
+/// caller must update /Width and /Height since large images are downsampled.
+/// The component count is preserved (gray stays gray) so the stream still
+/// matches its /ColorSpace; CMYK or 16-bit JPEGs are refused.
 pub(crate) fn compress_jpeg_data(
     data: &[u8],
     quality: f32,
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+) -> Result<(Vec<u8>, u32, u32), Box<dyn std::error::Error>> {
     let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
     reader.limits(decode_limits());
-    let img = reader.decode()?;
+    let decoder = reader.into_decoder()?;
+    let gray = match decoder.original_color_type() {
+        image::ExtendedColorType::L8 => true,
+        image::ExtendedColorType::Rgb8 => false,
+        other => return Err(format!("cannot safely re-encode {other:?} JPEG").into()),
+    };
+    let img = image::DynamicImage::from_decoder(decoder)?;
 
     // Downsample if largest dimension exceeds 1920px (covers 300 DPI scans)
     let img = {
@@ -790,16 +800,23 @@ pub(crate) fn compress_jpeg_data(
         }
     };
 
-    let rgb = img.to_rgb8();
+    let (w, h) = (img.width(), img.height());
+    let pixels = if gray {
+        img.into_luma8().into_raw()
+    } else {
+        img.into_rgb8().into_raw()
+    };
 
     // Use mozjpeg on non-Windows, image crate on Windows
     #[cfg(not(target_os = "windows"))]
-    {
+    let encoded = {
         use std::panic::catch_unwind;
-        let (w, h) = rgb.dimensions();
-        let pixels = rgb.into_raw();
-        let encoded = catch_unwind(|| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-            let mut comp = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+        catch_unwind(|| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let mut comp = mozjpeg::Compress::new(if gray {
+                mozjpeg::ColorSpace::JCS_GRAYSCALE
+            } else {
+                mozjpeg::ColorSpace::JCS_RGB
+            });
             comp.set_size(w as usize, h as usize);
             comp.set_quality(quality);
             comp.set_optimize_coding(true);
@@ -807,25 +824,26 @@ pub(crate) fn compress_jpeg_data(
             comp.write_scanlines(&pixels)?;
             Ok(comp.finish()?)
         })
-        .map_err(|payload| format!("mozjpeg panicked: {}", panic_message(&payload)))??;
-
-        if encoded.len() < data.len() {
-            Ok(encoded)
-        } else {
-            Err("re-encoded is not smaller".into())
-        }
-    }
+        .map_err(|payload| format!("mozjpeg panicked: {}", panic_message(&payload)))??
+    };
 
     #[cfg(target_os = "windows")]
-    {
+    let encoded = {
         use image::codecs::jpeg::JpegEncoder;
-        let mut buf = Vec::new();
-        JpegEncoder::new_with_quality(&mut buf, quality as u8).encode_image(&rgb)?;
-        if buf.len() < data.len() {
-            Ok(buf)
+        let color = if gray {
+            image::ExtendedColorType::L8
         } else {
-            Err("re-encoded is not smaller".into())
-        }
+            image::ExtendedColorType::Rgb8
+        };
+        let mut buf = Vec::new();
+        JpegEncoder::new_with_quality(&mut buf, quality as u8).encode(&pixels, w, h, color)?;
+        buf
+    };
+
+    if encoded.len() < data.len() {
+        Ok((encoded, w, h))
+    } else {
+        Err("re-encoded is not smaller".into())
     }
 }
 
