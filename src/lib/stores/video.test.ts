@@ -112,6 +112,16 @@ describe("video store", () => {
     expect(mockInvoke).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back to defaults when persisted settings are outside the allowlist", async () => {
+    localStorage.setItem("video_mode", JSON.stringify("organize"));
+    localStorage.setItem("gif_settings", JSON.stringify({ startSec: 0, endSec: 3, fps: 60, width: 480, quality: 80 }));
+    localStorage.setItem("audio_extract_settings", JSON.stringify({ format: "flac", bitrateKbps: 192 }));
+    const { videoMode, gifSettings, audioSettings } = await import("./video");
+    expect(get(videoMode)).toBe("compress");
+    expect(get(gifSettings).fps).toBe(15);
+    expect(get(audioSettings).format).toBe("auto");
+  });
+
   it("videoMode persists to localStorage", async () => {
     const { videoMode } = await import("./video");
     expect(get(videoMode)).toBe("compress");

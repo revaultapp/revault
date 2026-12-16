@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { activity } from "./activity";
 import { savings } from "./savings";
 import type { BaseFile } from "$lib/types";
-import { addUniqueByPath, moveByPath, persisted, removeByPath, withListener } from "$lib/utils";
+import { addUniqueByPath, isBoolean, isStringOrNull, moveByPath, oneOf, persisted, removeByPath, withListener } from "$lib/utils";
 import { defaultOutputDir } from "./settings";
 
 export type PdfStatus = "pending" | "processing" | "done" | "error";
@@ -26,9 +26,9 @@ interface PdfResult {
 
 export const files = writable<PdfFile[]>([]);
 export const isProcessing = writable(false);
-export const outputDir = persisted<string | null>("revault-pdf-outputDir", null);
-export const stripMetadata = persisted<boolean>("revault-pdf-strip", true);
-export const compressStreams = persisted<boolean>("revault-pdf-compress", true);
+export const outputDir = persisted<string | null>("revault-pdf-outputDir", null, isStringOrNull);
+export const stripMetadata = persisted<boolean>("revault-pdf-strip", true, isBoolean);
+export const compressStreams = persisted<boolean>("revault-pdf-compress", true, isBoolean);
 // One-time migration: this key originally shipped without the `revault-pdf-`
 // prefix its siblings use. Copy any legacy value before binding the new key.
 try {
@@ -39,7 +39,7 @@ try {
 } catch {
   // localStorage unavailable — nothing to migrate
 }
-export const compressImages = persisted<boolean>("revault-pdf-compress-images", false);
+export const compressImages = persisted<boolean>("revault-pdf-compress-images", false, isBoolean);
 
 export const resolvedOutputDir = derived(
   [outputDir, defaultOutputDir],
@@ -154,8 +154,8 @@ export const imageFiles = writable<ImageToPdfFile[]>([]);
 export const isBuildingPdf = writable(false);
 export const imagesResult = writable<ImagesToPdfResultInfo | null>(null);
 export const imagesError = writable<string | null>(null);
-export const pageSize = persisted<PdfPageSize>("revault-pdf-i2p-pagesize", "a4");
-export const pageMargin = persisted<PdfPageMargin>("revault-pdf-i2p-margin", "small");
+export const pageSize = persisted<PdfPageSize>("revault-pdf-i2p-pagesize", "a4", oneOf("fit", "a4", "letter"));
+export const pageMargin = persisted<PdfPageMargin>("revault-pdf-i2p-margin", "small", oneOf("none", "small", "big"));
 
 export function addImageFiles(paths: string[]) {
   imageFiles.update((curr) => addUniqueByPath(curr, paths, (path, name) => ({ path, name })));
@@ -267,8 +267,8 @@ export const isRasterizing = writable(false);
 export const p2iResults = writable<string[]>([]);
 export const p2iError = writable<string | null>(null);
 export const p2iProgress = writable<{ current: number; total: number } | null>(null);
-export const p2iFormat = persisted<PdfRasterFormat>("revault-pdf-p2i-format", "jpg");
-export const p2iDpi = persisted<PdfRasterDpi>("revault-pdf-p2i-dpi", 150);
+export const p2iFormat = persisted<PdfRasterFormat>("revault-pdf-p2i-format", "jpg", oneOf("jpg", "png"));
+export const p2iDpi = persisted<PdfRasterDpi>("revault-pdf-p2i-dpi", 150, oneOf(150, 300));
 
 export function setP2iFile(path: string) {
   p2iFile.set({ path, name: path.split(/[\\/]/).pop() ?? path });

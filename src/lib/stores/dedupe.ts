@@ -1,6 +1,6 @@
 import { writable, get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
-import { persisted, withListener } from "$lib/utils";
+import { oneOf, persisted, withListener } from "$lib/utils";
 
 export interface DuplicateFile {
   path: string;
@@ -28,7 +28,7 @@ export interface ScanProgress {
   phase: string;
 }
 
-export const scanMode = persisted<"exact" | "similar">("dedupe-scan-mode", "exact");
+export const scanMode = persisted<"exact" | "similar">("dedupe-scan-mode", "exact", oneOf("exact", "similar"));
 
 export const duplicateGroups = writable<DuplicateGroup[]>([]);
 export const isScanning = writable(false);
