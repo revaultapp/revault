@@ -16,7 +16,7 @@
   import DropZone from "./DropZone.svelte";
   import Button from "./Button.svelte";
   import PrivacyToast from "./PrivacyToast.svelte";
-  import { browseOutputDir, formatBytes } from "$lib/utils";
+  import { browseOutputDir, formatBytes, runWithConcurrency } from "$lib/utils";
   import { activity } from "$lib/stores/activity";
   import { history } from "$lib/stores/history";
   import { savings } from "$lib/stores/savings";
@@ -183,13 +183,11 @@
   let imageThumbs = $state<Record<string, string>>({});
   const requestedThumbs = new Set<string>();
   $effect(() => {
-    for (const f of $imageFiles) {
-      if (requestedThumbs.has(f.path)) continue;
-      requestedThumbs.add(f.path);
-      invoke<string>("generate_thumbnail", { path: f.path })
-        .then((uri) => { imageThumbs[f.path] = uri; })
-        .catch(() => {});
-    }
+    const pending = $imageFiles.map((f) => f.path).filter((path) => !requestedThumbs.has(path));
+    for (const path of pending) requestedThumbs.add(path);
+    runWithConcurrency(pending, (path) =>
+      invoke<string>("generate_thumbnail", { path }).then((uri) => { imageThumbs[path] = uri; }, () => {}),
+    );
   });
 
   async function browseImageFiles() {
@@ -278,13 +276,11 @@
   let p2iThumbs = $state<Record<string, string>>({});
   const requestedP2iThumbs = new Set<string>();
   $effect(() => {
-    for (const path of $p2iResults) {
-      if (requestedP2iThumbs.has(path)) continue;
-      requestedP2iThumbs.add(path);
-      invoke<string>("generate_thumbnail", { path })
-        .then((uri) => { p2iThumbs[path] = uri; })
-        .catch(() => {});
-    }
+    const pending = $p2iResults.filter((path) => !requestedP2iThumbs.has(path));
+    for (const path of pending) requestedP2iThumbs.add(path);
+    runWithConcurrency(pending, (path) =>
+      invoke<string>("generate_thumbnail", { path }).then((uri) => { p2iThumbs[path] = uri; }, () => {}),
+    );
   });
 
   function handleP2iAdd(paths: string[]) {

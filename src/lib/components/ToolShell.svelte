@@ -10,6 +10,7 @@
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import type { BaseFile } from "$lib/types";
+  import { runWithConcurrency } from "$lib/utils";
   import { t } from "$lib/stores/locale.svelte";
 
   let thumbnails = $state<Record<string, string>>({});
@@ -78,28 +79,16 @@
 
   $effect(() => {
     if (!showThumbnails) return;
-    // Track paths submitted in this effect run so stale responses are discarded.
-    // When files changes, a new effect run begins and a fresh Set is used.
-    const submitted = new Set<string>();
-    for (const file of files) {
-      if (thumbnails[file.path] !== undefined) continue;
-      thumbnails[file.path] = ""; // mark as loading
-      submitted.add(file.path);
-      invoke<string>("generate_thumbnail", { path: file.path })
-        .then((src) => {
-          // Only write if this path is still in the current files list.
-          // A path can be stale when files changes (e.g., user removes files
-          // before their thumbnails load) or when the component unmounts.
-          if (submitted.has(file.path)) {
-            thumbnails[file.path] = src;
-          }
-        })
-        .catch(() => {
-          if (submitted.has(file.path)) {
-            thumbnails[file.path] = "error";
-          }
-        });
-    }
+    const pending = files.map((f) => f.path).filter((path) => thumbnails[path] === undefined);
+    for (const path of pending) thumbnails[path] = ""; // mark as loading
+    // Bounded: a 500-file drop must not fire 500 decodes at once.
+    runWithConcurrency(pending, async (path) => {
+      try {
+        thumbnails[path] = await invoke<string>("generate_thumbnail", { path });
+      } catch {
+        thumbnails[path] = "error";
+      }
+    });
   });
 </script>
 

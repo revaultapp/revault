@@ -12,7 +12,7 @@
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
   import { duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode } from "$lib/stores/dedupe";
-  import { formatBytes } from "$lib/utils";
+  import { formatBytes, runWithConcurrency } from "$lib/utils";
   import { activity } from "$lib/stores/activity";
   import { t } from "$lib/stores/locale.svelte";
 
@@ -91,28 +91,20 @@
   );
 
   // Lazily fetch thumbnails only for files inside expanded groups (collapsed
-  // groups don't need one yet). Same stale-response guard as ToolShell.
+  // groups don't need one yet), bounded like ToolShell.
   $effect(() => {
-    const submitted = new Set<string>();
-    for (const group of visibleGroups) {
-      if (!expandedGroups.has(group.hash)) continue;
-      for (const file of group.files) {
-        if (thumbnails[file.path] !== undefined) continue;
-        thumbnails[file.path] = ""; // mark as loading
-        submitted.add(file.path);
-        invoke<string>("generate_thumbnail", { path: file.path })
-          .then((src) => {
-            if (submitted.has(file.path)) {
-              thumbnails[file.path] = src;
-            }
-          })
-          .catch(() => {
-            if (submitted.has(file.path)) {
-              thumbnails[file.path] = "error";
-            }
-          });
+    const pending = visibleGroups
+      .filter((group) => expandedGroups.has(group.hash))
+      .flatMap((group) => group.files.map((f) => f.path))
+      .filter((path) => thumbnails[path] === undefined);
+    for (const path of pending) thumbnails[path] = ""; // mark as loading
+    runWithConcurrency(pending, async (path) => {
+      try {
+        thumbnails[path] = await invoke<string>("generate_thumbnail", { path });
+      } catch {
+        thumbnails[path] = "error";
       }
-    }
+    });
   });
 
   let progressPct = $derived(
