@@ -41,7 +41,7 @@ rayon = "1.11"
 memmap2 = "0.9"
 trash = "5"
 ffmpeg-sidecar = "2.5"
-dirs = "6"
+dirs = "7"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 flate2 = "1"
