@@ -1,19 +1,19 @@
-use revault_core::compression;
+use revault_core::image::compress;
 
 #[tauri::command]
 pub async fn convert_images(
     app: tauri::AppHandle,
     paths: Vec<String>,
-    format: compression::OutputFormat,
-    quality_preset: Option<compression::QualityPreset>,
+    format: compress::OutputFormat,
+    quality_preset: Option<compress::QualityPreset>,
     output_dir: Option<String>,
     strip_gps: Option<bool>,
-) -> Result<Vec<compression::CompressionResult>, String> {
+) -> Result<Vec<compress::CompressionResult>, String> {
     let strip_gps = strip_gps.unwrap_or(false);
     let results = tauri::async_runtime::spawn_blocking(move || {
-        compression::compress_batch(
+        compress::compress_batch(
             &paths,
-            quality_preset.unwrap_or(compression::QualityPreset::Balanced),
+            quality_preset.unwrap_or(compress::QualityPreset::Balanced),
             Some(format),
             output_dir.as_deref(),
             "_converted",

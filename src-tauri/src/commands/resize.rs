@@ -1,5 +1,5 @@
-use revault_core::compression;
-use revault_core::resize;
+use revault_core::image::compress;
+use revault_core::image::resize;
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
@@ -9,7 +9,7 @@ pub async fn resize_images(
     width: u32,
     height: u32,
     mode: resize::ResizeMode,
-    quality_preset: Option<compression::QualityPreset>,
+    quality_preset: Option<compress::QualityPreset>,
     output_dir: Option<String>,
     strip_gps: Option<bool>,
     suffix: Option<String>,

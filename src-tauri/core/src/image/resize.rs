@@ -9,11 +9,11 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-use crate::compression::{
-    detect_format, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, OutputFormat,
-    QualityPreset,
+use crate::image::codec::{encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes};
+use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
+use crate::image::io::{
+    checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
 };
-use crate::image_io::{checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION};
 use crate::privacy;
 
 fn encode_jpeg_mozjpeg(

@@ -1,13 +1,10 @@
 pub mod cancel;
-pub mod compression;
 pub mod dedupe;
 pub mod gif;
-pub mod heic;
-pub mod image_io;
+pub mod image;
 pub mod paths;
 pub mod pdf;
 pub mod pdf_render;
 pub mod privacy;
-pub mod resize;
 pub mod scanner;
 pub mod video;

@@ -1,4 +1,4 @@
-use crate::image_io::{
+use crate::image::io::{
     check_decode_budget, checked_size, decode_limits, ext_lowercase, open_image,
     write_preserving_timestamps,
 };
@@ -478,7 +478,7 @@ fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
 fn reencode_as_jpeg(img: DynamicImage) -> Result<PdfPageImage, Box<dyn Error>> {
     let rgb = flatten_alpha_over_white(img);
     let (w, h) = rgb.dimensions();
-    let bytes = crate::compression::encode_jpeg_bytes(
+    let bytes = crate::image::codec::encode_jpeg_bytes(
         w as usize,
         h as usize,
         rgb.as_raw(),
@@ -710,7 +710,8 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
                 None => continue,
             };
 
-            if let Ok((new_bytes, w, h)) = crate::compression::compress_jpeg_data(&jpeg_bytes, 78.0)
+            if let Ok((new_bytes, w, h)) =
+                crate::image::codec::compress_jpeg_data(&jpeg_bytes, 78.0)
             {
                 if let Some(obj) = doc.objects.get_mut(&obj_id) {
                     if let Ok(stream) = obj.as_stream_mut() {

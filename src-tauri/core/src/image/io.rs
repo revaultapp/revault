@@ -124,7 +124,7 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
     match ext_lowercase(path).as_deref() {
         Some("heic") | Some("heif") => {
             // Native decoders return raw pixels; orientation lives in the Exif.
-            let mut img = crate::heic::decode_heic(path)?;
+            let mut img = crate::image::heic::decode_heic(path)?;
             img.apply_orientation(exif_orientation(path));
             Ok(img)
         }
@@ -182,7 +182,7 @@ pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn s
     let img = open_image(path)?;
     let thumb = img.thumbnail(max_size, max_size).to_rgb8();
     let (w, h) = (thumb.width() as usize, thumb.height() as usize);
-    let jpeg_bytes = crate::compression::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
+    let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
     Ok(format!("data:image/jpeg;base64,{b64}"))
 }
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(read_dimensions(p).unwrap(), (20, 40));
 
         let out = dir.path().join("out.jpg");
-        crate::compression::compress_jpeg(p, out.to_str().unwrap(), 10.0).unwrap();
+        crate::image::compress::compress_jpeg(p, out.to_str().unwrap(), 10.0).unwrap();
         assert_eq!(image::image_dimensions(&out).unwrap(), (20, 40));
     }
 

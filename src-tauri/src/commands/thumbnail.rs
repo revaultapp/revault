@@ -2,7 +2,7 @@
 pub async fn generate_thumbnail(path: String, size: Option<u32>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let size = size.unwrap_or(80).clamp(32, 512);
-        revault_core::image_io::generate_thumbnail(&path, size).map_err(|e| e.to_string())
+        revault_core::image::io::generate_thumbnail(&path, size).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -23,7 +23,7 @@ pub async fn get_file_sizes(paths: Vec<String>) -> Result<Vec<u64>, String> {
 #[tauri::command]
 pub async fn get_image_dimensions(path: String) -> Result<(u32, u32), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        revault_core::image_io::read_dimensions(&path).map_err(|e| e.to_string())
+        revault_core::image::io::read_dimensions(&path).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

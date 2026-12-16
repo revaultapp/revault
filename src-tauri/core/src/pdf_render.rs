@@ -7,7 +7,7 @@
 //! unreachable by construction: the `Pdfium` instance is created on the
 //! render thread and never leaves it.
 
-use crate::image_io::{checked_size, MAX_IMAGE_DIMENSION};
+use crate::image::io::{checked_size, MAX_IMAGE_DIMENSION};
 use pdfium_render::prelude::*;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -240,7 +240,7 @@ fn handle_request(
                 .to_rgb8();
 
             let bytes = match req.opts.format {
-                RasterFormat::Jpg => crate::compression::encode_jpeg_bytes(
+                RasterFormat::Jpg => crate::image::codec::encode_jpeg_bytes(
                     rgb.width() as usize,
                     rgb.height() as usize,
                     rgb.as_raw(),

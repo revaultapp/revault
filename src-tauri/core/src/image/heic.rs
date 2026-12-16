@@ -50,7 +50,7 @@ mod platform {
         let bits_per_pixel = cg_image.bits_per_pixel();
         let bytes_per_pixel = bits_per_pixel / 8;
 
-        crate::image_io::check_decode_budget(width, height)?;
+        crate::image::io::check_decode_budget(width, height)?;
 
         if width == 0 || height == 0 {
             return Err("image has zero width or height".into());
@@ -163,7 +163,7 @@ mod platform {
             let (mut width, mut height) = (0u32, 0u32);
             converted.GetSize(&mut width, &mut height)?;
 
-            crate::image_io::check_decode_budget(width, height)?;
+            crate::image::io::check_decode_budget(width, height)?;
 
             let stride = width * 3;
             let buf_size = (stride * height) as usize;

@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use crate::image_io::IMAGE_EXTENSIONS;
+use crate::image::io::IMAGE_EXTENSIONS;
 
 #[derive(Serialize)]
 pub struct ImageInfo {

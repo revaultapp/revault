@@ -1,0 +1,307 @@
+use image::metadata::Orientation;
+use image::ImageDecoder;
+use std::io::Cursor;
+
+use crate::image::io::{
+    check_decode_budget, decode_limits, decode_rgb, exif_orientation, ext_lowercase,
+    read_file_mmap_or_default,
+};
+
+/// Read JPEG bytes using memory-mapped I/O for large files (>10MB).
+/// For smaller files, uses regular read.
+fn read_jpeg_bytes(path: &str) -> Result<Vec<u8>, std::io::Error> {
+    read_file_mmap_or_default(path)
+}
+
+/// Extract a human-readable message from a caught panic payload.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string())
+}
+
+/// Decode input to RGB pixels, preferring mozjpeg for JPEG quality preservation.
+pub(crate) fn decode_input_rgb(
+    input_path: &str,
+) -> Result<(usize, usize, Vec<u8>), Box<dyn std::error::Error>> {
+    let is_heic = matches!(
+        ext_lowercase(input_path).as_deref(),
+        Some("heic") | Some("heif")
+    );
+    if is_heic {
+        return decode_rgb(input_path);
+    }
+
+    // Try mozjpeg direct decode (better quality) — falls back to image crate
+    let jpeg_result = read_jpeg_bytes(input_path).ok().and_then(|input| {
+        // mozjpeg ignores EXIF orientation; rotated photos take the open_image
+        // path, which applies it.
+        if !input.starts_with(&[0xFF, 0xD8, 0xFF])
+            || exif_orientation(input_path) != Orientation::NoTransforms
+        {
+            return None;
+        }
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let dinfo = mozjpeg::Decompress::with_markers(mozjpeg::ALL_MARKERS).from_mem(&input)?;
+            check_decode_budget(dinfo.width() as u32, dinfo.height() as u32)?;
+            let mut rgb = dinfo.rgb()?;
+            let w = rgb.width();
+            let h = rgb.height();
+            let p: Vec<u8> = rgb.read_scanlines()?;
+            rgb.finish()?;
+            Ok::<_, Box<dyn std::error::Error + Send + Sync>>((w, h, p))
+        })) {
+            Ok(Ok(decoded)) => Some(decoded),
+            Ok(Err(e)) => {
+                eprintln!(
+                    "mozjpeg decode failed for {input_path}, falling back to image crate: {e}"
+                );
+                None
+            }
+            Err(panic) => {
+                eprintln!(
+                    "mozjpeg decode panicked for {input_path}, falling back to image crate: {}",
+                    panic_message(&panic)
+                );
+                None
+            }
+        }
+    });
+
+    jpeg_result.map_or_else(|| decode_rgb(input_path), Ok)
+}
+
+pub fn encode_jpeg_bytes(
+    width: usize,
+    height: usize,
+    pixels: &[u8],
+    quality: f32,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    encode_jpeg_bytes_inner(width, height, pixels, quality, true)
+}
+
+fn encode_jpeg_bytes_inner(
+    width: usize,
+    height: usize,
+    pixels: &[u8],
+    quality: f32,
+    progressive: bool,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    // mozjpeg's C code can panic on invalid state — catch_unwind is required.
+    // pixels is an immutable borrow valid for the closure's lifetime.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut cinfo = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+        cinfo.set_size(width, height);
+        cinfo.set_quality(quality);
+        cinfo.set_optimize_coding(true);
+        cinfo.set_use_scans_in_trellis(true);
+        if progressive {
+            cinfo.set_progressive_mode();
+            cinfo.set_optimize_scans(true);
+        }
+        let mut cinfo = cinfo.start_compress(Vec::new())?;
+        cinfo.write_scanlines(pixels)?;
+        Ok::<_, Box<dyn std::error::Error>>(cinfo.finish()?)
+    }))
+    .map_err(|payload| format!("mozjpeg encoder panicked: {}", panic_message(&payload)))?
+}
+
+pub(crate) fn encode_webp_bytes(
+    img: &image::DynamicImage,
+    quality: f32,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let encoder = webp::Encoder::from_image(img)?;
+    // webp::WebPConfig::new() returns Result<Self, ()> — libwebp's WebPInitConfig gives no
+    // detail beyond pass/fail (it fails on header/lib ABI version mismatch), so there's no
+    // payload to surface beyond naming the likely cause.
+    let mut config = webp::WebPConfig::new()
+        .map_err(|_| "failed to create WebP config (libwebp ABI mismatch?)")?;
+    config.quality = quality;
+    config.method = 6;
+    config.thread_level = 1;
+    config.sns_strength = match quality {
+        40.0 => 80, // Smallest
+        72.0 => 60, // Balanced
+        85.0 => 40, // HighQuality
+        _ => 60,
+    };
+    let memory = encoder
+        .encode_advanced(&config)
+        .map_err(|e| format!("webp encoding failed: {e:?}"))?;
+    Ok(memory.to_vec())
+}
+
+pub(crate) fn encode_avif_bytes(
+    img: &image::DynamicImage,
+    quality: f32,
+    speed: u8,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let encoder = ravif::Encoder::new()
+        .with_quality(quality)
+        .with_speed(speed);
+    // Use RGB path for opaque images (5-10% smaller — avoids alpha processing overhead).
+    // Only use RGBA when the source actually has transparency.
+    let encoded = if img.color().has_alpha() {
+        let rgba = img.to_rgba8();
+        let pixels: Vec<ravif::RGBA8> = rgba
+            .as_raw()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[r, g, b, a]| ravif::RGBA8::new(r, g, b, a))
+            .collect();
+        encoder
+            .with_alpha_quality(100.0)
+            .encode_rgba(ravif::Img::new(&pixels, w, h))?
+    } else {
+        let rgb = img.to_rgb8();
+        let pixels: Vec<ravif::RGB8> = rgb
+            .as_raw()
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| ravif::RGB8::new(r, g, b))
+            .collect();
+        encoder.encode_rgb(ravif::Img::new(&pixels, w, h))?
+    };
+    Ok(encoded.avif_file)
+}
+
+/// Re-encodes a PDF-embedded JPEG and returns `(bytes, width, height)`; the
+/// caller must update /Width and /Height since large images are downsampled.
+/// The component count is preserved (gray stays gray) so the stream still
+/// matches its /ColorSpace; CMYK or 16-bit JPEGs are refused.
+pub(crate) fn compress_jpeg_data(
+    data: &[u8],
+    quality: f32,
+) -> Result<(Vec<u8>, u32, u32), Box<dyn std::error::Error>> {
+    let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
+    reader.limits(decode_limits());
+    let decoder = reader.into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    check_decode_budget(w, h)?;
+    let gray = match decoder.original_color_type() {
+        image::ExtendedColorType::L8 => true,
+        image::ExtendedColorType::Rgb8 => false,
+        other => return Err(format!("cannot safely re-encode {other:?} JPEG").into()),
+    };
+    let img = image::DynamicImage::from_decoder(decoder)?;
+
+    // Downsample if largest dimension exceeds 1920px (covers 300 DPI scans)
+    let img = {
+        let w = img.width();
+        let h = img.height();
+        if w > 1920 || h > 1920 {
+            let scale = 1920.0 / w.max(h) as f32;
+            // max(1): a panorama-thin strip must not round to a zero-height image.
+            let nw = ((w as f32 * scale) as u32).max(1);
+            let nh = ((h as f32 * scale) as u32).max(1);
+            img.resize(nw, nh, image::imageops::FilterType::Lanczos3)
+        } else {
+            img
+        }
+    };
+
+    let (w, h) = (img.width(), img.height());
+    let pixels = if gray {
+        img.into_luma8().into_raw()
+    } else {
+        img.into_rgb8().into_raw()
+    };
+
+    // Use mozjpeg on non-Windows, image crate on Windows
+    #[cfg(not(target_os = "windows"))]
+    let encoded = {
+        use std::panic::catch_unwind;
+        catch_unwind(|| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let mut comp = mozjpeg::Compress::new(if gray {
+                mozjpeg::ColorSpace::JCS_GRAYSCALE
+            } else {
+                mozjpeg::ColorSpace::JCS_RGB
+            });
+            comp.set_size(w as usize, h as usize);
+            comp.set_quality(quality);
+            comp.set_optimize_coding(true);
+            let mut comp = comp.start_compress(Vec::new())?;
+            comp.write_scanlines(&pixels)?;
+            Ok(comp.finish()?)
+        })
+        .map_err(|payload| format!("mozjpeg panicked: {}", panic_message(&payload)))??
+    };
+
+    #[cfg(target_os = "windows")]
+    let encoded = {
+        use image::codecs::jpeg::JpegEncoder;
+        let color = if gray {
+            image::ExtendedColorType::L8
+        } else {
+            image::ExtendedColorType::Rgb8
+        };
+        let mut buf = Vec::new();
+        JpegEncoder::new_with_quality(&mut buf, quality as u8).encode(&pixels, w, h, color)?;
+        buf
+    };
+
+    if encoded.len() < data.len() {
+        Ok((encoded, w, h))
+    } else {
+        Err("re-encoded is not smaller".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+
+    fn create_test_jpeg(path: &str, width: usize, height: usize, quality: f32) {
+        let mut pixels = vec![0u8; width * height * 3];
+        for y in 0..height {
+            for x in 0..width {
+                let i = (y * width + x) * 3;
+                pixels[i] = (x % 256) as u8;
+                pixels[i + 1] = (y % 256) as u8;
+                pixels[i + 2] = ((x + y) % 256) as u8;
+            }
+        }
+        let mut cinfo = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+        cinfo.set_size(width, height);
+        cinfo.set_quality(quality);
+        let mut cinfo = cinfo.start_compress(Vec::new()).unwrap();
+        cinfo.write_scanlines(&pixels).unwrap();
+        let data = cinfo.finish().unwrap();
+        let mut file = fs::File::create(path).unwrap();
+        file.write_all(&data).unwrap();
+    }
+
+    #[test]
+    fn compress_jpeg_data_rejects_decompression_bomb_header() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bomb.jpg");
+        create_test_jpeg(path.to_str().unwrap(), 16, 16, 90.0);
+        let mut data = fs::read(&path).unwrap();
+        let sof = data
+            .windows(2)
+            .position(|w| w[0] == 0xFF && matches!(w[1], 0xC0 | 0xC2))
+            .unwrap();
+        data[sof + 5..sof + 9].copy_from_slice(&[0xEA, 0x60, 0xEA, 0x60]);
+
+        let err = compress_jpeg_data(&data, 78.0).unwrap_err();
+        assert!(err.to_string().contains("decode limit"), "got: {err}");
+    }
+
+    #[test]
+    fn compress_jpeg_data_downsamples_sides_over_8192_px() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wide.jpg");
+        create_test_jpeg(path.to_str().unwrap(), 9000, 4, 90.0);
+        let data = fs::read(&path).unwrap();
+
+        let (_, w, h) = compress_jpeg_data(&data, 78.0).unwrap();
+        assert_eq!((w, h), (1920, 1));
+    }
+}

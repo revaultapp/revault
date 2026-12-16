@@ -1,18 +1,18 @@
-use revault_core::compression;
+use revault_core::image::compress;
 
 #[tauri::command]
 pub async fn compress_images(
     app: tauri::AppHandle,
     paths: Vec<String>,
-    quality_preset: Option<compression::QualityPreset>,
-    format: Option<compression::OutputFormat>,
+    quality_preset: Option<compress::QualityPreset>,
+    format: Option<compress::OutputFormat>,
     output_dir: Option<String>,
     strip_gps: Option<bool>,
-) -> Result<Vec<compression::CompressionResult>, String> {
+) -> Result<Vec<compress::CompressionResult>, String> {
     let results = tauri::async_runtime::spawn_blocking(move || {
-        compression::compress_batch(
+        compress::compress_batch(
             &paths,
-            quality_preset.unwrap_or(compression::QualityPreset::Balanced),
+            quality_preset.unwrap_or(compress::QualityPreset::Balanced),
             format,
             output_dir.as_deref(),
             "_compressed",
@@ -34,12 +34,12 @@ pub async fn compress_images(
 #[tauri::command]
 pub async fn preview_compress(
     all_paths: Vec<String>,
-    quality_preset: Option<compression::QualityPreset>,
-    format: Option<compression::OutputFormat>,
-) -> Result<compression::PreviewResponse, String> {
-    let preset = quality_preset.unwrap_or(compression::QualityPreset::Balanced);
+    quality_preset: Option<compress::QualityPreset>,
+    format: Option<compress::OutputFormat>,
+) -> Result<compress::PreviewResponse, String> {
+    let preset = quality_preset.unwrap_or(compress::QualityPreset::Balanced);
     tauri::async_runtime::spawn_blocking(move || {
-        compression::preview_batch(&all_paths, preset, format)
+        compress::preview_batch(&all_paths, preset, format)
     })
     .await
     .map_err(|e| e.to_string())?

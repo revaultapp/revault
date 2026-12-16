@@ -1,4 +1,4 @@
-use crate::image_io::{checked_size, ext_lowercase, write_preserving_timestamps};
+use crate::image::io::{checked_size, ext_lowercase, write_preserving_timestamps};
 use exif::{In, Reader, Tag, Value};
 use little_exif::filetype::FileExtension;
 use little_exif::metadata::Metadata;
@@ -591,7 +591,7 @@ pub fn strip_metadata_selective(
         }
     }
 
-    crate::image_io::set_mtime(output, mtime)?;
+    crate::image::io::set_mtime(output, mtime)?;
     let stripped_size = fs::metadata(output)?.len();
 
     Ok(StripResult::ok(input, output, original_size, stripped_size))
@@ -654,7 +654,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
     // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
     drop_xmp_in_place(path)?;
 
-    crate::image_io::set_mtime(path, mtime)?;
+    crate::image::io::set_mtime(path, mtime)?;
 
     Ok(())
 }

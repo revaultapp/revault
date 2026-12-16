@@ -1,4 +1,3 @@
-use crate::image_io;
 use image_hasher::{HashAlg, HasherConfig, ImageHash};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -8,7 +7,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::image_io::IMAGE_EXTENSIONS;
+use crate::image::io::IMAGE_EXTENSIONS;
 
 const HASH_SIZE: u32 = 16;
 const PERCEPTUAL_THRESHOLD_SIMILAR: u32 = 24;
@@ -89,7 +88,7 @@ fn compute_sha256(path: &str, cancel: &AtomicBool) -> Result<[u8; 32], Box<dyn s
 }
 
 fn compute_perceptual_hash(path: &str) -> Result<ImageHash, Box<dyn std::error::Error>> {
-    let img = image_io::open_image(path)?;
+    let img = crate::image::io::open_image(path)?;
     let hasher = HasherConfig::new()
         .hash_size(HASH_SIZE, HASH_SIZE)
         .hash_alg(HashAlg::DoubleGradient)
