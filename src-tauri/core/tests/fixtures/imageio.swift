@@ -29,7 +29,7 @@ func write(_ name: String, _ type: UTType, _ props: [CFString: Any]) {
 }
 
 write("photo_gps_iptc.jpg", .jpeg, [
-    kCGImagePropertyTIFFDictionary: tiff("TestCam One"),
+    kCGImagePropertyTIFFDictionary: tiff("TestCam One").merging([kCGImagePropertyTIFFArtist: "Test Author"]) { $1 },
     kCGImagePropertyExifDictionary: exif,
     kCGImagePropertyGPSDictionary: gps,
     kCGImagePropertyIPTCDictionary: [

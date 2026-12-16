@@ -97,6 +97,29 @@ fn fixtures_carry_the_metadata_the_tests_rely_on() {
     assert!(drone.iter().all(|l| l.starts_with("text")) && !drone.is_empty());
     for name in GPS_FIXTURES {
         assert!(!gps_leaks(&fixture(name)).is_empty(), "{name} has no GPS");
+        let bytes = fs::read(fixture(name)).unwrap();
+        assert!(contains(&bytes, "x:xmpmeta"), "{name} has no XMP");
+    }
+    // XMP copies of the device, date and author fields the selective strip must drop.
+    let lightroom = fs::read(fixture("photo_gps_iptc.jpg")).unwrap();
+    for field in [
+        "tiff:Make",
+        "exif:LensModel",
+        "xmp:CreatorTool",
+        "xmp:CreateDate",
+        "exif:DateTimeOriginal",
+        "photoshop:DateCreated",
+        "dc:creator",
+    ] {
+        assert!(contains(&lightroom, field), "{field}");
+    }
+    let exif = read_exif(&lightroom).unwrap();
+    for tag in [
+        exif::Tag::Make,
+        exif::Tag::DateTimeOriginal,
+        exif::Tag::Artist,
+    ] {
+        assert!(exif.get_field(tag, exif::In::PRIMARY).is_some(), "{tag}");
     }
 }
 
@@ -278,17 +301,142 @@ fn selective_non_gps_strip_works_on_webp_exif_plus_xmp() {
     assert!(exif.get_field(Tag::GPSLatitude, In::PRIMARY).is_some());
     let webp = img_parts::webp::WebP::from_bytes(bytes.into()).unwrap();
     let ids: Vec<[u8; 4]> = webp.chunks().iter().map(|c| c.id()).collect();
-    for id in [b"ALPH", b"EXIF", b"XMP "] {
-        assert!(ids.contains(id), "{ids:?}");
-    }
+    assert!(ids.contains(b"ALPH") && ids.contains(b"EXIF"), "{ids:?}");
+    assert!(!ids.contains(b"XMP "), "{ids:?}");
     let flags = webp
         .chunk_by_id(*b"VP8X")
         .unwrap()
         .content()
         .data()
         .unwrap()[0];
-    assert_eq!(flags & 0x0C, 0x0C, "VP8X must still flag EXIF and XMP");
+    assert_eq!(flags & 0x0C, 0x08, "VP8X must flag EXIF and no longer XMP");
     assert_eq!(open_image(&out).unwrap().to_rgba8().dimensions(), (64, 48));
+}
+
+#[test]
+fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_categories() {
+    let none = StripOptions {
+        gps: false,
+        device: false,
+        datetime: false,
+        author: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for opts in [
+        StripOptions {
+            device: true,
+            ..none
+        },
+        StripOptions {
+            datetime: true,
+            ..none
+        },
+        StripOptions {
+            author: true,
+            ..none
+        },
+    ] {
+        for name in GPS_FIXTURES {
+            let out = dir.path().join(name).to_string_lossy().into_owned();
+            strip_metadata_selective(&fixture(name), &out, opts)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let bytes = fs::read(&out).unwrap();
+            // XMP, IPTC (City, By-line), JPEG COM and PNG tEXt.
+            for text in ["x:xmpmeta", "Fakeville", "Fake comment"] {
+                assert!(!contains(&bytes, text), "{name} {opts:?} kept {text:?}");
+            }
+            if name.ends_with(".jpg") {
+                let jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes.into()).unwrap();
+                use img_parts::jpeg::markers::{APP13, COM};
+                assert!(jpeg
+                    .segments()
+                    .iter()
+                    .all(|s| ![APP13, COM].contains(&s.marker())));
+            }
+
+            // read_metadata, not the exif crate: little_exif rewrites PNG Exif
+            // as a "Raw profile type exif" zTXt chunk only read_metadata parses.
+            let (before, after) = (
+                read_metadata(&fixture(name)).unwrap(),
+                read_metadata(&out).unwrap(),
+            );
+
+            // Stripping an already stripped file keeps its Exif: on PNG it
+            // now lives in little_exif's zTXt, which must not count as text.
+            let again = dir.path().join(format!("again_{name}"));
+            let again = again.to_string_lossy();
+            strip_metadata_selective(&out, &again, opts).unwrap();
+            let again = read_metadata(&again).unwrap();
+            assert_eq!(
+                (
+                    &again.device,
+                    &again.datetime,
+                    &again.author,
+                    again.gps.is_some()
+                ),
+                (
+                    &after.device,
+                    &after.datetime,
+                    &after.author,
+                    after.gps.is_some()
+                ),
+                "{name} {opts:?} second pass"
+            );
+
+            let selected = [opts.device, opts.datetime, opts.author];
+            let fields = [
+                (before.device, after.device),
+                (before.datetime, after.datetime),
+                (before.author, after.author),
+            ];
+            for (strip, (before, after)) in selected.into_iter().zip(fields) {
+                let expected = if strip { None } else { before };
+                assert_eq!(after, expected, "{name} {opts:?}");
+            }
+            // The drone's location is only in XMP, so it goes with the packet.
+            let exif_gps = before.gps.is_some() && name != "drone_xmp_gps.jpg";
+            assert_eq!(after.gps.is_some(), exif_gps, "{name} {opts:?}");
+        }
+    }
+}
+
+#[test]
+fn selective_and_compress_gps_strip_cut_trailing_secondary_image() {
+    use img_parts::jpeg::{markers::APP2, JpegSegment};
+    // Rotated phone photo with an MPF index and, after its EOI, a second JPEG
+    // carrying its own Exif Make/Model/GPS and IPTC, like MPF or motion photos.
+    let mut primary =
+        img_parts::jpeg::Jpeg::from_bytes(fs::read(fixture(PORTRAIT)).unwrap().into()).unwrap();
+    let mpf = img_parts::Bytes::from_static(b"MPF\0MM\0\x2a\0\0\0\x08");
+    primary
+        .segments_mut()
+        .insert(1, JpegSegment::new_with_contents(APP2, mpf));
+    let mut data = primary.encoder().bytes().to_vec();
+    data.extend(fs::read(fixture("photo_gps_iptc.jpg")).unwrap());
+
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("mpf.jpg");
+    fs::write(&input, &data).unwrap();
+    let selective = dir.path().join("selective.jpg");
+    let opts = StripOptions {
+        gps: false,
+        device: true,
+        datetime: false,
+        author: false,
+    };
+    strip_metadata_selective(input.to_str().unwrap(), selective.to_str().unwrap(), opts).unwrap();
+    let in_place = dir.path().join("in_place.jpg");
+    fs::write(&in_place, &data).unwrap();
+    strip_gps_in_place(in_place.to_str().unwrap()).unwrap();
+
+    for out in [selective, in_place] {
+        let bytes = fs::read(&out).unwrap();
+        for text in ["TestCam One", "Fakeville", "GPSLatitude", "MPF\0"] {
+            assert!(!contains(&bytes, text), "{out:?} kept {text:?}");
+        }
+        let img = open_image(out.to_str().unwrap()).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), (48, 64), "{out:?}");
+    }
 }
 
 #[test]

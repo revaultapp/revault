@@ -287,6 +287,10 @@ const WEBP_RENDER_CHUNKS: [[u8; 4]; 7] = [
     *b"VP8X", *b"VP8 ", *b"VP8L", *b"ALPH", *b"ANIM", *b"ANMF", *b"ICCP",
 ];
 
+fn png_render_chunk(kind: [u8; 4]) -> bool {
+    kind[0].is_ascii_uppercase() || PNG_RENDER_CHUNKS.contains(&kind)
+}
+
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
@@ -321,12 +325,16 @@ fn strip_jpeg(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
         m => !(markers::APP1..=markers::APP15).contains(&m) && m != markers::COM,
     });
     let mut out = jpeg.encoder().bytes().to_vec();
-    // Data after EOI (MPF secondary images, motion-photo video, vendor
-    // trailers) carries its own Exif/GPS.
-    if let Some(end) = jpeg_end(&out) {
-        out.truncate(end);
-    }
+    truncate_at_eoi(&mut out);
     Ok(out)
+}
+
+/// Data after EOI (MPF secondary images, HDR gain maps, motion-photo video,
+/// vendor trailers) carries its own Exif/GPS.
+fn truncate_at_eoi(jpeg: &mut Vec<u8>) {
+    if let Some(end) = jpeg_end(jpeg) {
+        jpeg.truncate(end);
+    }
 }
 
 fn filter_webp(
@@ -348,9 +356,13 @@ fn filter_webp(
     Ok(webp.encoder().bytes().to_vec())
 }
 
-/// Drops XMP packets whole: they can carry exif:GPS* and editing the XML in
-/// place is not safe. Other metadata (Exif, ICC) is left alone.
-fn drop_xmp(data: &[u8], ext: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+/// Drops XMP packets whole: they can carry GPS, device, date and author
+/// fields, and editing the XML in place is not safe. With `free_text`, also
+/// drops the free-form text Exif tag edits cannot reach: JPEG IPTC/Photoshop
+/// IRB (APP13) and comments, and every PNG ancillary chunk that is neither
+/// Exif nor needed to render. JPEGs are always cut at the main image's EOI,
+/// with the MPF index that pointed past it. Exif and ICC are left alone.
+fn drop_xmp(data: &[u8], ext: &str, free_text: bool) -> Result<Vec<u8>, Box<dyn Error>> {
     use img_parts::jpeg::markers;
     let bytes = || img_parts::Bytes::copy_from_slice(data);
     Ok(match ext {
@@ -360,20 +372,33 @@ fn drop_xmp(data: &[u8], ext: &str) -> Result<Vec<u8>, Box<dyn Error>> {
             // Standard ("xap/1.0/") and Extended ("xmp/extension/") XMP.
             jpeg.segments_mut().retain(|s| {
                 !(s.marker() == markers::APP1 && s.contents().starts_with(b"http://ns.adobe.com/x"))
+                    && !(s.marker() == markers::APP2 && s.contents().starts_with(b"MPF\0"))
+                    && !(free_text && matches!(s.marker(), markers::APP13 | markers::COM))
             });
-            // Untouched files are returned as-is rather than re-serialized.
-            if jpeg.segments().len() == before {
-                return Ok(data.to_vec());
-            }
-            jpeg.encoder().bytes().to_vec()
+            // Untouched headers are kept as-is rather than re-serialized.
+            let mut out = if jpeg.segments().len() == before {
+                data.to_vec()
+            } else {
+                jpeg.encoder().bytes().to_vec()
+            };
+            truncate_at_eoi(&mut out);
+            out
         }
         "png" => {
             let mut png = img_parts::png::Png::from_bytes(bytes())?;
             // iTXt "XML:com.adobe.xmp" and tEXt/zTXt "Raw profile type xmp".
             png.chunks_mut().retain(|c| {
                 let keyword = c.contents().split(|&b| b == 0).next().unwrap_or_default();
-                !(matches!(&c.kind(), b"iTXt" | b"tEXt" | b"zTXt")
-                    && find(&keyword.to_ascii_lowercase(), b"xmp").is_some())
+                if free_text {
+                    // little_exif keeps the Exif it edits in zTXt "Raw profile type exif".
+                    png_render_chunk(c.kind())
+                        || &c.kind() == b"eXIf"
+                        || (&c.kind() == b"zTXt"
+                            && keyword.eq_ignore_ascii_case(b"raw profile type exif"))
+                } else {
+                    !(matches!(&c.kind(), b"iTXt" | b"tEXt" | b"zTXt")
+                        && find(&keyword.to_ascii_lowercase(), b"xmp").is_some())
+                }
             });
             png.encoder().bytes().to_vec()
         }
@@ -387,9 +412,9 @@ fn drop_xmp(data: &[u8], ext: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     })
 }
 
-fn drop_xmp_in_place(path: &str) -> Result<(), Box<dyn Error>> {
+fn drop_xmp_in_place(path: &str, free_text: bool) -> Result<(), Box<dyn Error>> {
     let data = fs::read(path)?;
-    let out = drop_xmp(&data, &ext_lowercase(path).unwrap_or_default())?;
+    let out = drop_xmp(&data, &ext_lowercase(path).unwrap_or_default(), free_text)?;
     if out != data {
         fs::write(path, out)?;
     }
@@ -436,9 +461,7 @@ pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn 
         Some("jpg" | "jpeg") => strip_jpeg(data)?,
         Some("png") => {
             let mut png = img_parts::png::Png::from_bytes(data.into())?;
-            png.chunks_mut().retain(|c| {
-                c.kind()[0].is_ascii_uppercase() || PNG_RENDER_CHUNKS.contains(&c.kind())
-            });
+            png.chunks_mut().retain(|c| png_render_chunk(c.kind()));
             png.encoder().bytes().to_vec()
         }
         Some("webp") => filter_webp(&data, |id| WEBP_RENDER_CHUNKS.contains(id), 0x0C)?,
@@ -580,12 +603,12 @@ pub fn strip_metadata_selective(
 
     fs::copy(input, output)?;
 
-    // XMP can carry the location too (exif:GPS*, vendor tags).
-    if opts.gps {
-        if let Err(e) = drop_xmp_in_place(output) {
-            let _ = fs::remove_file(output);
-            return Err(format!("failed to remove XMP location data: {e}").into());
-        }
+    // XMP mirrors every category (exif:GPS*, tiff:Make, xmp:CreateDate,
+    // dc:creator), and IPTC, comments and PNG text are free-form; none is
+    // needed to render, so any selection drops them all.
+    if let Err(e) = drop_xmp_in_place(output, true) {
+        let _ = fs::remove_file(output);
+        return Err(format!("failed to remove XMP, IPTC and text metadata: {e}").into());
     }
 
     let output_path = Path::new(output);
@@ -691,7 +714,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
     // XMP can carry the location too, with or without an Exif block
     // (e.g. oxipng keeps PNG iTXt XMP on PNG->PNG compression).
     // Before little_exif, which fails to write a WebP EXIF chunk followed by XMP.
-    drop_xmp_in_place(path)?;
+    drop_xmp_in_place(path, false)?;
 
     match Metadata::new_from_path(file_path) {
         Ok(mut metadata) => {
