@@ -401,6 +401,45 @@ fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_catego
 }
 
 #[test]
+fn selective_and_compress_gps_strip_cut_trailing_secondary_image() {
+    use img_parts::jpeg::{markers::APP2, JpegSegment};
+    // Rotated phone photo with an MPF index and, after its EOI, a second JPEG
+    // carrying its own Exif Make/Model/GPS and IPTC, like MPF or motion photos.
+    let mut primary =
+        img_parts::jpeg::Jpeg::from_bytes(fs::read(fixture(PORTRAIT)).unwrap().into()).unwrap();
+    let mpf = img_parts::Bytes::from_static(b"MPF\0MM\0\x2a\0\0\0\x08");
+    primary
+        .segments_mut()
+        .insert(1, JpegSegment::new_with_contents(APP2, mpf));
+    let mut data = primary.encoder().bytes().to_vec();
+    data.extend(fs::read(fixture("photo_gps_iptc.jpg")).unwrap());
+
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("mpf.jpg");
+    fs::write(&input, &data).unwrap();
+    let selective = dir.path().join("selective.jpg");
+    let opts = StripOptions {
+        gps: false,
+        device: true,
+        datetime: false,
+        author: false,
+    };
+    strip_metadata_selective(input.to_str().unwrap(), selective.to_str().unwrap(), opts).unwrap();
+    let in_place = dir.path().join("in_place.jpg");
+    fs::write(&in_place, &data).unwrap();
+    strip_gps_in_place(in_place.to_str().unwrap()).unwrap();
+
+    for out in [selective, in_place] {
+        let bytes = fs::read(&out).unwrap();
+        for text in ["TestCam One", "Fakeville", "GPSLatitude", "MPF\0"] {
+            assert!(!contains(&bytes, text), "{out:?} kept {text:?}");
+        }
+        let img = open_image(out.to_str().unwrap()).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), (48, 64), "{out:?}");
+    }
+}
+
+#[test]
 fn read_metadata_reports_xmp_only_gps() {
     let gps = read_metadata(&fixture("drone_xmp_gps.jpg"))
         .unwrap()

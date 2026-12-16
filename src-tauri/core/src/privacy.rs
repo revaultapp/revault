@@ -325,12 +325,16 @@ fn strip_jpeg(data: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
         m => !(markers::APP1..=markers::APP15).contains(&m) && m != markers::COM,
     });
     let mut out = jpeg.encoder().bytes().to_vec();
-    // Data after EOI (MPF secondary images, motion-photo video, vendor
-    // trailers) carries its own Exif/GPS.
-    if let Some(end) = jpeg_end(&out) {
-        out.truncate(end);
-    }
+    truncate_at_eoi(&mut out);
     Ok(out)
+}
+
+/// Data after EOI (MPF secondary images, HDR gain maps, motion-photo video,
+/// vendor trailers) carries its own Exif/GPS.
+fn truncate_at_eoi(jpeg: &mut Vec<u8>) {
+    if let Some(end) = jpeg_end(jpeg) {
+        jpeg.truncate(end);
+    }
 }
 
 fn filter_webp(
@@ -356,7 +360,8 @@ fn filter_webp(
 /// fields, and editing the XML in place is not safe. With `free_text`, also
 /// drops the free-form text Exif tag edits cannot reach: JPEG IPTC/Photoshop
 /// IRB (APP13) and comments, and every PNG ancillary chunk that is neither
-/// Exif nor needed to render. Exif and ICC are left alone.
+/// Exif nor needed to render. JPEGs are always cut at the main image's EOI,
+/// with the MPF index that pointed past it. Exif and ICC are left alone.
 fn drop_xmp(data: &[u8], ext: &str, free_text: bool) -> Result<Vec<u8>, Box<dyn Error>> {
     use img_parts::jpeg::markers;
     let bytes = || img_parts::Bytes::copy_from_slice(data);
@@ -367,13 +372,17 @@ fn drop_xmp(data: &[u8], ext: &str, free_text: bool) -> Result<Vec<u8>, Box<dyn 
             // Standard ("xap/1.0/") and Extended ("xmp/extension/") XMP.
             jpeg.segments_mut().retain(|s| {
                 !(s.marker() == markers::APP1 && s.contents().starts_with(b"http://ns.adobe.com/x"))
+                    && !(s.marker() == markers::APP2 && s.contents().starts_with(b"MPF\0"))
                     && !(free_text && matches!(s.marker(), markers::APP13 | markers::COM))
             });
-            // Untouched files are returned as-is rather than re-serialized.
-            if jpeg.segments().len() == before {
-                return Ok(data.to_vec());
-            }
-            jpeg.encoder().bytes().to_vec()
+            // Untouched headers are kept as-is rather than re-serialized.
+            let mut out = if jpeg.segments().len() == before {
+                data.to_vec()
+            } else {
+                jpeg.encoder().bytes().to_vec()
+            };
+            truncate_at_eoi(&mut out);
+            out
         }
         "png" => {
             let mut png = img_parts::png::Png::from_bytes(bytes())?;
