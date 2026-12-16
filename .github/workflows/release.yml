@@ -202,7 +202,7 @@ jobs:
           releaseBody: |
             ## Getting Started
 
-            Download the installer for your platform below. These builds are unsigned — see the [Installing](https://github.com/revaultapp/revault#installing) section in the README for first-launch instructions on macOS and Windows.
+            Download the installer for your platform below. These builds are unsigned — see the [Download](https://github.com/revaultapp/revault#download) section in the README for first-launch instructions on macOS and Windows.
 
             Signed builds are planned for a future release.
           releaseDraft: true
