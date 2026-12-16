@@ -170,6 +170,7 @@ fn full_strip_keeps_rotated_photo_upright() {
             assert!(!contains(&bytes, text), "{name} still contains {text:?}");
         }
         assert_eq!(gps_leaks(&out), Vec::<String>::new(), "{name}");
+        assert!(!read_metadata(&out).unwrap().has_metadata, "{name}");
         // Orientation is all that is written back (little_exif's HEIF clear
         // also keeps the non-identifying resolution tags).
         let exif = read_exif(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
