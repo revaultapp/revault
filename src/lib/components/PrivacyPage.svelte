@@ -152,40 +152,6 @@
 
   interface StripOpts { gps: boolean; device: boolean; datetime: boolean; author: boolean; }
 
-  async function stripFile(file: PrivacyFile, opts: StripOpts): Promise<void> {
-    files.update((all) =>
-      all.map((f) => f.path === file.path ? { ...f, status: "stripping" as const } : f)
-    );
-    try {
-      const results = await invoke<StripResult[]>("strip_files_selective", {
-        paths: [file.path],
-        outputDir: $resolvedOutputDir,
-        stripGps: opts.gps,
-        stripDevice: opts.device,
-        stripDatetime: opts.datetime,
-        stripAuthor: opts.author,
-      });
-      const result = results[0];
-      files.update((all) =>
-        all.map((f) => {
-          if (f.path !== file.path) return f;
-          if (!result || result.error) return { ...f, status: "error" as const, error: result?.error ?? t("privacy.noResultError") };
-          return {
-            ...f,
-            status: "done" as const,
-            outputPath: result.output_path,
-            originalSize: result.original_size,
-            strippedSize: result.stripped_size,
-          };
-        })
-      );
-    } catch (err) {
-      files.update((all) =>
-        all.map((f) => f.path === file.path ? { ...f, status: "error" as const, error: String(err) } : f)
-      );
-    }
-  }
-
   async function startStrip() {
     const currentFiles = $files;
     if (currentFiles.length === 0) return;
