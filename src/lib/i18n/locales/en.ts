@@ -67,6 +67,7 @@ export const en = {
     downloadManually: "Download manually",
   },
   common: {
+    skipToContent: "Skip to main content",
     imagesSelectedOne: "{count} image selected",
     imagesSelectedOther: "{count} images selected",
     failedSuffix: " · {count} failed",

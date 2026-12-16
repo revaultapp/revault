@@ -69,6 +69,7 @@ export const es: Dictionary = {
     downloadManually: "Descargar manualmente",
   },
   common: {
+    skipToContent: "Saltar al contenido principal",
     imagesSelectedOne: "{count} imagen seleccionada",
     imagesSelectedOther: "{count} imágenes seleccionadas",
     failedSuffix: " · {count} fallidas",

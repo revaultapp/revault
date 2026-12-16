@@ -69,6 +69,7 @@ export const de: Dictionary = {
     downloadManually: "Manuell herunterladen",
   },
   common: {
+    skipToContent: "Zum Hauptinhalt springen",
     imagesSelectedOne: "{count} Bild ausgewählt",
     imagesSelectedOther: "{count} Bilder ausgewählt",
     failedSuffix: " · {count} fehlgeschlagen",
