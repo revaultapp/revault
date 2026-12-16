@@ -314,7 +314,7 @@ fn selective_non_gps_strip_works_on_webp_exif_plus_xmp() {
 }
 
 #[test]
-fn selective_device_date_author_strip_drops_xmp_and_keeps_other_categories() {
+fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_categories() {
     let none = StripOptions {
         gps: false,
         device: false,
@@ -340,10 +340,19 @@ fn selective_device_date_author_strip_drops_xmp_and_keeps_other_categories() {
             let out = dir.path().join(name).to_string_lossy().into_owned();
             strip_metadata_selective(&fixture(name), &out, opts)
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
-            assert!(
-                !contains(&fs::read(&out).unwrap(), "x:xmpmeta"),
-                "{name} {opts:?} kept XMP"
-            );
+            let bytes = fs::read(&out).unwrap();
+            // XMP, IPTC (City, By-line), JPEG COM and PNG tEXt.
+            for text in ["x:xmpmeta", "Fakeville", "Fake comment"] {
+                assert!(!contains(&bytes, text), "{name} {opts:?} kept {text:?}");
+            }
+            if name.ends_with(".jpg") {
+                let jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes.into()).unwrap();
+                use img_parts::jpeg::markers::{APP13, COM};
+                assert!(jpeg
+                    .segments()
+                    .iter()
+                    .all(|s| ![APP13, COM].contains(&s.marker())));
+            }
 
             // read_metadata, not the exif crate: little_exif rewrites PNG Exif
             // as a "Raw profile type exif" zTXt chunk only read_metadata parses.
@@ -351,6 +360,29 @@ fn selective_device_date_author_strip_drops_xmp_and_keeps_other_categories() {
                 read_metadata(&fixture(name)).unwrap(),
                 read_metadata(&out).unwrap(),
             );
+
+            // Stripping an already stripped file keeps its Exif: on PNG it
+            // now lives in little_exif's zTXt, which must not count as text.
+            let again = dir.path().join(format!("again_{name}"));
+            let again = again.to_string_lossy();
+            strip_metadata_selective(&out, &again, opts).unwrap();
+            let again = read_metadata(&again).unwrap();
+            assert_eq!(
+                (
+                    &again.device,
+                    &again.datetime,
+                    &again.author,
+                    again.gps.is_some()
+                ),
+                (
+                    &after.device,
+                    &after.datetime,
+                    &after.author,
+                    after.gps.is_some()
+                ),
+                "{name} {opts:?} second pass"
+            );
+
             let selected = [opts.device, opts.datetime, opts.author];
             let fields = [
                 (before.device, after.device),
