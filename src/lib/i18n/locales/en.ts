@@ -245,6 +245,7 @@ export const en = {
     cancel: "Cancel",
     noDuplicatesTitle: "No duplicates found",
     noDuplicatesSub: "Try adding more folders or rescanning",
+    readyToScanTitle: "Ready to scan",
     removeFolderAriaLabel: "Remove folder {name}",
     rescan: "Rescan",
     similarFileConfirm: "This is a near-duplicate, not an exact copy. Move it to trash?",

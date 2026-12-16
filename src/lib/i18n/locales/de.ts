@@ -249,6 +249,7 @@ export const de: Dictionary = {
     cancel: "Abbrechen",
     noDuplicatesTitle: "Keine Duplikate gefunden",
     noDuplicatesSub: "Füge weitere Ordner hinzu oder scanne erneut",
+    readyToScanTitle: "Bereit zum Scannen",
     removeFolderAriaLabel: "Ordner {name} entfernen",
     rescan: "Erneut scannen",
     similarFileConfirm: "Dies ist ein Beinahe-Duplikat, keine exakte Kopie. In den Papierkorb verschieben?",

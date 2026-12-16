@@ -247,6 +247,7 @@ export const pt: Dictionary = {
     cancel: "Cancelar",
     noDuplicatesTitle: "Nenhuma duplicata encontrada",
     noDuplicatesSub: "Tente adicionar mais pastas ou escanear novamente",
+    readyToScanTitle: "Pronto para escanear",
     removeFolderAriaLabel: "Remover pasta {name}",
     rescan: "Escanear novamente",
     similarFileConfirm: "Esta é uma quase duplicata, não uma cópia exata. Mover para a Lixeira?",

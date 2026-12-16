@@ -248,6 +248,7 @@ export const fr: Dictionary = {
     cancel: "Annuler",
     noDuplicatesTitle: "Aucun doublon trouvé",
     noDuplicatesSub: "Essayez d'ajouter d'autres dossiers ou de relancer l'analyse",
+    readyToScanTitle: "Prêt à analyser",
     removeFolderAriaLabel: "Supprimer le dossier {name}",
     rescan: "Relancer l'analyse",
     similarFileConfirm: "C'est un quasi-doublon, pas une copie exacte. Le mettre à la corbeille ?",

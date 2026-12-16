@@ -7,6 +7,7 @@ import {
   isScanning,
   scanError,
   scanProgress,
+  scanComplete,
   totalFound,
   cancelScan,
   clearResults,
@@ -75,6 +76,7 @@ describe("dedupe store", () => {
     // 3 files in group - 1 = 2 duplicates
     expect(get(totalFound)).toBe(2);
     expect(get(duplicateGroups)).toHaveLength(1);
+    expect(get(scanComplete)).toBe(true);
   });
 
   it("passes a requestId and ignores progress for other requests", async () => {
@@ -164,6 +166,20 @@ describe("dedupe store", () => {
 
     expect(get(duplicateGroups)).toEqual([]);
     expect(get(totalFound)).toBe(0);
+    expect(get(isScanning)).toBe(false);
+    expect(get(scanComplete)).toBe(false);
+  });
+
+  it("clearResults during a scan cancels the backend scan", async () => {
+    mockInvoke.mockImplementation((command) =>
+      command === "find_duplicates" ? new Promise(() => {}) : Promise.resolve(null),
+    );
+
+    void scanForDuplicates(["/some/folder"]);
+    await Promise.resolve();
+    clearResults();
+
+    expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan");
     expect(get(isScanning)).toBe(false);
   });
 });

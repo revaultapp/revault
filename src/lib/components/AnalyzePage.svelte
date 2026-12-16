@@ -11,7 +11,7 @@
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { duplicateGroups, isScanning, totalFound, scanError, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode } from "$lib/stores/dedupe";
+  import { duplicateGroups, isScanning, totalFound, scanError, scanComplete, scanForDuplicates, cancelScan, clearResults, scanProgress, scanMode, setMode } from "$lib/stores/dedupe";
   import { formatBytes } from "$lib/utils";
   import { activity } from "$lib/stores/activity";
   import { t } from "$lib/stores/locale.svelte";
@@ -206,6 +206,15 @@
   }
 </script>
 
+{#snippet errorBanner()}
+  {#if $scanError}
+    <div class="error-banner" role="alert">
+      <span class="error-text">{$scanError}</span>
+      <button class="error-dismiss" onclick={() => scanError.set(null)} aria-label={t("analyze.dismissErrorAriaLabel")}>×</button>
+    </div>
+  {/if}
+{/snippet}
+
 {#if selectedFolders.length === 0}
   <div class="empty-view">
     <div class="folder-drop-zone" class:dragging={isDragging}>
@@ -272,9 +281,14 @@
 {:else if $duplicateGroups.length === 0}
   <div class="empty-view">
     <div class="no-dupes">
+      {@render errorBanner()}
       <Search size={40} strokeWidth={1.5} />
-      <p class="no-dupes-title">{t("analyze.noDuplicatesTitle")}</p>
-      <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
+      {#if $scanComplete}
+        <p class="no-dupes-title">{t("analyze.noDuplicatesTitle")}</p>
+        <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
+      {:else}
+        <p class="no-dupes-title">{t("analyze.readyToScanTitle")}</p>
+      {/if}
       <div class="folders-added">
         {#each selectedFolders as folder (folder)}
           <span class="folder-chip">
@@ -286,18 +300,13 @@
       </div>
       <Button onclick={startScan}>
         <Search size={14} />
-        {t("analyze.rescan")}
+        {$scanComplete ? t("analyze.rescan") : t("analyze.scan")}
       </Button>
     </div>
   </div>
 {:else}
   <div class="results-view">
-    {#if $scanError}
-      <div class="error-banner" role="alert">
-        <span class="error-text">{$scanError}</span>
-        <button class="error-dismiss" onclick={() => scanError.set(null)} aria-label={t("analyze.dismissErrorAriaLabel")}>×</button>
-      </div>
-    {/if}
+    {@render errorBanner()}
     <div class="header">
       <div class="header-left">
         <div class="title-row">
