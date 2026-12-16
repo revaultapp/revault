@@ -1,5 +1,5 @@
 // Custom "duotone vault" icon set for the sidebar only — the rest of the
-// app keeps using lucide-svelte. Every icon here follows the same duo-fill
+// app keeps using @lucide/svelte. Every icon here follows the same duo-fill
 // mechanism: a primary stroke layer (currentColor, always visible) plus a
 // secondary "duo" layer whose fill reads `var(--icon-duo, transparent)`.
 // The consuming component (Sidebar.svelte) drives the reveal by setting

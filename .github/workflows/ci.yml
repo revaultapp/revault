@@ -111,11 +111,11 @@ jobs:
           REVAULT_PDFIUM_PATH="$(pwd)/resources/pdfium/libpdfium.so" \
             cargo test --lib -- --ignored
 
-      - name: Verify MSRV (1.88)
+      - name: Verify MSRV (1.94)
         working-directory: src-tauri
         run: |
-          rustup toolchain install 1.88
-          cargo +1.88 check --workspace
+          rustup toolchain install 1.94
+          cargo +1.94 check --workspace
 
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).

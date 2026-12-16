@@ -4,7 +4,7 @@
   import { scale } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import { Check } from "lucide-svelte";
+  import { Check } from "@lucide/svelte";
 
   interface Props extends HTMLButtonAttributes {
     variant?: "primary" | "ghost";

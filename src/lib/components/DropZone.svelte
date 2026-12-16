@@ -2,7 +2,7 @@
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, onDestroy } from "svelte";
-  import { Upload } from "lucide-svelte";
+  import { Upload } from "@lucide/svelte";
   import { fade } from "svelte/transition";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "$lib/types";
   import { t } from "$lib/stores/locale.svelte";

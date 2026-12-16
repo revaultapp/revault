@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { ComponentType } from 'svelte';
+  import type { LucideIcon } from '@lucide/svelte';
   import { nextSegmentIndex } from './segmentedNav';
 
   interface Segment {
     id: string;
     label: string;
-    icon?: ComponentType;
+    icon?: LucideIcon;
   }
 
   let { segments, selected = $bindable(), onselect, label }: {

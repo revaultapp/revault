@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowDownToLine, Clock3, RefreshCw, RotateCcw } from "lucide-svelte";
+  import { ArrowDownToLine, Clock3, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { formatBytes } from "$lib/utils";
   import { t } from "$lib/stores/locale.svelte";

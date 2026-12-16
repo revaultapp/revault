@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { Minus, Square, X, Copy } from "lucide-svelte";
+  import { Minus, Square, X, Copy } from "@lucide/svelte";
   import { t } from "$lib/stores/locale.svelte";
 
   let isMacOS = $state(false);

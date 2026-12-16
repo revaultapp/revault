@@ -1,7 +1,7 @@
 <script lang="ts">
   import { scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import { CheckCircle } from 'lucide-svelte';
+  import { CheckCircle } from '@lucide/svelte';
   import { prefersReducedMotion } from 'svelte/motion';
 
   interface Props {

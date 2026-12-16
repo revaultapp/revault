@@ -6,7 +6,7 @@
     CircleCheck, CircleAlert, X, FolderOpen, Trash2,
     Minimize2, Combine, Scissors, ArrowUp, ArrowDown, FileText,
     Images, Image as ImageIcon, FileImage,
-  } from "lucide-svelte";
+  } from "@lucide/svelte";
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";

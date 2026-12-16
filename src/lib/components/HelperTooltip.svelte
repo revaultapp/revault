@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Info } from "lucide-svelte";
+  import { Info } from "@lucide/svelte";
   import { t } from "$lib/stores/locale.svelte";
 
   interface Props {

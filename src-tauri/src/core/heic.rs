@@ -74,8 +74,8 @@ mod platform {
             let row_start = y * bytes_per_row;
             let row = &raw[row_start..row_start + width as usize * bytes_per_pixel];
             if bytes_per_pixel == 4 {
-                for pixel in row.chunks_exact(4) {
-                    rgb.extend_from_slice(&[pixel[0], pixel[1], pixel[2]]);
+                for [r, g, b, _] in row.as_chunks::<4>().0 {
+                    rgb.extend_from_slice(&[*r, *g, *b]);
                 }
             } else if bytes_per_pixel == 3 {
                 rgb.extend_from_slice(row);

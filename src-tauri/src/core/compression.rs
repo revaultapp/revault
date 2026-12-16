@@ -339,8 +339,10 @@ pub(crate) fn encode_avif_bytes(
         let rgba = img.to_rgba8();
         let pixels: Vec<ravif::RGBA8> = rgba
             .as_raw()
-            .chunks_exact(4)
-            .map(|c| ravif::RGBA8::new(c[0], c[1], c[2], c[3]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[r, g, b, a]| ravif::RGBA8::new(r, g, b, a))
             .collect();
         encoder
             .with_alpha_quality(100.0)
@@ -349,8 +351,10 @@ pub(crate) fn encode_avif_bytes(
         let rgb = img.to_rgb8();
         let pixels: Vec<ravif::RGB8> = rgb
             .as_raw()
-            .chunks_exact(3)
-            .map(|c| ravif::RGB8::new(c[0], c[1], c[2]))
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| ravif::RGB8::new(r, g, b))
             .collect();
         encoder.encode_rgb(ravif::Img::new(&pixels, w, h))?
     };
