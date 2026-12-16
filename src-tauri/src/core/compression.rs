@@ -1,4 +1,5 @@
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::metadata::Orientation;
 use image::ImageEncoder;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -8,8 +9,8 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use crate::core::image_io::{
-    checked_size, decode_limits, decode_rgb, ext_lowercase, open_image, read_file_mmap_or_default,
-    write_preserving_timestamps,
+    checked_size, decode_limits, decode_rgb, exif_orientation, ext_lowercase, open_image,
+    read_file_mmap_or_default, write_preserving_timestamps,
 };
 
 #[derive(Serialize)]
@@ -243,7 +244,11 @@ fn decode_input_rgb(
 
     // Try mozjpeg direct decode (better quality) — falls back to image crate
     let jpeg_result = read_jpeg_bytes(input_path).ok().and_then(|input| {
-        if !input.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        // mozjpeg ignores EXIF orientation; rotated photos take the open_image
+        // path, which applies it.
+        if !input.starts_with(&[0xFF, 0xD8, 0xFF])
+            || exif_orientation(input_path) != Orientation::NoTransforms
+        {
             return None;
         }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

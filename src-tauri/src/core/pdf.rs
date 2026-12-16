@@ -461,17 +461,6 @@ struct PdfPageImage {
     is_jpeg: bool,
 }
 
-fn read_exif_orientation(path: &str) -> Orientation {
-    fn inner(path: &str) -> Option<Orientation> {
-        let file = std::fs::File::open(path).ok()?;
-        let mut reader = std::io::BufReader::new(file);
-        let exif = exif::Reader::new().read_from_container(&mut reader).ok()?;
-        let field = exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?;
-        Orientation::from_exif(field.value.get_uint(0)? as u8)
-    }
-    inner(path).unwrap_or(Orientation::NoTransforms)
-}
-
 fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
     if !img.color().has_alpha() {
         return img.into_rgb8();
@@ -565,15 +554,8 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
 
 fn prepare_page_image(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     match ext_lowercase(path).as_deref() {
-        Some("heic") | Some("heif") => {
-            let mut img = crate::core::heic::decode_heic(path)?;
-            // The native decoders return raw pixels; orientation lives in the
-            // container's EXIF and must be applied here.
-            img.apply_orientation(read_exif_orientation(path));
-            reencode_as_jpeg(img)
-        }
-        // jxl-oxide applies container orientation during render.
-        Some("jxl") => reencode_as_jpeg(open_image(path)?),
+        // open_image applies EXIF orientation for both.
+        Some("heic" | "heif" | "jxl") => reencode_as_jpeg(open_image(path)?),
         _ => prepare_via_image_crate(path),
     }
 }
