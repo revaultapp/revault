@@ -178,7 +178,6 @@
     height: 34px;
     border-radius: var(--radius-sm);
     flex-shrink: 0;
-    mix-blend-mode: lighten;
   }
 
   .logo-text {
