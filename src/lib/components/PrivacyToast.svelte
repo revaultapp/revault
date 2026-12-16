@@ -43,7 +43,7 @@
     background: var(--bg-card);
     border: 1px solid rgba(16, 216, 122, 0.25);
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(16, 216, 122, 0.1);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 13px;
     font-weight: 600;
     pointer-events: none;

@@ -1277,7 +1277,7 @@
   .status-pct {
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1637,7 +1637,7 @@
   .gif-progress-pct {
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
 

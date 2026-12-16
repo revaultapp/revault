@@ -749,7 +749,7 @@
   .wasted-badge {
     font-size: 12px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
     padding: 2px 8px;
     border-radius: 4px;
@@ -842,7 +842,7 @@
   .original-tag {
     font-size: 11px;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
     padding: 2px 8px;
     border-radius: 4px;

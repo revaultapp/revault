@@ -187,6 +187,6 @@
   .progress-saved {
     font-size: 13px;
     font-weight: 500;
-    color: var(--accent);
+    color: var(--accent-text);
   }
 </style>
