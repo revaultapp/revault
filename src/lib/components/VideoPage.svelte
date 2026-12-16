@@ -878,6 +878,7 @@
                   min="1"
                   max="100"
                   class="quality-slider"
+                  aria-label={t("video.qualityLabel")}
                   value={$gifSettings.quality}
                   oninput={(e) => gifSettings.update(s => ({ ...s, quality: parseInt((e.target as HTMLInputElement).value) }))}
                 />
