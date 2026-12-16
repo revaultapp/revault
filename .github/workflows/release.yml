@@ -45,6 +45,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install
 
+      - name: Frontend format check
+        run: pnpm format:check
+
       - name: Build frontend
         run: pnpm build
 
