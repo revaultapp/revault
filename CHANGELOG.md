@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Organize PDF pages**: New PDF mode that shows a thumbnail of every page and lets you rotate pages left or right, move them earlier or later, and delete them, then saves a new `_organized` PDF (the original is never overwritten). Rotation adds to the rotation a page already has, including one inherited from the document; deleted pages leave no content behind in the new file, and the last page cannot be deleted. Every control is a labelled button, so the whole tool works from the keyboard
+
 ## [0.1.0] - 2026-12-18
 
 First public release.

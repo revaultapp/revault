@@ -2,6 +2,7 @@
 use lopdf::Document;
 use revault_core::pdf::merge_split::{split_pdf, SplitMode};
 use revault_core::pdf::optimize::{process_pdf, PdfOptions};
+use revault_core::pdf::organize::{organize_pdf, PageEdit};
 
 const MARKERS: [&str; 3] = ["RV-PAGE-1-MARKER", "RV-PAGE-2-MARKER", "RV-PAGE-3-MARKER"];
 
@@ -89,4 +90,40 @@ fn metadata_strip_removes_author_and_creator() {
         }
         assert_only_pages(out, &[1, 2, 3]);
     }
+}
+
+#[test]
+fn organize_reorders_rotates_and_drops_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let pages = [
+        PageEdit {
+            page: 3,
+            rotate: 90,
+        },
+        PageEdit {
+            page: 1,
+            rotate: -90,
+        },
+    ];
+    let out = organize_pdf(&fixture(), &pages, dir.path().to_str()).unwrap();
+    assert_only_pages(&out, &[1, 3]);
+    let doc = Document::load(&out).unwrap();
+    let order: Vec<(String, i64)> = doc
+        .get_pages()
+        .into_values()
+        .map(|id| {
+            let content = String::from_utf8_lossy(&doc.get_page_content(id)).into_owned();
+            let marker = MARKERS.iter().find(|m| content.contains(*m)).unwrap();
+            let page = doc.get_dictionary(id).unwrap();
+            let rotate = page.get(b"Rotate").unwrap().as_i64().unwrap();
+            (marker.to_string(), rotate)
+        })
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("RV-PAGE-3-MARKER".into(), 90),
+            ("RV-PAGE-1-MARKER".into(), 270)
+        ]
+    );
 }
