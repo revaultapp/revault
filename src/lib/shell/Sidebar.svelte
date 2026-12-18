@@ -58,7 +58,7 @@
 
   // Sliding active indicator
   let sidebarInnerEl: HTMLElement | undefined = $state();
-  let navRefs: Record<string, HTMLElement> = {};
+  let navRefs: Record<string, HTMLElement> = $state({});
   let indicatorVisible = $state(false);
 
   const indicatorY = new Spring(0, { stiffness: 0.25, damping: 0.75 });
