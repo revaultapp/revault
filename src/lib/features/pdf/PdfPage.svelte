@@ -5,6 +5,7 @@
     Scissors,
     Images,
     FileImage,
+    FileText,
     LayoutGrid,
     Signature,
   } from "@lucide/svelte";
@@ -14,6 +15,7 @@
   import MergePanel from "./MergePanel.svelte";
   import SplitPanel from "./SplitPanel.svelte";
   import ImagesToPdfPanel from "./ImagesToPdfPanel.svelte";
+  import WordToPdfPanel from "./WordToPdfPanel.svelte";
   import PdfToImagesPanel from "./PdfToImagesPanel.svelte";
   import OrganizePanel from "./OrganizePanel.svelte";
   import SignPanel from "./SignPanel.svelte";
@@ -30,6 +32,7 @@
     { id: "merge", label: t("pdf.modeMerge"), icon: Combine },
     { id: "split", label: t("pdf.modeSplit"), icon: Scissors },
     { id: "imagesToPdf", label: t("pdf.modeImagesToPdf"), icon: Images },
+    { id: "wordToPdf", label: t("pdf.modeWordToPdf"), icon: FileText },
     { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
     { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
     { id: "sign", label: t("pdf.modeSign"), icon: Signature },
@@ -71,6 +74,8 @@
       <MergePanel />
     {:else if mode === "imagesToPdf"}
       <ImagesToPdfPanel thumbs={imageThumbs} />
+    {:else if mode === "wordToPdf"}
+      <WordToPdfPanel />
     {:else if mode === "split"}
       <SplitPanel bind:opts={splitOpts} />
     {:else if mode === "pdfToImages"}

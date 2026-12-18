@@ -474,6 +474,13 @@ export const de: Dictionary = {
     reorderImagesHint: "Jedes Bild wird zu einer Seite — Reihenfolge mit den Pfeilen ändern",
     imagesToPdfAction: "PDF erstellen",
     imagesToPdfAnotherAction: "Weiteres erstellen",
+    modeWordToPdf: "Word → PDF",
+    dropTitleWordToPdf: "Word-Dokument (.docx) ablegen, um es in PDF umzuwandeln",
+    wordFilePickerName: "Word-Dokumente",
+    wordToPdfHint:
+      "Wird auf diesem Gerät umgewandelt. Das Layout kann leicht von Word abweichen, fehlende Schriften werden durch ähnliche ersetzt.",
+    wordToPdfAction: "In PDF umwandeln",
+    wordToPdfAnotherAction: "Weiteres umwandeln",
     modePdfToImages: "PDF → Bilder",
     dropTitlePdfToImages: "PDF ablegen, um seine Seiten in Bilder zu konvertieren",
     p2iHint: "Jede Seite wird zu einem eigenen Bild",

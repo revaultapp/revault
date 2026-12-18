@@ -104,6 +104,19 @@ fn pdfium_lib_dir(app: &tauri::AppHandle) -> Result<PathBuf, Error> {
     }
 }
 
+#[tauri::command]
+pub async fn word_to_pdf(
+    input: String,
+    output_dir: Option<String>,
+) -> Result<pdf::from_docx::DocxToPdfResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::from_docx::docx_to_pdf(&input, output_dir.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
 // IPC boundary: each param is deserialized by name from the JS invoke call,
 // mirroring the flat-argument shape of the other PDF commands (split_pdf etc.).
 #[allow(clippy::too_many_arguments)]

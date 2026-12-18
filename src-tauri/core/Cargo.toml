@@ -34,6 +34,12 @@ flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 lopdf = "0.48"
+# jubarte-render: Word (.docx) → PDF layout engine (Apache-2.0). Pinned exactly:
+# young crate, one main author; the default `embedded-fonts` feature compiles in
+# Carlito + Liberation (OFL-1.1), metric-compatible stand-ins for Calibri,
+# Arial, Times New Roman and Courier New, so output does not depend on the
+# fonts installed on the machine.
+jubarte-render = "=0.21.0"
 # pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
 # false deliberately drops `thread_safe` — its Send+Sync impl is unsound
