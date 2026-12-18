@@ -96,12 +96,23 @@ https://kornel.ski/contact
 | License     | **GPL-2.0+** (libx264/libx265 enabled) |
 | Integration | Sidecar binary — invoked via `ffmpeg-sidecar` crate, never linked |
 
-ReVault ships a GPL build of FFmpeg — libx264/libx265 are required for the
+ReVault uses a GPL build of FFmpeg — libx264/libx265 are required for the
 video compression presets (`VideoPreset::codec()`), and neither has an LGPL
 build option. FFmpeg is downloaded on first use via a pinned, SHA-256-verified
 URL (never linked into the ReVault binary itself, so GPL does not propagate to
-ReVault's own MIT license), but FFmpeg's full license text is available at:
-https://ffmpeg.org/legal.html
+ReVault's own MIT license). FFmpeg's license: https://ffmpeg.org/legal.html
+
+Where the download comes from:
+
+- **Windows, Linux, Intel macOS:** directly from the builder's own site (Gyan
+  Doshi's `GyanD/codexffmpeg` releases, johnvansickle.com, evermeet.cx). ReVault
+  does not host or modify these files.
+- **Apple Silicon macOS:** built by ReVault in CI from pinned sources
+  (`scripts/build-ffmpeg-macos.sh`, `.github/workflows/ffmpeg-release.yml`) and
+  published as a `ffmpeg-arm64-mac-v*` pre-release. Each such release carries the
+  complete corresponding source (GPL-2.0 §3(a)): the exact FFmpeg, x264, x265,
+  LAME and dav1d source tarballs, the build script, `BUILD-INFO.txt` and
+  `SHA256SUMS`.
 
 ---
 
