@@ -8,12 +8,13 @@
     ImagePlay,
     Scissors,
     AudioLines,
+    Film,
   } from "@lucide/svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import { open } from "#lib/ipc/index.ts";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
-  import FfmpegSetup from "./FfmpegSetup.svelte";
+  import DownloadGate from "#lib/ui/DownloadGate.svelte";
   import VideoFileDetail from "./VideoFileDetail.svelte";
   import VideoFileStatus from "./VideoFileStatus.svelte";
   import EstimateCard from "./EstimateCard.svelte";
@@ -34,6 +35,8 @@
     isCompressing,
     videoSummary,
     ffmpegStatus,
+    ffmpegDownloadProgress,
+    downloadFfmpeg,
     videoPrivacyMode,
     videoPreviewSummary,
     computeVideoPreview,
@@ -329,7 +332,25 @@
 </script>
 
 {#if $ffmpegStatus !== "ready"}
-  <FfmpegSetup />
+  <DownloadGate
+    status={$ffmpegStatus}
+    progress={$ffmpegDownloadProgress}
+    icon={Film}
+    ondownload={downloadFfmpeg}
+    text={{
+      ariaLabel: t("video.ffmpegSetupAriaLabel"),
+      title: t("video.unlockHeroTitle"),
+      line1: t("video.ffmpegNeedLine1"),
+      line2: t("video.ffmpegNeedLine2"),
+      trust: [t("video.trustPrivate"), t("video.trustOffline"), t("video.trustIndustry")],
+      error: t("video.downloadErrorMessage"),
+      button: t("video.downloadButton"),
+      finePrint: t("video.downloadFinePrint"),
+      downloadingAriaLabel: t("video.downloadingAriaLabel"),
+      preparingTitle: t("video.preparingTitle"),
+      preparingSubtitle: t("video.preparingSubtitle"),
+    }}
+  />
 {:else}
   <!-- Full-height column: the mode bar on top and ToolShell filling the REAL
        remaining space. Without it, ToolShell's empty wrapper (height:100%)

@@ -8,6 +8,7 @@
     LayoutGrid,
     Signature,
     LockKeyhole,
+    ScanText,
   } from "@lucide/svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
@@ -19,6 +20,7 @@
   import OrganizePanel from "./OrganizePanel.svelte";
   import SignPanel from "./SignPanel.svelte";
   import ProtectPanel from "./ProtectPanel.svelte";
+  import OcrPanel from "./OcrPanel.svelte";
   import { ThumbCache } from "./thumbs.svelte.ts";
   import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -36,6 +38,7 @@
     { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
     { id: "sign", label: t("pdf.modeSign"), icon: Signature },
     { id: "protect", label: t("pdf.modeProtect"), icon: LockKeyhole },
+    { id: "ocr", label: t("pdf.modeOcr"), icon: ScanText },
   ] as const);
 
   let mode = $state<(typeof modes)[number]["id"]>("optimize");
@@ -84,6 +87,8 @@
       <SignPanel />
     {:else if mode === "protect"}
       <ProtectPanel />
+    {:else if mode === "ocr"}
+      <OcrPanel />
     {/if}
   </div>
 </div>

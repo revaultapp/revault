@@ -120,12 +120,40 @@ fn add_image(doc: &mut Document, rgba: &image::RgbaImage) -> Result<ObjectId, Bo
 
 /// The page's visible box in user space and its normalized /Rotate.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct PageGeometry {
+pub(crate) struct PageGeometry {
     llx: f32,
     lly: f32,
     w: f32,
     h: f32,
     rotate: i64,
+}
+
+impl PageGeometry {
+    /// Width and height of the page as displayed (/Rotate applied).
+    pub(crate) fn displayed(&self) -> (f32, f32) {
+        if self.rotate % 180 == 0 {
+            (self.w, self.h)
+        } else {
+            (self.h, self.w)
+        }
+    }
+
+    /// Matrix from displayed space (origin lower-left, y up) to user space,
+    /// undoing the clockwise /Rotate.
+    pub(crate) fn displayed_to_user(&self) -> [f32; 6] {
+        let g = self;
+        match g.rotate {
+            90 => [0.0, 1.0, -1.0, 0.0, g.llx + g.w, g.lly],
+            180 => [-1.0, 0.0, 0.0, -1.0, g.llx + g.w, g.lly + g.h],
+            270 => [0.0, -1.0, 1.0, 0.0, g.llx, g.lly + g.h],
+            _ => [1.0, 0.0, 0.0, 1.0, g.llx, g.lly],
+        }
+    }
+
+    /// The visible box in user space, as a PDF rectangle.
+    pub(crate) fn bbox(&self) -> [f32; 4] {
+        [self.llx, self.lly, self.llx + self.w, self.lly + self.h]
+    }
 }
 
 /// MediaBox, CropBox and Rotate are inheritable from the page tree.
@@ -160,7 +188,10 @@ fn rect(doc: &Document, obj: Option<&Object>) -> Option<[f32; 4]> {
     ])
 }
 
-fn page_geometry(doc: &Document, page_id: ObjectId) -> Result<PageGeometry, Box<dyn Error>> {
+pub(crate) fn page_geometry(
+    doc: &Document,
+    page_id: ObjectId,
+) -> Result<PageGeometry, Box<dyn Error>> {
     let page = doc.get_dictionary(page_id)?;
     // Default to US Letter, as readers do for a page with no MediaBox.
     let media = rect(doc, inherited(doc, page, b"MediaBox")).unwrap_or([0.0, 0.0, 612.0, 792.0]);
@@ -193,22 +224,12 @@ fn page_geometry(doc: &Document, page_id: ObjectId) -> Result<PageGeometry, Box<
 /// Matrix taking the image's unit square to user space, so the signature
 /// lands upright at `p` on the page as displayed. `aspect` is height/width.
 fn image_matrix(g: &PageGeometry, p: &Placement, aspect: f32) -> [f32; 6] {
-    let (dw, dh) = if g.rotate % 180 == 0 {
-        (g.w, g.h)
-    } else {
-        (g.h, g.w)
-    };
+    let (dw, dh) = g.displayed();
     let w = p.width * dw;
     let h = w * aspect;
     // Lower-left corner in displayed space with y up.
     let (x, y) = (p.x * dw, dh - p.y * dh - h);
-    // Displayed space (y up) to user space, undoing the clockwise /Rotate.
-    let [ra, rb, rc, rd, re, rf] = match g.rotate {
-        90 => [0.0, 1.0, -1.0, 0.0, g.llx + g.w, g.lly],
-        180 => [-1.0, 0.0, 0.0, -1.0, g.llx + g.w, g.lly + g.h],
-        270 => [0.0, -1.0, 1.0, 0.0, g.llx, g.lly + g.h],
-        _ => [1.0, 0.0, 0.0, 1.0, g.llx, g.lly],
-    };
+    let [ra, rb, rc, rd, re, rf] = g.displayed_to_user();
     [
         w * ra,
         w * rb,
@@ -217,6 +238,29 @@ fn image_matrix(g: &PageGeometry, p: &Placement, aspect: f32) -> [f32; 6] {
         x * ra + y * rc + re,
         x * rb + y * rd + rf,
     ]
+}
+
+/// Draws XObject `name` (already in the page's resources) over the page with
+/// matrix `cm`. The untouched original streams are wrapped in q/Q first, so a
+/// CTM they leave behind cannot move or skew it.
+pub(crate) fn draw_xobject(
+    doc: &mut Document,
+    page_id: ObjectId,
+    name: &str,
+    cm: &str,
+) -> Result<(), Box<dyn Error>> {
+    let stamp = format!("\nQ\nq\n{cm} cm\n/{name} Do\nQ\n");
+    let open_id = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
+    let stamp_id = doc.add_object(Stream::new(Dictionary::new(), stamp.into_bytes()));
+    let mut contents: Vec<Object> = doc
+        .get_page_contents(page_id)
+        .into_iter()
+        .map(Object::Reference)
+        .collect();
+    contents.insert(0, open_id.into());
+    contents.push(stamp_id.into());
+    doc.get_dictionary_mut(page_id)?.set("Contents", contents);
+    Ok(())
 }
 
 fn validate_placement(p: &Placement) -> Result<(), String> {
@@ -274,20 +318,8 @@ pub fn sign_pdf(
     let name = format!("RvSig{}", image_id.0);
     doc.add_xobject(page_id, name.as_bytes(), image_id)?;
 
-    // Wrap the untouched original streams in q/Q so a CTM they leave behind
-    // cannot move or skew the signature.
     let m = image_matrix(&geometry, &placement, aspect).map(|v| format!("{v:.4}"));
-    let stamp = format!("\nQ\nq\n{} cm\n/{name} Do\nQ\n", m.join(" "));
-    let open_id = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
-    let stamp_id = doc.add_object(Stream::new(Dictionary::new(), stamp.into_bytes()));
-    let mut contents: Vec<Object> = doc
-        .get_page_contents(page_id)
-        .into_iter()
-        .map(Object::Reference)
-        .collect();
-    contents.insert(0, open_id.into());
-    contents.push(stamp_id.into());
-    doc.get_dictionary_mut(page_id)?.set("Contents", contents);
+    draw_xobject(&mut doc, page_id, &name, &m.join(" "))?;
 
     let input_path = Path::new(input);
     let stem = input_path

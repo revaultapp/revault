@@ -39,3 +39,12 @@ rayon = "1.11"
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-process = "2.4.0"
 tauri-plugin-updater = "2.14.1"
+
+# tract runs the OCR models ~70x slower unoptimized; optimizing just its
+# crates keeps OCR usable in `tauri dev` and in the debug-built ignored tests.
+[profile.dev.package."tract-linalg"]
+opt-level = 3
+[profile.dev.package."tract-core"]
+opt-level = 3
+[profile.dev.package."tract-data"]
+opt-level = 3

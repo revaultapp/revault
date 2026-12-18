@@ -95,12 +95,16 @@ jobs:
       # every PR (instead of discovering link-rot mid-release-build), and the
       # ignored integration test then exercises the actual pdfium render path
       # on one platform (it's platform-generic; repeating on mac/win adds
-      # nothing). Ubuntu-only on purpose.
-      - name: Rust real-render test (pdfium, ubuntu only)
+      # nothing). Ubuntu-only on purpose. The OCR models come through the
+      # app's own downloader (pinned Hugging Face revisions + SHA-256), which
+      # also catches link-rot there, and feed the ignored OCR tests.
+      - name: Rust real-render and OCR tests (pdfium + models, ubuntu only)
         working-directory: src-tauri
         run: |
           bash ../scripts/fetch-pdfium.sh linux-x64
+          cargo run -q -p revault-core --example fetch_ocr_models -- "$RUNNER_TEMP/ocr-models"
           REVAULT_PDFIUM_PATH="$(pwd)/resources/pdfium/libpdfium.so" \
+          REVAULT_OCR_MODELS="$RUNNER_TEMP/ocr-models" \
             cargo test -p revault-core --lib --test pdf_fixtures -- --ignored
 
       - name: Verify MSRV (1.94)

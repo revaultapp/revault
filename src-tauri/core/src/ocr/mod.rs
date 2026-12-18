@@ -342,6 +342,45 @@ fn reading_order(mut lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
+/// The text of an image file, one line per text row.
+pub fn image_to_text(
+    models_dir: &Path,
+    input: &str,
+    cancelled: &AtomicBool,
+) -> Result<String, crate::Error> {
+    crate::paths::validate_input_path(input, false)?;
+    crate::image::io::checked_size(input).map_err(|e| e.to_string())?;
+    let engine = Engine::load(models_dir)?;
+    let lines = crate::image::budget::with_decode_budget(|| {
+        let img = crate::image::io::open_image(input).map_err(|e| e.to_string())?;
+        engine.recognize(&img.to_rgb8(), cancelled)
+    })?;
+    if lines.is_empty() {
+        return Err("No text was found in this image".into());
+    }
+    Ok(lines_to_text(&lines))
+}
+
+/// Saves `text` as `{stem}.txt` next to `input` or in `output_dir`, never
+/// overwriting, and returns the path written.
+pub fn save_text(input: &str, output_dir: Option<&str>, text: &str) -> Result<String, String> {
+    let input_path = crate::paths::validate_input_path(input, false)?;
+    let stem = input_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("text");
+    let dir = crate::paths::resolve_output_dir(
+        output_dir,
+        input_path.parent().unwrap_or(Path::new(".")),
+    )?;
+    let out = crate::paths::first_available_path(
+        &dir.join(format!("{stem}.txt")),
+        &mut Default::default(),
+    );
+    std::fs::write(&out, text).map_err(|e| format!("Could not save the text: {e}"))?;
+    Ok(out.to_string_lossy().into_owned())
+}
+
 /// Lines joined as plain text: one row per line, boxes on a row separated
 /// by a space.
 pub fn lines_to_text(lines: &[Line]) -> String {
@@ -363,7 +402,7 @@ pub fn lines_to_text(lines: &[Line]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn alpha(chars: &str) -> Vec<String> {
@@ -460,9 +499,24 @@ mod tests {
         assert_eq!(w, 960);
     }
 
+    #[test]
+    fn save_text_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("scan.png");
+        std::fs::write(&input, b"x").unwrap();
+        std::fs::write(dir.path().join("scan.txt"), b"keep").unwrap();
+        let out = save_text(input.to_str().unwrap(), None, "hola").unwrap();
+        assert!(out.ends_with("scan_2.txt"), "{out}");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "hola");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("scan.txt")).unwrap(),
+            "keep"
+        );
+    }
+
     /// Models dir for the ignored tests: `REVAULT_OCR_MODELS=<dir with
-    /// det.onnx, rec.onnx, rec.yml> cargo test --release -- --ignored`.
-    /// `--release` because tract in a debug build is ~50x slower.
+    /// det.onnx, rec.onnx, rec.yml> cargo test -- --ignored`; fill the dir
+    /// with `cargo run -p revault-core --example fetch_ocr_models -- <dir>`.
     pub(crate) fn test_engine() -> Engine {
         let dir = std::env::var("REVAULT_OCR_MODELS")
             .expect("set REVAULT_OCR_MODELS to the installed pp-ocrv6-small folder");

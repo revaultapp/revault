@@ -1,106 +1,130 @@
 <script lang="ts">
-  import { Film, Shield, Download, Zap, Wifi, CircleAlert } from "@lucide/svelte";
-  import { errorMessage } from "#lib/ipc/index.ts";
+  import type { Component } from "svelte";
+  import { Shield, Download, Zap, Wifi, CircleAlert } from "@lucide/svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
-  import { ffmpegStatus, ffmpegDownloadProgress, downloadFfmpeg } from "./video.ts";
 
-  let downloadError = $state<string | null>(null);
+  // One-time download screen for an on-demand component (FFmpeg for Video,
+  // the OCR models for PDF): checking → offer → progress, then the caller
+  // shows its tool once status is "ready".
+  interface Props {
+    status: "checking" | "needs_download" | "downloading" | "ready";
+    progress: { downloaded: number; total: number; percent: number };
+    icon: Component;
+    text: {
+      ariaLabel: string;
+      title: string;
+      line1: string;
+      line2: string;
+      /** Private, offline, and quality notes, in that order. */
+      trust: [string, string, string];
+      error: string;
+      button: string;
+      finePrint: string;
+      downloadingAriaLabel: string;
+      preparingTitle: string;
+      preparingSubtitle: string;
+    };
+    /** Rejects on failure; the gate then shows `text.error`. */
+    ondownload: () => Promise<void>;
+    oncancel?: () => void;
+    cancelLabel?: string;
+  }
+  let { status, progress, icon: Icon, text, ondownload, oncancel, cancelLabel }: Props = $props();
+
+  let downloadError = $state(false);
 
   async function handleDownload() {
-    downloadError = null;
+    downloadError = false;
     try {
-      await downloadFfmpeg();
-    } catch (e) {
-      downloadError = errorMessage(e);
+      await ondownload();
+    } catch {
+      downloadError = true;
     }
   }
 </script>
 
-{#if $ffmpegStatus === "checking"}
+{#if status === "checking"}
   <div class="ffmpeg-state">
     <div class="checking-icon">
-      <Film size={40} color="var(--accent)" />
+      <Icon size={40} color="var(--accent)" />
       <div class="spinner"></div>
     </div>
   </div>
-{:else if $ffmpegStatus === "needs_download"}
+{:else if status === "needs_download"}
   <div class="ffmpeg-state">
-    <div class="download-hero" role="region" aria-label={t("video.ffmpegSetupAriaLabel")}>
+    <div class="download-hero" role="region" aria-label={text.ariaLabel}>
       <div class="hero-icon">
         <div class="icon-glow"></div>
-        <Film size={48} color="var(--accent)" />
+        <Icon size={48} color="var(--accent)" />
       </div>
-      <h2>{t("video.unlockHeroTitle")}</h2>
+      <h2>{text.title}</h2>
       <p class="subtitle">
-        {t("video.ffmpegNeedLine1")}<br />
-        {t("video.ffmpegNeedLine2")}
+        {text.line1}<br />
+        {text.line2}
       </p>
       <div class="trust-grid">
         <div class="trust-item">
           <Shield size={16} color="var(--accent)" />
-          <span>{t("video.trustPrivate")}</span>
+          <span>{text.trust[0]}</span>
         </div>
         <div class="trust-item">
           <Wifi size={16} color="var(--accent)" />
-          <span>{t("video.trustOffline")}</span>
+          <span>{text.trust[1]}</span>
         </div>
         <div class="trust-item">
           <Zap size={16} color="var(--accent)" />
-          <span>{t("video.trustIndustry")}</span>
+          <span>{text.trust[2]}</span>
         </div>
       </div>
       {#if downloadError}
         <div class="download-error" role="alert">
           <CircleAlert size={14} />
-          <span>{t("video.downloadErrorMessage")}</span>
+          <span>{text.error}</span>
         </div>
       {/if}
       <button class="btn-download" onclick={handleDownload}>
         <Download size={18} />
-        {t("video.downloadButton")}
+        {text.button}
       </button>
-      <p class="fine-print">{t("video.downloadFinePrint")}</p>
+      <p class="fine-print">{text.finePrint}</p>
     </div>
   </div>
-{:else if $ffmpegStatus === "downloading"}
+{:else if status === "downloading"}
   <div class="ffmpeg-state">
     <div
       class="download-progress-view"
       role="region"
-      aria-label={t("video.downloadingAriaLabel")}
+      aria-label={text.downloadingAriaLabel}
       aria-live="polite"
     >
       <div class="hero-icon downloading">
         <div class="icon-glow pulse"></div>
-        <Film size={48} color="var(--accent)" />
+        <Icon size={48} color="var(--accent)" />
       </div>
-      <h2>{t("video.preparingTitle")}</h2>
-      <p class="subtitle">{t("video.preparingSubtitle")}</p>
+      <h2>{text.preparingTitle}</h2>
+      <p class="subtitle">{text.preparingSubtitle}</p>
       <div class="big-progress-wrap">
         <div
           class="big-progress-track"
           role="progressbar"
-          aria-valuenow={Math.round($ffmpegDownloadProgress.percent)}
+          aria-valuenow={Math.round(progress.percent)}
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <div
-            class="big-progress-fill"
-            style="transform: scaleX({$ffmpegDownloadProgress.percent / 100})"
-          >
+          <div class="big-progress-fill" style="transform: scaleX({progress.percent / 100})">
             <div class="progress-shine"></div>
           </div>
         </div>
         <div class="progress-meta">
           <span>
-            {formatBytes($ffmpegDownloadProgress.downloaded)} / {formatBytes(
-              $ffmpegDownloadProgress.total,
-            )}
+            {formatBytes(progress.downloaded)} / {formatBytes(progress.total)}
           </span>
-          <span>{Math.round($ffmpegDownloadProgress.percent)}%</span>
+          <span>{Math.round(progress.percent)}%</span>
         </div>
       </div>
+      {#if oncancel}
+        <button class="btn-cancel" onclick={oncancel}>{cancelLabel}</button>
+      {/if}
     </div>
   </div>
 {/if}
@@ -256,6 +280,21 @@
   }
   .btn-download:active {
     transform: translateY(0) scale(0.98);
+  }
+
+  .btn-cancel {
+    margin-top: 20px;
+    padding: 6px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    background: none;
+    cursor: pointer;
+  }
+
+  .btn-cancel:hover {
+    background: var(--navy-bg);
   }
 
   .fine-print {

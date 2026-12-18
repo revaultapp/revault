@@ -326,6 +326,67 @@ pub fn pdf_to_images(
     on_render_thread(lib_dir, move |pdfium| handle_request(pdfium, &request))
 }
 
+/// A page raster for OCR, or `None` when the page already has a text layer.
+pub(crate) type OcrPage = Option<image::RgbImage>;
+
+/// Renders every page of `input` at `dpi` for OCR and sends each, in page
+/// order, through `pages`; the receiver drives the pace (a bounded channel
+/// keeps one page in flight). Pages whose text pdfium can already extract are
+/// sent as `None` (skip-text, like ocrmypdf's default). Stops quietly when
+/// the receiver hangs up.
+pub(crate) fn render_for_ocr(
+    lib_dir: &Path,
+    input: &str,
+    dpi: u32,
+    pages: mpsc::SyncSender<OcrPage>,
+) -> Result<(), crate::Error> {
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        resolve_page_range(PageSelection::All, doc.pages().len() as u32)?;
+        for (i, page) in doc.pages().iter().enumerate() {
+            let has_text = page
+                .text()
+                .map(|t| !t.all().trim().is_empty())
+                .unwrap_or(false);
+            let raster = if has_text {
+                None
+            } else {
+                let scale = raster_scale(page.width().value, page.height().value, dpi);
+                let px_w = ((page.width().value * scale).round() as i32).max(1);
+                let config = PdfRenderConfig::new().set_target_width(px_w);
+                let rgb = page
+                    .render_with_config(&config)
+                    .and_then(|bitmap| bitmap.as_image())
+                    .map_err(|e| format!("Failed to render page {}: {e:?}", i + 1))?
+                    .to_rgb8();
+                Some(rgb)
+            };
+            if pages.send(raster).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Text pdfium extracts from each page, for tests that check a text layer.
+#[cfg(test)]
+pub(crate) fn page_texts(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate::Error> {
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        doc.pages()
+            .iter()
+            .map(|p| Ok(p.text().map_err(|e| format!("{e:?}"))?.all()))
+            .collect()
+    })
+}
+
 /// Longest side, in pixels, of an Organize page thumbnail.
 const THUMB_PX: i32 = 240;
 
