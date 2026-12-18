@@ -55,9 +55,6 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 
 ## Download
 
-> [!NOTE]
-> No release has been published yet. Until the first one, build from source with [CONTRIBUTING.md](.github/CONTRIBUTING.md#development-setup).
-
 | Platform | Installer |
 | --- | --- |
 | macOS 13.1 (Ventura) or later | `.dmg` for Apple Silicon and Intel |
