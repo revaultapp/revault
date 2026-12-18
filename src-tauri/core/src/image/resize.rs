@@ -1,7 +1,6 @@
 use fast_image_resize::images::Image;
 use fast_image_resize::{ResizeAlg, ResizeOptions, Resizer};
 use image::DynamicImage;
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -9,10 +8,11 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
+use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
 use crate::image::codec::{encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes};
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
-    checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
+    checked_size, open_image, write_preserving_timestamps, MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
 };
 use crate::privacy;
 
@@ -109,7 +109,7 @@ fn fast_resize(
     Ok(DynamicImage::ImageRgba8(buf))
 }
 
-pub fn resize_image(
+pub(crate) fn resize_image(
     input: &str,
     output: &str,
     width: u32,
@@ -131,6 +131,21 @@ pub fn resize_image(
     crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
+    let fmt = detect_format(input);
+    if matches!(fmt, OutputFormat::Avif) {
+        weigh(AVIF_WEIGHT);
+    }
+    // Hold input + output before the decode, so an upscale (up to 67 MP of
+    // output) waits for room. HEIC/JXL headers fall through to the decode.
+    if let Ok((iw, ih)) = image::ImageReader::open(input)?
+        .with_guessed_format()?
+        .into_dimensions()
+    {
+        let pixels = iw as u64 * ih as u64;
+        if pixels <= MAX_DECODE_PIXELS {
+            reserve(pixels + width as u64 * height as u64);
+        }
+    }
     let img = open_image(input)?;
     let (ow, oh) = (img.width(), img.height());
 
@@ -141,7 +156,6 @@ pub fn resize_image(
 
     let resized = fast_resize(&img, dst_w, dst_h)?;
 
-    let fmt = detect_format(input);
     let (quality, avif_speed) = resolve_encode_params(fmt, preset);
 
     let bytes = match fmt {
@@ -218,20 +232,16 @@ pub fn resize_batch(
     };
 
     let outputs = build_output_paths(paths, canonical_output_dir.as_deref(), suffix);
-    paths
-        .par_iter()
-        .zip(outputs.into_par_iter())
-        .map(|(path, output)| {
-            let output = match output {
-                Ok(output) => output,
-                Err(e) => return ResizeResult::err(path, e),
-            };
-            match resize_image(path, &output, width, height, &mode, preset, strip_gps) {
-                Ok(r) => r,
-                Err(e) => ResizeResult::err(path, e.to_string()),
-            }
-        })
-        .collect()
+    par_map(paths.iter().zip(outputs).collect(), |(path, output)| {
+        let output = match output {
+            Ok(output) => output,
+            Err(e) => return ResizeResult::err(path, e),
+        };
+        match resize_image(path, &output, width, height, &mode, preset, strip_gps) {
+            Ok(r) => r,
+            Err(e) => ResizeResult::err(path, e.to_string()),
+        }
+    })
 }
 
 fn build_output_paths(
@@ -359,6 +369,20 @@ mod tests {
 
         // The preset must actually reach the encoder: lower quality → fewer bytes.
         assert!(small.resized_size < high.resized_size);
+    }
+
+    #[test]
+    fn upscale_holds_input_and_output_before_decoding() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("small.png");
+        let output = dir.path().join("small_big.png");
+        create_test_png(input.to_str().unwrap(), 40, 30);
+        let held = crate::image::budget::with_decode_budget(|| {
+            let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+            resize_image(i, o, 400, 300, &ResizeMode::Exact, None, false).unwrap();
+            crate::image::budget::held()
+        });
+        assert_eq!(held, Some(40 * 30 + 400 * 300));
     }
 
     #[test]

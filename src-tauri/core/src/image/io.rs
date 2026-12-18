@@ -7,32 +7,36 @@ use std::io::BufReader;
 use std::path::Path;
 use std::time::SystemTime;
 
-pub const MAX_FILE_SIZE: u64 = 100 * 1024 * 1024;
+pub(crate) const MAX_FILE_SIZE: u64 = 100 * 1024 * 1024;
 
-pub const IMAGE_EXTENSIONS: &[&str] = &[
+pub(crate) const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "webp", "heic", "heif", "tiff", "tif", "bmp", "gif", "avif", "jxl",
 ];
 
 /// Largest output side for resize targets and PDF page renders (mirrored as
 /// MAX_DIMENSION in src/lib/features/optimize/resize.ts). Not a decode limit.
-pub const MAX_IMAGE_DIMENSION: u32 = 8192;
+pub(crate) const MAX_IMAGE_DIMENSION: u32 = 8192;
 
 /// Pixel budget for every decode path (mozjpeg, image crate, HEIC, JXL):
 /// fits a 102 MP Fuji GFX100 photo, refuses a crafted 60000x60000 header
 /// before any pixel buffer is allocated.
-pub const MAX_DECODE_PIXELS: u64 = 120_000_000;
+pub(crate) const MAX_DECODE_PIXELS: u64 = 120_000_000;
 
-pub fn check_decode_budget(width: u32, height: u32) -> Result<(), String> {
-    if width as u64 * height as u64 > MAX_DECODE_PIXELS {
+/// Also counts the image against the global in-flight budget (may block)
+/// when called inside `budget::with_decode_budget`.
+pub(crate) fn check_decode_budget(width: u32, height: u32) -> Result<(), String> {
+    let pixels = width as u64 * height as u64;
+    if pixels > MAX_DECODE_PIXELS {
         return Err(format!(
             "image {width}x{height} exceeds the {} MP decode limit",
             MAX_DECODE_PIXELS / 1_000_000
         ));
     }
+    crate::image::budget::reserve(pixels);
     Ok(())
 }
 
-pub fn decode_limits() -> image::Limits {
+pub(crate) fn decode_limits() -> image::Limits {
     let mut limits = image::Limits::default();
     // 8 bytes/pixel: a 16-bit RGBA PNG/TIFF at the full pixel budget.
     limits.max_alloc = Some(MAX_DECODE_PIXELS * 8);
@@ -45,7 +49,7 @@ const MMAP_THRESHOLD: u64 = 10 * 1024 * 1024;
 
 /// Read file contents via memory mapping for large files (>10MB).
 /// Falls back to regular read for smaller files or if mmap fails.
-pub fn read_file_mmap_or_default(path: &str) -> Result<Vec<u8>, std::io::Error> {
+pub(crate) fn read_file_mmap_or_default(path: &str) -> Result<Vec<u8>, std::io::Error> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
     if size >= MMAP_THRESHOLD {
@@ -59,7 +63,7 @@ pub fn read_file_mmap_or_default(path: &str) -> Result<Vec<u8>, std::io::Error> 
     fs::read(path)
 }
 
-pub fn ext_lowercase(path: &str) -> Option<String> {
+pub(crate) fn ext_lowercase(path: &str) -> Option<String> {
     Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
@@ -146,7 +150,7 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
     }
 }
 
-pub fn write_preserving_timestamps(
+pub(crate) fn write_preserving_timestamps(
     input_path: &str,
     output_path: &str,
     data: &[u8],
@@ -158,11 +162,11 @@ pub fn write_preserving_timestamps(
 }
 
 /// Sets only the modification time; the access time is left untouched.
-pub fn set_mtime(path: impl AsRef<Path>, mtime: SystemTime) -> std::io::Result<()> {
+pub(crate) fn set_mtime(path: impl AsRef<Path>, mtime: SystemTime) -> std::io::Result<()> {
     File::options().write(true).open(path)?.set_modified(mtime)
 }
 
-pub fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>> {
+pub(crate) fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>> {
     let size = fs::metadata(path)?.len();
     if size > MAX_FILE_SIZE {
         return Err("file exceeds 100 MB limit".into());
@@ -170,7 +174,9 @@ pub fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>> {
     Ok(size)
 }
 
-pub fn decode_rgb(path: &str) -> Result<(usize, usize, Vec<u8>), Box<dyn std::error::Error>> {
+pub(crate) fn decode_rgb(
+    path: &str,
+) -> Result<(usize, usize, Vec<u8>), Box<dyn std::error::Error>> {
     let img = open_image(path)?;
     let rgb = img.to_rgb8();
     Ok((rgb.width() as usize, rgb.height() as usize, rgb.into_raw()))
@@ -179,12 +185,15 @@ pub fn decode_rgb(path: &str) -> Result<(usize, usize, Vec<u8>), Box<dyn std::er
 pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn std::error::Error>> {
     crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
-    let img = open_image(path)?;
-    let thumb = img.thumbnail(max_size, max_size).to_rgb8();
-    let (w, h) = (thumb.width() as usize, thumb.height() as usize);
-    let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
-    Ok(format!("data:image/jpeg;base64,{b64}"))
+    // Thumbnail IPC calls arrive concurrently; hold the decode until encoded.
+    crate::image::budget::with_interactive_budget(|| {
+        let img = open_image(path)?;
+        let thumb = img.thumbnail(max_size, max_size).to_rgb8();
+        let (w, h) = (thumb.width() as usize, thumb.height() as usize);
+        let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
+        Ok(format!("data:image/jpeg;base64,{b64}"))
+    })
 }
 
 pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Error>> {
@@ -192,7 +201,7 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
     if ext == "heic" || ext == "heif" {
-        let img = open_image(path)?;
+        let img = crate::image::budget::with_interactive_budget(|| open_image(path))?;
         return Ok((img.width(), img.height()));
     }
     let mut decoder = ImageReader::open(path)?

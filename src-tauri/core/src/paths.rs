@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-pub fn validate_input_path(input: &str, allow_dirs: bool) -> Result<PathBuf, String> {
+pub(crate) fn validate_input_path(input: &str, allow_dirs: bool) -> Result<PathBuf, String> {
     let canonical = Path::new(input)
         .canonicalize()
         .map_err(|e| format!("invalid path '{}': {}", input, e))?;
@@ -15,7 +15,7 @@ pub fn validate_input_path(input: &str, allow_dirs: bool) -> Result<PathBuf, Str
     Ok(canonical)
 }
 
-pub fn validate_output_suffix(suffix: &str) -> Result<(), String> {
+pub(crate) fn validate_output_suffix(suffix: &str) -> Result<(), String> {
     if suffix.is_empty() {
         return Err("output suffix cannot be empty".to_string());
     }
@@ -35,7 +35,7 @@ pub fn validate_output_suffix(suffix: &str) -> Result<(), String> {
 /// used only in the "no parent directory" error message (e.g. "GIF output" /
 /// "Output"); `default_stem`/`default_ext` are used when `final_path` itself
 /// lacks a stem/extension.
-pub fn temporary_output_path(
+pub(crate) fn temporary_output_path(
     final_path: &Path,
     label: &str,
     default_stem: &str,
@@ -65,7 +65,11 @@ pub fn temporary_output_path(
 /// Hard-links `temp_path` onto `final_path` (atomic, no partial-write window)
 /// and removes the temp file. Refuses to clobber an existing final file.
 /// `label` names the thing being moved in error messages (e.g. "GIF" / "output").
-pub fn install_temp_output(temp_path: &Path, final_path: &Path, label: &str) -> Result<(), String> {
+pub(crate) fn install_temp_output(
+    temp_path: &Path,
+    final_path: &Path,
+    label: &str,
+) -> Result<(), String> {
     let installed = std::fs::hard_link(temp_path, final_path).or_else(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
             return Err(e);
@@ -111,7 +115,7 @@ fn claim_and_rename(temp_path: &Path, final_path: &Path) -> std::io::Result<()> 
 /// every feature that accepts an optional output folder from the frontend
 /// (compression, resize, privacy, video, PDF tools) so they all fail the
 /// same way on a missing path or a path that isn't a directory.
-pub fn validate_output_dir(dir: &str) -> Result<PathBuf, String> {
+pub(crate) fn validate_output_dir(dir: &str) -> Result<PathBuf, String> {
     let canon =
         std::fs::canonicalize(dir).map_err(|e| format!("Invalid output dir '{}': {}", dir, e))?;
     if !canon.is_dir() {
@@ -124,7 +128,10 @@ pub fn validate_output_dir(dir: &str) -> Result<PathBuf, String> {
 /// feature: `Some(dir)` is validated via [`validate_output_dir`]; `None`
 /// falls back to the given directory (conventionally the input's parent).
 /// Promoted here after the same match was re-derived inline at 6+ call sites.
-pub fn resolve_output_dir(output_dir: Option<&str>, fallback: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolve_output_dir(
+    output_dir: Option<&str>,
+    fallback: &Path,
+) -> Result<PathBuf, String> {
     match output_dir {
         Some(d) => validate_output_dir(d),
         None => Ok(fallback.to_path_buf()),
@@ -135,7 +142,7 @@ pub fn resolve_output_dir(output_dir: Option<&str>, fallback: &Path) -> Result<P
 /// sibling that doesn't already exist on disk or in `reserved`. `reserved`
 /// lets a batch resolve every output path up front without two inputs
 /// landing on the same not-yet-written candidate.
-pub fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>) -> PathBuf {
+pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>) -> PathBuf {
     if !base.exists() && reserved.insert(base.to_path_buf()) {
         return base.to_path_buf();
     }
