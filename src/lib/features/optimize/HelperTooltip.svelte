@@ -82,7 +82,7 @@
     background: transparent;
     border: none;
     cursor: pointer;
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
     margin-left: 4px;
     padding: 0;
   }
@@ -113,8 +113,8 @@
     opacity: 0;
     visibility: hidden;
     transition:
-      opacity 0.15s,
-      visibility 0.15s;
+      opacity var(--duration-normal) var(--ease-out),
+      visibility var(--duration-normal) var(--ease-out);
   }
 
   .helper-tooltip-wrap:hover .helper-tooltip,

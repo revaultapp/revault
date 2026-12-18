@@ -307,7 +307,7 @@
     font-variant-numeric: tabular-nums;
   }
   .active-value span {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--chart-tick);
   }

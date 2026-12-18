@@ -82,8 +82,8 @@
     border: none;
     cursor: pointer;
     transition:
-      opacity 0.15s,
-      transform 0.1s;
+      opacity var(--duration-normal) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
     white-space: nowrap;
   }
 
@@ -131,8 +131,8 @@
     background: none;
     cursor: pointer;
     transition:
-      background 0.15s,
-      transform 0.1s;
+      background var(--duration-normal) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
     white-space: nowrap;
   }
 

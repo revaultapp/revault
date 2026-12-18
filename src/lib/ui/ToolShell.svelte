@@ -249,7 +249,7 @@
     font-size: 13px;
     color: var(--text-secondary);
     border: 1px solid var(--border);
-    transition: background 0.15s;
+    transition: background var(--duration-normal) var(--ease-out);
   }
 
   .btn-ghost:hover {
@@ -276,7 +276,7 @@
     padding: 10px 14px;
     border-radius: var(--radius-sm);
     background: var(--bg-card);
-    transition: background 0.15s;
+    transition: background var(--duration-normal) var(--ease-out);
   }
 
   .file-row.failed {
@@ -341,7 +341,7 @@
     padding: 4px;
     border-radius: 4px;
     color: var(--text-muted);
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
 
   .file-status :global(.btn-icon:hover) {
@@ -401,8 +401,8 @@
     color: var(--text-secondary);
     background: var(--navy-bg);
     transition:
-      background 0.15s,
-      color 0.15s;
+      background var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out);
   }
 
   .controls :global(.pill:hover:not(.active)) {
@@ -440,8 +440,8 @@
     color: var(--text-secondary);
     border: 1px solid var(--border);
     transition:
-      background 0.15s,
-      border-color 0.15s;
+      background var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out);
   }
 
   .controls :global(.btn-ghost:hover) {

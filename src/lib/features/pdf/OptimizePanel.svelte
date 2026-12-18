@@ -255,7 +255,7 @@
     padding: 4px;
     border-radius: 4px;
     color: var(--text-muted);
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
 
   .done-actions .reveal-btn:hover {
@@ -273,7 +273,7 @@
     border: 1px solid var(--border);
     background: none;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: background var(--duration-normal) var(--ease-out);
   }
 
   .btn-ghost:hover {

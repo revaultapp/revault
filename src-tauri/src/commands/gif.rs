@@ -11,7 +11,7 @@ static ACTIVE_GIF_CANCEL: CancelSlot = CancelSlot::new();
 pub async fn export_gif(
     app: tauri::AppHandle,
     input_path: String,
-    output_path: String,
+    output_dir: Option<String>,
     options: gif::GifOptions,
 ) -> Result<gif::GifResult, Error> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -22,7 +22,7 @@ pub async fn export_gif(
         gif::export_gif(
             &app_data,
             &input_path,
-            &output_path,
+            output_dir.as_deref(),
             options,
             cancel_for_worker,
             move |progress| {
