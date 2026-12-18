@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { Minimize2, Combine, Scissors, Images, FileImage, Signature } from "@lucide/svelte";
+  import {
+    Minimize2,
+    Combine,
+    Scissors,
+    Images,
+    FileImage,
+    LayoutGrid,
+    Signature,
+  } from "@lucide/svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import OptimizePanel from "./OptimizePanel.svelte";
@@ -7,6 +15,7 @@
   import SplitPanel from "./SplitPanel.svelte";
   import ImagesToPdfPanel from "./ImagesToPdfPanel.svelte";
   import PdfToImagesPanel from "./PdfToImagesPanel.svelte";
+  import OrganizePanel from "./OrganizePanel.svelte";
   import SignPanel from "./SignPanel.svelte";
   import { ThumbCache } from "./thumbs.svelte.ts";
   import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
@@ -22,6 +31,7 @@
     { id: "split", label: t("pdf.modeSplit"), icon: Scissors },
     { id: "imagesToPdf", label: t("pdf.modeImagesToPdf"), icon: Images },
     { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
+    { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
     { id: "sign", label: t("pdf.modeSign"), icon: Signature },
   ] as const);
 
@@ -65,6 +75,8 @@
       <SplitPanel bind:opts={splitOpts} />
     {:else if mode === "pdfToImages"}
       <PdfToImagesPanel bind:opts={p2iOpts} thumbs={p2iThumbs} />
+    {:else if mode === "organize"}
+      <OrganizePanel />
     {:else if mode === "sign"}
       <SignPanel />
     {/if}

@@ -574,6 +574,31 @@ export const de: Dictionary = {
     toPageLabel: "Bis Seite",
     endPageError: "Die Endseite muss ≥ der Startseite sein",
     splitAction: "PDF aufteilen",
+    modeOrganize: "Organisieren",
+    dropTitleOrganize: "PDF hier ablegen, um seine Seiten zu organisieren",
+    organizeHint: "Seiten drehen, neu anordnen oder löschen und als neues PDF speichern",
+    organizeLoading: "Seiten werden geladen…",
+    organizeGridAriaLabel: "Seiten",
+    organizePageLabel: "Seite {n}",
+    rotateLeftAriaLabel: "Seite {n} nach links drehen",
+    rotateRightAriaLabel: "Seite {n} nach rechts drehen",
+    movePageEarlierAriaLabel: "Seite {n} nach vorne verschieben",
+    movePageLaterAriaLabel: "Seite {n} nach hinten verschieben",
+    deletePageAriaLabel: "Seite {n} löschen",
+    resetPagesAction: "Zurücksetzen",
+    organizeAction: "PDF speichern",
+    organizeAnotherAction: "Weiteres PDF organisieren",
+  },
+  cloud: {
+    caption: "Oder einen synchronisierten Ordner scannen",
+    scanAriaLabel: "Deinen {name}-Ordner scannen",
+    notDownloadedOne:
+      "{count} reines Online-Element übersprungen: nicht auf diesen Computer heruntergeladen",
+    notDownloadedOther:
+      "{count} reine Online-Elemente übersprungen: nicht auf diesen Computer heruntergeladen",
+    manyImagesConfirm: "Alle {count} Bilder aus diesem Ordner hinzufügen?",
+    syncedOutputHint:
+      "Neben den Originalen gespeicherte Kopien werden mit der Cloud synchronisiert. Wähle einen Ausgabeordner, um sie auf diesem Computer zu behalten.",
   },
   sidebar: {
     navDashboard: "Dashboard",

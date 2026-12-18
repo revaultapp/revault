@@ -17,6 +17,7 @@
   import CategoryLines from "./CategoryLines.svelte";
   import StorageDonut from "./StorageDonut.svelte";
   import Button from "#lib/ui/Button.svelte";
+  import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
   import { savings } from "#lib/shared/savings.ts";
   import { activePage } from "#lib/shared/nav.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
@@ -392,9 +393,13 @@
                 <Search size={12} />
                 {t("dashboard.scanFolderButton")}
               </button>
+              <CloudFolders onpick={(path) => storage.scanFolder(path)} />
             </div>
           {/if}
         </div>
+        {#if $storage.scanState === "done" && $storage.scanResult?.not_downloaded}
+          <p class="not-downloaded">{notDownloadedLabel($storage.scanResult.not_downloaded)}</p>
+        {/if}
       </section>
     </div>
   </div>
@@ -609,6 +614,12 @@
 
   .monthly-card .card-body {
     overflow: hidden;
+  }
+
+  .not-downloaded {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: center;
   }
 
   .donut-status {

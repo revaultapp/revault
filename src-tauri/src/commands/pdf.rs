@@ -186,6 +186,32 @@ pub async fn split_pdf(
 }
 
 #[tauri::command]
+pub async fn pdf_page_thumbnails(
+    app: tauri::AppHandle,
+    input: String,
+) -> Result<Vec<String>, Error> {
+    let lib_dir = pdfium_lib_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || pdf::render::page_thumbnails(&lib_dir, &input))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn organize_pdf(
+    input: String,
+    pages: Vec<pdf::organize::PageEdit>,
+    output_dir: Option<String>,
+) -> Result<String, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::organize::organize_pdf(&input, &pages, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
 pub async fn pdf_page_preview(
     app: tauri::AppHandle,
     input: String,

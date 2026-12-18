@@ -326,6 +326,47 @@ pub fn pdf_to_images(
     on_render_thread(lib_dir, move |pdfium| handle_request(pdfium, &request))
 }
 
+/// Longest side, in pixels, of an Organize page thumbnail.
+const THUMB_PX: i32 = 240;
+
+/// One JPEG data URI per page, in page order, drawn as the page displays
+/// (its /Rotate applied).
+pub fn page_thumbnails(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate::Error> {
+    use base64::Engine;
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        crate::paths::validate_input_path(&input, false)?;
+        checked_size(&input).map_err(|e| e.to_string())?;
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        resolve_page_range(PageSelection::All, doc.pages().len() as u32)?;
+        let config = PdfRenderConfig::new()
+            .set_target_width(THUMB_PX)
+            .set_maximum_height(THUMB_PX);
+        doc.pages()
+            .iter()
+            .enumerate()
+            .map(|(i, page)| {
+                let rgb = page
+                    .render_with_config(&config)
+                    .and_then(|bitmap| bitmap.as_image())
+                    .map_err(|e| format!("Failed to render page {}: {e:?}", i + 1))?
+                    .to_rgb8();
+                let jpeg = crate::image::codec::encode_jpeg_bytes(
+                    rgb.width() as usize,
+                    rgb.height() as usize,
+                    rgb.as_raw(),
+                    60.0,
+                )
+                .map_err(|e| e.to_string())?;
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+                Ok(format!("data:image/jpeg;base64,{b64}"))
+            })
+            .collect()
+    })
+}
+
 /// Longest side of an in-app page preview, in pixels.
 const PREVIEW_MAX_PX: i32 = 1200;
 

@@ -3,10 +3,14 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 import PrivacyPage from "./PrivacyPage.svelte";
+import { get } from "svelte/store";
 import { files } from "./privacy.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  getCurrentWebviewWindow: () => ({ onDragDropEvent: async () => () => {} }),
+}));
 
 // jsdom has no Web Animations API; Svelte transitions only need a cancellable handle.
 Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
@@ -70,5 +74,50 @@ describe("PrivacyPage strip", () => {
       "strip_files_selective",
       expect.objectContaining({ paths: ["/b.jpg"] }),
     );
+  });
+});
+
+describe("PrivacyPage synced folder", () => {
+  function mountWithCloudFolder(imageCount: number) {
+    const images = Array.from({ length: imageCount }, (_, i) => ({ path: `/cloud/${i}.jpg` }));
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === "detect_cloud_folders") return [{ label: "iCloud Drive", path: "/cloud" }];
+      if (cmd === "scan_folder") return { images, not_downloaded: 0 };
+      return { path: (args as { path: string }).path, gps: null, error: null };
+    });
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(PrivacyPage, { target }));
+    return target;
+  }
+
+  async function clickCloudButton(target: HTMLElement) {
+    const button = await vi.waitFor(() => {
+      const b = target.querySelector<HTMLButtonElement>(
+        '[aria-label="Scan your iCloud Drive folder"]',
+      );
+      if (!b) throw new Error("cloud button not rendered");
+      return b;
+    });
+    button.click();
+  }
+
+  it("asks before adding a very large folder and adds nothing when declined", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const target = mountWithCloudFolder(501);
+    await clickCloudButton(target);
+
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(get(files)).toEqual([]);
+    confirm.mockRestore();
+  });
+
+  it("warns that copies saved next to the originals will sync", async () => {
+    const target = mountWithCloudFolder(2);
+    await clickCloudButton(target);
+
+    await vi.waitFor(() => expect(get(files)).toHaveLength(2));
+    flushSync();
+    expect(target.textContent).toContain("will sync to the cloud");
   });
 });

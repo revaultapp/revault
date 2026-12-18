@@ -1,4 +1,5 @@
 pub mod cancel;
+pub mod cloud;
 pub mod dedupe;
 pub mod error;
 pub mod gif;

@@ -26,6 +26,20 @@ describe("storage store", () => {
     expect(get(storage).scanState).toBe("idle");
   });
 
+  it("scans a given folder without asking for one", async () => {
+    mockInvoke.mockResolvedValueOnce({ images: [], total_size: 0, skipped: 0, not_downloaded: 3 });
+    const { storage } = await import("./storage");
+
+    await storage.scanFolder("/Users/me/Dropbox");
+
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockInvoke).toHaveBeenCalledWith("scan_folder", {
+      path: "/Users/me/Dropbox",
+      recursive: true,
+    });
+    expect(get(storage).scanResult?.not_downloaded).toBe(3);
+  });
+
   it("scans a selected folder", async () => {
     mockOpen.mockResolvedValueOnce("/photos");
     mockInvoke.mockResolvedValueOnce({ images: [], total_size: 0, skipped: 0 });

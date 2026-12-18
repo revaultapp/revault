@@ -17,17 +17,60 @@ pub struct ScanResult {
     pub images: Vec<ImageInfo>,
     pub total_size: u64,
     pub skipped: u32,
+    /// Online-only images and folders left alone so the scan never triggers a download.
+    pub not_downloaded: u32,
 }
 
-fn collect_files(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> io::Result<()> {
+pub(crate) fn is_image(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_lowercase().as_str()))
+}
+
+/// A cloud placeholder whose content is not on disk: reading it (or listing it,
+/// for a folder) makes the sync client download it. Takes the entry's own
+/// metadata (lstat / directory enumeration), which never triggers that download.
+#[cfg(target_os = "macos")]
+pub(crate) fn is_online_only(meta: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const SF_DATALESS: u32 = 0x4000_0000; // <sys/stat.h>; Apple TN3150
+    meta.st_flags() & SF_DATALESS != 0
+}
+
+#[cfg(windows)]
+pub(crate) fn is_online_only(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    // FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+    const NOT_LOCAL: u32 = 0x1000 | 0x0004_0000 | 0x0040_0000;
+    meta.file_attributes() & NOT_LOCAL != 0
+}
+
+// Linux sync clients (Dropbox) keep full local copies: no placeholders to skip.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) fn is_online_only(_meta: &fs::Metadata) -> bool {
+    false
+}
+
+fn collect_files(
+    dir: &Path,
+    recursive: bool,
+    out: &mut Vec<PathBuf>,
+    not_downloaded: &mut u32,
+) -> io::Result<()> {
     for entry in fs::read_dir(dir)?.flatten() {
-        let Ok(ft) = entry.file_type() else { continue };
-        if ft.is_file() {
-            out.push(entry.path());
-        } else if ft.is_dir() && recursive {
+        let Ok(meta) = entry.metadata() else { continue };
+        let path = entry.path();
+        let wanted_dir = meta.is_dir() && recursive;
+        if is_online_only(&meta) {
+            if wanted_dir || (meta.is_file() && is_image(&path)) {
+                *not_downloaded += 1;
+            }
+        } else if meta.is_file() {
+            out.push(path);
+        } else if wanted_dir {
             // An unreadable subfolder (permissions, dead mount) must not abort
             // the whole scan; only the root's errors are fatal.
-            let _ = collect_files(&entry.path(), true, out);
+            let _ = collect_files(&path, true, out, not_downloaded);
         }
     }
     Ok(())
@@ -40,7 +83,8 @@ pub fn scan_folder(root: &str, recursive: bool) -> Result<ScanResult, Box<dyn st
         return Err(format!("not a directory: {}", root_path.display()).into());
     }
     let mut files = Vec::new();
-    collect_files(&root_path, recursive, &mut files)?;
+    let mut not_downloaded = 0;
+    collect_files(&root_path, recursive, &mut files, &mut not_downloaded)?;
 
     let mut images = Vec::new();
     let mut total_size = 0u64;
@@ -84,6 +128,7 @@ pub fn scan_folder(root: &str, recursive: bool) -> Result<ScanResult, Box<dyn st
         images,
         total_size,
         skipped,
+        not_downloaded,
     })
 }
 
@@ -151,6 +196,18 @@ mod tests {
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 
         assert_eq!(result.unwrap().images.len(), 1);
+    }
+
+    #[test]
+    fn local_files_and_folders_are_not_online_only() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("photo.jpg"), b"local").unwrap();
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        for entry in fs::read_dir(dir.path()).unwrap().flatten() {
+            assert!(!is_online_only(&entry.metadata().unwrap()));
+        }
+        let result = scan_folder(dir.path().to_str().unwrap(), true).unwrap();
+        assert_eq!(result.not_downloaded, 0);
     }
 
     #[test]
