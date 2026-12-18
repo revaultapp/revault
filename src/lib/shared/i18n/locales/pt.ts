@@ -599,6 +599,8 @@ export const pt: Dictionary = {
     unlockAction: "Desbloquear PDF",
     protectAnotherAction: "Outro PDF",
     protectWrongPassword: "Senha incorreta",
+    protectNonAsciiNote:
+      "O Pré-Visualização da Apple pode não abrir um PDF cuja senha tenha acentos ou caracteres não latinos",
   },
   cloud: {
     caption: "Ou escaneie uma pasta sincronizada",
