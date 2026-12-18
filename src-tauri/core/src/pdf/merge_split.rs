@@ -19,25 +19,26 @@ pub enum SplitMode {
     EachPage,
 }
 
-// Page objects can inherit MediaBox, CropBox, Resources and Rotate from an
-// ancestor Pages node instead of declaring their own. Flattening the Pages
-// tree (merge, organize) gives every page a single fresh Parent, so an
-// inherited value must be baked onto the page first or it silently reverts
-// to the reader's default.
-pub(crate) fn inherited(doc: &Document, page_dict: &Dictionary, key: &[u8]) -> Option<Object> {
-    let mut parent_ref = page_dict
-        .get(b"Parent")
-        .ok()
-        .and_then(|o| o.as_reference().ok());
-    while let Some(id) = parent_ref {
-        let parent_dict = doc.objects.get(&id).and_then(|o| o.as_dict().ok())?;
-        if let Ok(value) = parent_dict.get(key) {
-            return Some(value.clone());
+/// The value of `key` on the page or its nearest ancestor, as stored (a
+/// reference stays a reference). Page objects can inherit MediaBox, CropBox,
+/// Resources and Rotate from an ancestor Pages node. Flattening the Pages tree
+/// (merge, organize) gives every page a single fresh Parent, so an inherited
+/// value must be baked onto the page first or it silently reverts to the
+/// reader's default; Sign reads the same values to place its stamp.
+pub(crate) fn inherited<'a>(
+    doc: &'a Document,
+    page_dict: &'a Dictionary,
+    key: &[u8],
+) -> Option<&'a Object> {
+    let mut node = page_dict;
+    // Depth cap: a crafted /Parent cycle must not loop forever.
+    for _ in 0..64 {
+        if let Ok(value) = node.get(key) {
+            return Some(value);
         }
-        parent_ref = parent_dict
-            .get(b"Parent")
-            .ok()
-            .and_then(|o| o.as_reference().ok());
+        node = doc
+            .get_dictionary(node.get(b"Parent").ok()?.as_reference().ok()?)
+            .ok()?;
     }
     None
 }
@@ -77,7 +78,7 @@ pub fn merge_pdfs(
                 let mb = page_obj
                     .as_dict()
                     .ok()
-                    .and_then(|dict| inherited(&doc, dict, b"MediaBox"));
+                    .and_then(|dict| inherited(&doc, dict, b"MediaBox").cloned());
                 if let Some(mb) = mb {
                     if let Ok(dict) = page_obj.as_dict_mut() {
                         dict.set("MediaBox", mb);
@@ -220,6 +221,30 @@ mod tests {
     use super::*;
     use lopdf::{dictionary, Stream};
     use std::fs;
+
+    #[test]
+    fn inherited_walks_up_the_tree_and_stops_on_a_parent_cycle() {
+        let mut doc = Document::with_version("1.4");
+        let root_id = doc.new_object_id();
+        let page_id = doc.new_object_id();
+        doc.objects.insert(
+            root_id,
+            Object::Dictionary(dictionary! { "Type" => "Pages", "Rotate" => 90 }),
+        );
+        doc.objects.insert(
+            page_id,
+            Object::Dictionary(dictionary! { "Type" => "Page", "Parent" => root_id }),
+        );
+        let page = doc.get_dictionary(page_id).unwrap();
+        assert_eq!(inherited(&doc, page, b"Rotate"), Some(&Object::Integer(90)));
+        assert_eq!(inherited(&doc, page, b"CropBox"), None);
+
+        // A crafted /Parent loop must end, not hang.
+        let looped = dictionary! { "Type" => "Page", "Parent" => page_id };
+        doc.objects.insert(page_id, Object::Dictionary(looped));
+        let page = doc.get_dictionary(page_id).unwrap();
+        assert_eq!(inherited(&doc, page, b"MediaBox"), None);
+    }
 
     fn multi_page_pdf(page_count: u32) -> Document {
         let mut doc = Document::with_version("1.4");

@@ -108,6 +108,19 @@
     padding-bottom: 20px;
   }
 
+  /* Eight modes never fit one row at minWidth, and free wrapping leaves a
+     ragged second row (or a lone orphan at the default width in DE/FR).
+     A fixed 4×2 grid keeps the rows even in every locale; the control's
+     measured pill already follows segments on both axes. */
+  .mode-header :global(.segmented-control) {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+  }
+
+  .mode-header :global(.segment) {
+    justify-content: center;
+  }
+
   .mode-content {
     flex: 1;
     min-height: 0;

@@ -56,7 +56,7 @@ pub fn organize_pdf(
         let baked: Vec<(&[u8], Object)> = INHERITABLE
             .into_iter()
             .filter(|key| !page.has(key))
-            .filter_map(|key| Some((key, inherited(&doc, page, key)?)))
+            .filter_map(|key| Some((key, inherited(&doc, page, key)?.clone())))
             .collect();
         let page = doc.get_dictionary_mut(id)?;
         for (key, value) in baked {

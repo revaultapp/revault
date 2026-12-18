@@ -599,6 +599,8 @@ export const es: Dictionary = {
     unlockAction: "Desbloquear PDF",
     protectAnotherAction: "Otro PDF",
     protectWrongPassword: "Contraseña incorrecta",
+    protectNonAsciiNote:
+      "Vista Previa de Apple puede no abrir un PDF cuya contraseña tenga acentos o caracteres no latinos",
     modeOcr: "Texto (OCR)",
     dropTitleOcr: "Suelta un PDF escaneado o una foto para reconocer su texto",
     ocrFilePickerName: "PDF e imágenes",

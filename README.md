@@ -63,10 +63,13 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 
 Installers go on the [Releases page](https://github.com/revaultapp/revault/releases). Early builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen warn on first launch.
 
+On macOS the app is not notarized yet, so the first launch is blocked.
+Open **System Settings → Privacy & Security** and click **Open Anyway** next to ReVault; you only need to do it once.
+
 <details>
 <summary>Opening an unsigned build</summary>
 
-- **macOS:** open **System Settings → Privacy & Security** and click **Open Anyway** next to ReVault, or run:
+- **macOS:** besides **Open Anyway** above, you can clear the quarantine flag from Terminal:
   ```bash
   xattr -dr com.apple.quarantine /Applications/ReVault.app
   ```

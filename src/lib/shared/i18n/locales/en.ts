@@ -593,6 +593,8 @@ export const en = {
     unlockAction: "Unlock PDF",
     protectAnotherAction: "Another PDF",
     protectWrongPassword: "Wrong password",
+    protectNonAsciiNote:
+      "Apple Preview may not open a PDF whose password has accented or non-Latin characters",
     modeOcr: "Text (OCR)",
     dropTitleOcr: "Drop a scanned PDF or a photo to recognize its text",
     ocrFilePickerName: "PDFs and images",
