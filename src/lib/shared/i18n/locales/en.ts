@@ -540,6 +540,12 @@ export const en = {
     endPageError: "End page must be ≥ start page",
     splitAction: "Split PDF",
   },
+  cloud: {
+    caption: "Or scan a synced folder",
+    scanAriaLabel: "Scan your {name} folder",
+    notDownloadedOne: "{count} online-only item skipped: not downloaded to this computer",
+    notDownloadedOther: "{count} online-only items skipped: not downloaded to this computer",
+  },
   sidebar: {
     navDashboard: "Dashboard",
     navOptimize: "Optimize",

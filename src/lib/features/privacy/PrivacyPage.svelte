@@ -16,6 +16,7 @@
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
+  import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
   import { runWithConcurrency } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { history } from "#lib/shared/history.ts";
@@ -166,7 +167,7 @@
     }
   }
 
-  function handleAddFiles(paths: string[]) {
+  function handleAddFiles(paths: string[]): number {
     const currentFiles = $files;
     const existing = new Set(currentFiles.map((f) => f.path));
     const newPaths = paths.filter((p) => !existing.has(p) && PRIVACY_SUPPORTED_RE.test(p));
@@ -178,6 +179,25 @@
       status: "pending" as const,
     }));
     runWithConcurrency(newFiles, scanFile);
+    return newPaths.length;
+  }
+
+  // Same scanner as the Dashboard: online-only cloud files are skipped, not downloaded.
+  async function addCloudFolder(path: string) {
+    try {
+      const result = await invoke<{ images: { path: string }[]; not_downloaded: number }>(
+        "scan_folder",
+        { path, recursive: true },
+      );
+      const added = handleAddFiles(result.images.map((i) => i.path));
+      const notes = [
+        added === 0 ? t("dashboard.scanCompleteEmpty") : "",
+        result.not_downloaded > 0 ? notDownloadedLabel(result.not_downloaded) : "",
+      ].filter(Boolean);
+      if (notes.length > 0) showToastMessage(notes.join(" · "));
+    } catch (err) {
+      showToastMessage(errorMessage(err));
+    }
   }
 
   function handleRejectedFiles(paths: string[]) {
@@ -299,6 +319,9 @@
   onaction={startStrip}
   {headerText}
 >
+  {#snippet emptyFooter()}
+    <CloudFolders onpick={addCloudFolder} />
+  {/snippet}
   {#snippet fileDetail(file)}
     {#if file.status === "scanning"}
       {t("privacy.scanning")}

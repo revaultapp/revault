@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { errorMessage, isCancelled, withListener } from "./index";
+import { cloudFolders, errorMessage, isCancelled, withListener } from "./index";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(),
 }));
@@ -72,5 +74,15 @@ describe("IPC error helpers", () => {
     expect(errorMessage(new Error("boom"))).toBe("boom");
     expect(errorMessage(null)).toBe("null");
     expect(errorMessage(42)).toBe("42");
+  });
+});
+
+describe("cloudFolders", () => {
+  it("detects once per session and treats a failure as no folders", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("boom"));
+
+    expect(await cloudFolders()).toEqual([]);
+    expect(await cloudFolders()).toEqual([]);
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 });

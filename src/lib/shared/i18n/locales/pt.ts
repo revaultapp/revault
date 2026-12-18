@@ -546,6 +546,12 @@ export const pt: Dictionary = {
     endPageError: "A página final deve ser ≥ a inicial",
     splitAction: "Dividir PDF",
   },
+  cloud: {
+    caption: "Ou escaneie uma pasta sincronizada",
+    scanAriaLabel: "Escanear sua pasta do {name}",
+    notDownloadedOne: "{count} item somente on-line ignorado: não baixado neste computador",
+    notDownloadedOther: "{count} itens somente on-line ignorados: não baixados neste computador",
+  },
   sidebar: {
     navDashboard: "Painel",
     navOptimize: "Otimizar",

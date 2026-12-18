@@ -548,6 +548,14 @@ export const de: Dictionary = {
     endPageError: "Die Endseite muss ≥ der Startseite sein",
     splitAction: "PDF aufteilen",
   },
+  cloud: {
+    caption: "Oder einen synchronisierten Ordner scannen",
+    scanAriaLabel: "Deinen {name}-Ordner scannen",
+    notDownloadedOne:
+      "{count} reines Online-Element übersprungen: nicht auf diesen Computer heruntergeladen",
+    notDownloadedOther:
+      "{count} reine Online-Elemente übersprungen: nicht auf diesen Computer heruntergeladen",
+  },
   sidebar: {
     navDashboard: "Dashboard",
     navOptimize: "Optimieren",
