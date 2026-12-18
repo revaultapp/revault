@@ -64,7 +64,7 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `dedupe`: SHA256 exact duplicate detection and pHash similar mode.
 - `gif`: GIF export via the gifski sidecar.
 - `video::{compress, trim, audio}`: FFmpeg sidecar video compression, trim, audio extract, privacy modes, preview/size estimation.
-- `pdf::{optimize, merge_split, from_images, render}`: PDF metadata stripping and stream compression, merge/split, images to PDF, page rendering (pdfium).
+- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium).
 - `tools::{ffmpeg, gifski}`: on-demand sidecar downloads and pinned versions.
 - `cancel`: shared cancellation flag for long jobs.
 - `paths`: shared input path and output suffix validation.
@@ -106,7 +106,7 @@ Current sidebar pages:
 - Privacy: image metadata scan/strip UI, selective GPS/device/date/author stripping.
 - Video: FFmpeg sidecar, presets, cancellation, size prediction, privacy modes `off | smart | gps_only | full` (applied to compress, trim and audio extract — trim stays a lossless stream-copy; trim and audio share the container-level tag args of `privacy_tag_args`), trim to start/end range.
 - GIF export: implemented via gifski sidecar from the Video flow.
-- PDF Tools: metadata stripping, stream compression with embedded image re-encoding, and merge/split (combine PDFs, extract page ranges).
+- PDF Tools: metadata stripping, stream compression with embedded image re-encoding, merge/split (combine PDFs, extract page ranges), images to PDF, Word (.docx) to PDF (in-process `jubarte-render`, zip-bomb and size checks in `pdf::from_docx`), PDF to images, Organize (rotate/reorder/delete pages, `_organized`), Sign (drawn or imported visual signature, not a PKI signature, `_signed`), and Password (add AES-256 / remove a known password, `_protected` / `_unlocked`). The nine modes sit in a 3×3 grid in `PdfPage`.
 - Dashboard: implemented with savings, storage analysis, quick actions, and recent activity; charts, component interactions, localization, responsive layout, and accessibility are covered by frontend tests.
 - Settings: theme (light/dark/system), language selector, default output folder, global processing defaults (image preset, video preset, video privacy — `null` = remember last use; non-null values seed the tool stores at init AND propagate to them live, wired via `persistedWithGlobalDefault` in `utils.ts`; persisted values are guarded by try/catch + allowlist validators), a static zero-telemetry statement, and the app version injected from `package.json` via `__APP_VERSION__` (Vite `define`).
 - Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/shared/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `shared/i18n/index.ts` + `shared/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Plus Jakarta Sans has no CJK coverage.
@@ -125,11 +125,11 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-18, on main after #106):
+Current test suite (verified 2026-12-18, on `feat/pdf-from-word` after merging #115):
 
-- Rust: 296 tests via `cd src-tauri && cargo test`, all in `revault-core`: 278 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 18 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
-- Frontend: 364 Vitest tests in 43 files via `pnpm test`.
-- Total: 660 passing tests.
+- Rust: 332 tests via `cd src-tauri && cargo test`, all in `revault-core`: 310 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +4 `#[ignore]` pdfium tests (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), run in CI on ubuntu (`--lib --test pdf_fixtures -- --ignored`) and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
+- Frontend: 402 Vitest tests in 49 files via `pnpm test`. `pnpm check` (svelte-check) needs no extra setup for the new PDF modes.
+- Total: 734 passing tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

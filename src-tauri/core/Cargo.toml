@@ -34,6 +34,8 @@ flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 lopdf = "0.48"
+# Same version lopdf already builds: OS randomness for the PDF Protect file key.
+getrandom = "0.4"
 # jubarte-render: Word (.docx) → PDF layout engine (Apache-2.0). Pinned exactly:
 # young crate, one main author; the default `embedded-fonts` feature compiles in
 # Carlito + Liberation (OFL-1.1), metric-compatible stand-ins for Calibri,

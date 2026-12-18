@@ -8,6 +8,7 @@
     FileText,
     LayoutGrid,
     Signature,
+    LockKeyhole,
   } from "@lucide/svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
@@ -19,6 +20,7 @@
   import PdfToImagesPanel from "./PdfToImagesPanel.svelte";
   import OrganizePanel from "./OrganizePanel.svelte";
   import SignPanel from "./SignPanel.svelte";
+  import ProtectPanel from "./ProtectPanel.svelte";
   import { ThumbCache } from "./thumbs.svelte.ts";
   import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -36,6 +38,7 @@
     { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
     { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
     { id: "sign", label: t("pdf.modeSign"), icon: Signature },
+    { id: "protect", label: t("pdf.modeProtect"), icon: LockKeyhole },
   ] as const);
 
   let mode = $state<(typeof modes)[number]["id"]>("optimize");
@@ -84,6 +87,8 @@
       <OrganizePanel />
     {:else if mode === "sign"}
       <SignPanel />
+    {:else if mode === "protect"}
+      <ProtectPanel />
     {/if}
   </div>
 </div>
@@ -101,6 +106,20 @@
     display: flex;
     justify-content: center;
     padding-bottom: 20px;
+  }
+
+  /* Nine modes never fit one row at minWidth, and free wrapping leaves a
+     ragged last row (or a lone orphan at the default width in DE/FR).
+     A fixed 3×3 grid keeps the rows even in every locale (edit, convert,
+     page and security tools, in that order); the control's measured pill
+     already follows segments on both axes. */
+  .mode-header :global(.segmented-control) {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .mode-header :global(.segment) {
+    justify-content: center;
   }
 
   .mode-content {

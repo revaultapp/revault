@@ -14,7 +14,8 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
   core/                    crate revault-core: all business logic, no Tauri dependency
     src/image/             compress, codecs, resize, decode (HEIC, JXL), thumbnails
     src/video/             compress, trim, audio extract
-    src/pdf/               optimize, merge/split, images to PDF, Word to PDF, sign, render (pdfium)
+    src/pdf/               optimize, merge/split, images to PDF, Word to PDF, organize, sign,
+                           protect/unlock, render (pdfium)
     src/tools/             on-demand ffmpeg and gifski downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
   src/commands/            thin Tauri IPC adapters, one file per feature
@@ -81,8 +82,10 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - Rust: inline `#[cfg(test)] mod tests` next to the code they test, mostly in
   `revault-core`, plus integration tests on real-export fixtures in
   `src-tauri/core/tests/` (see `tests/fixtures/README.md`). Run
-  `cd src-tauri && cargo test`. The `#[ignore]` real-render pdfium tests run in
-  CI on Ubuntu.
+  `cd src-tauri && cargo test`. Two `#[ignore]` pdfium tests (real render, and
+  opening Protect output with its password) run in CI on Ubuntu; the second
+  binds pdfium directly, which is safe only because it is the sole pdfium user
+  in its test process.
 - Frontend: Vitest, `*.test.ts` next to the source (`src/**/*.test.ts`, jsdom).
   Includes the IPC boundary test, locale key parity and color contrast checks.
 - CI: one Ubuntu job runs Prettier, build, type check, Vitest, `cargo fmt`, strict clippy,
