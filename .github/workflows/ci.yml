@@ -101,7 +101,7 @@ jobs:
         run: |
           bash ../scripts/fetch-pdfium.sh linux-x64
           REVAULT_PDFIUM_PATH="$(pwd)/resources/pdfium/libpdfium.so" \
-            cargo test -p revault-core --lib -- --ignored
+            cargo test -p revault-core --lib --test pdf_fixtures -- --ignored
 
       - name: Verify MSRV (1.94)
         working-directory: src-tauri

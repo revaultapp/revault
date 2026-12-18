@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **PDF Password**: A new PDF mode adds an open password (AES-256, the PDF 2.0 standard) or removes one you know, writing a new `_protected` / `_unlocked` copy next to the original. Unlock reads RC4 and AES-128/256 files, opened with either the user or the owner password, and restriction-only PDFs need no password at all. Every protected file is reopened and checked object by object before it is written, and an unlocked file whose content did not decrypt cleanly is refused rather than saved. Passwords are never logged, stored or shown in error messages
+
 ## [0.1.0] - 2026-12-18
 
 First public release.

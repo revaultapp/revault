@@ -83,6 +83,37 @@ pub async fn images_to_pdf(
     .map_err(Error::from)
 }
 
+// The password lives only in this call: never logged, never stored.
+#[tauri::command]
+pub async fn protect_pdf(
+    input: String,
+    password: String,
+    output_dir: Option<String>,
+) -> Result<pdf::merge_split::MergeResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::protect::protect_pdf(&input, &password, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
+pub async fn unlock_pdf(
+    input: String,
+    password: String,
+    output_dir: Option<String>,
+) -> Result<pdf::merge_split::MergeResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::protect::unlock_pdf(&input, &password, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
 // IPC boundary: each param is deserialized by name from the JS invoke call,
 // mirroring the flat-argument shape of the other PDF commands (split_pdf etc.).
 #[allow(clippy::too_many_arguments)]

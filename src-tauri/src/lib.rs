@@ -67,6 +67,8 @@ pub fn run() {
             commands::pdf::pdf_to_images,
             commands::pdf::cancel_pdf_to_images,
             commands::pdf::reveal_pdf_output,
+            commands::pdf::protect_pdf,
+            commands::pdf::unlock_pdf,
             commands::video::reveal_video_output,
         ])
         .run(tauri::generate_context!())

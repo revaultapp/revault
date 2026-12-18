@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Minimize2, Combine, Scissors, Images, FileImage } from "@lucide/svelte";
+  import { Minimize2, Combine, Scissors, Images, FileImage, LockKeyhole } from "@lucide/svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import OptimizePanel from "./OptimizePanel.svelte";
@@ -7,6 +7,7 @@
   import SplitPanel from "./SplitPanel.svelte";
   import ImagesToPdfPanel from "./ImagesToPdfPanel.svelte";
   import PdfToImagesPanel from "./PdfToImagesPanel.svelte";
+  import ProtectPanel from "./ProtectPanel.svelte";
   import { ThumbCache } from "./thumbs.svelte.ts";
   import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -21,9 +22,12 @@
     { id: "split", label: t("pdf.modeSplit"), icon: Scissors },
     { id: "imagesToPdf", label: t("pdf.modeImagesToPdf"), icon: Images },
     { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
+    { id: "protect", label: t("pdf.modeProtect"), icon: LockKeyhole },
   ] as const);
 
-  let mode = $state<"optimize" | "merge" | "split" | "imagesToPdf" | "pdfToImages">("optimize");
+  let mode = $state<"optimize" | "merge" | "split" | "imagesToPdf" | "pdfToImages" | "protect">(
+    "optimize",
+  );
 
   // Per-mode UI state lives here, not in the panels, so it survives switching
   // modes (each panel unmounts when another mode is selected).
@@ -63,6 +67,8 @@
       <SplitPanel bind:opts={splitOpts} />
     {:else if mode === "pdfToImages"}
       <PdfToImagesPanel bind:opts={p2iOpts} thumbs={p2iThumbs} />
+    {:else if mode === "protect"}
+      <ProtectPanel />
     {/if}
   </div>
 </div>
