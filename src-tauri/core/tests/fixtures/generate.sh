@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates every fixture in this folder. macOS only (ImageIO via swift).
-# Needs: ffmpeg, swift, python3, wrjpgcom (libjpeg-turbo), cwebp + webpmux (libwebp), cargo.
+# Needs: ffmpeg, swift, python3, wrjpgcom (libjpeg-turbo), cwebp + webpmux (libwebp), qpdf, cargo.
 # All metadata is fake: TestCam / Test Author / 40.4462,-3.7083.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -89,4 +89,17 @@ cwebp -quiet -q 80 "$tmp/base.png" -o "$tmp/p.webp"
 webpmux -set exif "$tmp/portrait_exif.tiff" "$tmp/p.webp" -o portrait_orientation6.webp
 
 cargo run -q -p revault-core --example make_pdf_fixture -- three_pages.pdf
+
+# Password-protected copies of three_pages.pdf, written by qpdf (the reference
+# implementation) so Unlock is tested against another tool's encryption.
+# User password "user-pw", owner password "owner-pw".
+qpdf --allow-weak-crypto --encrypt --user-password=user-pw --owner-password=owner-pw \
+  --bits=128 --use-aes=n -- three_pages.pdf enc_rc4_128.pdf
+qpdf --encrypt --user-password=user-pw --owner-password=owner-pw \
+  --bits=128 --use-aes=y -- three_pages.pdf enc_aes_128.pdf
+qpdf --encrypt --user-password=user-pw --owner-password=owner-pw \
+  --bits=256 -- --object-streams=generate three_pages.pdf enc_aes_256_objstm.pdf
+# Restrictions only: empty user password, so any reader opens it.
+qpdf --allow-weak-crypto --encrypt --user-password= --owner-password=owner-pw \
+  --bits=128 --use-aes=n --print=none -- three_pages.pdf enc_owner_only_rc4.pdf
 ls -l
