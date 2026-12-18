@@ -1,9 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cloudFolders, errorMessage, isCancelled, withListener } from "./index";
+import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
+import { cloudFolders, errorMessage, isCancelled, open, withListener } from "./index";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => "from-dialog") }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(),
 }));
@@ -84,5 +86,26 @@ describe("cloudFolders", () => {
     expect(await cloudFolders()).toEqual([]);
     expect(await cloudFolders()).toEqual([]);
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("open (file picker e2e seam)", () => {
+  const g = globalThis as { __REVAULT_E2E_PICK__?: unknown };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete g.__REVAULT_E2E_PICK__;
+  });
+
+  it("ignores a preset pick in normal builds", async () => {
+    g.__REVAULT_E2E_PICK__ = ["/tmp/a.jpg"];
+    expect(await open({ multiple: true })).toBe("from-dialog");
+  });
+
+  it("returns a preset pick once in e2e builds, then falls back to the dialog", async () => {
+    vi.stubEnv("VITE_E2E", "1");
+    g.__REVAULT_E2E_PICK__ = ["/tmp/a.jpg"];
+    expect(await open({ multiple: true })).toEqual(["/tmp/a.jpg"]);
+    expect(await open({ multiple: true })).toBe("from-dialog");
+    expect(dialogOpen).toHaveBeenCalledTimes(1);
   });
 });
