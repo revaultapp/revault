@@ -179,12 +179,12 @@ describe("video store", () => {
       "export_gif",
       expect.objectContaining({
         inputPath: "/test/video.mp4",
-        outputPath: "/test/video_gif.gif",
+        outputDir: null,
       }),
     );
   });
 
-  it("exportGif composes the output path from the Settings default folder", async () => {
+  it("exportGif sends the Settings default folder as the output dir", async () => {
     mockInvoke.mockResolvedValueOnce({
       output_path: "/dest/video_gif.gif",
       size_bytes: 1_000_000,
@@ -207,11 +207,11 @@ describe("video store", () => {
       speed: 0,
     });
 
-    // videoOutputDir is null, so the resolved Settings default must drive
-    // the client-built GIF path — not the input's parent directory.
+    // videoOutputDir is null, so the resolved Settings default must reach
+    // core (which names the GIF), not the input's parent directory.
     expect(mockInvoke).toHaveBeenCalledWith(
       "export_gif",
-      expect.objectContaining({ outputPath: "/dest/video_gif.gif" }),
+      expect.objectContaining({ outputDir: "/dest" }),
     );
   });
 
