@@ -11,7 +11,8 @@ use crate::image::codec::{
     decode_input_rgb, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
 };
 use crate::image::io::{
-    checked_size, ext_lowercase, open_image, read_file_mmap_or_default, write_preserving_timestamps,
+    check_decode_budget, checked_size, ext_lowercase, open_image, read_file_mmap_or_default,
+    write_preserving_timestamps,
 };
 
 #[derive(Serialize)]
@@ -398,8 +399,11 @@ pub(crate) fn compress_png(
 
     let (compressed, width, height) = if matches!(ext_lowercase(input_path).as_deref(), Some("png"))
     {
-        let img = open_image(input_path)?;
-        let (w, h) = (img.width(), img.height());
+        // Header only: oxipng decodes on its own, a full decode here doubled the peak.
+        let (w, h) = image::ImageReader::open(input_path)?
+            .with_guessed_format()?
+            .into_dimensions()?;
+        check_decode_budget(w, h)?;
         let mut opts = oxipng::Options {
             deflater: oxipng::Deflater::Zopfli(oxipng::ZopfliOptions {
                 iteration_count: std::num::NonZeroU64::new(20).unwrap(),
