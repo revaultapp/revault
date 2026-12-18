@@ -3,7 +3,7 @@
   <picture>
     <source srcset=".github/assets/banner.png" media="(prefers-color-scheme: dark)" />
     <source srcset=".github/assets/banner.png" media="(prefers-color-scheme: light)" />
-    <img src=".github/assets/banner.png" alt="ReVault: optimize your photos and videos, 100% offline" width="820" />
+    <img src=".github/assets/banner.png" alt="ReVault: optimize your photos and videos, never uploaded" width="820" />
   </picture>
 
   [![CI](https://img.shields.io/github/actions/workflow/status/revaultapp/revault/ci.yml?branch=main&label=CI&style=flat&colorA=000000&colorB=000000)](https://github.com/revaultapp/revault/actions/workflows/ci.yml)
