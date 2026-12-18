@@ -18,7 +18,11 @@ fn init_rayon_pool() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     init_rayon_pool();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // WebDriver server for `pnpm e2e` (localhost only); compiled in only with `--features e2e`.
+    #[cfg(feature = "e2e")]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
