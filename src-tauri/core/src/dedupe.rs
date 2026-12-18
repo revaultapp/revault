@@ -88,12 +88,14 @@ fn compute_sha256(path: &str, cancel: &AtomicBool) -> Result<[u8; 32], Box<dyn s
 }
 
 fn compute_perceptual_hash(path: &str) -> Result<ImageHash, Box<dyn std::error::Error>> {
-    let img = crate::image::io::open_image(path)?;
-    let hasher = HasherConfig::new()
-        .hash_size(HASH_SIZE, HASH_SIZE)
-        .hash_alg(HashAlg::DoubleGradient)
-        .to_hasher();
-    Ok(hasher.hash_image(&img))
+    crate::image::budget::with_decode_budget(|| {
+        let img = crate::image::io::open_image(path)?;
+        let hasher = HasherConfig::new()
+            .hash_size(HASH_SIZE, HASH_SIZE)
+            .hash_alg(HashAlg::DoubleGradient)
+            .to_hasher();
+        Ok(hasher.hash_image(&img))
+    })
 }
 
 fn collect_images_recursive(

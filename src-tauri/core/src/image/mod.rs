@@ -1,3 +1,4 @@
+pub(crate) mod budget;
 pub mod codec;
 pub mod compress;
 pub mod heic;

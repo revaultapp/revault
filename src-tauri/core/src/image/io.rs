@@ -22,13 +22,17 @@ pub const MAX_IMAGE_DIMENSION: u32 = 8192;
 /// before any pixel buffer is allocated.
 pub const MAX_DECODE_PIXELS: u64 = 120_000_000;
 
+/// Also counts the image against the global in-flight budget (may block)
+/// when called inside `budget::with_decode_budget`.
 pub fn check_decode_budget(width: u32, height: u32) -> Result<(), String> {
-    if width as u64 * height as u64 > MAX_DECODE_PIXELS {
+    let pixels = width as u64 * height as u64;
+    if pixels > MAX_DECODE_PIXELS {
         return Err(format!(
             "image {width}x{height} exceeds the {} MP decode limit",
             MAX_DECODE_PIXELS / 1_000_000
         ));
     }
+    crate::image::budget::reserve(pixels);
     Ok(())
 }
 
@@ -179,12 +183,15 @@ pub fn decode_rgb(path: &str) -> Result<(usize, usize, Vec<u8>), Box<dyn std::er
 pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn std::error::Error>> {
     crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
-    let img = open_image(path)?;
-    let thumb = img.thumbnail(max_size, max_size).to_rgb8();
-    let (w, h) = (thumb.width() as usize, thumb.height() as usize);
-    let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
-    Ok(format!("data:image/jpeg;base64,{b64}"))
+    // Thumbnail IPC calls arrive concurrently; hold the decode until encoded.
+    crate::image::budget::with_decode_budget(|| {
+        let img = open_image(path)?;
+        let thumb = img.thumbnail(max_size, max_size).to_rgb8();
+        let (w, h) = (thumb.width() as usize, thumb.height() as usize);
+        let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
+        Ok(format!("data:image/jpeg;base64,{b64}"))
+    })
 }
 
 pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Error>> {
@@ -192,7 +199,7 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
     if ext == "heic" || ext == "heif" {
-        let img = open_image(path)?;
+        let img = crate::image::budget::with_decode_budget(|| open_image(path))?;
         return Ok((img.width(), img.height()));
     }
     let mut decoder = ImageReader::open(path)?

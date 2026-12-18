@@ -165,6 +165,24 @@ most browsers, viewers and upload forms cannot open it yet. Outputs stay
 JPEG, PNG, WebP and AVIF, and there is no JXL encoder dependency. Revisit
 when Chrome displays JPEG XL by default.
 
+### Global decode budget, image batches off the rayon pool
+
+One image may decode up to 120 MP (`MAX_DECODE_PIXELS`, ~1 GB peak), and
+batches ran one image per core, so a batch of large photos could exhaust a
+low-RAM machine.
+
+- `image/budget.rs` caps the pixels decoded at once across compress,
+  convert, resize, thumbnails and dedupe at 240 MP (two full-size photos, or
+  ~20 12 MP phone photos, so ordinary batches keep full parallelism).
+  `check_decode_budget` reserves right after the header is read and the item
+  holds it until its encode finishes. A single image above the cap runs
+  alone instead of failing.
+- Compress/convert and resize batches run on scoped OS threads (`par_map`),
+  not rayon `par_iter`: a rayon worker blocked on the budget can sit on top
+  of a stolen job that a budget holder's oxipng or ravif work is waiting
+  for, which deadlocks. Waiting is therefore limited to non-rayon threads
+  that hold nothing; rayon workers and holders never wait.
+
 ### ffmpeg and gifski are downloaded on demand, with pinned SHA-256
 
 ffmpeg (GPL static builds, for libx264/libx265) and gifski (AGPL-3.0) are

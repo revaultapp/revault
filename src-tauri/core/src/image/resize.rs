@@ -1,7 +1,6 @@
 use fast_image_resize::images::Image;
 use fast_image_resize::{ResizeAlg, ResizeOptions, Resizer};
 use image::DynamicImage;
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -9,6 +8,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
+use crate::image::budget::par_map;
 use crate::image::codec::{encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes};
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
@@ -218,20 +218,16 @@ pub fn resize_batch(
     };
 
     let outputs = build_output_paths(paths, canonical_output_dir.as_deref(), suffix);
-    paths
-        .par_iter()
-        .zip(outputs.into_par_iter())
-        .map(|(path, output)| {
-            let output = match output {
-                Ok(output) => output,
-                Err(e) => return ResizeResult::err(path, e),
-            };
-            match resize_image(path, &output, width, height, &mode, preset, strip_gps) {
-                Ok(r) => r,
-                Err(e) => ResizeResult::err(path, e.to_string()),
-            }
-        })
-        .collect()
+    par_map(paths.iter().zip(outputs).collect(), |(path, output)| {
+        let output = match output {
+            Ok(output) => output,
+            Err(e) => return ResizeResult::err(path, e),
+        };
+        match resize_image(path, &output, width, height, &mode, preset, strip_gps) {
+            Ok(r) => r,
+            Err(e) => ResizeResult::err(path, e.to_string()),
+        }
+    })
 }
 
 fn build_output_paths(

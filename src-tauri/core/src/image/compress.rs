@@ -1,12 +1,12 @@
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::ImageEncoder;
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use crate::image::budget::{par_map, with_decode_budget};
 use crate::image::codec::{
     decode_input_rgb, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
 };
@@ -564,17 +564,13 @@ pub fn compress_batch(
     // Adaptive parallelism: use parallel only when batch is large enough to justify thread overhead.
     // Threshold of 8 was chosen based on typical thread pool steal cost vs parallel work.
     // Single-core machines or tiny batches always use sequential.
+    let work: Vec<_> = paths.iter().zip(outputs).collect();
+    let run = |(path, output): (&String, _)| compress_single(path, output, preset, strip_gps);
     if num_paths >= 8 && num_cores > 1 {
-        paths
-            .par_iter()
-            .zip(outputs.into_par_iter())
-            .map(|(path, output)| compress_single(path, output, preset, strip_gps))
-            .collect()
+        par_map(work, run)
     } else {
-        paths
-            .iter()
-            .zip(outputs)
-            .map(|(path, output)| compress_single(path, output, preset, strip_gps))
+        work.into_iter()
+            .map(|item| with_decode_budget(|| run(item)))
             .collect()
     }
 }
