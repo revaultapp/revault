@@ -214,4 +214,45 @@ mod tests {
             ["Dropbox", "Google Drive", "OneDrive", "iCloud Drive"]
         );
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_names_accounts_and_drops_aliases_of_one_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let storage = home.path().join("Library/CloudStorage");
+        for name in [
+            "GoogleDrive-a@b.com",
+            "GoogleDrive-c@d.com",
+            "Dropbox",
+            "Box-Box",
+        ] {
+            fs::create_dir_all(storage.join(name)).unwrap();
+        }
+        fs::write(storage.join(".DS_Store"), b"").unwrap();
+        // Legacy ~/Dropbox symlinked to the File Provider root, and info.json
+        // naming that same root: one button, not three.
+        std::os::unix::fs::symlink(storage.join("Dropbox"), home.path().join("Dropbox")).unwrap();
+        fs::create_dir(home.path().join(".dropbox")).unwrap();
+        let root = storage.join("Dropbox").canonicalize().unwrap();
+        fs::write(
+            home.path().join(".dropbox/info.json"),
+            serde_json::json!({ "personal": { "path": root } }).to_string(),
+        )
+        .unwrap();
+        let mut found: Vec<(String, String)> = label(candidates(home.path()))
+            .into_iter()
+            .map(|f| (f.label, f.path))
+            .collect();
+        found.sort();
+        let at = |name: &str| storage.join(name).to_string_lossy().into_owned();
+        assert_eq!(
+            found,
+            [
+                ("Box".into(), at("Box-Box")),
+                ("Dropbox".into(), at("Dropbox")),
+                ("Google Drive (a@b.com)".into(), at("GoogleDrive-a@b.com")),
+                ("Google Drive (c@d.com)".into(), at("GoogleDrive-c@d.com")),
+            ]
+        );
+    }
 }

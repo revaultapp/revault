@@ -39,6 +39,8 @@
 
   const PRIVACY_SUPPORTED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif"] as const;
   const PRIVACY_SUPPORTED_RE = /\.(jpe?g|png|webp|heic|heif)$/i;
+  // Above this many images, a synced-folder click asks before filling the list.
+  const CLOUD_CONFIRM_ABOVE = 500;
 
   async function handleBrowseOutputDir() {
     const dir = await browseOutputDir();
@@ -85,6 +87,14 @@
   let allStripped = $derived(
     $summary.stripped > 0 &&
       $summary.stripped === $files.filter((f) => f.hasMetadata !== undefined).length,
+  );
+
+  // Cleaned copies saved next to originals in a synced folder get uploaded.
+  let syncedRoot = $state<string | null>(null);
+  let savesIntoSyncedFolder = $derived(
+    syncedRoot !== null &&
+      !$resolvedOutputDir &&
+      $files.some((f) => f.path.startsWith(syncedRoot!)),
   );
 
   let showToast = $state(false);
@@ -189,7 +199,12 @@
         "scan_folder",
         { path, recursive: true },
       );
-      const added = handleAddFiles(result.images.map((i) => i.path));
+      const paths = result.images.map((i) => i.path).filter((p) => PRIVACY_SUPPORTED_RE.test(p));
+      const count = paths.length;
+      if (count > CLOUD_CONFIRM_ABOVE && !window.confirm(t("cloud.manyImagesConfirm", { count })))
+        return;
+      syncedRoot = path;
+      const added = handleAddFiles(paths);
       const notes = [
         added === 0 ? t("dashboard.scanCompleteEmpty") : "",
         result.not_downloaded > 0 ? notDownloadedLabel(result.not_downloaded) : "",
@@ -456,6 +471,9 @@
       <FolderOpen size={14} />
       {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
     </button>
+    {#if savesIntoSyncedFolder}
+      <span class="ifd1-hint">{t("cloud.syncedOutputHint")}</span>
+    {/if}
   </div>
 </ToolShell>
 
