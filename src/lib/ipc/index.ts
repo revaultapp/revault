@@ -1,6 +1,7 @@
 // The app's single Tauri boundary: nothing outside src/lib/ipc/ may import
 // @tauri-apps/* (enforced by boundary.test.ts).
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 export { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -27,6 +28,19 @@ export function errorMessage(e: unknown): string {
 export async function browseOutputDir(): Promise<string | null> {
   const dir = await open({ directory: true, multiple: false });
   return typeof dir === "string" ? dir : null;
+}
+
+export interface CloudFolder {
+  label: string;
+  path: string;
+}
+
+let cloudFoldersOnce: Promise<CloudFolder[]> | undefined;
+
+/** Synced cloud folders found on disk (Rust `cloud::detect_cloud_folders`), detected once per session. */
+export function cloudFolders(): Promise<CloudFolder[]> {
+  cloudFoldersOnce ??= invoke<CloudFolder[]>("detect_cloud_folders").catch(() => []);
+  return cloudFoldersOnce;
 }
 
 /**

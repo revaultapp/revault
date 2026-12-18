@@ -13,6 +13,7 @@ export interface ScanResult {
   images: ImageInfo[];
   total_size: number;
   skipped: number;
+  not_downloaded: number;
 }
 
 export interface ExtensionGroup {
@@ -44,8 +45,9 @@ function createStorageStore() {
   return {
     subscribe,
 
-    async scanFolder(): Promise<void> {
-      const dir = await open({ directory: true, multiple: false });
+    /** Scans `path`, or asks for a folder when none is given. */
+    async scanFolder(path?: string): Promise<void> {
+      const dir = path ?? (await open({ directory: true, multiple: false }));
       if (!dir || typeof dir !== "string") return;
 
       const thisScanId = ++currentScanId;

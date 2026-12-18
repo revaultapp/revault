@@ -19,6 +19,7 @@ export interface FindDuplicatesResult {
   groups: DuplicateGroup[];
   total_scanned: number;
   errors: string[];
+  not_downloaded: number;
 }
 
 export interface ScanProgress {
@@ -41,6 +42,8 @@ export const scanError = writable<string | null>(null);
 export const scanProgress = writable<ScanProgress | null>(null);
 // True only after a scan finished successfully: lets the UI tell "no duplicates" from "not scanned / cancelled".
 export const scanComplete = writable(false);
+// Online-only cloud files the last scan left alone rather than download.
+export const notDownloaded = writable(0);
 
 let scanRequestId = 0;
 
@@ -57,6 +60,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
   scanError.set(null);
   scanProgress.set(null);
   scanComplete.set(false);
+  notDownloaded.set(0);
 
   try {
     // Progress events from Rust — scoped to this call via the request id.
@@ -78,6 +82,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     const total = result.groups.reduce((acc, g) => acc + g.files.length - 1, 0);
     duplicateGroups.set(result.groups);
     totalFound.set(total);
+    notDownloaded.set(result.not_downloaded);
     scanComplete.set(true);
   } catch (err) {
     if (requestId !== scanRequestId) return;
@@ -112,6 +117,7 @@ export function clearResults() {
   scanError.set(null);
   scanProgress.set(null);
   scanComplete.set(false);
+  notDownloaded.set(0);
 }
 
 /** Bytes reclaimable in a group: every file but the largest (the kept original), minus files already deleted. */

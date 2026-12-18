@@ -14,7 +14,8 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
   core/                    crate revault-core: all business logic, no Tauri dependency
     src/image/             compress, codecs, resize, decode (HEIC, JXL), thumbnails
     src/video/             compress, trim, audio extract
-    src/pdf/               optimize, merge/split, images to PDF, protect/unlock, render (pdfium)
+    src/pdf/               optimize, merge/split, images to PDF, organize, sign, protect/unlock,
+                           render (pdfium)
     src/tools/             on-demand ffmpeg and gifski downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
   src/commands/            thin Tauri IPC adapters, one file per feature
@@ -153,8 +154,8 @@ issue #262).
   `thread_safe`.
 - All pdfium calls go through one render thread (an actor in
   `core/src/pdf/render.rs`); the `Pdfium` instance never leaves it, callers
-  talk to it over a channel. Rendering is serialized, which is fine for one
-  user-driven job at a time.
+  send it work over a channel through `on_render_thread`. Rendering is
+  serialized, which is fine for one user-driven job at a time.
 - `pdfium-render` is capped `>=0.9.3, <0.9.7`: 0.9.7 segfaults in the
   real-render test against the pinned pdfium binary. Raising the cap
   requires the ignored real-render test to pass (run in CI on Ubuntu).
