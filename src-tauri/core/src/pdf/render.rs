@@ -333,11 +333,13 @@ pub(crate) type OcrPage = Option<image::RgbImage>;
 /// order, through `pages`; the receiver drives the pace (a bounded channel
 /// keeps one page in flight). Pages whose text pdfium can already extract are
 /// sent as `None` (skip-text, like ocrmypdf's default). Stops quietly when
-/// the receiver hangs up.
+/// the receiver hangs up. Fails if pdfium does not see `expected_pages`
+/// pages (the caller's lopdf view), so no text layer lands on the wrong page.
 pub(crate) fn render_for_ocr(
     lib_dir: &Path,
     input: &str,
     dpi: u32,
+    expected_pages: usize,
     pages: mpsc::SyncSender<OcrPage>,
 ) -> Result<(), crate::Error> {
     let input = input.to_string();
@@ -346,6 +348,11 @@ pub(crate) fn render_for_ocr(
             .load_pdf_from_file(&input, None)
             .map_err(map_pdfium_load_err)?;
         resolve_page_range(PageSelection::All, doc.pages().len() as u32)?;
+        if doc.pages().len() as usize != expected_pages {
+            return Err(
+                "This PDF's page structure is damaged, so it can't be made searchable".into(),
+            );
+        }
         for (i, page) in doc.pages().iter().enumerate() {
             let has_text = page
                 .text()

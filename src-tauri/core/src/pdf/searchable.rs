@@ -61,7 +61,7 @@ pub fn make_searchable(
     let total = page_ids.len() as u32;
     let mut layers: Vec<(ObjectId, (u32, u32), Vec<Line>)> = Vec::new();
     let rendered = std::thread::scope(|s| {
-        let renderer = s.spawn(|| render_for_ocr(lib_dir, input, OCR_DPI, tx));
+        let renderer = s.spawn(|| render_for_ocr(lib_dir, input, OCR_DPI, page_ids.len(), tx));
         let ocr = (|| {
             for (i, page) in rx.iter().enumerate() {
                 if cancelled.load(Ordering::SeqCst) {

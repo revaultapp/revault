@@ -35,8 +35,10 @@
   let savedPath = $state<string | null>(null);
   let saveError = $state<string | null>(null);
 
+  // Only the first visit checks: re-checking mid-download would offer the
+  // download again while it is still running.
   onMount(() => {
-    if ($ocrModelStatus !== "ready") checkOcrModels();
+    if ($ocrModelStatus === "checking") checkOcrModels();
   });
 
   function handleAdd(paths: string[]) {
@@ -52,8 +54,12 @@
   }
 
   async function copy(text: string) {
-    await navigator.clipboard.writeText(text);
-    copied = true;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch (e) {
+      saveError = errorMessage(e);
+    }
   }
 
   async function save(text: string) {

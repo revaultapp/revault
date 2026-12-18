@@ -51,6 +51,8 @@ const REC_WIDTH_STEP: usize = 160;
 /// The widest input the model's own TensorRT profile declares; a longer line
 /// is squeezed to fit.
 const REC_MAX_WIDTH: usize = 3200;
+/// Optimized plans kept per model (recognition needs at most 19 widths).
+const MAX_PLANS: usize = 24;
 /// Lines decoded with a lower mean confidence are noise (texture, stamps).
 const MIN_LINE_SCORE: f32 = 0.5;
 
@@ -175,6 +177,11 @@ impl Model {
                         .and_then(|m| m.into_optimized())
                         .and_then(|m| m.into_runnable())
                         .map_err(fail)?;
+                    // A PDF built from photos can have a new page size on
+                    // every page; each plan holds its own packed weights.
+                    if plans.len() >= MAX_PLANS {
+                        plans.clear();
+                    }
                     plans.insert((h, w), plan.clone());
                     plan
                 }
