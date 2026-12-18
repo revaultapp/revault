@@ -49,7 +49,7 @@ mozjpeg = { version = "0.10" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 mozjpeg = { version = "0.10", default-features = false }
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
