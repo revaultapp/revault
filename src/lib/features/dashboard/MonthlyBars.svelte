@@ -413,7 +413,7 @@
     position: absolute;
     left: 0;
     transform: translateY(-50%);
-    font-size: 9px;
+    font-size: 11px;
     color: var(--chart-tick);
     font-variant-numeric: tabular-nums;
     pointer-events: none;

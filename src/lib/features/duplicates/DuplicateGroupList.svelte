@@ -233,7 +233,7 @@
   }
 
   .dup-file.original {
-    background: rgba(16, 216, 122, 0.04);
+    background: color-mix(in oklch, var(--accent) 4%, transparent);
   }
 
   .dup-file.deleted {
@@ -329,7 +329,7 @@
     background: none;
     border: none;
     cursor: pointer;
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
 
   .delete-btn:hover {

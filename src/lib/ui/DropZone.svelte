@@ -171,8 +171,8 @@
     border-radius: 16px;
     color: var(--text-muted);
     transition:
-      transform 150ms var(--ease-out),
-      box-shadow 200ms var(--ease-out),
+      transform var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out),
       color var(--duration-normal) var(--ease-out);
   }
 
@@ -211,7 +211,7 @@
     transform: scale(1.02);
     box-shadow:
       0 0 0 4px var(--accent-glow),
-      0 8px 32px rgba(16, 216, 122, 0.12);
+      0 8px 32px color-mix(in oklch, var(--accent) 12%, transparent);
     color: var(--accent);
   }
 
@@ -219,7 +219,7 @@
   .empty:hover .drop-zone :global(.upload-icon),
   .empty.dragging .drop-zone :global(.upload-icon) {
     transform: translateY(-3px) scale(1.1);
-    transition: transform 200ms var(--ease-out);
+    transition: transform var(--duration-normal) var(--ease-out);
     color: var(--accent);
   }
 

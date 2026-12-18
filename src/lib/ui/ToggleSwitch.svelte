@@ -21,7 +21,7 @@
     border-radius: 12px;
     background: var(--toggle-off);
     position: relative;
-    transition: background 0.2s;
+    transition: background var(--duration-normal) var(--ease-out);
     flex-shrink: 0;
   }
 
@@ -38,7 +38,7 @@
     border-radius: 10px;
     background: var(--knob-fill);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    transition: transform 0.2s;
+    transition: transform var(--duration-normal) var(--ease-out);
   }
 
   .toggle.on .knob {

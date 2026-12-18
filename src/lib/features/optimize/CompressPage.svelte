@@ -469,7 +469,7 @@
   .compare-btn {
     margin-right: 6px;
     color: var(--text-muted);
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
   .compare-btn:hover {
     color: var(--accent);

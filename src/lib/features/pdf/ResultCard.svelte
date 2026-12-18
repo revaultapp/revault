@@ -46,7 +46,7 @@
     border: 1px solid var(--border);
     background: none;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: background var(--duration-normal) var(--ease-out);
   }
 
   .btn-ghost:hover {
@@ -105,8 +105,8 @@
     font-weight: 600;
     cursor: pointer;
     transition:
-      opacity 0.15s,
-      transform 0.1s;
+      opacity var(--duration-normal) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .btn-primary-sm:hover {

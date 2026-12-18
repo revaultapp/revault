@@ -461,7 +461,7 @@
     border-radius: 4px;
     color: var(--text-muted);
     flex-shrink: 0;
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
 
   .banner-dismiss:hover {
@@ -482,7 +482,7 @@
   .compare-btn {
     margin-right: 6px;
     color: var(--text-muted);
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
   .compare-btn:hover {
     color: var(--accent);
@@ -524,8 +524,8 @@
     background: var(--accent-subtle);
     width: fit-content;
     transition:
-      background 0.15s,
-      border-color 0.15s;
+      background var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out);
   }
 
   .social-export-btn:hover {

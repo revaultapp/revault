@@ -76,8 +76,8 @@
     color: var(--text-muted);
     cursor: pointer;
     transition:
-      background 120ms,
-      color 120ms;
+      background var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
   }
 
   .ctrl:hover {

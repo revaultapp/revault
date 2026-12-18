@@ -118,21 +118,21 @@
   }
 
   .circle-wrap svg {
-    filter: drop-shadow(0 0 10px rgba(16, 216, 122, 0.25));
+    filter: drop-shadow(0 0 10px color-mix(in oklch, var(--accent) 25%, transparent));
     animation: glow-pulse 2.5s ease-in-out infinite;
   }
 
   .arc {
-    filter: drop-shadow(0 0 4px rgba(16, 216, 122, 0.5));
+    filter: drop-shadow(0 0 4px color-mix(in oklch, var(--accent) 50%, transparent));
   }
 
   @keyframes glow-pulse {
     0%,
     100% {
-      filter: drop-shadow(0 0 8px rgba(16, 216, 122, 0.2));
+      filter: drop-shadow(0 0 8px color-mix(in oklch, var(--accent) 20%, transparent));
     }
     50% {
-      filter: drop-shadow(0 0 16px rgba(16, 216, 122, 0.45));
+      filter: drop-shadow(0 0 16px color-mix(in oklch, var(--accent) 45%, transparent));
     }
   }
 
@@ -143,19 +143,19 @@
   @keyframes completion-burst {
     0% {
       transform: scale(1);
-      filter: drop-shadow(0 0 8px rgba(16, 216, 122, 0.2));
+      filter: drop-shadow(0 0 8px color-mix(in oklch, var(--accent) 20%, transparent));
     }
     40% {
       transform: scale(1.06);
-      filter: drop-shadow(0 0 20px rgba(16, 216, 122, 0.6));
+      filter: drop-shadow(0 0 20px color-mix(in oklch, var(--accent) 60%, transparent));
     }
     70% {
       transform: scale(1.03);
-      filter: drop-shadow(0 0 14px rgba(16, 216, 122, 0.4));
+      filter: drop-shadow(0 0 14px color-mix(in oklch, var(--accent) 40%, transparent));
     }
     100% {
       transform: scale(1);
-      filter: drop-shadow(0 0 10px rgba(16, 216, 122, 0.25));
+      filter: drop-shadow(0 0 10px color-mix(in oklch, var(--accent) 25%, transparent));
     }
   }
 

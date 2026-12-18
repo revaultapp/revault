@@ -127,7 +127,7 @@
     background: none;
     border: none;
     cursor: pointer;
-    transition: color 0.15s;
+    transition: color var(--duration-normal) var(--ease-out);
   }
 
   .merge-actions .btn-icon:hover:not(:disabled) {

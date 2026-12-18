@@ -226,8 +226,8 @@
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition:
-      background 0.15s,
-      color 0.15s;
+      background var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out);
   }
 
   .pill:hover {
