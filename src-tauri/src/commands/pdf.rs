@@ -210,3 +210,41 @@ pub async fn organize_pdf(
     .map_err(|e| e.to_string())?
     .map_err(Error::from)
 }
+
+#[tauri::command]
+pub async fn pdf_page_preview(
+    app: tauri::AppHandle,
+    input: String,
+    page: u32,
+) -> Result<pdf::render::PagePreview, Error> {
+    let lib_dir = pdfium_lib_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || pdf::render::page_preview(&lib_dir, &input, page))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn sign_pdf(
+    input: String,
+    signature: pdf::sign::SignatureImage,
+    placement: pdf::sign::Placement,
+    output_dir: Option<String>,
+) -> Result<String, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::sign::sign_pdf(&input, &signature, placement, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
+pub async fn signature_preview(path: String, remove_white: bool) -> Result<String, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::sign::imported_preview(&path, remove_white).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}

@@ -3,3 +3,4 @@ pub mod merge_split;
 pub mod optimize;
 pub mod organize;
 pub mod render;
+pub mod sign;

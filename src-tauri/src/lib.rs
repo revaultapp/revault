@@ -70,6 +70,9 @@ pub fn run() {
             commands::pdf::pdf_page_thumbnails,
             commands::pdf::organize_pdf,
             commands::pdf::reveal_pdf_output,
+            commands::pdf::pdf_page_preview,
+            commands::pdf::sign_pdf,
+            commands::pdf::signature_preview,
             commands::video::reveal_video_output,
         ])
         .run(tauri::generate_context!())

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Organize PDF pages**: New PDF mode that shows a thumbnail of every page and lets you rotate pages left or right, move them earlier or later, and delete them, then saves a new `_organized` PDF (the original is never overwritten). Rotation adds to the rotation a page already has, including one inherited from the document; deleted pages leave no content behind in the new file, and the last page cannot be deleted. Every control is a labelled button, so the whole tool works from the keyboard
+- **Sign PDF**: Place a visual signature on any page: draw it on a pad (mouse, trackpad, touch or pen) or import a PNG/JPEG, with an optional white-background removal for scans. Click or drag on the page preview to place it, move it with the arrow keys, and set its size with a slider; rotated and cropped pages are handled. The original page content is kept untouched and the result is saved as a new `_signed` PDF. It is an image of a signature, not a certified digital signature, and the signature image is never saved or uploaded
 
 ## [0.1.0] - 2026-12-18
 

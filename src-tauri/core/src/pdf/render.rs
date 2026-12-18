@@ -367,6 +367,60 @@ pub fn page_thumbnails(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate
     })
 }
 
+/// Longest side of an in-app page preview, in pixels.
+const PREVIEW_MAX_PX: i32 = 1200;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagePreview {
+    /// JPEG data URL of the page as displayed: /Rotate and CropBox applied.
+    pub image: String,
+    pub page_count: u32,
+}
+
+/// Renders one page (1-based) in memory for on-screen placement; nothing is
+/// written to disk.
+pub fn page_preview(lib_dir: &Path, input: &str, page: u32) -> Result<PagePreview, crate::Error> {
+    crate::paths::validate_input_path(input, false)?;
+    checked_size(input).map_err(|e| e.to_string())?;
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        let page_count = doc.pages().len() as u32;
+        if page < 1 || page > page_count {
+            return Err(
+                format!("page {page} out of bounds (document has {page_count} pages)").into(),
+            );
+        }
+        let config = PdfRenderConfig::new()
+            .set_target_width(PREVIEW_MAX_PX)
+            .set_maximum_width(PREVIEW_MAX_PX)
+            .set_maximum_height(PREVIEW_MAX_PX);
+        let render_err = |e: PdfiumError| format!("Failed to render page {page}: {e:?}");
+        let pdf_page = doc.pages().get((page - 1) as i32).map_err(render_err)?;
+        let rgb = pdf_page
+            .render_with_config(&config)
+            .and_then(|b| b.as_image())
+            .map_err(render_err)?
+            .to_rgb8();
+        let jpeg = crate::image::codec::encode_jpeg_bytes(
+            rgb.width() as usize,
+            rgb.height() as usize,
+            rgb.as_raw(),
+            80.0,
+        )
+        .map_err(|e| e.to_string())?;
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(jpeg);
+        Ok(PagePreview {
+            image: format!("data:image/jpeg;base64,{b64}"),
+            page_count,
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
