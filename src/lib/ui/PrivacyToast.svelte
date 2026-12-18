@@ -41,10 +41,10 @@
     padding: 8px 16px;
     border-radius: 20px;
     background: var(--bg-card);
-    border: 1px solid rgba(16, 216, 122, 0.25);
+    border: 1px solid color-mix(in oklch, var(--accent) 25%, transparent);
     box-shadow:
       0 4px 20px rgba(0, 0, 0, 0.2),
-      0 0 0 1px rgba(16, 216, 122, 0.1);
+      0 0 0 1px color-mix(in oklch, var(--accent) 10%, transparent);
     color: var(--accent-text);
     font-size: 13px;
     font-weight: 600;

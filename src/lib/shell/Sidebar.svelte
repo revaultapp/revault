@@ -276,8 +276,12 @@
     height: 40px;
     padding: 0 12px;
     border-radius: 10px;
-    background: linear-gradient(90deg, rgba(16, 216, 122, 0.12), rgba(14, 207, 116, 0.06));
-    border: 1px solid rgba(16, 216, 122, 0.16);
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklch, var(--accent) 12%, transparent),
+      color-mix(in oklch, var(--accent) 6%, transparent)
+    );
+    border: 1px solid color-mix(in oklch, var(--accent) 16%, transparent);
     color: var(--accent);
     font-size: 13px;
     font-weight: 600;
@@ -301,13 +305,13 @@
   @keyframes savings-pulse {
     0% {
       box-shadow:
-        0 0 0 3px rgba(16, 216, 122, 0.35),
-        0 0 20px rgba(16, 216, 122, 0.2);
+        0 0 0 3px color-mix(in oklch, var(--accent) 35%, transparent),
+        0 0 20px color-mix(in oklch, var(--accent) 20%, transparent);
     }
     100% {
       box-shadow:
-        0 0 0 0px rgba(16, 216, 122, 0),
-        0 0 0px rgba(16, 216, 122, 0);
+        0 0 0 0px transparent,
+        0 0 0px transparent;
     }
   }
 

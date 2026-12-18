@@ -211,7 +211,7 @@
     transform: scale(1.02);
     box-shadow:
       0 0 0 4px var(--accent-glow),
-      0 8px 32px rgba(16, 216, 122, 0.12);
+      0 8px 32px color-mix(in oklch, var(--accent) 12%, transparent);
     color: var(--accent);
   }
 

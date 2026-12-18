@@ -233,7 +233,7 @@
   }
 
   .dup-file.original {
-    background: rgba(16, 216, 122, 0.04);
+    background: color-mix(in oklch, var(--accent) 4%, transparent);
   }
 
   .dup-file.deleted {
