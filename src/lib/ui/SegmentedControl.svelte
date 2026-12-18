@@ -148,7 +148,7 @@
     box-shadow:
       0 1px 3px rgba(0, 0, 0, 0.08),
       0 1px 2px rgba(0, 0, 0, 0.06);
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform var(--duration-slow) var(--ease-in-out);
     will-change: transform;
     opacity: 0;
     pointer-events: none;
@@ -174,7 +174,7 @@
     border: none;
     cursor: pointer;
     white-space: nowrap;
-    transition: color 0.2s ease;
+    transition: color var(--duration-normal) var(--ease-out);
     user-select: none;
     -webkit-user-select: none;
   }

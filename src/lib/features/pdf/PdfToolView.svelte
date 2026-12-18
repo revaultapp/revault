@@ -93,7 +93,7 @@
     border: 1px solid var(--border);
     background: none;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: background var(--duration-normal) var(--ease-out);
   }
 
   .btn-ghost:hover {

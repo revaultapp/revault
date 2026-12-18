@@ -287,7 +287,7 @@
     font-weight: 600;
     letter-spacing: -0.01em;
     margin: 4px 0;
-    transition: box-shadow 300ms var(--ease-out);
+    transition: box-shadow var(--duration-slow) var(--ease-out);
     /* Not a nav-item, so there's no hover/active toggle to drive this —
        the vault dial stays permanently tinted, matching the badge's
        always-on accent state. */
