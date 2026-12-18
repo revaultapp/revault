@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::image::io::IMAGE_EXTENSIONS;
+use crate::scanner::{is_image, is_online_only};
 
 const HASH_SIZE: u32 = 16;
 const PERCEPTUAL_THRESHOLD_SIMILAR: u32 = 24;
@@ -40,6 +40,8 @@ pub struct FindDuplicatesResult {
     pub groups: Vec<DuplicateGroup>,
     pub total_scanned: usize,
     pub errors: Vec<String>,
+    /// Online-only images and folders skipped (see `scanner::is_online_only`).
+    pub not_downloaded: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -49,13 +51,6 @@ struct FileData {
     modified: u64,
     sha256: [u8; 32],
     perceptual_hash: Option<ImageHash>,
-}
-
-fn is_image(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| IMAGE_EXTENSIONS.contains(&e.to_lowercase().as_str()))
-        .unwrap_or(false)
 }
 
 fn check_cancelled(cancel: &AtomicBool) -> Result<(), Box<dyn std::error::Error>> {
@@ -104,6 +99,7 @@ fn collect_images_recursive(
     images: &mut Vec<String>,
     errors: &mut Vec<String>,
     seen: &mut HashSet<std::path::PathBuf>,
+    not_downloaded: &mut u32,
     cancel: &AtomicBool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     check_cancelled(cancel)?;
@@ -115,19 +111,29 @@ fn collect_images_recursive(
                 for entry in entries.flatten() {
                     check_cancelled(cancel)?;
                     let entry_path = entry.path();
-                    let ft = match entry.file_type() {
-                        Ok(ft) => ft,
+                    let meta = match entry.metadata() {
+                        Ok(meta) => meta,
                         Err(e) => {
                             errors.push(format!("{}: {}", entry_path.display(), e));
                             continue;
                         }
                     };
-                    if ft.is_file() {
-                        if is_image(&entry_path) {
-                            collect_image(&entry_path, images, errors, seen);
-                        }
-                    } else if ft.is_dir() && recursive {
-                        collect_images_recursive(&entry_path, true, images, errors, seen, cancel)?;
+                    let wanted_file = meta.is_file() && is_image(&entry_path);
+                    let wanted_dir = meta.is_dir() && recursive;
+                    if (wanted_file || wanted_dir) && is_online_only(&meta) {
+                        *not_downloaded += 1;
+                    } else if wanted_file {
+                        collect_image(&entry_path, images, errors, seen);
+                    } else if wanted_dir {
+                        collect_images_recursive(
+                            &entry_path,
+                            true,
+                            images,
+                            errors,
+                            seen,
+                            not_downloaded,
+                            cancel,
+                        )?;
                     }
                 }
             }
@@ -158,12 +164,13 @@ fn collect_image(
 #[cfg(test)]
 fn collect_images(paths: &[String], recursive: bool) -> (Vec<String>, Vec<String>) {
     let cancel = AtomicBool::new(false);
-    collect_images_with_cancel(paths, recursive, &cancel).unwrap_or_default()
+    collect_images_with_cancel(paths, recursive, &mut 0, &cancel).unwrap_or_default()
 }
 
 fn collect_images_with_cancel(
     paths: &[String],
     recursive: bool,
+    not_downloaded: &mut u32,
     cancel: &AtomicBool,
 ) -> Result<(Vec<String>, Vec<String>), Box<dyn std::error::Error>> {
     let mut images = Vec::new();
@@ -179,6 +186,7 @@ fn collect_images_with_cancel(
                     &mut images,
                     &mut errors,
                     &mut seen,
+                    not_downloaded,
                     cancel,
                 )?;
             }
@@ -212,7 +220,9 @@ pub fn find_duplicates_with_progress_and_cancel<F>(
 where
     F: FnMut(usize, usize, &str),
 {
-    let (image_paths, mut collect_errors) = collect_images_with_cancel(paths, recursive, cancel)?;
+    let mut not_downloaded = 0;
+    let (image_paths, mut collect_errors) =
+        collect_images_with_cancel(paths, recursive, &mut not_downloaded, cancel)?;
     let total = image_paths.len();
     let total_scanned = image_paths.len();
 
@@ -318,6 +328,7 @@ where
             groups,
             total_scanned,
             errors: collect_errors,
+            not_downloaded,
         });
     }
 
@@ -394,6 +405,7 @@ where
         groups,
         total_scanned,
         errors: collect_errors,
+        not_downloaded,
     })
 }
 

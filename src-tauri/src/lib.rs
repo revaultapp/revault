@@ -49,6 +49,7 @@ pub fn run() {
             commands::privacy::strip_files_selective,
             commands::resize::resize_images,
             commands::scanner::scan_folder,
+            commands::scanner::detect_cloud_folders,
             commands::thumbnail::generate_thumbnail,
             commands::thumbnail::get_file_sizes,
             commands::thumbnail::get_image_dimensions,

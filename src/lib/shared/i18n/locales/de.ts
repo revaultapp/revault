@@ -562,6 +562,17 @@ export const de: Dictionary = {
     organizeAction: "PDF speichern",
     organizeAnotherAction: "Weiteres PDF organisieren",
   },
+  cloud: {
+    caption: "Oder einen synchronisierten Ordner scannen",
+    scanAriaLabel: "Deinen {name}-Ordner scannen",
+    notDownloadedOne:
+      "{count} reines Online-Element übersprungen: nicht auf diesen Computer heruntergeladen",
+    notDownloadedOther:
+      "{count} reine Online-Elemente übersprungen: nicht auf diesen Computer heruntergeladen",
+    manyImagesConfirm: "Alle {count} Bilder aus diesem Ordner hinzufügen?",
+    syncedOutputHint:
+      "Neben den Originalen gespeicherte Kopien werden mit der Cloud synchronisiert. Wähle einen Ausgabeordner, um sie auf diesem Computer zu behalten.",
+  },
   sidebar: {
     navDashboard: "Dashboard",
     navOptimize: "Optimieren",
