@@ -1,0 +1,90 @@
+name: Build ffmpeg sidecar (macOS arm64)
+
+# Builds the static ffmpeg + ffprobe that ReVault downloads on Apple Silicon,
+# from pinned upstream sources, with scripts/build-ffmpeg-macos.sh. Building it
+# ourselves means the GPL-2.0 corresponding source we publish is exactly what
+# the binaries were built from: the release carries the source tarballs and
+# the build script next to the zips.
+#
+# pull_request: build + smoke test, upload the result as a workflow artifact.
+# workflow_dispatch: same, then publish a NEW pre-release under the given tag.
+#   gh workflow run ffmpeg-release.yml -f tag=ffmpeg-arm64-mac-v8.1.4-r1
+# It never edits an existing release: `gh release create` fails if the tag
+# already has one. Pre-release so it can never become the repo's "Latest"
+# release (the app updater reads releases/latest/download/latest.json).
+# After publishing, point ffmpeg_arm64_mac_source in
+# src-tauri/core/src/tools/ffmpeg.rs at the new URLs and SHA-256s (SHA256SUMS).
+
+on:
+  pull_request:
+    paths:
+      - scripts/build-ffmpeg-macos.sh
+      - .github/workflows/ffmpeg-release.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New release tag, e.g. ffmpeg-arm64-mac-v8.1.4-r1
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build ffmpeg (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Validate tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^ffmpeg-arm64-mac-v[0-9.]+-r[0-9]+$ ]] || { echo "bad tag: $TAG" >&2; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          for tool in cmake meson ninja; do command -v "$tool" > /dev/null || brew install "$tool"; done
+          command -v pkg-config > /dev/null || brew install pkgconf
+
+      - name: Build and smoke test
+        run: scripts/build-ffmpeg-macos.sh "$RUNNER_TEMP/ffmpeg"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-macos-arm64
+          path: ${{ runner.temp }}/ffmpeg/dist/
+          if-no-files-found: error
+
+  release:
+    name: publish pre-release
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffmpeg-macos-arm64
+          path: dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "ffmpeg sidecar for macOS arm64 ($TAG)" \
+            --notes "Static ffmpeg + ffprobe for Apple Silicon, downloaded on first use by ReVault's Video tools. Built by \`.github/workflows/ffmpeg-release.yml\` with \`scripts/build-ffmpeg-macos.sh\` at commit $GITHUB_SHA.
+
+          **License:** GPL-2.0-or-later (built with \`--enable-gpl\`, without \`--enable-nonfree\`). Invoked as a separate program, never linked into ReVault.
+
+          **Source code:** the exact source these binaries were built from is attached: FFmpeg (with its upstream GPG signature), x264, x265, LAME and dav1d, plus the build script. \`BUILD-INFO.txt\` has the configure line and versions; \`SHA256SUMS\` covers every file."

@@ -125,11 +125,11 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-16, on the assembled release branch):
+Current test suite (verified 2026-12-18, on main after #101, #104, #105 and #107):
 
-- Rust: 285 tests via `cd src-tauri && cargo test`, all in `revault-core`: 267 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 18 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
+- Rust: 287 tests via `cd src-tauri && cargo test`, all in `revault-core`: 269 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 18 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 4 PDF; see `tests/fixtures/README.md`). +1 `#[ignore]` real-render pdfium test, run in CI on ubuntu and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
 - Frontend: 364 Vitest tests in 43 files via `pnpm test`.
-- Total: 649 passing tests.
+- Total: 651 passing tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-18
+
+First public release.
+
 ### Added
 - **Image Compression**: JPEG (mozjpeg SIMD), PNG (oxipng+zopfli), WebP, AVIF (ravif) with quality control; JXL decode support (thumbnails)
 - **Convert/HEIC**: Native HEIC decoding on macOS (ImageIO) and Windows (WIC, with Microsoft's HEVC Video Extensions installed), format conversion to JPEG/PNG/WebP/AVIF, auto-detect iPhone photos
@@ -29,3 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security**: Input path validation across all command entry points, memory limits on HEIC/JXL decode, ffmpeg and gifski archive SHA-256 verification, dependency auditing; developer-only binary path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`) are ignored by release builds
 - **Packaging**: macOS ad-hoc code signing for Apple Silicon Gatekeeper compatibility; requires macOS 13.1 (Ventura) or later
 - **On-demand tools**: ffmpeg and gifski are not bundled; the Video page downloads them once when first needed, from fixed URLs with pinned SHA-256 checksums, including a native Apple Silicon ffmpeg build
+
+[Unreleased]: https://github.com/revaultapp/revault/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/revaultapp/revault/releases/tag/v0.1.0
