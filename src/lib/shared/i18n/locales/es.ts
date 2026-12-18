@@ -545,6 +545,16 @@ export const es: Dictionary = {
     endPageError: "La página final debe ser ≥ que la inicial",
     splitAction: "Dividir PDF",
   },
+  cloud: {
+    caption: "O escanea una carpeta sincronizada",
+    scanAriaLabel: "Escanear tu carpeta de {name}",
+    notDownloadedOne: "{count} elemento solo en línea omitido: no está descargado en este equipo",
+    notDownloadedOther:
+      "{count} elementos solo en línea omitidos: no están descargados en este equipo",
+    manyImagesConfirm: "¿Añadir las {count} imágenes de esta carpeta?",
+    syncedOutputHint:
+      "Las copias guardadas junto a los originales se sincronizarán con la nube. Elige una carpeta de salida para dejarlas en este equipo.",
+  },
   sidebar: {
     navDashboard: "Panel",
     navOptimize: "Optimizar",

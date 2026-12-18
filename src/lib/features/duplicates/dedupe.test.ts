@@ -8,6 +8,7 @@ import {
   scanError,
   scanProgress,
   scanComplete,
+  notDownloaded,
   totalFound,
   cancelScan,
   clearResults,
@@ -88,6 +89,21 @@ describe("dedupe store", () => {
     expect(get(totalFound)).toBe(2);
     expect(get(duplicateGroups)).toHaveLength(1);
     expect(get(scanComplete)).toBe(true);
+  });
+
+  it("reports online-only files the scan skipped, and clears them with the results", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      groups: [],
+      total_scanned: 0,
+      errors: [],
+      not_downloaded: 4,
+    });
+
+    await scanForDuplicates(["/cloud"]);
+    expect(get(notDownloaded)).toBe(4);
+
+    clearResults();
+    expect(get(notDownloaded)).toBe(0);
   });
 
   it("passes a requestId and ignores progress for other requests", async () => {

@@ -14,6 +14,7 @@
   import ProgressRing from "#lib/ui/ProgressRing.svelte";
   import Button from "#lib/ui/Button.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
   import DuplicateGroupList from "./DuplicateGroupList.svelte";
   import {
     type DuplicateGroup,
@@ -22,6 +23,7 @@
     totalFound,
     scanError,
     scanComplete,
+    notDownloaded,
     scanForDuplicates,
     cancelScan,
     clearResults,
@@ -196,6 +198,11 @@
     }
   }
 
+  function scanCloudFolder(path: string) {
+    selectedFolders = [path];
+    return startScan();
+  }
+
   function handleModeSelect(mode: string) {
     setMode(mode as "exact" | "similar");
   }
@@ -223,6 +230,12 @@
       : t("analyze.noDuplicatesTitle")
     : ""}
 </p>
+
+{#snippet notDownloadedNote()}
+  {#if $notDownloaded > 0}
+    <p class="not-downloaded">{notDownloadedLabel($notDownloaded)}</p>
+  {/if}
+{/snippet}
 
 {#snippet errorBanner()}
   {#if $scanError}
@@ -295,6 +308,7 @@
         <FolderOpen size={16} />
         {t("analyze.chooseFolders")}
       </Button>
+      <CloudFolders onpick={scanCloudFolder} />
     </div>
   </div>
 {:else if $isScanning}
@@ -335,6 +349,7 @@
           {t("analyze.noDuplicatesTitle")}
         </p>
         <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
+        {@render notDownloadedNote()}
       {:else}
         <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>
           {t("analyze.readyToScanTitle")}
@@ -378,6 +393,7 @@
             size: formatBytes(totalWastedSpace),
           })}
         </span>
+        {@render notDownloadedNote()}
       </div>
       <div class="header-actions">
         <Button
@@ -489,6 +505,11 @@
     font-weight: 600;
     color: var(--text-primary);
     letter-spacing: -0.02em;
+  }
+
+  .not-downloaded {
+    font-size: 12px;
+    color: var(--text-muted);
   }
 
   .drop-subtitle {

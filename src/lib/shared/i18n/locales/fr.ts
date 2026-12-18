@@ -551,6 +551,17 @@ export const fr: Dictionary = {
     endPageError: "La page de fin doit être ≥ à la page de début",
     splitAction: "Diviser le PDF",
   },
+  cloud: {
+    caption: "Ou analysez un dossier synchronisé",
+    scanAriaLabel: "Analyser votre dossier {name}",
+    notDownloadedOne:
+      "{count} élément en ligne uniquement ignoré : non téléchargé sur cet ordinateur",
+    notDownloadedOther:
+      "{count} éléments en ligne uniquement ignorés : non téléchargés sur cet ordinateur",
+    manyImagesConfirm: "Ajouter les {count} images de ce dossier ?",
+    syncedOutputHint:
+      "Les copies enregistrées à côté des originaux seront synchronisées dans le cloud. Choisissez un dossier de sortie pour les garder sur cet ordinateur.",
+  },
   sidebar: {
     navDashboard: "Tableau de bord",
     navOptimize: "Optimiser",

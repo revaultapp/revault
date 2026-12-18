@@ -16,6 +16,7 @@
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
+  import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
   import { runWithConcurrency } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { history } from "#lib/shared/history.ts";
@@ -38,6 +39,8 @@
 
   const PRIVACY_SUPPORTED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif"] as const;
   const PRIVACY_SUPPORTED_RE = /\.(jpe?g|png|webp|heic|heif)$/i;
+  // Above this many images, a synced-folder click asks before filling the list.
+  const CLOUD_CONFIRM_ABOVE = 500;
 
   async function handleBrowseOutputDir() {
     const dir = await browseOutputDir();
@@ -84,6 +87,14 @@
   let allStripped = $derived(
     $summary.stripped > 0 &&
       $summary.stripped === $files.filter((f) => f.hasMetadata !== undefined).length,
+  );
+
+  // Cleaned copies saved next to originals in a synced folder get uploaded.
+  let syncedRoot = $state<string | null>(null);
+  let savesIntoSyncedFolder = $derived(
+    syncedRoot !== null &&
+      !$resolvedOutputDir &&
+      $files.some((f) => f.path.startsWith(syncedRoot!)),
   );
 
   let showToast = $state(false);
@@ -166,7 +177,7 @@
     }
   }
 
-  function handleAddFiles(paths: string[]) {
+  function handleAddFiles(paths: string[]): number {
     const currentFiles = $files;
     const existing = new Set(currentFiles.map((f) => f.path));
     const newPaths = paths.filter((p) => !existing.has(p) && PRIVACY_SUPPORTED_RE.test(p));
@@ -178,6 +189,30 @@
       status: "pending" as const,
     }));
     runWithConcurrency(newFiles, scanFile);
+    return newPaths.length;
+  }
+
+  // Same scanner as the Dashboard: online-only cloud files are skipped, not downloaded.
+  async function addCloudFolder(path: string) {
+    try {
+      const result = await invoke<{ images: { path: string }[]; not_downloaded: number }>(
+        "scan_folder",
+        { path, recursive: true },
+      );
+      const paths = result.images.map((i) => i.path).filter((p) => PRIVACY_SUPPORTED_RE.test(p));
+      const count = paths.length;
+      if (count > CLOUD_CONFIRM_ABOVE && !window.confirm(t("cloud.manyImagesConfirm", { count })))
+        return;
+      syncedRoot = path;
+      const added = handleAddFiles(paths);
+      const notes = [
+        added === 0 ? t("dashboard.scanCompleteEmpty") : "",
+        result.not_downloaded > 0 ? notDownloadedLabel(result.not_downloaded) : "",
+      ].filter(Boolean);
+      if (notes.length > 0) showToastMessage(notes.join(" · "));
+    } catch (err) {
+      showToastMessage(errorMessage(err));
+    }
   }
 
   function handleRejectedFiles(paths: string[]) {
@@ -299,6 +334,9 @@
   onaction={startStrip}
   {headerText}
 >
+  {#snippet emptyFooter()}
+    <CloudFolders onpick={addCloudFolder} />
+  {/snippet}
   {#snippet fileDetail(file)}
     {#if file.status === "scanning"}
       {t("privacy.scanning")}
@@ -433,6 +471,9 @@
       <FolderOpen size={14} />
       {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
     </button>
+    {#if savesIntoSyncedFolder}
+      <span class="ifd1-hint">{t("cloud.syncedOutputHint")}</span>
+    {/if}
   </div>
 </ToolShell>
 
