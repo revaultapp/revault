@@ -34,6 +34,9 @@ flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 lopdf = "0.48"
+# tract-onnx: pure-Rust ONNX inference for the on-demand PP-OCRv6 models (ocr/).
+# Chosen over ONNX Runtime, which ships no macOS x86_64 build and needs macOS 14+.
+tract-onnx = { version = "0.23", default-features = false }
 # pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
 # false deliberately drops `thread_safe` — its Send+Sync impl is unsound

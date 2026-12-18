@@ -1,5 +1,6 @@
 pub mod ffmpeg;
 pub mod gifski;
+pub mod ocr_models;
 
 pub(crate) fn target_triple() -> Result<&'static str, String> {
     match (std::env::consts::OS, std::env::consts::ARCH) {

@@ -4,6 +4,7 @@ pub mod dedupe;
 pub mod error;
 pub mod gif;
 pub mod image;
+pub mod ocr;
 pub mod paths;
 pub mod pdf;
 pub mod privacy;
