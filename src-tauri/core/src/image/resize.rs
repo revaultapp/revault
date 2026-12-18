@@ -109,7 +109,7 @@ fn fast_resize(
     Ok(DynamicImage::ImageRgba8(buf))
 }
 
-pub fn resize_image(
+pub(crate) fn resize_image(
     input: &str,
     output: &str,
     width: u32,

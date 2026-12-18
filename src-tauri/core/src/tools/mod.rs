@@ -1,7 +1,7 @@
 pub mod ffmpeg;
 pub mod gifski;
 
-pub fn target_triple() -> Result<&'static str, String> {
+pub(crate) fn target_triple() -> Result<&'static str, String> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
         ("macos", "x86_64") => Ok("x86_64-apple-darwin"),

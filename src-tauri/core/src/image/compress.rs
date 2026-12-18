@@ -38,7 +38,7 @@ impl CompressionResult {
         }
     }
 
-    pub fn optimal(input: &str, output: &str, original: u64) -> Self {
+    pub(crate) fn optimal(input: &str, output: &str, original: u64) -> Self {
         Self {
             input_path: input.to_string(),
             output_path: output.to_string(),
@@ -206,7 +206,7 @@ impl OutputFormat {
     }
 }
 
-pub fn detect_format(path: &str) -> OutputFormat {
+pub(crate) fn detect_format(path: &str) -> OutputFormat {
     match ext_lowercase(path).as_deref() {
         Some("png") => OutputFormat::Png,
         Some("webp") => OutputFormat::Webp,
@@ -370,7 +370,7 @@ fn write_smallest(
     }
 }
 
-pub fn compress_jpeg(
+pub(crate) fn compress_jpeg(
     input_path: &str,
     output_path: &str,
     quality: f32,
@@ -390,7 +390,7 @@ pub fn compress_jpeg(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_png(
+pub(crate) fn compress_png(
     input_path: &str,
     output_path: &str,
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
@@ -439,7 +439,7 @@ pub fn compress_png(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_webp(
+pub(crate) fn compress_webp(
     input_path: &str,
     output_path: &str,
     quality: f32,
@@ -460,7 +460,7 @@ pub fn compress_webp(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_avif(
+pub(crate) fn compress_avif(
     input_path: &str,
     output_path: &str,
     preset: QualityPreset,
@@ -481,7 +481,7 @@ pub fn compress_avif(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_image(
+pub(crate) fn compress_image(
     input_path: &str,
     output_path: &str,
     format: &OutputFormat,
@@ -495,7 +495,7 @@ pub fn compress_image(
     }
 }
 
-pub fn resolve_output_path(
+pub(crate) fn resolve_output_path(
     path: &str,
     fmt: &OutputFormat,
     output_dir: Option<&str>,
