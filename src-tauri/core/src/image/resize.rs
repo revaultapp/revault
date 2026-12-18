@@ -8,11 +8,11 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-use crate::image::budget::par_map;
+use crate::image::budget::{par_map, reserve};
 use crate::image::codec::{encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes};
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
-    checked_size, open_image, write_preserving_timestamps, MAX_IMAGE_DIMENSION,
+    checked_size, open_image, write_preserving_timestamps, MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
 };
 use crate::privacy;
 
@@ -131,6 +131,17 @@ pub(crate) fn resize_image(
     crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
+    // Hold input + output before the decode, so an upscale (up to 67 MP of
+    // output) waits for room. HEIC/JXL headers fall through to the decode.
+    if let Ok((iw, ih)) = image::ImageReader::open(input)?
+        .with_guessed_format()?
+        .into_dimensions()
+    {
+        let pixels = iw as u64 * ih as u64;
+        if pixels <= MAX_DECODE_PIXELS {
+            reserve(pixels + width as u64 * height as u64);
+        }
+    }
     let img = open_image(input)?;
     let (ow, oh) = (img.width(), img.height());
 
@@ -355,6 +366,20 @@ mod tests {
 
         // The preset must actually reach the encoder: lower quality → fewer bytes.
         assert!(small.resized_size < high.resized_size);
+    }
+
+    #[test]
+    fn upscale_holds_input_and_output_before_decoding() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("small.png");
+        let output = dir.path().join("small_big.png");
+        create_test_png(input.to_str().unwrap(), 40, 30);
+        let held = crate::image::budget::with_decode_budget(|| {
+            let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+            resize_image(i, o, 400, 300, &ResizeMode::Exact, None, false).unwrap();
+            crate::image::budget::held()
+        });
+        assert_eq!(held, Some(40 * 30 + 400 * 300));
     }
 
     #[test]

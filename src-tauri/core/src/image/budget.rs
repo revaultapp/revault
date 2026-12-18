@@ -97,6 +97,11 @@ pub(crate) fn with_decode_budget<R>(f: impl FnOnce() -> R) -> R {
     BUDGET.scope(f)
 }
 
+#[cfg(test)]
+pub(crate) fn held() -> Option<u64> {
+    HELD.get()
+}
+
 /// Order-preserving parallel map for batches whose items decode images. Runs
 /// on scoped OS threads, not rayon workers, so an item waiting on the budget
 /// blocks only its own thread while holders' nested rayon work keeps going.
