@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Sign PDF**: Place a visual signature on any page: draw it on a pad (mouse, trackpad, touch or pen) or import a PNG/JPEG, with an optional white-background removal for scans. Click or drag on the page preview to place it, move it with the arrow keys, and set its size with a slider; rotated and cropped pages are handled. The original page content is kept untouched and the result is saved as a new `_signed` PDF. It is an image of a signature, not a certified digital signature, and the signature image is never saved or uploaded
+
 ## [0.1.0] - 2026-12-18
 
 First public release.
