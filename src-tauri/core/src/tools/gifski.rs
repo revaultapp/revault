@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::tools::target_triple;
 
-pub const GIFSKI_VERSION: &str = "1.34.0";
+pub(crate) const GIFSKI_VERSION: &str = "1.34.0";
 
 const GIFSKI_RELEASE_BASE: &str = "https://github.com/revaultapp/revault/releases/download";
 
@@ -15,7 +15,7 @@ fn gifski_filename() -> &'static str {
     }
 }
 
-pub fn gifski_binary_path(app_data_dir: &Path) -> Result<PathBuf, String> {
+pub(crate) fn gifski_binary_path(app_data_dir: &Path) -> Result<PathBuf, String> {
     // Dev/test-only override: a release binary must never exec a path taken
     // from the process environment (same gate as REVAULT_PDFIUM_PATH).
     #[cfg(debug_assertions)]
@@ -36,7 +36,7 @@ pub fn gifski_binary_path(app_data_dir: &Path) -> Result<PathBuf, String> {
     Err("gifski binary not found — install via `download_gifski`".to_string())
 }
 
-pub fn expected_sha256(target: &str) -> Option<&'static str> {
+pub(crate) fn expected_sha256(target: &str) -> Option<&'static str> {
     match target {
         "aarch64-apple-darwin" => {
             Some("16c16058302d117df0751f59ef24570d59c518f3a587488b11ccd78df756092e")
@@ -54,7 +54,7 @@ pub fn expected_sha256(target: &str) -> Option<&'static str> {
     }
 }
 
-pub fn download_url(target: &str) -> String {
+pub(crate) fn download_url(target: &str) -> String {
     let ext = if target.contains("windows") {
         "zip"
     } else {
@@ -66,7 +66,7 @@ pub fn download_url(target: &str) -> String {
     )
 }
 
-pub fn gifski_installed_version(binary: &Path) -> Result<String, String> {
+pub(crate) fn gifski_installed_version(binary: &Path) -> Result<String, String> {
     let out = std::process::Command::new(binary)
         .arg("--version")
         .output()

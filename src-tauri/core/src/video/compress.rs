@@ -22,7 +22,7 @@ pub struct VideoCompressionResult {
     pub kept_original: bool,
 }
 
-pub fn build_scale_filter(max_height: Option<u32>) -> Option<String> {
+pub(crate) fn build_scale_filter(max_height: Option<u32>) -> Option<String> {
     // Note: lanczos is applied via -sws_flags in the caller, not here.
     // Embedding :flags= inside the filter chain fails on some FFmpeg builds.
     // The comma inside min() must be escaped as \, so FFmpeg's filter chain

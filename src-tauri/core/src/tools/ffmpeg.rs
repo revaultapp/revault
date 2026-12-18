@@ -12,7 +12,7 @@ fn app_support_ffmpeg_path() -> Option<PathBuf> {
     Some(binary)
 }
 
-pub fn get_ffmpeg_path() -> PathBuf {
+pub(crate) fn get_ffmpeg_path() -> PathBuf {
     if let Some(path) = app_support_ffmpeg_path() {
         if path.exists() {
             return path;
