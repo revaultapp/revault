@@ -4466,6 +4466,7 @@ dependencies = [
  "ffmpeg-sidecar",
  "flate2",
  "foreign-types",
+ "getrandom 0.4.4",
  "image",
  "image_hasher",
  "img-parts",

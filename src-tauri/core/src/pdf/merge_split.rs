@@ -19,19 +19,20 @@ pub enum SplitMode {
     EachPage,
 }
 
-// Page objects can inherit MediaBox from an ancestor Pages node instead of
-// declaring their own. Merging flattens the Pages tree (every page gets a
-// single fresh Parent), so an inherited box must be baked onto the page
-// itself first or it silently reverts to the reader's default page size.
-fn inherited_media_box(doc: &Document, page_dict: &Dictionary) -> Option<Object> {
+// Page objects can inherit MediaBox, CropBox, Resources and Rotate from an
+// ancestor Pages node instead of declaring their own. Flattening the Pages
+// tree (merge, organize) gives every page a single fresh Parent, so an
+// inherited value must be baked onto the page first or it silently reverts
+// to the reader's default.
+pub(crate) fn inherited(doc: &Document, page_dict: &Dictionary, key: &[u8]) -> Option<Object> {
     let mut parent_ref = page_dict
         .get(b"Parent")
         .ok()
         .and_then(|o| o.as_reference().ok());
     while let Some(id) = parent_ref {
         let parent_dict = doc.objects.get(&id).and_then(|o| o.as_dict().ok())?;
-        if let Ok(mb) = parent_dict.get(b"MediaBox") {
-            return Some(mb.clone());
+        if let Ok(value) = parent_dict.get(key) {
+            return Some(value.clone());
         }
         parent_ref = parent_dict
             .get(b"Parent")
@@ -76,7 +77,7 @@ pub fn merge_pdfs(
                 let mb = page_obj
                     .as_dict()
                     .ok()
-                    .and_then(|dict| inherited_media_box(&doc, dict));
+                    .and_then(|dict| inherited(&doc, dict, b"MediaBox"));
                 if let Some(mb) = mb {
                     if let Ok(dict) = page_obj.as_dict_mut() {
                         dict.set("MediaBox", mb);
