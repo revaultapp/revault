@@ -294,6 +294,7 @@ Notable crates with non-MIT licenses (all compatible):
 | `mozjpeg` | zlib/libjpeg | JPEG compression |
 | `pdfium-render` | MIT/Apache-2.0 | High-level wrapper that loads the bundled PDFium library (see Bundled Native Libraries above) |
 | `oxipng` | MIT | PNG optimization |
+| `jubarte-render`, `jubarte-dom`, `jubarte-opc` | Apache-2.0 | Word (.docx) → PDF layout engine. NOTICE: "Jubarte, Copyright 2026 Jandira Technologies, LLC". Compiles in the Carlito and Liberation Sans/Serif/Mono fonts, unmodified, under the **SIL Open Font License 1.1** (Carlito © 2010-2013 tyPoland Łukasz Dziedzic; Liberation © 2010 Google Corporation, © 2012 Red Hat, Inc.); the license texts ship in the crate as `assets/fonts/LICENSE-Carlito` and `LICENSE-Liberation`. Two math-layout source files are adapted from markdown2pdf (MIT, © 2023 Ismael Shakverdiev) |
 | `ravif` | MIT/Apache-2.0 | AVIF encoding |
 | `rayon` | MIT/Apache-2.0 | CPU parallelism |
 | `tract-onnx` (and its `tract-*` crates) | MIT/Apache-2.0 | Pure-Rust ONNX inference for the OCR models (sonos/tract) |

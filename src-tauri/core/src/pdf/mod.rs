@@ -1,3 +1,4 @@
+pub mod from_docx;
 pub mod from_images;
 pub mod merge_split;
 pub mod optimize;

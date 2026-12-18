@@ -27,6 +27,7 @@
   import { formatBytes } from "#lib/shared/utils.ts";
   import { animatedNumber } from "#lib/ui/motion.ts";
   import { VIDEO_EXTENSIONS, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
+  import { onOpen } from "#lib/shared/nav.ts";
   import {
     videoFiles,
     videoPreset,
@@ -234,6 +235,8 @@
     const videoPaths = paths.filter((p) => VIDEO_EXTENSIONS_RE.test(p));
     if (videoPaths.length > 0) addVideoFiles(videoPaths);
   }
+
+  onMount(() => onOpen("video", ({ files }) => handleFiles(files)));
 
   // ── Debounced preview trigger ───────────────────────────────────────────────
   $effect(() => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { browseOutputDir, errorMessage, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
@@ -30,6 +31,7 @@
   import { recordResult } from "#lib/shared/savings.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { onOpen } from "#lib/shared/nav.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let targetPct = $derived(
@@ -61,6 +63,8 @@
     { value: "Webp", label: t("common.formatWebp") },
     { value: "Avif", label: t("common.formatAvif") },
   ]);
+
+  onMount(() => onOpen("optimize", ({ files }) => addFiles(files)));
 
   async function browseFiles() {
     const selected = await open({

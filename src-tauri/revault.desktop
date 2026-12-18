@@ -3,12 +3,10 @@ Categories={{categories}}
 {{#if comment}}
 Comment={{comment}}
 {{/if}}
-Exec={{exec}}{{exec_arg}}
+Exec={{exec}} %F
 StartupWMClass={{exec}}
 Icon={{icon}}
 Name=ReVault
 Terminal=false
 Type=Application
-{{#if mime_type}}
-MimeType={{mime_type}}
-{{/if}}
+MimeType=image/jpeg;image/png;image/webp;image/heic;image/heif;image/avif;image/tiff;image/bmp;image/jxl;video/mp4;video/quicktime;video/x-m4v;video/x-matroska;video/webm;video/x-msvideo;video/3gpp;

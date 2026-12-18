@@ -39,6 +39,12 @@ getrandom = "0.4"
 # tract-onnx: pure-Rust ONNX inference for the on-demand PP-OCRv6 models (ocr/).
 # Chosen over ONNX Runtime, which ships no macOS x86_64 build and needs macOS 14+.
 tract-onnx = { version = "0.23", default-features = false }
+# jubarte-render: Word (.docx) → PDF layout engine (Apache-2.0). Pinned exactly:
+# young crate, one main author; the default `embedded-fonts` feature compiles in
+# Carlito + Liberation (OFL-1.1), metric-compatible stand-ins for Calibri,
+# Arial, Times New Roman and Courier New, so output does not depend on the
+# fonts installed on the machine.
+jubarte-render = "=0.21.0"
 # pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
 # false deliberately drops `thread_safe` — its Send+Sync impl is unsound

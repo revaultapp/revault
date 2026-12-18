@@ -223,6 +223,51 @@ export async function imagesToPdf(outDir: string | null) {
   }
 }
 
+// --- Word → PDF: 1 .docx -> 1 PDF ---
+
+export const WORD_SUPPORTED_EXTENSIONS = ["docx"] as const;
+export const WORD_SUPPORTED_RE = /\.docx$/i;
+
+export const wordFile = writable<{ path: string; name: string } | null>(null);
+export const isConvertingWord = writable(false);
+export const wordResult = writable<ImagesToPdfResultInfo | null>(null);
+export const wordError = writable<string | null>(null);
+
+export function setWordFile(path: string) {
+  wordFile.set({ path, name: path.split(/[\\/]/).pop() ?? path });
+  wordResult.set(null);
+  wordError.set(null);
+}
+
+export function clearWord() {
+  wordFile.set(null);
+  wordResult.set(null);
+  wordError.set(null);
+  isConvertingWord.set(false);
+}
+
+export async function wordToPdf(outDir: string | null) {
+  const input = get(wordFile);
+  if (!input) return;
+  isConvertingWord.set(true);
+  wordError.set(null);
+  try {
+    const result = await invoke<{ output_path: string; output_size: number; page_count: number }>(
+      "word_to_pdf",
+      { input: input.path, outputDir: outDir },
+    );
+    wordResult.set({
+      outputPath: result.output_path,
+      outputSize: result.output_size,
+      pageCount: result.page_count,
+    });
+  } catch (e) {
+    wordError.set(errorMessage(e));
+  } finally {
+    isConvertingWord.set(false);
+  }
+}
+
 // --- Split: 1 PDF -> range extract or one file per page ---
 
 export type SplitKind = "range" | "each";

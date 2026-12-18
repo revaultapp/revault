@@ -49,6 +49,13 @@ import {
   setP2iFile,
   clearP2i,
   pdfToImages,
+  wordFile,
+  isConvertingWord,
+  wordResult,
+  wordError,
+  setWordFile,
+  clearWord,
+  wordToPdf,
 } from "./pdf";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
@@ -74,6 +81,7 @@ describe("pdf store", () => {
     clearSplit();
     clearImages();
     clearP2i();
+    clearWord();
     pageSize.set("a4");
     pageMargin.set("small");
     p2iFormat.set("jpg");
@@ -389,6 +397,59 @@ describe("pdf store", () => {
         "/pics/b.png",
         "/pics/c.heic",
       ]);
+    });
+  });
+
+  describe("wordToPdf", () => {
+    it("setWordFile keeps the file name and resets a previous result", () => {
+      wordResult.set({ outputPath: "/out/old.pdf", outputSize: 1, pageCount: 1 });
+      wordError.set("boom");
+      setWordFile("C:\\docs\\report.docx");
+      expect(get(wordFile)).toEqual({ path: "C:\\docs\\report.docx", name: "report.docx" });
+      expect(get(wordResult)).toBeNull();
+      expect(get(wordError)).toBeNull();
+    });
+
+    it("success calls the command and maps the result", async () => {
+      setWordFile("/docs/report.docx");
+      mockInvoke.mockResolvedValueOnce({
+        output_path: "/out/report.pdf",
+        output_size: 2048,
+        page_count: 3,
+      });
+
+      await wordToPdf("/out");
+
+      expect(mockInvoke).toHaveBeenCalledWith("word_to_pdf", {
+        input: "/docs/report.docx",
+        outputDir: "/out",
+      });
+      expect(get(wordResult)).toEqual({
+        outputPath: "/out/report.pdf",
+        outputSize: 2048,
+        pageCount: 3,
+      });
+      expect(get(isConvertingWord)).toBe(false);
+      expect(get(wordError)).toBeNull();
+    });
+
+    it("error path sets wordError and leaves wordResult null", async () => {
+      setWordFile("/docs/bomb.docx");
+      mockInvoke.mockRejectedValueOnce({
+        kind: "failed",
+        message: "this Word file expands to an unsafe size and was not opened",
+      });
+
+      await wordToPdf(null);
+
+      expect(get(wordError)).toBe("this Word file expands to an unsafe size and was not opened");
+      expect(get(wordResult)).toBeNull();
+      expect(get(isConvertingWord)).toBe(false);
+    });
+
+    it("is a no-op without a file", async () => {
+      await wordToPdf(null);
+      expect(mockInvoke).not.toHaveBeenCalled();
     });
   });
 

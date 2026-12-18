@@ -466,6 +466,13 @@ export const en = {
     reorderImagesHint: "Each image becomes a page — reorder with the arrows",
     imagesToPdfAction: "Create PDF",
     imagesToPdfAnotherAction: "Create another",
+    modeWordToPdf: "Word → PDF",
+    dropTitleWordToPdf: "Drop a Word document (.docx) to convert to PDF",
+    wordFilePickerName: "Word documents",
+    wordToPdfHint:
+      "Converted on this device. The layout may differ slightly from Word, and fonts you don't have are replaced with look-alikes.",
+    wordToPdfAction: "Convert to PDF",
+    wordToPdfAnotherAction: "Convert another",
     modePdfToImages: "PDF → Images",
     dropTitlePdfToImages: "Drop a PDF to convert its pages to images",
     p2iHint: "Each page becomes a separate image",

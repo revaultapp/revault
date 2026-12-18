@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=inode/directory;
+Actions=dedupe
+
+[Desktop Action dedupe]
+Name=Find duplicates with ReVault
+Icon=revault
+Exec=revault --action dedupe %F

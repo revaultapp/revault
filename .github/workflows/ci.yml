@@ -55,6 +55,16 @@ jobs:
       - name: Build frontend
         run: pnpm build
 
+      - name: Release build excludes the e2e WebDriver
+        # The embedded WebDriver plugin (Cargo feature `e2e`) and the file-picker
+        # seam (`VITE_E2E`) exist only in `pnpm e2e` builds.
+        run: |
+          if grep -rl __REVAULT_E2E_PICK__ build/; then echo "::error::e2e seam in the production frontend"; exit 1; fi
+          if grep -n e2e .github/workflows/release.yml; then echo "::error::release workflow builds with e2e"; exit 1; fi
+          if (cd src-tauri && cargo tree -e normal -i tauri-plugin-wdio-webdriver --target all); then
+            echo "::error::WebDriver plugin is in the default build"; exit 1
+          fi
+
       - name: Svelte / TypeScript type check
         run: pnpm check
 
@@ -112,6 +122,51 @@ jobs:
         run: |
           rustup toolchain install 1.94
           cargo +1.94 check --workspace
+
+  # Drives the real debug app through WebDriver (`pnpm e2e`): file picks go
+  # through the VITE_E2E seam, everything after them (IPC, Rust, ffmpeg,
+  # pdfium, disk writes) is real. Inputs are the committed fixtures plus
+  # media generated with ffmpeg at test time.
+  e2e:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system dependencies (Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm xvfb ffmpeg libimage-exiftool-perl qpdf
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: e2e
+
+      - name: Install frontend dependencies
+        run: pnpm install
+
+      - name: Fetch pdfium
+        run: ./scripts/fetch-pdfium.sh linux-x64
+
+      - name: Build the e2e app
+        run: pnpm e2e:build
+
+      - name: Run e2e specs
+        run: xvfb-run -a pnpm exec wdio run e2e/wdio.conf.ts
 
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).

@@ -5,6 +5,7 @@
     Scissors,
     Images,
     FileImage,
+    FileText,
     LayoutGrid,
     Signature,
     LockKeyhole,
@@ -16,6 +17,7 @@
   import MergePanel from "./MergePanel.svelte";
   import SplitPanel from "./SplitPanel.svelte";
   import ImagesToPdfPanel from "./ImagesToPdfPanel.svelte";
+  import WordToPdfPanel from "./WordToPdfPanel.svelte";
   import PdfToImagesPanel from "./PdfToImagesPanel.svelte";
   import OrganizePanel from "./OrganizePanel.svelte";
   import SignPanel from "./SignPanel.svelte";
@@ -34,6 +36,7 @@
     { id: "merge", label: t("pdf.modeMerge"), icon: Combine },
     { id: "split", label: t("pdf.modeSplit"), icon: Scissors },
     { id: "imagesToPdf", label: t("pdf.modeImagesToPdf"), icon: Images },
+    { id: "wordToPdf", label: t("pdf.modeWordToPdf"), icon: FileText },
     { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
     { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
     { id: "sign", label: t("pdf.modeSign"), icon: Signature },
@@ -77,6 +80,8 @@
       <MergePanel />
     {:else if mode === "imagesToPdf"}
       <ImagesToPdfPanel thumbs={imageThumbs} />
+    {:else if mode === "wordToPdf"}
+      <WordToPdfPanel />
     {:else if mode === "split"}
       <SplitPanel bind:opts={splitOpts} />
     {:else if mode === "pdfToImages"}
@@ -108,13 +113,13 @@
     padding-bottom: 20px;
   }
 
-  /* Eight modes never fit one row at minWidth, and free wrapping leaves a
-     ragged second row (or a lone orphan at the default width in DE/FR).
-     A fixed 4×2 grid keeps the rows even in every locale; the control's
-     measured pill already follows segments on both axes. */
+  /* Ten modes never fit one row at minWidth, and free wrapping leaves a
+     ragged last row (or a lone orphan in DE/FR). A fixed 5×2 grid keeps
+     both rows even in every locale; the control's measured pill already
+     follows segments on both axes. */
   .mode-header :global(.segmented-control) {
     display: grid;
-    grid-template-columns: repeat(4, auto);
+    grid-template-columns: repeat(5, auto);
   }
 
   .mode-header :global(.segment) {

@@ -4,6 +4,7 @@ pub mod dedupe;
 pub mod delete;
 pub mod gif;
 pub mod ocr;
+pub mod open;
 pub mod pdf;
 pub mod privacy;
 pub mod resize;

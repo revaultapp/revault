@@ -35,10 +35,24 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rayon = "1.11"
+# Embedded WebDriver server for the end-to-end suite (`pnpm e2e`). Optional and
+# only pulled in by the `e2e` feature, so release builds never contain it.
+# 2.0 pre-release because 1.x pins gtk 0.18 and would drag Tauri back to 2.12.
+tauri-plugin-wdio-webdriver = { version = "=2.0.0-next.1", optional = true }
+
+[features]
+e2e = ["dep:tauri-plugin-wdio-webdriver"]
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-process = "2.4.0"
 tauri-plugin-updater = "2.14.1"
+tauri-plugin-single-instance = "2"
+
+# Finder Services provider. Same versions tao already pulls in, so no new crates.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSPasteboard"] }
 
 # tract runs the OCR models ~70x slower unoptimized; optimizing just its
 # crates keeps OCR usable in `tauri dev` and in the debug-built ignored tests.
