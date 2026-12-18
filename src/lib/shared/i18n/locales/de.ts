@@ -605,6 +605,8 @@ export const de: Dictionary = {
     unlockAction: "PDF entsperren",
     protectAnotherAction: "Weiteres PDF",
     protectWrongPassword: "Falsches Passwort",
+    protectNonAsciiNote:
+      "Apple Vorschau öffnet ein PDF eventuell nicht, wenn das Passwort Umlaute, Akzente oder nicht lateinische Zeichen enthält",
   },
   cloud: {
     caption: "Oder einen synchronisierten Ordner scannen",

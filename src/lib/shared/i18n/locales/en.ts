@@ -593,6 +593,8 @@ export const en = {
     unlockAction: "Unlock PDF",
     protectAnotherAction: "Another PDF",
     protectWrongPassword: "Wrong password",
+    protectNonAsciiNote:
+      "Apple Preview may not open a PDF whose password has accented or non-Latin characters",
   },
   cloud: {
     caption: "Or scan a synced folder",
