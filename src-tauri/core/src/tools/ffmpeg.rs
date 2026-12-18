@@ -109,20 +109,20 @@ fn ffmpeg_evermeet_source(binary: &str) -> Option<(&'static str, &'static str)> 
     }
 }
 
-// No third-party static build of ffmpeg 8.x for aarch64-apple-darwin could be
-// verified (evermeet is Intel-only), so these zips are self-hosted on our own
-// GitHub release — same pattern as gifski's GIFSKI_RELEASE_BASE in
-// tools/gifski.rs. Durability is on us here, not a third party: if this release
-// tag is ever deleted, re-verify the upstream binary and re-upload it.
+// Built by ReVault from pinned sources (scripts/build-ffmpeg-macos.sh, run by
+// .github/workflows/ffmpeg-release.yml), because no third-party arm64 build ships
+// its complete GPL source. The release also carries the exact source tarballs,
+// the build script and BUILD-INFO.txt. To bump: dispatch the workflow with a new
+// tag, then copy the two zip hashes from that release's SHA256SUMS.
 fn ffmpeg_arm64_mac_source(binary: &str) -> Option<(&'static str, &'static str)> {
     match binary {
         "ffmpeg" => Some((
-            "https://github.com/revaultapp/revault/releases/download/ffmpeg-arm64-mac-v8.1/ffmpeg81arm.zip",
-            "ebb82529562b71170807bbc6b0e7eb4f0b13af8cbb0e085bb9e8f6fe709598ad",
+            "https://github.com/revaultapp/revault/releases/download/ffmpeg-arm64-mac-v8.1.4-r1/ffmpeg-8.1.4-macos-arm64.zip",
+            "62e31df0bb844f1f87742a9aa12e89b1747ee99bb1457010860b80ab4e7283fa",
         )),
         "ffprobe" => Some((
-            "https://github.com/revaultapp/revault/releases/download/ffmpeg-arm64-mac-v8.1/ffprobe81arm.zip",
-            "a6640a77d38a6f0527c5b597e599cb36a3427a6931444ed80bc62542421950a1",
+            "https://github.com/revaultapp/revault/releases/download/ffmpeg-arm64-mac-v8.1.4-r1/ffprobe-8.1.4-macos-arm64.zip",
+            "a200616e4b5af70b78b98dca1c1e7533ccef80f4298e1430162ace5c4284c4db",
         )),
         _ => None,
     }
