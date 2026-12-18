@@ -143,6 +143,9 @@ pub fn process_batch(
 fn compress_pdf_images(doc: &mut Document) -> u32 {
     let page_ids: Vec<lopdf::ObjectId> = doc.get_pages().values().copied().collect();
     let mut count = 0u32;
+    // An image shared by several pages (or inherited from /Pages) is listed once per page;
+    // re-encoding it again would stack JPEG generation loss.
+    let mut seen = HashSet::new();
 
     for page_id in page_ids {
         let candidates: Vec<(lopdf::ObjectId, Vec<String>)> = match doc.get_page_images(page_id) {
@@ -172,6 +175,9 @@ fn compress_pdf_images(doc: &mut Document) -> u32 {
         };
 
         for (obj_id, _) in candidates {
+            if !seen.insert(obj_id) {
+                continue;
+            }
             let jpeg_bytes = match doc
                 .objects
                 .get(&obj_id)
@@ -451,6 +457,39 @@ mod tests {
             .unwrap();
         let declared_len = stream.dict.get(b"Length").unwrap().as_i64().unwrap();
         assert_eq!(declared_len as usize, stream.content.len());
+    }
+
+    #[test]
+    fn compress_images_reencodes_shared_inherited_image_once() {
+        let mut doc = Document::with_version("1.4");
+        let image_id = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 200,
+                "Height" => 200,
+                "ColorSpace" => "DeviceRGB",
+                "BitsPerComponent" => 8,
+                "Filter" => "DCTDecode",
+            },
+            jpeg_bytes(200, 200, 100.0),
+        ));
+        let pages_id = doc.new_object_id();
+        let page_a = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages_id });
+        let page_b = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages_id });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_a.into(), page_b.into()],
+                "Count" => 2,
+                "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image_id } },
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+
+        assert_eq!(compress_pdf_images(&mut doc), 1);
     }
 
     #[test]

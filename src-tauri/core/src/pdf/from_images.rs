@@ -277,8 +277,8 @@ pub fn images_to_pdf(
             "MediaBox" => vec![
                 0.into(),
                 0.into(),
-                Object::Real(layout.page_w),
-                Object::Real(layout.page_h),
+                layout.page_w.into(),
+                layout.page_h.into(),
             ],
             "Resources" => resources_id,
             "Contents" => content_id,
