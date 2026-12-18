@@ -33,7 +33,7 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-lopdf = "0.42"
+lopdf = "0.48"
 # pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
 # false deliberately drops `thread_safe` — its Send+Sync impl is unsound
