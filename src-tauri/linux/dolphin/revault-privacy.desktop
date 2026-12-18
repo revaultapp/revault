@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=image/*;
+Actions=privacy
+
+[Desktop Action privacy]
+Name=Remove metadata with ReVault
+Icon=revault
+Exec=revault --action privacy %F

@@ -17,6 +17,7 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
     src/pdf/               optimize, merge/split, images to PDF, render (pdfium)
     src/tools/             on-demand ffmpeg and gifski downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
+    src/open.rs            right-click / Open With paths (`--action <tool> <paths>`), validated before the UI sees them
   src/commands/            thin Tauri IPC adapters, one file per feature
   src/lib.rs               plugin setup and command registration
 src/

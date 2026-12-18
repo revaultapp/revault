@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Organize PDF pages**: New PDF mode that shows a thumbnail of every page and lets you rotate pages left or right, move them earlier or later, and delete them, then saves a new `_organized` PDF (the original is never overwritten). Rotation adds to the rotation a page already has, including one inherited from the document; deleted pages leave no content behind in the new file, and the last page cannot be deleted. Every control is a labelled button, so the whole tool works from the keyboard
+- **Right-click in the file manager**: "Optimize with ReVault" and "Remove metadata with ReVault" on images (Optimize also on videos) and "Find duplicates with ReVault" on folders. Windows: Explorer verbs written by the installer (under "Show more options" on Windows 11) plus ReVault in "Open with", without taking over the default app; removed on uninstall. macOS: Finder Services and "Open With" (never the default app). Linux (deb/rpm): "Open With" everywhere plus Dolphin and Nemo menu entries. The app opens on the matching page with the files or folder loaded (a running ReVault is reused), and nothing starts until you press the button. Menu labels are English-only for now
 
 ## [0.1.0] - 2026-12-18
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { isTauri } from "#lib/ipc/index.ts";
+  import { isTauri, onOpenRequests } from "#lib/ipc/index.ts";
+  import { routeOpen } from "#lib/shared/nav.ts";
   import "@fontsource-variable/plus-jakarta-sans";
   import "../app.css";
   import { updates } from "#lib/features/updates/updates.ts";
@@ -16,7 +17,8 @@
 
   onMount(() => {
     updates.setAdapter(tauriUpdateAdapter);
-    return scheduleStartupUpdateCheck(
+    const stopOpens = isTauri() ? onOpenRequests(routeOpen).catch(() => undefined) : null;
+    const stopUpdateCheck = scheduleStartupUpdateCheck(
       isTauri(),
       requestAnimationFrame,
       cancelAnimationFrame,
@@ -24,6 +26,10 @@
         void updates.checkForUpdates();
       },
     );
+    return () => {
+      stopUpdateCheck();
+      void stopOpens?.then((stop) => stop?.());
+    };
   });
 </script>
 

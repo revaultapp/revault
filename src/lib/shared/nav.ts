@@ -1,4 +1,63 @@
 import { writable } from "svelte/store";
+import type { OpenRequest } from "#lib/ipc/index.ts";
+import { IMAGE_EXTENSIONS_RE, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
 
 export const activePage = writable("dashboard");
 export const activeTool = writable<"compress" | "convert" | "resize">("compress");
+
+interface PendingOpen {
+  page: string;
+  files: string[];
+  folders: string[];
+}
+
+/** Paths from the OS file manager waiting for their page to mount and take them. */
+const pendingOpens = writable<PendingOpen[]>([]);
+
+/**
+ * Shows the page for a right-click / Open With request and queues its paths
+ * there. Optimize sends images to Compress and videos to the Video page,
+ * other files are dropped like an unsupported drop. Nothing starts until the
+ * user presses the page's button.
+ */
+export function routeOpen(req: OpenRequest) {
+  const entries: PendingOpen[] =
+    req.action === "optimize"
+      ? [
+          {
+            page: "optimize",
+            files: req.files.filter((p) => IMAGE_EXTENSIONS_RE.test(p)),
+            folders: [],
+          },
+          {
+            page: "video",
+            files: req.files.filter((p) => VIDEO_EXTENSIONS_RE.test(p)),
+            folders: [],
+          },
+        ]
+      : [
+          {
+            page: req.action === "dedupe" ? "duplicates" : "privacy",
+            files: req.files,
+            folders: req.folders,
+          },
+        ];
+  const toOpen = entries.filter((e) => e.files.length + e.folders.length > 0);
+  if (toOpen.length === 0) return;
+  pendingOpens.update((q) => [...q, ...toOpen]);
+  if (toOpen[0].page === "optimize") activeTool.set("compress");
+  activePage.set(toOpen[0].page);
+}
+
+/** For a page's onMount: hands it its queued paths now and as more arrive; returns the unsubscribe. */
+export function onOpen(
+  page: string,
+  handle: (paths: { files: string[]; folders: string[] }) => void,
+) {
+  return pendingOpens.subscribe((q) => {
+    const mine = q.filter((e) => e.page === page);
+    if (mine.length === 0) return;
+    pendingOpens.set(q.filter((e) => e.page !== page));
+    handle({ files: mine.flatMap((e) => e.files), folders: mine.flatMap((e) => e.folders) });
+  });
+}

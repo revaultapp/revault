@@ -1,0 +1,6 @@
+[Nemo Action]
+Name=Optimize with ReVault
+Exec=revault --action optimize %F
+Icon-Name=revault
+Selection=notnone
+Mimetypes=image/*;video/*;

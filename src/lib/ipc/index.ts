@@ -62,3 +62,23 @@ export async function withListener<T, P>(
     unlisten?.();
   }
 }
+
+/** Paths the OS file manager sent (right-click verbs, Open With), validated in Rust (`revault_core::open`). */
+export interface OpenRequest {
+  action: "optimize" | "privacy" | "dedupe";
+  files: string[];
+  folders: string[];
+}
+
+/**
+ * Calls `handle` for every OpenRequest: the ones queued before the window
+ * loaded (a launch from the file manager) and each one that arrives later.
+ */
+export async function onOpenRequests(handle: (req: OpenRequest) => void): Promise<() => void> {
+  const drain = async () => {
+    for (const req of await invoke<OpenRequest[]>("take_open_requests")) handle(req);
+  };
+  const unlisten = await listen("open-paths", () => void drain());
+  await drain();
+  return unlisten;
+}

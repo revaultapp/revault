@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cloudFolders, errorMessage, isCancelled, withListener } from "./index";
+import { cloudFolders, errorMessage, isCancelled, onOpenRequests, withListener } from "./index";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({
@@ -84,5 +84,31 @@ describe("cloudFolders", () => {
     expect(await cloudFolders()).toEqual([]);
     expect(await cloudFolders()).toEqual([]);
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("onOpenRequests", () => {
+  it("drains requests queued before load, then each time open-paths fires", async () => {
+    const mockInvoke = vi.mocked(invoke);
+    const unlisten = vi.fn();
+    let fire: (() => void) | undefined;
+    mockListen.mockImplementationOnce(async (_evt: string, cb: () => void) => {
+      fire = cb;
+      return unlisten;
+    });
+    const early = { action: "optimize", files: ["/a.jpg"], folders: [] };
+    const later = { action: "dedupe", files: [], folders: ["/photos"] };
+    mockInvoke.mockResolvedValueOnce([early]).mockResolvedValueOnce([later]);
+    const handle = vi.fn();
+
+    const stop = await onOpenRequests(handle);
+    expect(mockListen).toHaveBeenLastCalledWith("open-paths", expect.any(Function));
+    expect(handle).toHaveBeenCalledWith(early);
+
+    fire?.();
+    await vi.waitFor(() => expect(handle).toHaveBeenCalledWith(later));
+    expect(mockInvoke).toHaveBeenCalledWith("take_open_requests");
+    stop();
+    expect(unlisten).toHaveBeenCalledOnce();
   });
 });

@@ -35,6 +35,7 @@
   import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import { onOpen } from "#lib/shared/nav.ts";
 
   let modeSegments = $derived([
     { id: "exact", label: t("analyze.modeExact") },
@@ -69,8 +70,7 @@
         isDragging = false;
         const paths = event.payload.paths;
         // Filter to only paths that don't look like image files (Analyze expects folders)
-        const newFolders = paths.filter((p: string) => {
-          if (selectedFolders.includes(p)) return false;
+        const folders = paths.filter((p: string) => {
           const ext = p.split(".").pop()?.toLowerCase();
           const imageExts = [
             "jpg",
@@ -88,12 +88,7 @@
           ];
           return !ext || !imageExts.includes(ext);
         });
-        if (newFolders.length > 0) {
-          selectedFolders = [...selectedFolders, ...newFolders];
-          clearResults();
-          deletedPaths = new Set();
-          expandedGroups = new Set();
-        }
+        addFolders(folders);
       } else {
         isDragging = false;
       }
@@ -169,17 +164,19 @@
       directory: true,
       multiple: true,
     });
-    if (selected) {
-      const folders = Array.isArray(selected) ? selected : [selected];
-      const newFolders = folders.filter((f) => !selectedFolders.includes(f));
-      selectedFolders = [...selectedFolders, ...newFolders];
-      if (newFolders.length > 0) {
-        clearResults();
-        deletedPaths = new Set();
-        expandedGroups = new Set();
-      }
-    }
+    if (selected) addFolders(Array.isArray(selected) ? selected : [selected]);
   }
+
+  function addFolders(folders: string[]) {
+    const newFolders = folders.filter((f) => !selectedFolders.includes(f));
+    if (newFolders.length === 0) return;
+    selectedFolders = [...selectedFolders, ...newFolders];
+    clearResults();
+    deletedPaths = new Set();
+    expandedGroups = new Set();
+  }
+
+  onMount(() => onOpen("duplicates", ({ folders }) => addFolders(folders)));
 
   function removeFolder(path: string) {
     selectedFolders = selectedFolders.filter((f) => f !== path);

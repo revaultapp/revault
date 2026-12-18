@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
   import type { LucideIcon } from "@lucide/svelte";
   import {
@@ -20,6 +21,7 @@
   import { runWithConcurrency } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { history } from "#lib/shared/history.ts";
+  import { onOpen } from "#lib/shared/nav.ts";
   import {
     files,
     isProcessing,
@@ -193,7 +195,7 @@
   }
 
   // Same scanner as the Dashboard: online-only cloud files are skipped, not downloaded.
-  async function addCloudFolder(path: string) {
+  async function addFolder(path: string, synced: boolean) {
     try {
       const result = await invoke<{ images: { path: string }[]; not_downloaded: number }>(
         "scan_folder",
@@ -203,7 +205,7 @@
       const count = paths.length;
       if (count > CLOUD_CONFIRM_ABOVE && !window.confirm(t("cloud.manyImagesConfirm", { count })))
         return;
-      syncedRoot = path;
+      if (synced) syncedRoot = path;
       const added = handleAddFiles(paths);
       const notes = [
         added === 0 ? t("dashboard.scanCompleteEmpty") : "",
@@ -222,6 +224,15 @@
         : t("privacy.unsupportedFileSkippedOther", { count: paths.length }),
     );
   }
+
+  onMount(() =>
+    onOpen("privacy", ({ files, folders }) => {
+      const rejected = files.filter((p) => !PRIVACY_SUPPORTED_RE.test(p));
+      if (rejected.length > 0) handleRejectedFiles(rejected);
+      handleAddFiles(files);
+      for (const folder of folders) void addFolder(folder, false);
+    }),
+  );
 
   interface StripOpts {
     gps: boolean;
@@ -335,7 +346,7 @@
   {headerText}
 >
   {#snippet emptyFooter()}
-    <CloudFolders onpick={addCloudFolder} />
+    <CloudFolders onpick={(path) => addFolder(path, true)} />
   {/snippet}
   {#snippet fileDetail(file)}
     {#if file.status === "scanning"}
