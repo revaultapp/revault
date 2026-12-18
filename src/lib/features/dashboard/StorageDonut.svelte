@@ -374,6 +374,7 @@
     font-variant-numeric: tabular-nums;
   }
   .ring-sub {
+    /* Under the 11px scale floor on purpose: longer locale labels overflow the donut hole at 11px. */
     font-size: 9px;
     font-weight: 600;
     color: var(--chart-tick);
@@ -421,7 +422,7 @@
   }
   .legend-percent,
   .legend-value {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
