@@ -186,7 +186,7 @@ pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn s
     crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     // Thumbnail IPC calls arrive concurrently; hold the decode until encoded.
-    crate::image::budget::with_decode_budget(|| {
+    crate::image::budget::with_interactive_budget(|| {
         let img = open_image(path)?;
         let thumb = img.thumbnail(max_size, max_size).to_rgb8();
         let (w, h) = (thumb.width() as usize, thumb.height() as usize);
@@ -201,7 +201,7 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
     if ext == "heic" || ext == "heif" {
-        let img = crate::image::budget::with_decode_budget(|| open_image(path))?;
+        let img = crate::image::budget::with_interactive_budget(|| open_image(path))?;
         return Ok((img.width(), img.height()));
     }
     let mut decoder = ImageReader::open(path)?

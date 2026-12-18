@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use crate::image::budget::{par_map, with_decode_budget};
+use crate::image::budget::{par_map, weigh, with_decode_budget, AVIF_WEIGHT};
 use crate::image::codec::{
     decode_input_rgb, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
 };
@@ -471,6 +471,7 @@ pub(crate) fn compress_avif(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let quality = preset.avif_quality();
     let original_size = checked_size(input_path)?;
+    weigh(AVIF_WEIGHT);
     let img = open_image(input_path)?;
     let (w, h) = (img.width(), img.height());
     let compressed = encode_avif_bytes(&img, quality, preset.avif_speed())?;

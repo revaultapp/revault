@@ -177,6 +177,10 @@ low-RAM machine.
   `check_decode_budget` reserves right after the header is read and the item
   holds it until its encode finishes. A single image above the cap runs
   alone instead of failing.
+- AVIF output counts 5x its pixels (`AVIF_WEIGHT`): rav1e needs ~2.5 GB
+  for a 48 MP photo against ~450 MB for JPEG, WebP or PNG. Thumbnails and
+  dimension reads may start one image (120 MP) above the cap, so they never
+  wait behind a long batch encode.
 - Compress/convert and resize batches run on scoped OS threads (`par_map`),
   not rayon `par_iter`: a rayon worker blocked on the budget can sit on top
   of a stolen job that a budget holder's oxipng or ravif work is waiting

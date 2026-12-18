@@ -8,7 +8,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-use crate::image::budget::{par_map, reserve};
+use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
 use crate::image::codec::{encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes};
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
@@ -131,6 +131,10 @@ pub(crate) fn resize_image(
     crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
+    let fmt = detect_format(input);
+    if matches!(fmt, OutputFormat::Avif) {
+        weigh(AVIF_WEIGHT);
+    }
     // Hold input + output before the decode, so an upscale (up to 67 MP of
     // output) waits for room. HEIC/JXL headers fall through to the decode.
     if let Ok((iw, ih)) = image::ImageReader::open(input)?
@@ -152,7 +156,6 @@ pub(crate) fn resize_image(
 
     let resized = fast_resize(&img, dst_w, dst_h)?;
 
-    let fmt = detect_format(input);
     let (quality, avif_speed) = resolve_encode_params(fmt, preset);
 
     let bytes = match fmt {

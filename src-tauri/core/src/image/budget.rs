@@ -17,7 +17,16 @@ thread_local! {
     // Pixels this thread holds; None outside a budget scope, where decodes
     // are not counted (one-off PDF/IPC calls that never run in a batch).
     static HELD: Cell<Option<u64>> = const { Cell::new(None) };
+    // Memory per decoded pixel relative to the JPEG/WebP/PNG paths, set by an
+    // item before its decode (`weigh`) and reset when a scope starts.
+    static WEIGHT: Cell<u64> = const { Cell::new(1) };
+    // How far above the cap this thread may still start a decode.
+    static HEADROOM: Cell<u64> = const { Cell::new(0) };
 }
+
+/// rav1e peaks at ~5x the memory per pixel of the other encoders (a 48 MP
+/// photo: ~2.5 GB to AVIF, ~450 MB to JPEG, WebP or PNG).
+pub(crate) const AVIF_WEIGHT: u64 = 5;
 
 struct DecodeBudget {
     in_flight: Mutex<u64>,
@@ -36,6 +45,7 @@ impl DecodeBudget {
 
     fn reserve(&self, pixels: u64) {
         let Some(held) = HELD.get() else { return };
+        let pixels = pixels.saturating_mul(WEIGHT.get());
         // A fallback decode of the same image (mozjpeg → image crate) reuses
         // what the thread already holds.
         let extra = pixels.saturating_sub(held);
@@ -53,14 +63,16 @@ impl DecodeBudget {
             // `n > 0`: an image larger than the whole cap still runs, alone.
             in_flight = self
                 .freed
-                .wait_while(in_flight, |n| *n > 0 && *n + extra > self.cap)
+                .wait_while(in_flight, |n| {
+                    *n > 0 && *n + extra > self.cap + HEADROOM.get()
+                })
                 .unwrap_or_else(PoisonError::into_inner);
         }
         *in_flight += extra;
         HELD.set(Some(held + extra));
     }
 
-    fn scope<R>(&self, f: impl FnOnce() -> R) -> R {
+    fn scope<R>(&self, headroom: u64, f: impl FnOnce() -> R) -> R {
         if HELD.get().is_some() {
             return f();
         }
@@ -79,6 +91,8 @@ impl DecodeBudget {
             }
         }
         HELD.set(Some(0));
+        WEIGHT.set(1);
+        HEADROOM.set(headroom);
         let _release = Release(self);
         f()
     }
@@ -94,7 +108,19 @@ pub(crate) fn reserve(pixels: u64) {
 /// Runs one item (decode + encode) holding its decoded pixels against the
 /// budget until it returns. Call it on a non-rayon thread so it can wait.
 pub(crate) fn with_decode_budget<R>(f: impl FnOnce() -> R) -> R {
-    BUDGET.scope(f)
+    BUDGET.scope(0, f)
+}
+
+/// `with_decode_budget` for interactive calls (thumbnails, dimension reads):
+/// one image of headroom above the cap, so they never queue behind a batch.
+pub(crate) fn with_interactive_budget<R>(f: impl FnOnce() -> R) -> R {
+    BUDGET.scope(MAX_DECODE_PIXELS, f)
+}
+
+/// Multiplies what the rest of the current item reserves. Call it before the
+/// decode so the item waits for room for its encoder as well.
+pub(crate) fn weigh(weight: u64) {
+    WEIGHT.set(weight);
 }
 
 #[cfg(test)]
@@ -146,7 +172,7 @@ mod tests {
         let b = DecodeBudget::new(100);
         b.reserve(40); // outside a scope: not counted
         assert_eq!(in_flight(&b), 0);
-        b.scope(|| {
+        b.scope(0, || {
             b.reserve(60);
             b.reserve(30); // fallback decode of the same image: no extra
             assert_eq!(in_flight(&b), 60);
@@ -159,7 +185,7 @@ mod tests {
     #[test]
     fn image_larger_than_cap_runs_alone() {
         let b = DecodeBudget::new(100);
-        b.scope(|| b.reserve(500));
+        b.scope(0, || b.reserve(500));
         assert_eq!(in_flight(&b), 0);
     }
 
@@ -173,7 +199,7 @@ mod tests {
             let (go_tx, go_rx) = mpsc::channel::<()>();
             let b = &b;
             s.spawn(move || {
-                b.scope(|| {
+                b.scope(0, || {
                     b.reserve(80);
                     held_tx.send(()).unwrap();
                     go_rx.recv().unwrap();
@@ -181,7 +207,7 @@ mod tests {
             });
             held_rx.recv().unwrap();
             s.spawn(move || {
-                b.scope(|| b.reserve(50));
+                b.scope(0, || b.reserve(50));
                 done_tx.send(()).unwrap();
             });
             assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err());
@@ -192,15 +218,47 @@ mod tests {
     }
 
     #[test]
+    fn weight_scales_the_item_and_resets_per_scope() {
+        let b = DecodeBudget::new(100);
+        b.scope(0, || {
+            weigh(3);
+            b.reserve(20);
+            assert_eq!(in_flight(&b), 60);
+        });
+        b.scope(0, || {
+            b.reserve(20);
+            assert_eq!(in_flight(&b), 20);
+        });
+    }
+
+    #[test]
+    fn headroom_starts_while_the_cap_is_full() {
+        let b = DecodeBudget::new(100);
+        let (done_tx, done_rx) = mpsc::channel();
+        std::thread::scope(|s| {
+            b.scope(0, || {
+                b.reserve(100);
+                s.spawn(|| {
+                    b.scope(50, || b.reserve(50));
+                    done_tx.send(()).unwrap();
+                });
+                // Panicking here releases the holder, so a failure cannot hang.
+                done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            });
+        });
+        assert_eq!(in_flight(&b), 0);
+    }
+
+    #[test]
     fn rayon_worker_never_blocks() {
         let b = DecodeBudget::new(100);
-        b.scope(|| {
+        b.scope(0, || {
             b.reserve(100);
             let pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(1)
                 .build()
                 .unwrap();
-            pool.install(|| b.scope(|| b.reserve(50)));
+            pool.install(|| b.scope(0, || b.reserve(50)));
         });
         assert_eq!(in_flight(&b), 0);
     }
@@ -210,7 +268,7 @@ mod tests {
         let b = DecodeBudget::new(100);
         std::thread::scope(|s| {
             for _ in 0..16 {
-                s.spawn(|| b.scope(|| b.reserve(60)));
+                s.spawn(|| b.scope(0, || b.reserve(60)));
             }
         });
         assert_eq!(in_flight(&b), 0);
