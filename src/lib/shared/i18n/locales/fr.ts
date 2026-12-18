@@ -607,6 +607,8 @@ export const fr: Dictionary = {
     unlockAction: "Déverrouiller le PDF",
     protectAnotherAction: "Un autre PDF",
     protectWrongPassword: "Mot de passe incorrect",
+    protectNonAsciiNote:
+      "Aperçu d'Apple peut ne pas ouvrir un PDF dont le mot de passe contient des accents ou des caractères non latins",
   },
   cloud: {
     caption: "Ou analysez un dossier synchronisé",

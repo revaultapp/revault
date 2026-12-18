@@ -38,6 +38,9 @@
     { id: "unlock", label: t("pdf.protectModeRemove") },
   ] as const);
 
+  // macOS Preview/PDFKit cannot open AES-256 files whose password is not ASCII
+  // (pdfium and qpdf can), so warn before the user locks themselves out there.
+  let nonAscii = $derived(kind === "protect" && /[^\x00-\x7F]/.test(password));
   let mismatch = $derived(kind === "protect" && confirm !== "" && confirm !== password);
   // Unlock may run with an empty password: restriction-only PDFs open without one.
   let canRun = $derived(kind === "unlock" || (password !== "" && password === confirm));
@@ -111,6 +114,7 @@
             autocomplete={kind === "protect" ? "new-password" : "off"}
             spellcheck="false"
             aria-invalid={error ? "true" : undefined}
+            aria-describedby={nonAscii ? "pdf-password-ascii" : undefined}
             bind:value={password}
           />
           <button
@@ -123,6 +127,9 @@
             {#if reveal}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
           </button>
         </div>
+        {#if nonAscii}
+          <span id="pdf-password-ascii" class="note">{t("pdf.protectNonAsciiNote")}</span>
+        {/if}
       </div>
 
       {#if kind === "protect"}
@@ -204,6 +211,12 @@
   .reveal-btn:focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: 1px;
+  }
+
+  .note {
+    max-width: 220px;
+    font-size: 11px;
+    color: var(--warning-text);
   }
 
   .hint {

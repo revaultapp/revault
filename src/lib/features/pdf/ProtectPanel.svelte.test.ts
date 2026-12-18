@@ -86,4 +86,24 @@ describe("ProtectPanel", () => {
     expect(target.querySelector("[role=alert]")?.textContent).toContain("Wrong password");
     expect(password.value).toBe("nope");
   });
+
+  it("warns that Apple Preview may not open a non-ASCII password, only when adding one", () => {
+    const target = render();
+    const password = target.querySelector<HTMLInputElement>("#pdf-password")!;
+    const note = () => target.querySelector("#pdf-password-ascii");
+
+    type(password, "plain-ascii 123!");
+    expect(note()).toBeNull();
+    expect(password.hasAttribute("aria-describedby")).toBe(false);
+
+    type(password, "contraseña");
+    expect(note()?.textContent).toContain("Apple Preview");
+    expect(password.getAttribute("aria-describedby")).toBe("pdf-password-ascii");
+
+    [...target.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Remove password"))!
+      .click();
+    flushSync();
+    expect(note()).toBeNull();
+  });
 });

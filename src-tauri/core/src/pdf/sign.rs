@@ -128,19 +128,11 @@ struct PageGeometry {
     rotate: i64,
 }
 
-/// MediaBox, CropBox and Rotate are inheritable from the page tree.
+/// MediaBox, CropBox and Rotate are inheritable from the page tree; the
+/// value is dereferenced for reading.
 fn inherited<'a>(doc: &'a Document, page: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
-    let mut node = page;
-    // Depth cap: a crafted /Parent cycle must not loop forever.
-    for _ in 0..64 {
-        if let Ok(value) = node.get(key) {
-            return doc.dereference(value).ok().map(|(_, o)| o);
-        }
-        node = doc
-            .get_dictionary(node.get(b"Parent").ok()?.as_reference().ok()?)
-            .ok()?;
-    }
-    None
+    let value = super::merge_split::inherited(doc, page, key)?;
+    doc.dereference(value).ok().map(|(_, o)| o)
 }
 
 fn rect(doc: &Document, obj: Option<&Object>) -> Option<[f32; 4]> {
