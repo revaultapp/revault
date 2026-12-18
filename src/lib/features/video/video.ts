@@ -444,19 +444,7 @@ export async function exportGif(file: VideoFile): Promise<void> {
   const settings = get(gifSettings);
   const clampedEnd = clampGifEnd(settings);
   const inputPath = file.path;
-  const baseName = (file.name || inputPath.split(/[\\/]/).pop() || "video").replace(
-    /\.[^/.]+$/,
-    "",
-  );
-  const filename = `${baseName}_gif.gif`;
-  const customDir = get(resolvedVideoOutputDir);
-  const inputParent = inputPath.substring(
-    0,
-    Math.max(inputPath.lastIndexOf("/"), inputPath.lastIndexOf("\\")),
-  );
-  const outputDir = customDir ?? inputParent;
-  const sep = outputDir.includes("\\") && !outputDir.includes("/") ? "\\" : "/";
-  const outputPath = `${outputDir}${outputDir.endsWith(sep) ? "" : sep}${filename}`;
+  const outputDir = get(resolvedVideoOutputDir);
 
   gifState.set("generating");
   gifError.set(null);
@@ -478,7 +466,7 @@ export async function exportGif(file: VideoFile): Promise<void> {
       () =>
         invoke<GifResult>("export_gif", {
           inputPath,
-          outputPath,
+          outputDir,
           options: {
             start_sec: settings.startSec,
             end_sec: clampedEnd,
