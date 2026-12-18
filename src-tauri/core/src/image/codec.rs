@@ -73,7 +73,7 @@ pub(crate) fn decode_input_rgb(
     jpeg_result.map_or_else(|| decode_rgb(input_path), Ok)
 }
 
-pub fn encode_jpeg_bytes(
+pub(crate) fn encode_jpeg_bytes(
     width: usize,
     height: usize,
     pixels: &[u8],

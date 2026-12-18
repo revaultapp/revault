@@ -1,17 +1,18 @@
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::ImageEncoder;
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use crate::image::budget::{par_map, weigh, with_decode_budget, AVIF_WEIGHT};
 use crate::image::codec::{
     decode_input_rgb, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
 };
 use crate::image::io::{
-    checked_size, ext_lowercase, open_image, read_file_mmap_or_default, write_preserving_timestamps,
+    check_decode_budget, checked_size, ext_lowercase, open_image, read_file_mmap_or_default,
+    write_preserving_timestamps,
 };
 
 #[derive(Serialize)]
@@ -38,7 +39,7 @@ impl CompressionResult {
         }
     }
 
-    pub fn optimal(input: &str, output: &str, original: u64) -> Self {
+    pub(crate) fn optimal(input: &str, output: &str, original: u64) -> Self {
         Self {
             input_path: input.to_string(),
             output_path: output.to_string(),
@@ -206,7 +207,7 @@ impl OutputFormat {
     }
 }
 
-pub fn detect_format(path: &str) -> OutputFormat {
+pub(crate) fn detect_format(path: &str) -> OutputFormat {
     match ext_lowercase(path).as_deref() {
         Some("png") => OutputFormat::Png,
         Some("webp") => OutputFormat::Webp,
@@ -370,7 +371,7 @@ fn write_smallest(
     }
 }
 
-pub fn compress_jpeg(
+pub(crate) fn compress_jpeg(
     input_path: &str,
     output_path: &str,
     quality: f32,
@@ -390,7 +391,7 @@ pub fn compress_jpeg(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_png(
+pub(crate) fn compress_png(
     input_path: &str,
     output_path: &str,
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
@@ -398,8 +399,11 @@ pub fn compress_png(
 
     let (compressed, width, height) = if matches!(ext_lowercase(input_path).as_deref(), Some("png"))
     {
-        let img = open_image(input_path)?;
-        let (w, h) = (img.width(), img.height());
+        // Header only: oxipng decodes on its own, a full decode here doubled the peak.
+        let (w, h) = image::ImageReader::open(input_path)?
+            .with_guessed_format()?
+            .into_dimensions()?;
+        check_decode_budget(w, h)?;
         let mut opts = oxipng::Options {
             deflater: oxipng::Deflater::Zopfli(oxipng::ZopfliOptions {
                 iteration_count: std::num::NonZeroU64::new(20).unwrap(),
@@ -439,7 +443,7 @@ pub fn compress_png(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_webp(
+pub(crate) fn compress_webp(
     input_path: &str,
     output_path: &str,
     quality: f32,
@@ -460,13 +464,14 @@ pub fn compress_webp(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_avif(
+pub(crate) fn compress_avif(
     input_path: &str,
     output_path: &str,
     preset: QualityPreset,
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let quality = preset.avif_quality();
     let original_size = checked_size(input_path)?;
+    weigh(AVIF_WEIGHT);
     let img = open_image(input_path)?;
     let (w, h) = (img.width(), img.height());
     let compressed = encode_avif_bytes(&img, quality, preset.avif_speed())?;
@@ -481,7 +486,7 @@ pub fn compress_avif(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
-pub fn compress_image(
+pub(crate) fn compress_image(
     input_path: &str,
     output_path: &str,
     format: &OutputFormat,
@@ -495,7 +500,7 @@ pub fn compress_image(
     }
 }
 
-pub fn resolve_output_path(
+pub(crate) fn resolve_output_path(
     path: &str,
     fmt: &OutputFormat,
     output_dir: Option<&str>,
@@ -564,17 +569,13 @@ pub fn compress_batch(
     // Adaptive parallelism: use parallel only when batch is large enough to justify thread overhead.
     // Threshold of 8 was chosen based on typical thread pool steal cost vs parallel work.
     // Single-core machines or tiny batches always use sequential.
+    let work: Vec<_> = paths.iter().zip(outputs).collect();
+    let run = |(path, output): (&String, _)| compress_single(path, output, preset, strip_gps);
     if num_paths >= 8 && num_cores > 1 {
-        paths
-            .par_iter()
-            .zip(outputs.into_par_iter())
-            .map(|(path, output)| compress_single(path, output, preset, strip_gps))
-            .collect()
+        par_map(work, run)
     } else {
-        paths
-            .iter()
-            .zip(outputs)
-            .map(|(path, output)| compress_single(path, output, preset, strip_gps))
+        work.into_iter()
+            .map(|item| with_decode_budget(|| run(item)))
             .collect()
     }
 }

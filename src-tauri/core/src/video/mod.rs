@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::tools::ffmpeg::{ffprobe_path, parse_time_to_secs, wait_ffmpeg};
 
 #[derive(Debug, Clone)]
-pub struct VideoStats {
+pub(crate) struct VideoStats {
     pub duration_sec: f64,
     pub size_bytes: u64,
     pub video_bitrate_bps: Option<u64>,
@@ -52,21 +52,21 @@ pub enum PrivacyMode {
 }
 
 impl VideoPreset {
-    pub fn crf(self) -> u32 {
+    pub(crate) fn crf(self) -> u32 {
         match self {
             VideoPreset::Smallest => 28,
             VideoPreset::Balanced => 23,
             VideoPreset::HighQuality => 20,
         }
     }
-    pub fn codec(self) -> &'static str {
+    pub(crate) fn codec(self) -> &'static str {
         match self {
             VideoPreset::Smallest => "libx264",
             VideoPreset::Balanced => "libx264",
             VideoPreset::HighQuality => "libx265",
         }
     }
-    pub fn encoder_preset(self) -> &'static str {
+    pub(crate) fn encoder_preset(self) -> &'static str {
         match self {
             VideoPreset::Smallest => "medium",
             VideoPreset::Balanced => "slow",
@@ -80,14 +80,14 @@ impl VideoPreset {
             VideoPreset::HighQuality => "yuv420p10le",
         }
     }
-    pub fn audio_bitrate(self) -> &'static str {
+    pub(crate) fn audio_bitrate(self) -> &'static str {
         match self {
             VideoPreset::Smallest => "96k",
             VideoPreset::Balanced => "128k",
             VideoPreset::HighQuality => "192k",
         }
     }
-    pub fn max_height(self) -> Option<u32> {
+    pub(crate) fn max_height(self) -> Option<u32> {
         match self {
             VideoPreset::Smallest => Some(720),
             VideoPreset::Balanced => Some(1080),
@@ -105,7 +105,7 @@ pub struct VideoProgress {
     pub speed: f32,
 }
 
-pub fn probe_video_stats(path: &str) -> Result<VideoStats, String> {
+pub(crate) fn probe_video_stats(path: &str) -> Result<VideoStats, String> {
     let probe_bin = ffprobe_path();
     let output = std::process::Command::new(&probe_bin)
         .args([
@@ -179,7 +179,7 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
     })
 }
 
-pub fn build_strip_flags(privacy: PrivacyMode) -> Vec<&'static str> {
+pub(crate) fn build_strip_flags(privacy: PrivacyMode) -> Vec<&'static str> {
     match privacy {
         PrivacyMode::Smart | PrivacyMode::Full => vec![
             "-map",
@@ -299,7 +299,7 @@ fn video_factor(preset: VideoPreset, input_height: u32) -> f32 {
     }
 }
 
-pub fn estimate_output_size(stats: &VideoStats, preset: VideoPreset) -> (u64, f32) {
+pub(crate) fn estimate_output_size(stats: &VideoStats, preset: VideoPreset) -> (u64, f32) {
     let factor = video_factor(preset, stats.height);
     let audio_bps = parse_audio_bitrate_bps(preset.audio_bitrate());
     let audio_bytes = ((audio_bps as f64) * stats.duration_sec / 8.0) as u64;
@@ -350,7 +350,7 @@ pub fn preview_video_compression(
     })
 }
 
-pub fn resolve_video_output_path(
+pub(crate) fn resolve_video_output_path(
     input_path: &str,
     output_dir: Option<&str>,
     suffix: &str,
