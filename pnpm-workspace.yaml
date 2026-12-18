@@ -1,0 +1,7 @@
+# Install-time scripts of dev-only WebdriverIO deps: none are needed.
+# edgedriver/geckodriver only download browser drivers the Tauri e2e suite
+# never uses; esbuild ships its binary as an optional platform package.
+allowBuilds:
+  edgedriver: false
+  esbuild: false
+  geckodriver: false

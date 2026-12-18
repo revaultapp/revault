@@ -29,6 +29,7 @@ pnpm check
 pnpm test
 pnpm format        # Prettier, writes
 pnpm format:check  # Prettier, CI gate
+pnpm e2e           # builds the debug app with the `e2e` feature, drives it via WebDriver; needs pdfium fetched, ffmpeg + qpdf on PATH (exiftool optional), REVAULT_TEST_MEDIA=<corpus dir> optional
 
 cd src-tauri && cargo test
 cd src-tauri && cargo fmt --all -- --check
@@ -125,11 +126,12 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-18, on `feat/pdf-from-word` after merging #115):
+Current test suite (verified 2026-12-18, on test/e2e after #115):
 
-- Rust: 332 tests via `cd src-tauri && cargo test`, all in `revault-core`: 310 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +4 `#[ignore]` pdfium tests (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), run in CI on ubuntu (`--lib --test pdf_fixtures -- --ignored`) and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
-- Frontend: 402 Vitest tests in 49 files via `pnpm test`. `pnpm check` (svelte-check) needs no extra setup for the new PDF modes.
-- Total: 734 passing tests.
+- Rust: 323 tests via `cd src-tauri && cargo test`, all in `revault-core`: 301 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +4 `#[ignore]` pdfium tests (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), run in CI on ubuntu (`--lib --test pdf_fixtures -- --ignored`) and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
+- Frontend: 400 Vitest tests in 49 files via `pnpm test`. `pnpm check` (svelte-check) needs no extra setup for the new PDF modes.
+- End to end: 9 WebdriverIO tests in 6 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app; CI job `e2e` on ubuntu under xvfb.
+- Total: 723 passing unit and integration tests, plus the 9 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

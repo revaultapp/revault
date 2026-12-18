@@ -85,4 +85,8 @@ export function createTauriUpdateAdapter(
   };
 }
 
-export const tauriUpdateAdapter = createTauriUpdateAdapter(check, relaunch);
+// e2e builds (`VITE_E2E=1`) never reach the network: every update check finds nothing.
+export const tauriUpdateAdapter = createTauriUpdateAdapter(
+  import.meta.env.VITE_E2E ? async () => null : check,
+  relaunch,
+);

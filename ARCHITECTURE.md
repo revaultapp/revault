@@ -18,6 +18,7 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
                            protect/unlock, render (pdfium)
     src/tools/             on-demand ffmpeg and gifski downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
+    src/open.rs            right-click / Open With paths (`--action <tool> <paths>`), validated before the UI sees them
   src/commands/            thin Tauri IPC adapters, one file per feature
   src/lib.rs               plugin setup and command registration
 src/
@@ -88,6 +89,12 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
   in its test process.
 - Frontend: Vitest, `*.test.ts` next to the source (`src/**/*.test.ts`, jsdom).
   Includes the IPC boundary test, locale key parity and color contrast checks.
+- End to end: `pnpm e2e` (WebdriverIO, `e2e/`) drives a debug build that embeds a
+  localhost WebDriver server (`tauri-plugin-wdio-webdriver`, Cargo feature `e2e`,
+  config `tauri.e2e.conf.json` with its own identifier). No WebDriver can drive the
+  native file picker, so in `VITE_E2E` builds `ipc/index.ts` `open()` returns paths a
+  spec preset; that build also skips the update check. Release builds have neither,
+  and a CI step fails if they ever do.
 - CI: one Ubuntu job runs Prettier, build, type check, Vitest, `cargo fmt`, strict clippy,
   `cargo audit`, `cargo deny` and Rust tests; macOS and Windows run clippy and
   Rust tests.
