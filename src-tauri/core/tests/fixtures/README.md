@@ -20,6 +20,7 @@ list of commands; this table says which tool wrote what.
 | `three_pages.pdf` | 3 pages, Flate content `RV-PAGE-n-MARKER` per page, Info Author/Creator, XMP metadata stream | `cargo run -p revault-core --example make_pdf_fixture` (lopdf) |
 | `enc_rc4_128.pdf`, `enc_aes_128.pdf`, `enc_aes_256_objstm.pdf` | `three_pages.pdf` encrypted with RC4-128 (R3), AES-128 (R4) and AES-256 (R6, in object streams); user password `user-pw`, owner `owner-pw` | `qpdf --encrypt` |
 | `enc_owner_only_rc4.pdf` | same, RC4-128 with an empty user password and printing disallowed (restrictions only) | `qpdf --encrypt` |
+| `two_pages.docx` | minimal Word package (no styles, no fonts): paragraph "Copper lantern on page one", a page break, paragraph "Quiet harbour on page two"; used by the e2e Word → PDF spec | inline Python `zipfile`, fixed timestamps |
 | `ocr_page.jpg` + `ocr_page.txt` | 1000x368 crop of a synthetic degraded scan (Times New Roman, 0.7 degree tilt, blur, noise, JPEG q55): seven Spanish/German/French/Portuguese lines with «», €, ß, ç, ñ. The `.txt` is the reference text oar-ocr 0.12 reads from it with the same pinned PP-OCRv6 small models | AppKit/Core Image script, lossless `jpegtran -crop`; text from `oar ocr --det --rec --dict`; not part of `generate.sh` (it needs the models and oar-ocr) |
 
 Why the Python patches: ImageIO moves `exif:GPS*` from XMP into the Exif GPS

@@ -102,4 +102,24 @@ qpdf --encrypt --user-password=user-pw --owner-password=owner-pw \
 # Restrictions only: empty user password, so any reader opens it.
 qpdf --allow-weak-crypto --encrypt --user-password= --owner-password=owner-pw \
   --bits=128 --use-aes=n --print=none -- three_pages.pdf enc_owner_only_rc4.pdf
+# Minimal two-page Word document: one paragraph, a page break, one paragraph.
+# Fixed zip timestamps, so a rerun writes the same bytes.
+python3 - <<'EOF'
+import zipfile
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+def para(text):
+    return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+parts = {
+    "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    "_rels/.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    "word/document.xml": f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}"><w:body>'
+    + para("Copper lantern on page one")
+    + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+    + para("Quiet harbour on page two")
+    + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>',
+}
+with zipfile.ZipFile("two_pages.docx", "w", zipfile.ZIP_DEFLATED) as z:
+    for name, data in parts.items():
+        z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+EOF
 ls -l

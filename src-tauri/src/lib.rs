@@ -31,6 +31,10 @@ pub fn run() {
     // WebDriver server for `pnpm e2e` (localhost only); compiled in only with `--features e2e`.
     #[cfg(feature = "e2e")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    // e2e runs are never seen: the window is created hidden (tauri.e2e.conf.json)
+    // and the app does not take focus from the one you are working in.
+    #[cfg(all(feature = "e2e", target_os = "macos"))]
+    let builder = builder.activate_ignoring_other_apps(false);
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -49,6 +53,10 @@ pub fn run() {
                 use tauri::Manager;
                 if let Some(window) = _app.get_webview_window("main") {
                     window.set_decorations(false)?;
+                    // The e2e window starts hidden so it stays out of sight on a macOS desktop;
+                    // under xvfb it must be shown, or GTK never resizes or lays it out.
+                    #[cfg(feature = "e2e")]
+                    window.show()?;
                 }
             }
             Ok(())

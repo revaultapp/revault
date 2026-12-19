@@ -19,6 +19,8 @@ pub fn queue(app: &AppHandle, request: Option<OpenRequest>) {
         .unwrap_or_else(|e| e.into_inner())
         .push(request);
     let _ = app.emit("open-paths", ());
+    // Not in e2e runs: the test window stays hidden and unfocused.
+    #[cfg(not(feature = "e2e"))]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();

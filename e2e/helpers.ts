@@ -7,6 +7,8 @@ import path from "node:path";
 
 /** Committed, synthetic fixtures (see src-tauri/core/tests/fixtures/README.md). */
 export const FIXTURES = path.resolve(import.meta.dirname, "../src-tauri/core/tests/fixtures");
+/** The app under test, the same binary wdio.conf.ts launches. */
+export const APP_BINARY = path.resolve(import.meta.dirname, "../src-tauri/target/debug/revault");
 /** Optional local corpus of real-world files; never required, never committed. */
 export const MEDIA = process.env.REVAULT_TEST_MEDIA;
 
@@ -68,6 +70,11 @@ export function run(tool: string, args: string[]): string {
   const r = spawnSync(tool, args, { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`${tool} ${args.join(" ")} failed: ${r.stderr}`);
   return r.stdout;
+}
+
+/** Text of one PDF page (`pdftotext`, poppler-utils), so a check reads what a viewer would find. */
+export function pdfText(pdf: string, page: number): string {
+  return run("pdftotext", ["-f", `${page}`, "-l", `${page}`, pdf, "-"]);
 }
 
 /**
