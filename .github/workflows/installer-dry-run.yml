@@ -5,8 +5,6 @@ name: Installer dry run
 # latest.json: run it before tagging to prove the installer hooks compile.
 on:
   workflow_dispatch:
-  push:
-    branches: [ci/installer-dry-run]
 
 permissions:
   contents: read
@@ -68,7 +66,7 @@ jobs:
           path: |
             src-tauri/target/release/bundle/**/*.deb
             src-tauri/target/release/bundle/**/*.rpm
-            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/**/*.msi
             src-tauri/target/release/bundle/**/*-setup.exe
             src-tauri/target/release/bundle/**/*.dmg
