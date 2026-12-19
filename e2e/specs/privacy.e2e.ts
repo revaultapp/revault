@@ -45,8 +45,9 @@ describe("privacy", () => {
 
     await goTo("Privacy");
     await addFiles(input);
-    // GPS is selected by default; the scan must finish before the strip runs.
-    await $(".action-btn").waitForClickable();
+    // GPS is selected by default; the scan must finish (button enabled) before the strip runs.
+    // Not waitForClickable: that needs a painted window, and the e2e window is hidden.
+    await $(".action-btn").waitForEnabled();
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
 
