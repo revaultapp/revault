@@ -73,6 +73,8 @@
 {#if !$p2iFile}
   <div class="mode-empty">
     <DropZone
+      kind="pdf"
+      chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleP2iAdd}
       dropTitle={t("pdf.dropTitlePdfToImages")}
       formatTags={["PDF"]}
@@ -129,7 +131,6 @@
       <div class="control-group">
         <span class="label">{t("pdf.p2iPagesLabel")}</span>
         <SegmentedControl
-          hardware
           segments={p2iPageModes}
           bind:selected={opts.pages}
           label={t("pdf.p2iPagesAriaLabel")}
@@ -167,7 +168,6 @@
       <div class="control-group">
         <span class="label">{t("pdf.p2iFormatLabel")}</span>
         <SegmentedControl
-          hardware
           segments={p2iFormatModes}
           bind:selected={$p2iFormat}
           label={t("pdf.p2iFormatLabel")}

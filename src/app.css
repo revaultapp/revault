@@ -1,25 +1,51 @@
 :root {
-  /* Vault: content is machined steel in light mode, gunmetal in dark; the
-     chrome (sidebar, control deck) is always graphite hardware (--chrome-*). */
-  --bg-main: #e4e8e6;
-  --bg-card: #fbfcfc;
+  /* Luz: the vault, lit from within. Frosted white glass over a mint and sky
+     aurora in light mode, dark glass over a green and teal aurora in dark.
+     The sidebar stays dark glass in both themes. Contrast pairs (glass
+     composited over the aurora's brightest point) live in src/contrast.test.ts. */
+  --shell-bg:
+    radial-gradient(1100px 640px at 82% -12%, rgba(16, 216, 122, 0.26), transparent 62%),
+    radial-gradient(900px 620px at -4% 112%, rgba(56, 189, 248, 0.18), transparent 62%),
+    radial-gradient(600px 420px at 48% 58%, rgba(16, 216, 122, 0.06), transparent 70%), #e9f0ed;
+  --bg-main: #e9f0ed;
+  /* Glass: translucent, lets the aurora through. Floating layers (dialogs,
+     toasts, popovers) use --bg-solid instead, so nothing reads through them. */
+  --bg-card: rgba(255, 255, 255, 0.64);
+  --bg-solid: #f7fbf9;
+  /* The panel's sticky footer: opaque, close to the glass it sits on. */
+  --panel-foot-bg: #f1f8f5;
+  --surface-2: rgba(10, 40, 30, 0.05);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 1px 1px rgba(10, 40, 30, 0.04), 0 18px 40px -22px rgba(10, 50, 35, 0.35);
+  /* Only on a few large, still surfaces (hero, panel, drop card): never on a
+     scrolling list, where WebKitGTK repaints the blur every frame. */
+  --glass-blur: blur(22px) saturate(1.6);
+
   --accent: #10d87a;
-  --accent-glow: rgba(16, 216, 122, 0.15);
+  --accent-subtle: rgba(16, 216, 122, 0.14);
+  --accent-hover: color-mix(in oklch, var(--accent) 85%, black);
+  /* Accent as text: #10d87a is 1.9:1 on white; this tint clears AA on glass. */
+  --accent-text: #06663a;
+  /* Dark ink on the lit green: 11.6:1 on --accent. */
+  --text-on-accent: #03130a;
 
-  --navy: #1a3350;
-  --navy-bg: #edf0ef;
+  /* The main action is lit: brand green, dark ink and a small halo of its own light. */
+  --primary-bg: #10d87a;
+  --primary-hover: #2fe08e;
+  --primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(8, 150, 85, 0.35),
+    0 10px 24px -10px rgba(16, 216, 122, 0.75);
 
-  --text-primary: #0b110f;
-  --text-secondary: #2e3a36;
-  /* 6.21:1 on --bg-card, 5.16:1 on --bg-main, 5.56:1 on --navy-bg. */
-  --text-muted: #55625d;
-  /* Dark ink, not white: #10D87A is a high-luminance green, so white text on it
-     is only 1.89:1 (fails WCAG AA). #0c0f0e gives 10.20:1 on --accent and
-     6.64:1 on --accent-hover (color-mix darkens it) — both clear AA (4.5:1). */
-  --text-on-accent: #0c0f0e;
+  --navy: #06663a;
+  --navy-bg: rgba(10, 40, 30, 0.05);
 
-  --border: #cbd3cf;
-  --toggle-off: #c4ccc8;
+  --text-primary: #0b1512;
+  --text-secondary: #33423c;
+  --text-muted: #566560;
+
+  --border: rgba(10, 40, 30, 0.09);
+  --border-strong: rgba(10, 40, 30, 0.16);
+  --toggle-off: rgba(10, 40, 30, 0.18);
   --knob-fill: #fff;
 
   --radius-sm: 8px;
@@ -27,195 +53,193 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
 
-  /* The inset top line is the machined bevel every panel and key carries. */
-  --shadow-xs: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(10, 20, 16, 0.08);
-  --shadow-md: 0 1px 2px rgba(10, 20, 16, 0.08), 0 8px 18px -10px rgba(10, 20, 16, 0.3);
-  --overlay-scrim: rgba(0, 0, 0, 0.6);
+  --shadow-xs: 0 1px 2px rgba(10, 40, 30, 0.05), 0 1px 1px rgba(10, 40, 30, 0.03);
+  --shadow-sm: 0 1px 2px rgba(10, 40, 30, 0.05), 0 8px 20px -12px rgba(10, 50, 35, 0.25);
+  --shadow-md: 0 1px 2px rgba(10, 40, 30, 0.06), 0 18px 36px -18px rgba(10, 50, 35, 0.35);
+  --shadow-lg: 0 2px 6px rgba(10, 40, 30, 0.08), 0 28px 56px -18px rgba(10, 50, 35, 0.4);
+  --overlay-scrim: rgba(5, 12, 9, 0.5);
 
-  --danger: #ef4444;
-  --danger-bg: rgba(239, 68, 68, 0.1);
-  --danger-hover: #dc2626;
-  --warning: #f59e0b;
-  --warning-bg: rgba(245, 158, 11, 0.1);
-  /* Text-only variants: --accent/--warning as body text on --bg-card (#fff)
-     are 1.89:1 / 2.15:1 (fail WCAG AA). Dark tints of the same hue clear AA:
-     #08703f is 6.0:1 on --bg-card and 5.0:1 on the steel --bg-main, #b45309 is
-     4.65:1 on --warning-bg-over-white.
-     Use these for legible text; keep --accent/--warning for icons, borders,
-     and other non-text/graphical uses (only need 3:1 or no requirement). */
-  --accent-text: #08703f;
-  --warning-text: #b45309;
-  /* --danger (#ef4444) as small text on --bg-card white is 3.76:1 (fails AA).
-     #c0362c is a darker tint of the same hue, 5.52:1 on white. Use this for
-     legible danger text (delta arrows, error copy); keep --danger for
-     icons/borders/backgrounds (only need 3:1 or no requirement). */
-  --danger-text: #c0362c;
+  --danger: #f2555a;
+  --danger-bg: rgba(242, 85, 90, 0.1);
+  --danger-hover: #dc3e44;
+  --danger-text: #b4262b;
+  --warning: #f5b23d;
+  --warning-bg: rgba(245, 178, 61, 0.16);
+  --warning-text: #7a4f0e;
 
-  --accent-subtle: rgba(16, 216, 122, 0.08);
-  --accent-hover: color-mix(in oklch, var(--accent) 85%, black);
-  --topbar-height: 64px;
-
-  /* Category accent tokens (e.g. dedupe groups, file-type chips). Tuned for
-     dark mode's #060808 background, where they clear 3:1 comfortably. In
-     light mode (--bg-card: #fff) these fail WCAG AA as body text — use them
-     only for borders, icons, and chip backgrounds (3:1 or no requirement),
-     never as text color. */
+  /* Category hues for chips and tiles; the -text variants are for glyphs and text. */
   --cat-blue: #5b9dfb;
   --cat-violet: #b58cfb;
   --cat-amber: #f5b94d;
   --cat-pink: #fb7f9c;
   --cat-cyan: #45d3e8;
-
-  /* Text/icon-only variants: the raw --cat-* hues above are 1.76-2.74:1 on
-     --bg-card (#fff) — below the 3:1 floor for graphical objects (chip
-     icons). Darkened tints of the same hue clear 4.5:1 on white:
-     blue #3f6daf 5.23:1, violet #7b5faa 5.17:1, amber #86652a 5.37:1,
-     pink #a35265 5.31:1, cyan #25747f 5.41:1. Use these for icon fill on
-     chips; keep --cat-* for chip background/border tints (3:1 or none). */
   --cat-blue-text: #3f6daf;
   --cat-violet-text: #7b5faa;
-  --cat-amber-text: #86652a;
+  --cat-amber-text: #7f5d22;
   --cat-pink-text: #a35265;
   --cat-cyan-text: #25747f;
 
-  /* Reusable hover state-layer, mixed from text color so it reads on any surface. */
-  --state-hover: color-mix(in oklch, var(--text-primary) 6%, transparent);
+  /* Task tiles (Inicio cards, page tiles): one soft tint per tool. */
+  --tint-optimize: rgba(16, 216, 122, 0.16);
+  --tint-privacy: rgba(56, 189, 248, 0.16);
+  --tint-duplicates: rgba(167, 139, 250, 0.18);
+  --tint-video: rgba(251, 113, 133, 0.16);
+  --tint-pdf: rgba(251, 191, 36, 0.18);
 
-  --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.3);
+  --state-hover: rgba(10, 40, 30, 0.05);
 
-  /* Dashboard chart tokens — sequential green ramp for the donut/breakdown
-     marks, plus per-category line colors, grid/hatch textures, and hero-bar
-     gradient stops. Light values are a darker ramp than dark's: all 5
-     --chart-* steps clear the WCAG 3:1 non-text contrast against --bg-card
-     #ffffff (12.3, 9.1, 7.1, 5.0, 3.3:1). Adjacent steps are close in
-     lightness and not CVD-separable; that is acceptable because the ramp
-     always ships with direct value labels, never color-alone identity. */
-  --chart-1: #0f3d21;
-  --chart-2: #14532d;
-  --chart-3: #166534;
-  --chart-4: #15803d;
-  --chart-5: #16a34a;
-  --chart-line-img: #0a7d47;
-  --chart-line-vid: #0f766e;
-  --chart-line-pdf: #475569;
-  --chart-grid: rgba(13, 21, 18, 0.06);
-  --chart-hatch: rgba(71, 85, 105, 0.35);
-  --chart-hatch-bg: rgba(13, 21, 18, 0.03);
-  /* Gradient stops for the single "hero" (current month) bar and the
-     scan-folder CTA. --text-on-accent (#0c0f0e) sits on top of both stops at
-     8.18:1 / 6.42:1 — comfortably clears AA even for normal-size button text. */
+  /* The scan CTA's gradient stops (the only gradient button, see AGENTS.md):
+     --text-on-accent sits on both at 8.6:1 / 6.8:1. */
   --chart-hero-a: #12c176;
   --chart-hero-b: #0aab5e;
-  /* Green-tinted gray for the small numeric tick/label text in the chart
-     components (axis ticks, month labels, legend labels, tooltip sub-text,
-     card titles): 5.61:1 on --bg-card white. */
-  --chart-tick: #5c6b64;
+  /* The folder-scan stacked bar: one green, stepped lighter per segment. */
+  --chart-4: #15803d;
+  --bar-rest: rgba(10, 60, 40, 0.12);
 
+  --topbar-height: 64px;
   --duration-fast: 0.1s;
   --duration-normal: 0.2s;
   --duration-slow: 0.3s;
-  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  /* Mechanical overshoot: a dial or key settling into place. */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
-  /* Chrome tokens — graphite hardware, always dark, never redefined in
-     [data-theme="dark"]: the sidebar, the tool control deck, dials, keys. */
-  --chrome-bg: #0e1312;
-  /* Recessed: slots, display windows, key tracks. */
-  --chrome-deep: #050807;
-  /* Raised: a pressed key, a dial's hub. */
-  --chrome-raised: #1f2926;
-  --chrome-edge: #000000;
-  --chrome-text-primary: #e8eeeb;
-  /* 6.97:1 on --chrome-bg. */
-  --chrome-text-muted: #93a19b;
-  /* Instrument labels (mono, uppercase): 5.58:1 on --chrome-deep. */
-  --chrome-label: #7c8a84;
-  --chrome-border: #1e2824;
-  --chrome-hover-bg: rgba(255, 255, 255, 0.04);
+  /* Chrome: the sidebar and other always-dark surfaces, the same in both themes. */
+  --chrome-bg: #0b100e;
+  --chrome-text-primary: #f2f7f4;
+  /* 8.1:1 on --chrome-bg. */
+  --chrome-text-muted: #a7b5ae;
+  --chrome-border: rgba(255, 255, 255, 0.08);
+  --chrome-hover-bg: rgba(255, 255, 255, 0.05);
+  --sidebar-bg: rgba(7, 12, 10, 0.9);
+  --sidebar-active-bg: rgba(255, 255, 255, 0.08);
 
-  /* LEDs: the accent is a signal, lit only where something is on. Keep the
-     glow to this one small layer; a heavy glow reads as a gaming rig. */
-  --led-off: #26302d;
-  --led-glow: 0 0 6px color-mix(in oklch, var(--accent) 60%, transparent);
-  /* 5% white grain on graphite surfaces. */
-  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  /* Machined depth, the same in both themes (it sits on graphite or on the accent). */
-  --shadow-slot: inset 0 1px 3px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.05);
-  --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.7);
-  --shadow-deck:
-    0 0 0 1px var(--chrome-edge), inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 10px 24px -10px rgba(0, 0, 0, 0.6);
-  --shadow-key:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.15),
-    0 1px 2px rgba(0, 0, 0, 0.25);
-  /* Graphite surface: grain over a slight top-to-bottom falloff. */
-  --chrome-surface:
-    var(--noise),
-    linear-gradient(
-      180deg,
-      var(--chrome-bg),
-      color-mix(in oklch, var(--chrome-bg) 80%, var(--chrome-deep))
-    );
-  /* Instrument readouts: the system's monospace, no extra font to ship. */
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  /* Illustrations (Art.svelte) and the logo's shield (Seal.svelte). */
+  --art-card: rgba(255, 255, 255, 0.78);
+  --art-line: rgba(8, 90, 55, 0.45);
+  --art-sky-a: #cdeef0;
+  --art-sky-b: #d3f5e3;
+  --art-sky-c: #dbe6fb;
+  --art-sun: #ffffff;
+  --art-hill-1: #3fd894;
+  --art-hill-2: #a7ecc9;
+  --art-halo: rgba(16, 216, 122, 0.22);
+  --art-orbit: rgba(8, 112, 63, 0.3);
+  --art-arrow: rgba(8, 112, 63, 0.55);
+  --art-accent: #06663a;
+  --art-badge: rgba(255, 255, 255, 0.86);
+  --art-badge-ink: #0b3d27;
+  --art-ring: rgba(16, 216, 122, 0.5);
+  --art-track: rgba(10, 40, 30, 0.08);
+  --art-spark: #ffffff;
+  --seal-door: #f2fff8;
+  /* Inicio's hero figure: plain ink in daylight, lit from within in the dark. */
+  --hero-ink: var(--text-primary);
+  --hero-fill: none;
+  /* The logo's light: a soft green glow on the shield, the active page and the done card. */
+  --glow: drop-shadow(0 0 10px rgba(16, 216, 122, 0.6));
 }
 
 [data-theme="dark"] {
-  --bg-main: #080b0a;
-  --bg-card: #101614;
+  --shell-bg:
+    radial-gradient(1100px 640px at 82% -14%, rgba(16, 216, 122, 0.24), transparent 60%),
+    radial-gradient(900px 620px at -6% 112%, rgba(20, 184, 166, 0.16), transparent 62%),
+    radial-gradient(640px 420px at 52% 52%, rgba(16, 216, 122, 0.05), transparent 70%), #050908;
+  --bg-main: #070b0a;
+  --bg-card: rgba(255, 255, 255, 0.045);
+  --bg-solid: #111816;
+  --panel-foot-bg: #0e1513;
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 48px -24px rgba(0, 0, 0, 0.85);
 
-  --navy: #4ade80;
-  --navy-bg: #151c1a;
+  --accent-text: #3ee496;
+  --accent-subtle: rgba(16, 216, 122, 0.12);
+  --primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 1px rgba(16, 216, 122, 0.5),
+    0 10px 28px -8px rgba(16, 216, 122, 0.6);
 
-  --text-primary: #e7ece9;
-  --text-secondary: #a3b0aa;
-  /* 5.78:1 on --bg-main, 5.36:1 on --bg-card, 5.06:1 on --navy-bg. */
-  --text-muted: #808e88;
+  --navy: #3ee496;
+  --navy-bg: rgba(255, 255, 255, 0.06);
 
-  --border: #1e2824;
-  --toggle-off: #26302d;
+  --text-primary: #eef4f1;
+  --text-secondary: #b3bfb9;
+  --text-muted: #a3b0aa;
 
-  --danger-bg: rgba(239, 68, 68, 0.15);
-  --warning-bg: rgba(245, 158, 11, 0.15);
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --toggle-off: rgba(255, 255, 255, 0.14);
 
-  /* Dark theme's --accent/--warning already contrast ~10:1 on --bg-card. */
-  --accent-text: var(--accent);
-  --warning-text: var(--warning);
-  /* --danger (#ef4444) is 5.12:1 on dark --bg-card (#0c0f0e) — already
-     clears AA, so reuse it directly rather than introducing a second color. */
-  --danger-text: var(--danger);
+  --danger-bg: rgba(242, 85, 90, 0.15);
+  --danger-text: #ff8a8e;
+  --warning-bg: rgba(245, 178, 61, 0.12);
+  --warning-text: #fcd27a;
 
-  /* Dark theme's raw --cat-* already contrast 7-11:1 on --bg-card. */
   --cat-blue-text: var(--cat-blue);
   --cat-violet-text: var(--cat-violet);
   --cat-amber-text: var(--cat-amber);
   --cat-pink-text: var(--cat-pink);
   --cat-cyan-text: var(--cat-cyan);
 
-  --shadow-xs: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.45);
-  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.55);
+  --tint-optimize: rgba(16, 216, 122, 0.14);
+  --tint-privacy: rgba(56, 189, 248, 0.14);
+  --tint-duplicates: rgba(167, 139, 250, 0.16);
+  --tint-video: rgba(251, 113, 133, 0.14);
+  --tint-pdf: rgba(251, 191, 36, 0.14);
 
-  /* Dark theme's ramp already validated (verified 2026-07): all 5 steps clear
-     3:1 against --bg-card #0c0f0e. */
-  --chart-1: #237f4e;
-  --chart-2: #2e9660;
-  --chart-3: #32a467;
-  --chart-4: #4fb87f;
-  --chart-5: #72ca9b;
-  --chart-line-img: #10d87a;
-  --chart-line-vid: #72ca9b;
-  --chart-line-pdf: #5f6b7c;
-  --chart-grid: rgba(255, 255, 255, 0.05);
-  --chart-hatch: rgba(167, 180, 173, 0.28);
-  --chart-hatch-bg: rgba(255, 255, 255, 0.025);
+  --state-hover: rgba(255, 255, 255, 0.05);
+
+  /* Shadows at about half the light theme's weight: depth comes from the edge light. */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.1);
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 24px -14px rgba(0, 0, 0, 0.8);
+  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 20px 40px -18px rgba(0, 0, 0, 0.9);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 28px 56px -18px rgba(0, 0, 0, 0.9);
+
   --chart-hero-a: #1af395;
   --chart-hero-b: #0a9d5c;
-  /* Chart tick/label text: 6.33:1 on dark --bg-card. */
-  --chart-tick: #8a978f;
+  --chart-4: #2e9660;
+  --bar-rest: rgba(255, 255, 255, 0.08);
+
+  --sidebar-bg: rgba(4, 8, 7, 0.55);
+
+  --art-card: rgba(255, 255, 255, 0.07);
+  --art-line: rgba(190, 255, 224, 0.5);
+  --art-sky-a: rgba(45, 212, 191, 0.2);
+  --art-sky-b: rgba(16, 216, 122, 0.18);
+  --art-sky-c: rgba(147, 197, 253, 0.18);
+  --art-sun: #c8ffe2;
+  --art-hill-1: rgba(16, 216, 122, 0.62);
+  --art-hill-2: rgba(16, 216, 122, 0.28);
+  --art-halo: rgba(16, 216, 122, 0.2);
+  --art-orbit: rgba(190, 255, 224, 0.22);
+  --art-arrow: rgba(190, 255, 224, 0.6);
+  --art-accent: #3ee496;
+  --art-badge: rgba(255, 255, 255, 0.09);
+  --art-badge-ink: #d6fbe8;
+  --art-track: rgba(255, 255, 255, 0.07);
+  --art-spark: #c8ffe2;
+  --seal-door: #e8fff3;
+  --hero-ink: transparent;
+  --hero-fill: linear-gradient(180deg, #ffffff 35%, #9df3c8);
+}
+
+/* No transparency: solid surfaces, a flat page and no blur. Same layout, same contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --shell-bg: var(--bg-main);
+    --bg-card: #fbfdfc;
+    --panel-foot-bg: var(--bg-card);
+    --glass-edge: var(--border);
+    --glass-blur: none;
+    --sidebar-bg: var(--chrome-bg);
+  }
+
+  [data-theme="dark"] {
+    --bg-card: #0f1513;
+    --panel-foot-bg: var(--bg-card);
+  }
 }
 
 *,
@@ -248,18 +272,28 @@ a {
 
 button {
   font: inherit;
+  color: inherit;
   border: none;
   background: none;
   cursor: pointer;
 }
 
-/* Keyboard focus indicator. --accent-text, not --accent: raw accent is only
-   ~1.7:1 against light --bg-main (fails the 3:1 focus-indicator floor);
-   --accent-text is #08703f in light mode and aliases --accent in dark, so
-   dark mode is pixel-identical. */
+/* --accent-text, not --accent: raw accent is ~1.7:1 on the light page (fails 3:1). */
 :focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

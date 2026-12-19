@@ -399,15 +399,10 @@
     color: var(--text-primary);
   }
 
-  /* Instrument label, like the page subtitles in the toolbar (5.2:1 on --bg-main). */
   .section-header p {
     margin-top: 4px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    font-size: 13px;
+    color: var(--text-secondary);
   }
 
   .workspace-grid {
@@ -494,7 +489,7 @@
   .desc,
   .privacy-proof-desc {
     font-size: 12px;
-    color: var(--chart-tick);
+    color: var(--text-muted);
   }
 
   .setting-control {
@@ -623,11 +618,10 @@
   }
 
   .version-val {
-    font-family: var(--font-mono);
     font-size: 13px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    color: var(--chart-tick);
+    color: var(--text-muted);
   }
 
   @container settings (max-width: 520px) {

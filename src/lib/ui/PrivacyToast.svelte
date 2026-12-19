@@ -40,7 +40,7 @@
     gap: 8px;
     padding: 8px 16px;
     border-radius: 20px;
-    background: var(--bg-card);
+    background: var(--bg-solid);
     border: 1px solid color-mix(in oklch, var(--accent) 25%, transparent);
     box-shadow:
       0 4px 20px rgba(0, 0, 0, 0.2),

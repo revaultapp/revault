@@ -31,4 +31,16 @@ describe("ProgressRing announcements", () => {
     expect(status()).toBe("5 of 10 files · 50%");
     expect(target.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
   });
+
+  it("shows no percent while the run has no figure yet, only what is happening", () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(
+      mount(ProgressRing, { target, props: { targetPct: 0, label: "Compressing photos" } }),
+    );
+    flushSync();
+    expect(target.querySelector('[role="status"]')?.textContent).toBe("Compressing photos");
+    expect(target.querySelector('[role="progressbar"]')?.hasAttribute("aria-valuenow")).toBe(false);
+    expect(target.textContent).not.toContain("%");
+  });
 });

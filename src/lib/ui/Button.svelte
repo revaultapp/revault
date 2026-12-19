@@ -8,7 +8,7 @@
 
   interface Props extends HTMLButtonAttributes {
     variant?: "primary" | "ghost";
-    size?: "sm" | "md";
+    size?: "sm" | "md" | "lg";
     danger?: boolean;
     loading?: boolean;
     success?: boolean;
@@ -35,7 +35,7 @@
   let buttonClass = $derived(
     [
       "btn-" + variant,
-      size === "sm" ? "btn-sm" : "",
+      size === "md" ? "" : "btn-" + size,
       danger ? "btn-danger" : "",
       loading ? "btn-loading" : "",
       success ? "btn-success" : "",
@@ -68,97 +68,84 @@
 </button>
 
 <style>
-  .btn-primary {
+  .btn-primary,
+  .btn-ghost {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 10px 28px;
-    border-radius: var(--radius-sm);
-    background: var(--accent);
-    color: var(--text-on-accent);
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 20px;
+    border-radius: var(--radius-md);
     font-size: 14px;
-    font-weight: 700;
-    border: none;
-    /* A machined key: lit top edge, shaded bottom edge. Flat colour, no gradient. */
-    box-shadow: var(--shadow-key);
+    font-weight: 650;
+    white-space: nowrap;
     cursor: pointer;
     transition:
-      opacity var(--duration-normal) var(--ease-out),
-      transform var(--duration-fast) var(--ease-out);
-    white-space: nowrap;
+      transform var(--duration-fast) var(--ease-out),
+      background-color var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out),
+      opacity var(--duration-normal) var(--ease-out);
+  }
+
+  /* The lit action: brand green with dark ink and a small halo of its own light. Flat, no gradient. */
+  .btn-primary {
+    background: var(--primary-bg);
+    color: var(--text-on-accent);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+    box-shadow: var(--primary-shadow);
   }
 
   .btn-primary:hover {
-    opacity: 0.9;
+    background: var(--primary-hover);
     transform: translateY(-1px);
   }
 
-  .btn-primary:active {
+  .btn-ghost {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  .btn-ghost:hover {
+    background: var(--surface-2);
+    transform: translateY(-1px);
+  }
+
+  .btn-primary:active,
+  .btn-ghost:active {
     transform: translateY(0) scale(0.98);
   }
 
-  .btn-primary:disabled {
+  .btn-primary:disabled,
+  .btn-ghost:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
   }
 
-  .btn-primary:focus-visible {
-    /* --accent-text, not --accent: raw accent is ~1.9:1 against light
-       surfaces (fails the 3:1 focus-indicator floor); --accent-text aliases
-       --accent in dark mode, so dark is pixel-identical. */
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
-  }
-
   .btn-danger {
+    /* Dark ink: white on --danger is only 3.2:1. */
     background: var(--danger);
+    text-shadow: none;
+    box-shadow: var(--shadow-sm);
   }
 
   .btn-danger:hover {
     background: var(--danger-hover);
   }
 
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: var(--radius-sm);
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    background: none;
-    cursor: pointer;
-    transition:
-      background var(--duration-normal) var(--ease-out),
-      transform var(--duration-fast) var(--ease-out);
-    white-space: nowrap;
-  }
-
-  .btn-ghost:hover {
-    background: var(--navy-bg);
-  }
-
-  .btn-ghost:active {
-    transform: scale(0.98);
-  }
-
-  .btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .btn-ghost:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
-  }
-
   .btn-sm {
-    padding: 6px 16px;
+    min-height: 36px;
+    padding: 0 12px;
     font-size: 13px;
+    font-weight: 600;
+  }
+
+  .btn-lg {
+    min-height: 48px;
+    padding: 0 24px;
+    font-size: 15px;
   }
 
   .btn-primary.btn-loading {
@@ -180,7 +167,6 @@
     display: block;
     width: 14px;
     height: 14px;
-    /* currentColor = --text-on-accent on primary; white was ~1.9:1 on the accent fill. */
     border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
     border-top-color: currentColor;
     border-radius: 50%;

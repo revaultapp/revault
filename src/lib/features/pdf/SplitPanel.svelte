@@ -62,6 +62,8 @@
 {#if !$splitFile}
   <div class="mode-empty">
     <DropZone
+      kind="pdf"
+      chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleSplitAdd}
       dropTitle={t("pdf.dropTitleSplit")}
       formatTags={["PDF"]}
@@ -91,7 +93,6 @@
       <div class="control-group">
         <span class="label">{t("pdf.modeLabel")}</span>
         <SegmentedControl
-          hardware
           segments={splitModes}
           bind:selected={opts.kind}
           label={t("pdf.splitModeAriaLabel")}

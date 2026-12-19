@@ -243,6 +243,8 @@
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
+  dropZoneKind="convert"
+  dropZoneTitle={t("convert.dropTitle")}
   actionLabel={$files.length > 1 ? t("convert.actionButtonAll") : t("convert.actionButton")}
   onaction={startConversion}
   {headerText}
@@ -397,7 +399,7 @@
           {t("convert.socialExportLabel")}
           <HelperTooltip tip={t("convert.socialExportTooltip")} />
         </span>
-        <div class="social-platforms">
+        <div class="pills social-platforms">
           {#each socialPlatforms as platform}
             <button
               class="pill platform-pill"
@@ -485,12 +487,6 @@
     color: var(--accent);
   }
 
-  .social-platforms {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
   .platform-pill {
     gap: 4px;
   }
@@ -504,10 +500,6 @@
     font-weight: 400;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-  }
-
-  .platform-pill.active .platform-res {
-    color: var(--text-on-accent);
   }
 
   .social-export-btn {
@@ -534,16 +526,20 @@
     transform: scale(0.98);
   }
 
-  .social-row {
+  .controls-row {
     display: flex;
-    align-items: flex-start;
-    gap: 20px;
-    width: 100%;
+    flex-direction: column;
+    gap: 16px;
   }
 
-  .social-action {
-    margin-left: auto;
-    flex-shrink: 0;
-    align-self: center;
+  .controls-divider {
+    height: 1px;
+    background: var(--border);
+  }
+
+  .social-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 </style>

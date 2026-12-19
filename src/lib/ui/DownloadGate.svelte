@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { Shield, Download, Zap, Wifi, CircleAlert } from "@lucide/svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
-  import TickGauge from "./TickGauge.svelte";
+  import Meter from "./Meter.svelte";
 
   // One-time download screen for an on-demand component (FFmpeg for Video,
   // the OCR models for PDF): checking → offer → progress, then the caller
@@ -110,7 +110,7 @@
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <TickGauge value={progress.percent / 100} />
+          <Meter value={progress.percent / 100} />
         </div>
         <div class="progress-meta">
           <span>
@@ -159,7 +159,7 @@
     }
   }
 
-  /* ── Hero icon: the tool's glyph in a recessed graphite slot ── */
+  /* ── Hero icon: the tool's glyph on a glass tile ── */
   .hero-icon {
     display: flex;
     align-items: center;
@@ -167,9 +167,10 @@
     width: 80px;
     height: 80px;
     margin: 0 auto 28px;
-    border-radius: var(--radius-lg);
-    background: var(--chrome-deep);
-    box-shadow: var(--shadow-slot);
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+    box-shadow: var(--glass-shadow);
   }
 
   /* ── Download hero ── */
@@ -234,13 +235,13 @@
     gap: 8px;
     width: 100%;
     padding: 14px 28px;
-    background: var(--accent);
+    background: var(--primary-bg);
     color: var(--text-on-accent);
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     font-size: 15px;
     font-weight: 700;
-    box-shadow: var(--shadow-key);
+    box-shadow: var(--primary-shadow);
     cursor: pointer;
     transition:
       opacity var(--duration-normal) var(--ease-out),
@@ -295,18 +296,9 @@
     margin-top: 32px;
   }
 
-  /* The gauge sits in a recessed graphite slot in either theme. */
-  .big-progress-track {
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    background: var(--chrome-deep);
-    box-shadow: var(--shadow-slot);
-  }
-
   .progress-meta {
     display: flex;
     justify-content: space-between;
-    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
     margin-top: 8px;

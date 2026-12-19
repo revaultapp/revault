@@ -69,6 +69,8 @@
 {#if !$lockFile}
   <div class="mode-empty">
     <DropZone
+      kind="pdf"
+      chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleAdd}
       dropTitle={t("pdf.dropTitleProtect")}
       formatTags={["PDF"]}
@@ -98,7 +100,6 @@
       <div class="control-group">
         <span class="label">{t("pdf.modeLabel")}</span>
         <SegmentedControl
-          hardware
           segments={kinds}
           bind:selected={kind}
           label={t("pdf.protectModeAriaLabel")}

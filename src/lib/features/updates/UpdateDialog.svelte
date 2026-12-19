@@ -180,7 +180,7 @@
     padding: 16px;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg-card);
+    background: var(--bg-solid);
     box-shadow: var(--shadow-lg);
     animation: dialog-in var(--duration-slow) var(--ease-out);
   }
@@ -210,7 +210,7 @@
   .dialog-copy p {
     margin-top: 4px;
     font-size: 12px;
-    color: var(--chart-tick);
+    color: var(--text-muted);
   }
 
   .release-notes {
@@ -256,7 +256,7 @@
   .progress-copy {
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    color: var(--chart-tick);
+    color: var(--text-muted);
   }
 
   .dialog-actions {

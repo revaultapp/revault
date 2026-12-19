@@ -98,7 +98,7 @@
 
   .helper-tooltip {
     position: fixed;
-    background: var(--bg-card);
+    background: var(--bg-solid);
     color: var(--text-primary);
     font-size: 12px;
     font-weight: 400;

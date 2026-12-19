@@ -1,84 +1,67 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { flushSync, mount, tick, unmount } from "svelte";
+import { get } from "svelte/store";
 
-const source = readFileSync(resolve("src/lib/features/dashboard/DashboardPage.svelte"), "utf8");
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-describe("DashboardPage integration contracts", () => {
-  it("only renders a donut for positive scan data and localizes its grouped label", () => {
-    expect(source).toMatch(
-      /const hasDonutData = \$derived\(donutData\.length > 0 && donutTotalBytes > 0\)/,
-    );
-    expect(source).toContain('otherLabel={t("dashboard.donutOther")}');
+import DashboardPage from "./DashboardPage.svelte";
+import { savings } from "#lib/shared/savings.ts";
+import { activePage, activeTool } from "#lib/shared/nav.ts";
+
+const instances: ReturnType<typeof mount>[] = [];
+
+afterEach(async () => {
+  await Promise.all(instances.splice(0).map((instance) => unmount(instance)));
+  document.body.replaceChildren();
+});
+
+async function render() {
+  const target = document.createElement("div");
+  document.body.append(target);
+  instances.push(mount(DashboardPage, { target }));
+  await tick();
+  flushSync();
+  return target;
+}
+
+describe("Home", () => {
+  it("welcomes a first run instead of showing zeros", async () => {
+    const target = await render();
+    expect(target.querySelector("#hero-title")?.textContent).toBe("Your files, lighter and yours");
+    expect(target.querySelector(".hero-value")).toBeNull();
   });
 
-  it("labels every chart section with a unique h3", () => {
-    expect(source).toContain('aria-labelledby="monthly-savings-title"');
-    expect(source).toContain('<h3 id="monthly-savings-title"');
-    expect(source).toContain('aria-labelledby="category-savings-title"');
-    expect(source).toContain('<h3 id="category-savings-title"');
-    expect(source).toContain('aria-labelledby="last-scan-title"');
-    expect(source).toContain('<h3 id="last-scan-title"');
-  });
-
-  it("announces each toggle's current action and gives every toggle a shared focusable target", () => {
-    expect(source).toContain("dashboard.showChart");
-    expect(source).toContain("dashboard.showTable");
-    expect(source).not.toContain("dashboard.cardTableToggle");
-    expect(source).toMatch(/\.card-corner\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s);
-    expect(source).toMatch(/\.card-corner:focus-visible\s*\{/);
-    expect(source).not.toContain("monthly-card-toggle");
-  });
-
-  it("uses an outer query container, keeps content scrolling at the shell, and stacks naturally", () => {
-    const dashboardRule = source.match(/\.dashboard\s*\{([^}]*)\}/)?.[1] ?? "";
-
-    expect(source).toContain('<div class="dashboard-shell">');
-    expect(source).toMatch(
-      /\.dashboard-shell\s*\{[^}]*container:\s*dashboard\s*\/\s*inline-size;/s,
-    );
-    expect(source).toContain("@container dashboard (max-width: 820px)");
-    expect(source).toMatch(
-      /@container dashboard \(max-width: 820px\)[\s\S]*?\.row-a,[\s\S]*?\.row-b\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s,
-    );
-    expect(dashboardRule).toContain("min-height: 100%;");
-    expect(dashboardRule.replace("min-height", "")).not.toMatch(/\bheight:\s*100%/);
-    expect(dashboardRule).not.toMatch(/overflow-y:\s*auto/);
-    expect(source).not.toMatch(/overflow-x:\s*(auto|scroll)/);
-  });
-
-  it("uses locale-aware formatters for dashboard values and visible counts", () => {
-    expect(source).toContain("formatBytes(bytes, getLocale())");
-    expect(source).toContain('style: "percent"');
-    expect(source).toContain("maximumFractionDigits: 0");
-    expect(source).toContain("formatValue={formatDashboardBytes}");
-    expect(source).toContain("formatPercent={formatDashboardDeltaPercent}");
-    expect(source).toContain("formatPercent={formatDashboardWholePercent}");
-    expect(source).toContain("formatCount={formatDashboardCount}");
-  });
-
-  it("uses a retry class and disables spinner motion when reduced motion is preferred", () => {
-    expect(source).toContain('class="retry-button"');
-    expect(source).not.toContain('style="margin-top: 8px"');
-    expect(source).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.spinner\s*\{[^}]*animation:\s*none;/s,
+  it("leads with the one figure once something was saved", async () => {
+    savings.add(5 * 1024 * 1024);
+    savings.incrementOps(3);
+    const target = await render();
+    expect(target.querySelector("#hero-title")?.textContent).toBe("Recovered");
+    expect(target.querySelector(".hero-line")?.textContent).toBe(
+      "across 3 files since you installed ReVault",
     );
   });
 
-  it("keeps one atomic polite live region mounted and silent before scan completion", () => {
-    expect(source).toContain('class="scan-announcement visually-hidden"');
-    expect(source).toContain('aria-live="polite"');
-    expect(source).toContain('aria-atomic="true"');
-    expect(source).toContain("{scanAnnouncement}");
-    expect(source).toMatch(
-      /const scanAnnouncement = \$derived\.by\([\s\S]*?scanState !== "done"[\s\S]*?return "";/,
-    );
+  it("opens each of the three tasks, Compress first in Optimize", async () => {
+    const target = await render();
+    const tasks = [...target.querySelectorAll<HTMLButtonElement>(".task")];
+    expect(tasks.map((t) => t.querySelector(".task-title")?.textContent)).toEqual([
+      "Make photos smaller",
+      "Remove hidden details",
+      "Find repeated photos",
+    ]);
+    activeTool.set("resize");
+    tasks[0].click();
+    expect(get(activePage)).toBe("optimize");
+    expect(get(activeTool)).toBe("compress");
+    tasks[2].click();
+    expect(get(activePage)).toBe("duplicates");
   });
 
-  it("announces localized scan completion with a total or a useful empty result", () => {
-    expect(source).toContain(
-      't("dashboard.scanComplete", { total: formatDashboardBytes($storage.scanResult.total_size) })',
-    );
-    expect(source).toContain('t("dashboard.scanCompleteEmpty")');
+  it("keeps the folder scan as the app's only gradient button", () => {
+    const source = readFileSync("src/lib/features/dashboard/DashboardPage.svelte", "utf8");
+    expect(source.match(/linear-gradient\(/g)).toHaveLength(1);
+    expect(source).toMatch(/\.scan-cta\s*\{[^}]*linear-gradient\(135deg, var\(--chart-hero-a\)/);
   });
 });

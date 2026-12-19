@@ -1,779 +1,664 @@
 <script lang="ts">
+  import { ArrowRight, Search } from "@lucide/svelte";
   import {
-    ArrowDown,
-    ArrowUp,
-    Images,
-    Layers,
-    Shield,
-    Search,
-    ChartColumn,
-    Table2,
-    FolderOpen,
-  } from "@lucide/svelte";
-  import KpiCard from "./KpiCard.svelte";
-  import VaultDial from "#lib/ui/VaultDial.svelte";
-  import MonthlyBars from "./MonthlyBars.svelte";
-  import CategoryLines from "./CategoryLines.svelte";
-  import StorageDonut from "./StorageDonut.svelte";
+    OptimizeIcon,
+    PrivacyIcon,
+    DuplicatesIcon,
+    VideoIcon,
+    PdfIcon,
+  } from "#lib/ui/icons/index.ts";
+  import Seal from "#lib/ui/Seal.svelte";
+  import Art from "#lib/ui/Art.svelte";
   import Button from "#lib/ui/Button.svelte";
   import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
   import { savings } from "#lib/shared/savings.ts";
-  import { activePage } from "#lib/shared/nav.ts";
+  import { activePage, activeTool } from "#lib/shared/nav.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { animatedNumber } from "#lib/ui/motion.ts";
   import { storage, breakdown } from "./storage.ts";
-  import {
-    history,
-    monthlySeries,
-    momDeltas,
-    categoryShares,
-    protectedTotal,
-  } from "#lib/shared/history.ts";
+  import { history, monthlySeries, momDeltas, protectedTotal } from "#lib/shared/history.ts";
   import { t, getLocale } from "#lib/shared/locale.svelte.ts";
-  import { useToolbar } from "#lib/shared/toolbar.svelte.ts";
 
-  let avgCompression = $derived(
-    $savings.totalOriginalBytes > 0
-      ? Math.max(
-          0,
-          Math.round(
-            (($savings.totalOriginalBytes - $savings.totalCompressedBytes) /
-              $savings.totalOriginalBytes) *
-              100,
-          ),
-        )
-      : 0,
-  );
-
-  // Stat-card headline numbers count up toward their target instead of
-  // snapping, mirroring CompressPage's estimate hero (reduced-motion guard
-  // lives inside animatedNumber itself).
-  const spaceSavedTween = animatedNumber(0);
-  const avgCompressionTween = animatedNumber(0);
-  const protectedTween = animatedNumber(0);
-  const analyzedTween = animatedNumber(0);
-
+  const savedTween = animatedNumber(0);
   $effect(() => {
-    spaceSavedTween.set($savings.totalSavedBytes);
-    avgCompressionTween.set(avgCompression);
-    protectedTween.set($protectedTotal);
-    analyzedTween.set($history.lastScan?.total ?? 0);
+    savedTween.set($savings.totalSavedBytes);
   });
 
-  function monthLabel(d: Date): string {
-    return new Intl.DateTimeFormat(getLocale(), { month: "short" }).format(d);
-  }
+  // First run: a welcome instead of a wall of zeros.
+  const hasData = $derived($savings.totalSavedBytes > 0 || $savings.filesProcessed > 0);
+  const bytes = (n: number) => formatBytes(n, getLocale());
+  const count = (n: number) => new Intl.NumberFormat(getLocale()).format(n);
+  const percent = (n: number) =>
+    new Intl.NumberFormat(getLocale(), { style: "percent", maximumFractionDigits: 1 }).format(
+      n / 100,
+    );
 
-  function formatDashboardBytes(bytes: number): string {
-    return formatBytes(bytes, getLocale());
-  }
+  const thisMonth = $derived($monthlySeries.at(-1)?.total ?? 0);
 
-  function formatDashboardCount(count: number): string {
-    return new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 0 }).format(count);
-  }
-
-  function formatDashboardDeltaPercent(percent: number): string {
-    return new Intl.NumberFormat(getLocale(), {
-      style: "percent",
-      maximumFractionDigits: 1,
-    }).format(percent / 100);
-  }
-
-  function formatDashboardWholePercent(percent: number): string {
-    return new Intl.NumberFormat(getLocale(), {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(percent / 100);
-  }
-
-  const monthlyGrandTotal = $derived($monthlySeries.reduce((acc, m) => acc + m.total, 0));
-
-  // Mirrors MonthlyBars'/CategoryLines' internal `allZero` (every month's
-  // total, i.e. img+vid+pdf, is 0) — monthlySeries totals are always >= 0,
-  // so a positive grand total implies at least one non-zero month in both.
-  const hasHistoryData = $derived(monthlyGrandTotal > 0);
-
-  // Corner toggle state for each chart card's chart<->table view.
-  let monthlyTable = $state(false);
-  let categoryTable = $state(false);
-  let donutTable = $state(false);
-
-  const categoryLinesShares = $derived(
-    $categoryShares.map((share) => ({
-      kind: share.kind,
-      label:
-        share.kind === "img"
-          ? t("dashboard.catImages")
-          : share.kind === "vid"
-            ? t("dashboard.catVideo")
-            : t("dashboard.catPdf"),
-      sharePct: share.share,
-      delta: share.delta,
-    })),
-  );
-
-  function sharePctFor(kind: "img" | "vid" | "pdf"): string {
-    return formatDashboardWholePercent($categoryShares.find((s) => s.kind === kind)?.share ?? 0);
-  }
-
-  const categoryAriaSummary = $derived(
-    t("dashboard.chartCategoryAria", {
-      img: sharePctFor("img"),
-      vid: sharePctFor("vid"),
-      pdf: sharePctFor("pdf"),
-    }),
-  );
-
-  const donutData = $derived.by(() => {
-    if ($storage.scanState === "done" && $storage.scanResult) {
-      return $breakdown.map((g) => ({ label: g.extension, bytes: g.totalSize, count: g.count }));
-    }
-    const scan = $history.lastScan;
-    if (scan) {
-      return scan.types.map(([ext, bytes, count]) => ({ label: ext.toUpperCase(), bytes, count }));
-    }
-    return [];
+  // The last scan as one stacked bar: biggest types first, the rest folded into "Other".
+  const scanTypes = $derived.by(() => {
+    const raw =
+      $storage.scanState === "done" && $storage.scanResult
+        ? $breakdown.map((g) => ({ label: g.extension, bytes: g.totalSize }))
+        : ($history.lastScan?.types ?? []).map(([ext, size]) => ({
+            label: ext.toUpperCase(),
+            bytes: size,
+          }));
+    const sorted = [...raw].sort((a, b) => b.bytes - a.bytes);
+    const head = sorted.slice(0, 4);
+    const rest = sorted.slice(4).reduce((acc, s) => acc + s.bytes, 0);
+    return rest > 0 ? [...head, { label: t("home.scanOther"), bytes: rest }] : head;
   });
-
-  const donutTotalBytes = $derived(donutData.reduce((acc, s) => acc + s.bytes, 0));
-  const hasDonutData = $derived(donutData.length > 0 && donutTotalBytes > 0);
+  const scanTotal = $derived(scanTypes.reduce((acc, s) => acc + s.bytes, 0));
+  const scanDate = $derived(
+    $history.lastScan
+      ? new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "short" }).format(
+          new Date($history.lastScan.ts),
+        )
+      : "",
+  );
+  const scanNote = $derived(
+    $storage.scanState === "done" && $storage.scanResult
+      ? skipNote($storage.scanResult.not_downloaded, $storage.scanResult.skipped_libraries)
+      : "",
+  );
   const scanAnnouncement = $derived.by(() => {
     if ($storage.scanState !== "done" || !$storage.scanResult) return "";
-    return hasDonutData
-      ? t("dashboard.scanComplete", { total: formatDashboardBytes($storage.scanResult.total_size) })
-      : t("dashboard.scanCompleteEmpty");
+    return scanTotal > 0
+      ? t("home.scanComplete", { total: bytes($storage.scanResult.total_size) })
+      : t("home.scanCompleteEmpty");
   });
 
-  // The donut card is scoped to the LAST SCAN only — its facts come from the
-  // scan itself. App-lifetime totals (saved bytes, files optimized, protected)
-  // already live in the KPI row above; repeating them here made the card read
-  // as self-contradictory (e.g. "145 MB freed" next to a 448 KB scan total).
-  const donutFacts = $derived.by(() => {
-    if (donutData.length === 0) return [];
-    const files = donutData.reduce((acc, s) => acc + s.count, 0);
-    const top = donutData.reduce((a, b) => (b.bytes > a.bytes ? b : a));
-    const topPct = donutTotalBytes > 0 ? Math.round((top.bytes / donutTotalBytes) * 100) : 0;
-    return [
-      { value: formatDashboardCount(files), label: t("dashboard.donutFactScanFiles") },
-      { value: formatDashboardCount(donutData.length), label: t("dashboard.donutFactScanTypes") },
-      {
-        value: top.label,
-        label: t("dashboard.donutFactScanTop", { pct: formatDashboardWholePercent(topPct) }),
-      },
-    ];
-  });
+  const tasks = $derived([
+    {
+      id: "optimize",
+      icon: OptimizeIcon,
+      title: t("home.optimizeTitle"),
+      desc: t("home.optimizeDesc"),
+    },
+    {
+      id: "privacy",
+      icon: PrivacyIcon,
+      title: t("home.privacyTitle"),
+      desc: t("home.privacyDesc"),
+    },
+    {
+      id: "duplicates",
+      icon: DuplicatesIcon,
+      title: t("home.duplicatesTitle"),
+      desc: t("home.duplicatesDesc"),
+    },
+  ]);
 
-  const lastScanDate = $derived.by(() => {
-    const ts = $history.lastScan?.ts;
-    if (!ts) return null;
-    return new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "short" }).format(
-      new Date(ts),
-    );
-  });
+  const more = $derived([
+    { id: "video", icon: VideoIcon, title: t("sidebar.navVideo"), desc: t("home.videoDesc") },
+    { id: "pdf", icon: PdfIcon, title: t("sidebar.navPdf"), desc: t("home.pdfDesc") },
+  ]);
 
-  // Folder is only known for scans run this session — LastScan doesn't persist it.
-  const lastScanFolder = $derived(
-    $storage.scanState === "done" && $storage.folderPath
-      ? ($storage.folderPath.split(/[\\/]/).pop() ?? null)
-      : null,
-  );
-
-  function goToOptimize() {
-    activePage.set("optimize");
+  function go(id: string) {
+    if (id === "optimize") activeTool.set("compress");
+    activePage.set(id);
   }
-
-  $effect(() => useToolbar(scanAction));
 </script>
 
-{#snippet scanAction()}
-  <Button size="sm" class="scan-cta" onclick={() => storage.scanFolder()}>
-    <Search size={14} />
-    {t("dashboard.scanFolderButton")}
-  </Button>
-{/snippet}
-
-<div class="dashboard-shell">
-  <span class="scan-announcement visually-hidden" aria-live="polite" aria-atomic="true">
-    {scanAnnouncement}
-  </span>
-  <div class="dashboard">
-    <div class="row row-a">
-      <div class="kpi-grid">
-        <!-- The vault: what was reclaimed, around a dial lit by the average compression. -->
-        <section class="vault-hero" aria-labelledby="hero-title">
-          <div class="hero-dial">
-            <VaultDial value={avgCompressionTween.current / 100}>
-              <span class="dial-pct">
-                {formatDashboardWholePercent(avgCompressionTween.current)}
-              </span>
-            </VaultDial>
-          </div>
-          <p class="dial-caption">{t("dashboard.avgCompression")}</p>
-          <p class="hero-value">{formatDashboardBytes(spaceSavedTween.current)}</p>
-          <h3 id="hero-title" class="hero-label">{t("dashboard.kpiSpaceRecovered")}</h3>
-          {#if $momDeltas.saved}
-            <p class="hero-delta" class:down={!$momDeltas.saved.up}>
-              {#if $momDeltas.saved.up}
-                <ArrowUp size={12} strokeWidth={2.5} aria-hidden="true" />
-              {:else}
-                <ArrowDown size={12} strokeWidth={2.5} aria-hidden="true" />
-              {/if}
-              {$momDeltas.saved.up ? "+" : "−"}{formatDashboardDeltaPercent($momDeltas.saved.pct)}
-              <span>{t("dashboard.vsPrevMonth")}</span>
-            </p>
-          {/if}
-        </section>
-        <KpiCard
-          label={t("dashboard.kpiAnalyzedSize")}
-          icon={Layers}
-          value={$history.lastScan ? formatDashboardBytes(analyzedTween.current) : "—"}
-        />
-        <KpiCard
-          label={t("dashboard.kpiFilesOptimized")}
-          icon={Images}
-          value={formatDashboardCount($savings.filesProcessed)}
-          sub={t("dashboard.kpiFilesOptimizedSub")}
-        />
-        <KpiCard
-          label={t("dashboard.kpiProtectedFiles")}
-          icon={Shield}
-          value={formatDashboardCount(Math.round(protectedTween.current))}
-          sub={t("dashboard.kpiProtectedSub")}
-        />
-      </div>
-
-      <section class="chart-card monthly-card" aria-labelledby="monthly-savings-title">
-        <div class="card-head">
-          <h3 id="monthly-savings-title" class="card-title">{t("dashboard.chartMonthlyTitle")}</h3>
-          {#if hasHistoryData}
-            <button
-              class="card-corner"
-              type="button"
-              aria-pressed={monthlyTable}
-              aria-label={t(monthlyTable ? "dashboard.showChart" : "dashboard.showTable", {
-                chart: t("dashboard.chartMonthlyTitle"),
-              })}
-              onclick={() => (monthlyTable = !monthlyTable)}
-            >
-              {#if monthlyTable}
-                <ChartColumn size={14} />
-              {:else}
-                <Table2 size={14} />
-              {/if}
-            </button>
-          {/if}
-        </div>
-        <div class="card-body">
-          <MonthlyBars
-            series={$monthlySeries}
-            heroIndex={$monthlySeries.length - 1}
-            {monthLabel}
-            formatValue={formatDashboardBytes}
-            ariaSummary={t("dashboard.chartMonthlyAria", {
-              total: formatDashboardBytes(monthlyGrandTotal),
+<div class="home">
+  <section class="hero" aria-labelledby="hero-title">
+    {#if hasData}
+      <div class="hero-copy">
+        <h2 class="hero-label" id="hero-title">{t("home.savedLabel")}</h2>
+        <p class="hero-value">{bytes(savedTween.current)}</p>
+        <p class="hero-line">{t("home.savedLine", { files: count($savings.filesProcessed) })}</p>
+        {#if $protectedTotal > 0}
+          <p class="hero-clean">
+            <Seal size={16} variant="check" />
+            {t($protectedTotal === 1 ? "home.cleanLineOne" : "home.cleanLineOther", {
+              count: count($protectedTotal),
             })}
-            tableCaption={t("dashboard.tableCaptionMonthly")}
-            delta={$momDeltas.saved}
-            deltaSuffix={t("dashboard.vsPrevMonth")}
-            formatPercent={formatDashboardDeltaPercent}
-            emptyTitle={t("dashboard.emptyHistoryTitle")}
-            emptyHint={t("dashboard.emptyHistoryHint")}
-            emptyCta={t("dashboard.emptyHistoryCta")}
-            onCta={goToOptimize}
-            view={monthlyTable ? "table" : "chart"}
-          />
-        </div>
-      </section>
-    </div>
-
-    <div class="row row-b">
-      <section class="chart-card" aria-labelledby="category-savings-title">
-        <div class="card-head">
-          <h3 id="category-savings-title" class="card-title">
-            {t("dashboard.chartCategoryTitle")}
-          </h3>
-          {#if hasHistoryData}
-            <button
-              class="card-corner"
-              type="button"
-              aria-pressed={categoryTable}
-              aria-label={t(categoryTable ? "dashboard.showChart" : "dashboard.showTable", {
-                chart: t("dashboard.chartCategoryTitle"),
-              })}
-              onclick={() => (categoryTable = !categoryTable)}
-            >
-              {#if categoryTable}
-                <ChartColumn size={14} />
-              {:else}
-                <Table2 size={14} />
-              {/if}
-            </button>
-          {/if}
-        </div>
-        <div class="card-body">
-          <CategoryLines
-            series={$monthlySeries}
-            shares={categoryLinesShares}
-            {monthLabel}
-            formatValue={formatDashboardBytes}
-            formatPercent={formatDashboardWholePercent}
-            ariaSummary={categoryAriaSummary}
-            tableCaption={t("dashboard.tableCaptionCategory")}
-            emptyTitle={t("dashboard.emptyHistoryTitle")}
-            emptyHint={t("dashboard.emptyHistoryHint")}
-            emptyCta={t("dashboard.emptyHistoryCta")}
-            onCta={goToOptimize}
-            view={categoryTable ? "table" : "chart"}
-          />
-        </div>
-      </section>
-
-      <section class="chart-card" aria-labelledby="last-scan-title">
-        <div class="card-head">
-          <h3 id="last-scan-title" class="card-title">
-            {t("dashboard.chartLastScanTitle")}
-            {#if hasDonutData && lastScanDate}
-              <span class="card-title-ctx">
-                · {#if lastScanFolder}{lastScanFolder} ·
-                {/if}{lastScanDate}
-              </span>
-            {/if}
-          </h3>
-          {#if hasDonutData}
-            <button
-              class="card-corner"
-              type="button"
-              aria-pressed={donutTable}
-              aria-label={t(donutTable ? "dashboard.showChart" : "dashboard.showTable", {
-                chart: t("dashboard.chartLastScanTitle"),
-              })}
-              onclick={() => (donutTable = !donutTable)}
-            >
-              {#if donutTable}
-                <ChartColumn size={14} />
-              {:else}
-                <Table2 size={14} />
-              {/if}
-            </button>
-          {/if}
-        </div>
-        <div class="card-body">
-          {#if $storage.scanState === "scanning"}
-            <div class="donut-status" role="status" aria-label={t("dashboard.scanningAriaLabel")}>
-              <div class="spinner" aria-hidden="true"></div>
-              <p>{t("dashboard.scanningText")}</p>
-              <span class="status-path">{$storage.folderPath}</span>
-            </div>
-          {:else if $storage.scanState === "error"}
-            <div class="donut-status error" role="alert">
-              <p>{t("dashboard.scanFailed")}</p>
-              <span>{$storage.errorMessage}</span>
-              <Button danger size="sm" class="retry-button" onclick={() => storage.scanFolder()}>
-                {t("dashboard.tryAgain")}
-              </Button>
-            </div>
-          {:else if hasDonutData}
-            <StorageDonut
-              segments={donutData}
-              otherLabel={t("dashboard.donutOther")}
-              totalLabel={formatDashboardBytes(donutTotalBytes)}
-              centerSub={t("dashboard.donutCenterScanned")}
-              facts={donutFacts}
-              formatValue={formatDashboardBytes}
-              formatPercent={formatDashboardWholePercent}
-              formatCount={formatDashboardCount}
-              ariaSummary={t("dashboard.chartDonutAria", {
-                total: formatDashboardBytes(donutTotalBytes),
-              })}
-              tableCaption={t("dashboard.tableCaptionDonut")}
-              view={donutTable ? "table" : "chart"}
-            />
-          {:else}
-            <div class="donut-status">
-              <span class="status-icon" aria-hidden="true"><FolderOpen size={20} /></span>
-              <p>{t("dashboard.scanIdleHint")}</p>
-              <button class="status-cta" type="button" onclick={() => storage.scanFolder()}>
-                <Search size={12} />
-                {t("dashboard.scanFolderButton")}
-              </button>
-              <CloudFolders onpick={(path) => storage.scanFolder(path)} />
-            </div>
-          {/if}
-        </div>
-        {#if $storage.scanState === "done" && $storage.scanResult}
-          {@const note = skipNote(
-            $storage.scanResult.not_downloaded,
-            $storage.scanResult.skipped_libraries,
-          )}
-          {#if note}
-            <p class="not-downloaded">{note}</p>
-          {/if}
+          </p>
         {/if}
-      </section>
+      </div>
+      <div class="hero-side">
+        <div class="hero-art" aria-hidden="true"><Art kind="hero" /></div>
+        <p class="month">
+          {t("home.thisMonth")}
+          <strong>{bytes(thisMonth)}</strong>
+          {#if $momDeltas.saved?.up}
+            <span class="delta">{t("home.vsLast", { pct: percent($momDeltas.saved.pct) })}</span>
+          {/if}
+        </p>
+      </div>
+    {:else}
+      <div class="hero-copy">
+        <h2 class="welcome-title" id="hero-title">{t("home.welcomeTitle")}</h2>
+        <p class="welcome-sub">{t("home.welcomeSub")}</p>
+      </div>
+      <div class="hero-art welcome-art" aria-hidden="true"><Art kind="welcome" /></div>
+    {/if}
+  </section>
+
+  <h2 class="section-title">{t("home.tasks")}</h2>
+  <div class="tasks">
+    {#each tasks as task (task.id)}
+      <button
+        type="button"
+        class="task"
+        style="--tile-bg: var(--tint-{task.id})"
+        onclick={() => go(task.id)}
+      >
+        <span class="task-tile"><task.icon size={22} strokeWidth={1.8} /></span>
+        <span class="task-text">
+          <span class="task-title">{task.title}</span>
+          <span class="task-desc">{task.desc}</span>
+        </span>
+        <span class="task-go" aria-hidden="true"><ArrowRight size={16} /></span>
+      </button>
+    {/each}
+  </div>
+
+  <div class="row">
+    <section class="scan" aria-labelledby="scan-title">
+      <div class="scan-head">
+        <div class="scan-copy">
+          <h3 id="scan-title">{t("home.scanTitle")}</h3>
+          <p>{t("home.scanDesc")}</p>
+        </div>
+        <!-- The only gradient button in the app: tied to the scan's own green bar. -->
+        <button type="button" class="scan-cta" onclick={() => storage.scanFolder()}>
+          <Search size={16} />
+          {t("home.scanButton")}
+        </button>
+      </div>
+      {#if $storage.scanState === "scanning"}
+        <p class="scan-status" role="status">{t("home.scanning")}</p>
+      {:else if $storage.scanState === "error"}
+        <div class="scan-error" role="alert">
+          <p>{t("home.scanFailed")} {$storage.errorMessage}</p>
+          <Button variant="ghost" size="sm" onclick={() => storage.scanFolder()}>
+            {t("home.tryAgain")}
+          </Button>
+        </div>
+      {:else if scanTotal > 0}
+        <div
+          class="stack"
+          role="img"
+          aria-label={t("home.scanAria", {
+            total: bytes(scanTotal),
+            list: scanTypes
+              .map((s) => `${s.label} ${Math.round((s.bytes / scanTotal) * 100)} %`)
+              .join(", "),
+          })}
+        >
+          {#each scanTypes as s, i (s.label)}
+            <span class="seg" style="--w: {(s.bytes / scanTotal) * 100}%; --i: {i}"></span>
+          {/each}
+        </div>
+        <ul class="legend" aria-hidden="true">
+          {#each scanTypes as s, i (s.label)}
+            <li style="--i: {i}">
+              <span class="dot"></span>
+              <span class="lg-name">{s.label}</span>
+              <span class="lg-pct">{Math.round((s.bytes / scanTotal) * 100)} %</span>
+            </li>
+          {/each}
+        </ul>
+        <p class="scan-meta">
+          {t("home.lastScan", { date: scanDate })} · <strong>{bytes(scanTotal)}</strong>
+        </p>
+      {:else}
+        <CloudFolders onpick={(path) => storage.scanFolder(path)} />
+      {/if}
+      {#if scanNote}<p class="scan-meta">{scanNote}</p>{/if}
+      <p class="visually-hidden" aria-live="polite" aria-atomic="true">{scanAnnouncement}</p>
+    </section>
+
+    <div class="more">
+      {#each more as m (m.id)}
+        <button
+          type="button"
+          class="mini"
+          style="--tile-bg: var(--tint-{m.id})"
+          onclick={() => go(m.id)}
+        >
+          <span class="task-tile small"><m.icon size={18} strokeWidth={1.8} /></span>
+          <span class="mini-text">
+            <span class="mini-title">{m.title}</span>
+            <span class="mini-desc">{m.desc}</span>
+          </span>
+        </button>
+      {/each}
     </div>
   </div>
 </div>
 
 <style>
-  /* Flex column so .dashboard (and .row-b) can grow into the window's height:
-     a percentage min-height alone does not resolve against this min-height. */
-  .dashboard-shell {
-    container: dashboard / inline-size;
+  .home {
+    container: home / inline-size;
     display: flex;
     flex-direction: column;
-    width: 100%;
-    min-width: 0;
-    min-height: 100%;
+    gap: 16px;
+    max-width: 1080px;
+    margin: 0 auto;
   }
 
-  .dashboard {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 14px;
-    /* .content-area already contributes 28px; no extra padding here. */
-    padding: 0;
-    min-width: 0;
-    min-height: 100%;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  :global(button.scan-cta) {
-    background: linear-gradient(135deg, var(--chart-hero-a), var(--chart-hero-b));
-    color: var(--text-on-accent);
-  }
-
-  .row {
+  /* Hero: the one figure that matters, lit from below by the aurora. */
+  .hero {
+    position: relative;
     display: grid;
-    flex-shrink: 0;
-    gap: 14px;
-    min-height: 0;
-  }
-
-  .row-a {
-    grid-template-columns: 0.95fr 1.35fr;
-    min-height: 230px;
-  }
-
-  .row-b {
-    grid-template-columns: 1.25fr 1fr;
-    flex: 1;
-    min-height: 260px;
-  }
-
-  .kpi-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    grid-template-rows: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    min-height: 0;
-  }
-
-  /* Graphite hardware, like the sidebar and the tool deck. */
-  .vault-hero {
-    grid-row: 1 / -1;
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
     align-items: center;
-    justify-content: center;
+    min-height: 212px;
+    padding: 28px 32px;
+    overflow: hidden;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-xl);
+    background:
+      radial-gradient(520px 260px at 85% 120%, var(--accent-subtle), transparent 70%),
+      var(--bg-card);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
     gap: 4px;
     min-width: 0;
-    padding: 16px;
-    border-radius: var(--radius-md);
-    background: var(--chrome-surface);
-    box-shadow: var(--shadow-deck);
-    text-align: center;
   }
 
-  .hero-dial {
-    width: min(136px, 80%);
-  }
-
-  .dial-pct {
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    color: var(--chrome-text-primary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .dial-caption,
   .hero-label {
-    font-family: var(--font-mono);
-    font-size: 11px;
+    color: var(--text-secondary);
+    font-size: 14px;
     font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--chrome-label);
   }
 
   .hero-value {
-    margin-top: 12px;
-    font-size: 30px;
+    background: var(--hero-fill);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: var(--hero-ink);
+    font-size: 60px;
     font-weight: 800;
     line-height: 1;
-    letter-spacing: -0.04em;
-    color: var(--chrome-text-primary);
+    letter-spacing: -0.045em;
     font-variant-numeric: tabular-nums;
   }
 
-  .hero-delta {
-    display: flex;
+  .hero-line {
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hero-clean {
+    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--accent);
+    gap: 8px;
+    margin-top: 12px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
-  .hero-delta.down {
-    color: var(--danger);
+  .welcome-title {
+    color: var(--text-primary);
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
   }
 
-  .hero-delta span {
-    font-weight: 400;
-    color: var(--chrome-text-muted);
+  .welcome-sub {
+    max-width: 420px;
+    margin-top: 8px;
+    color: var(--text-secondary);
+    font-size: 15px;
   }
 
-  .chart-card {
+  .hero-side {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
-    min-height: 0;
-    padding: 16px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+  }
+
+  .hero-art {
+    width: 260px;
+    height: 150px;
+    max-width: 100%;
+  }
+
+  .welcome-art {
+    justify-self: center;
+    height: 160px;
+  }
+
+  .month {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    column-gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .month strong {
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 750;
+  }
+
+  .delta {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .section-title {
+    margin-top: 8px;
+    color: var(--text-primary);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+  }
+
+  .tasks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .task,
+  .mini,
+  .scan {
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-xl);
     background: var(--bg-card);
     box-shadow: var(--shadow-xs);
   }
 
-  .monthly-card {
-    contain: size;
-    overflow: hidden;
-  }
-
-  .card-head {
+  .task {
+    position: relative;
     display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-    min-width: 0;
-  }
-
-  /* Instrument label followed by a fading tick ruler. */
-  .card-title {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--chart-tick);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-
-  .card-title::after {
-    content: "";
-    flex: 1;
-    min-width: 24px;
-    height: 8px;
-    margin-left: 8px;
-    background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 6px);
-    mask-image: linear-gradient(90deg, black, transparent);
-  }
-
-  /* Scan context (folder · date) appended to the last-scan card title. Same
-     --chart-tick color as the title (AA at this size); weight alone demotes it. */
-  .card-title-ctx {
-    min-width: 0;
-    overflow: hidden;
-    font-weight: 400;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .card-corner {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    flex-shrink: 0;
-    border-radius: var(--radius-sm);
-    color: var(--chart-tick);
-    transition:
-      background-color var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out);
-  }
-
-  .card-corner:hover {
-    background: var(--navy-bg);
-    color: var(--accent-text);
-  }
-
-  .card-corner:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
-  }
-
-  .card-body {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .monthly-card .card-body {
-    overflow: hidden;
-  }
-
-  .not-downloaded {
-    font-size: 11px;
-    color: var(--text-muted);
-    text-align: center;
-  }
-
-  .donut-status {
-    display: flex;
-    height: 100%;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    color: var(--text-muted);
-    text-align: center;
+    align-items: flex-start;
+    gap: 12px;
+    min-height: 148px;
+    padding: 20px;
+    text-align: left;
+    transition:
+      transform var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out),
+      border-color var(--duration-normal) var(--ease-out);
   }
 
-  .donut-status.error {
-    color: var(--danger-text);
+  .task:hover,
+  .mini:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
   }
 
-  .donut-status p {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
+  .task:active,
+  .mini:active {
+    box-shadow: var(--shadow-xs);
+    transform: translateY(0) scale(0.99);
+    transition-duration: var(--duration-fast);
   }
 
-  .donut-status.error p {
-    color: var(--danger-text);
-    font-weight: 600;
-  }
-
-  :global(button.retry-button) {
-    margin-top: 8px;
-  }
-
-  .donut-status span {
-    max-width: 220px;
-    font-size: 11px;
-    color: var(--chart-tick);
-  }
-
-  .status-icon {
+  .task-tile {
+    --icon-duo: color-mix(in oklch, var(--accent) 35%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
     width: 44px;
     height: 44px;
     border-radius: var(--radius-md);
-    background: var(--accent-subtle);
-    color: var(--accent-text);
+    background: var(--tile-bg);
+    color: var(--text-primary);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
 
-  .status-path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .task-tile.small {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
   }
 
-  .spinner {
-    width: 32px;
-    height: 32px;
-    border: 3px solid var(--border);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
+  .task-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
 
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
+  .task-title {
+    color: var(--text-primary);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
   }
 
-  .status-cta {
+  .task-desc {
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .task-go {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    color: var(--text-muted);
+    transition: transform var(--duration-normal) var(--ease-out);
+  }
+
+  .task:hover .task-go {
+    transform: translateX(4px);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .scan {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  .scan-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .scan-copy h3 {
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .scan-copy p,
+  .scan-status,
+  .scan-meta,
+  .scan-error p {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scan-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .scan-error p {
+    color: var(--danger-text);
+  }
+
+  /* The only gradient button (AGENTS.md): it carries the scan bar's green. */
+  .scan-cta {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    margin-top: 2px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, var(--chart-hero-a), var(--chart-hero-b));
+    color: var(--text-on-accent);
+    font-size: 14px;
+    font-weight: 650;
+    box-shadow: var(--primary-shadow);
+    transition: transform var(--duration-normal) var(--ease-out);
+  }
+
+  .scan-cta:hover {
+    transform: translateY(-1px);
+  }
+
+  .scan-cta:active {
+    transform: translateY(0) scale(0.98);
+    transition-duration: var(--duration-fast);
+  }
+
+  .stack {
+    display: flex;
+    gap: 4px;
+    height: 12px;
+  }
+
+  .seg {
+    width: var(--w);
+    min-width: 8px;
+    border-radius: 4px;
+    background: var(--seg-color);
+  }
+
+  .seg,
+  .legend li {
+    --seg-color: color-mix(in oklch, var(--chart-4) calc(100% - var(--i) * 18%), var(--bar-rest));
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    list-style: none;
     font-size: 12px;
-    font-weight: 500;
-    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--seg-color);
+  }
+
+  .lg-name {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .lg-pct {
+    color: var(--text-muted);
+  }
+
+  .scan-meta strong {
+    color: var(--text-primary);
+    font-weight: 650;
+  }
+
+  .more {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .mini {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    text-align: left;
     transition:
-      background-color var(--duration-normal) var(--ease-out),
+      transform var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out),
       border-color var(--duration-normal) var(--ease-out);
   }
 
-  .status-cta:hover {
-    background: var(--accent-subtle);
-    border-color: var(--accent);
-    color: var(--accent-text);
+  .mini-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 
-  .status-cta:active {
-    transform: scale(0.98);
+  .mini-title {
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 700;
   }
 
-  @container dashboard (max-width: 820px) {
-    .row-a,
-    .row-b {
+  .mini-desc {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  @container home (max-width: 720px) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      padding: 24px;
+    }
+
+    .hero-value {
+      font-size: 48px;
+    }
+
+    .hero-art {
+      display: none;
+    }
+
+    .hero-side {
+      align-items: flex-start;
+    }
+
+    .row {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .row-a {
-      min-height: 0;
-    }
-
-    .row-a .chart-card {
-      min-height: 230px;
-    }
-
-    .row-b {
-      min-height: 0;
-    }
-
-    .row-b .chart-card {
-      min-height: 280px;
-    }
-
-    .kpi-grid {
-      min-height: 230px;
+    .more {
+      flex-direction: row;
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .spinner {
-      animation: none;
+  @container home (max-width: 560px) {
+    .tasks {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .task {
+      min-height: 0;
     }
   }
 </style>

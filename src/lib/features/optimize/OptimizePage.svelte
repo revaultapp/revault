@@ -23,7 +23,6 @@
     segments={tools}
     bind:selected={$activeTool}
     label={t("tools.segmentedLabel")}
-    hardware
   />
 {/snippet}
 

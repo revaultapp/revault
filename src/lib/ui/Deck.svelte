@@ -4,200 +4,173 @@
   let { children }: { children: Snippet } = $props();
 </script>
 
-<!-- A tool's options and its main action, on a graphite deck. -->
+<!-- A tool's settings and its one action: a glass side panel. -->
 <div class="deck">{@render children()}</div>
 
 <style>
-  /* The control deck: graphite hardware in both themes. Redefining the colour
-     tokens here makes every control inside (pills, labels, toggles, ghost
-     buttons, the run summary) take the hardware look without its own CSS. */
   .deck {
-    --text-primary: var(--chrome-text-primary);
-    --text-secondary: var(--chrome-text-muted);
-    --text-muted: var(--chrome-label);
-    --border: var(--chrome-border);
-    --navy-bg: var(--chrome-raised);
-    --bg-card: var(--chrome-deep);
-    --bg-main: var(--chrome-deep);
-    --accent-text: var(--accent);
-    --warning-text: var(--warning);
-    --danger-text: var(--danger);
-    --toggle-off: var(--chrome-raised);
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 24px;
-    row-gap: 12px;
-    padding: 16px 20px;
-    border-radius: var(--radius-md);
-    background: var(--chrome-surface);
-    box-shadow: var(--shadow-deck);
+    flex-direction: column;
+    gap: 20px;
+    min-height: 0;
+    padding: 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
     color: var(--text-primary);
   }
 
-  .deck :global(.action-btn) {
-    margin-left: auto;
-    padding: 8px 24px;
-    font-size: 13px;
-  }
-
   /*
-   * Shared slot styles — these :global() rules style content passed via
-   * Svelte snippets from the tool pages (ToolShell) and the PDF modes
-   * (PdfToolView).
-   * Child components MUST use these class names: .control-group, .pill,
-   * .quality-value, .btn-ghost, .output-btn, .btn-icon
-   * This is an intentional design contract, not an accident.
+   * Controls contract shared with the tool pages (ToolShell, PdfToolView): content passed in
+   * as snippets uses these class names, so the panel styles every tool the same way.
+   * .control-group > .label, .pills/.pill, .choices/.choice, .toggle-row, .btn-ghost,
+   * .output-btn, .control-hint, details.more.
    */
   .deck :global(.control-group) {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 8px;
   }
 
-  /* Instrument labels. */
-  /* Direct children only: a toggle's <label> inside a group keeps body text. */
-  .deck :global(.control-group > label),
-  .deck :global(.control-group > .label) {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-muted);
+  .deck :global(.control-group > .label),
+  .deck :global(.control-group > label) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 700;
   }
 
-  /* Option keys in a recessed track; the chosen one is raised and its LED lit
-     (the accent stays a signal, not a block of colour). */
   .deck :global(.pills) {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
-    padding: 3px;
-    border-radius: var(--radius-sm);
-    background: var(--chrome-deep);
-    box-shadow: var(--shadow-slot);
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
   }
 
   .deck :global(.pill) {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 12px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: var(--radius-sm);
     color: var(--text-secondary);
-    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
     transition:
-      background var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out);
+      background-color var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out);
   }
 
-  .deck :global(.pill:hover:not(.active)) {
-    background: var(--chrome-hover-bg);
+  .deck :global(.pill:hover) {
     color: var(--text-primary);
-  }
-
-  .deck :global(.pill:active) {
-    transform: scale(0.97);
   }
 
   .deck :global(.pill.active) {
-    background: var(--chrome-raised);
+    background: var(--bg-solid);
     color: var(--text-primary);
-    box-shadow: var(--shadow-raised);
+    box-shadow: var(--shadow-sm);
   }
 
-  .deck :global(.pill.active)::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: var(--led-glow);
-  }
-
-  .deck :global(.quality-value) {
-    color: var(--accent-text);
-    text-transform: none;
-    letter-spacing: 0;
-  }
-
-  .deck :global(input[type="range"]) {
-    width: 160px;
-    accent-color: var(--accent);
-  }
-
-  .deck :global(.btn-ghost) {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 6px;
+  .deck :global(.control-hint),
+  .deck :global(.format-hint) {
+    color: var(--text-muted);
     font-size: 12px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    transition:
-      background var(--duration-normal) var(--ease-out),
-      border-color var(--duration-normal) var(--ease-out);
-  }
-
-  .deck :global(.btn-ghost:hover) {
-    background: var(--navy-bg);
-    border-color: var(--text-muted);
-  }
-
-  .deck :global(.output-btn) {
-    max-width: 200px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .deck :global(.deck-row) {
-    width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 20px;
-    align-items: flex-start;
-  }
-
-  .deck :global(.deck-divider) {
-    width: 100%;
-    height: 1px;
-    margin: 2px 0;
-    background: var(--chrome-edge);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+    line-height: 1.5;
   }
 
   .deck :global(.toggle-row) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    min-width: 240px;
+    gap: 12px;
+    min-height: 36px;
   }
 
   .deck :global(.toggle-row .label) {
-    font-family: var(--font);
+    color: var(--text-primary);
     font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    letter-spacing: 0;
-    text-transform: none;
+    font-weight: 600;
   }
 
   .deck :global(.toggle-label) {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
   }
 
-  .deck :global(.control-hint) {
-    display: block;
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-top: 1px;
+  .deck :global(input[type="range"]) {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  .deck :global(.btn-ghost),
+  .deck :global(.output-btn) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 550;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: background-color var(--duration-normal) var(--ease-out);
+  }
+
+  .deck :global(.btn-ghost:hover) {
+    background: var(--surface-2);
+  }
+
+  /* Secondary settings fold away under "More options". */
+  .deck :global(details.more) {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .deck :global(details.more > summary) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .deck :global(details.more > summary::-webkit-details-marker) {
+    display: none;
+  }
+
+  .deck :global(details.more[open] > summary) {
+    margin-bottom: 12px;
+  }
+
+  .deck :global(details.more[open] > summary svg) {
+    transform: rotate(180deg);
+  }
+
+  .deck :global(details.more .more-body) {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
 </style>

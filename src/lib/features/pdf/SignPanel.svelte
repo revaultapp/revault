@@ -169,6 +169,8 @@
 {#if !$signFile}
   <div class="mode-empty">
     <DropZone
+      kind="pdf"
+      chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleAdd}
       dropTitle={t("pdf.dropTitleSign")}
       formatTags={["PDF"]}

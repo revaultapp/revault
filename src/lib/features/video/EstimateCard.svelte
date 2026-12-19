@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatBytes } from "#lib/shared/utils.ts";
-  import TickGauge from "#lib/ui/TickGauge.svelte";
+  import Meter from "#lib/ui/Meter.svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { videoMode, videoFiles, gifskiAvailable, gifSizeEstimate } from "./video.ts";
 
@@ -32,7 +32,7 @@
         </span>
         <span class="estimate-hero-word">{t("video.smaller")}</span>
       </div>
-      <TickGauge value={pct / 100} />
+      <Meter value={pct / 100} />
       <span class="estimate-range">
         {estimate.filesTotal === 1
           ? t("video.estimateSummaryOne", {
@@ -61,24 +61,20 @@
 {/if}
 
 <style>
-  /* The estimate readout at the top of the graphite deck (same as Compress). */
+  /* The estimate at the foot of the panel (same as Compress). */
   .estimate-card {
-    width: 100%;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--chrome-edge);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--accent-subtle);
   }
 
   .estimate-label {
-    font-family: var(--font-mono);
-    font-size: 11px;
+    color: var(--text-secondary);
+    font-size: 13px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-muted);
   }
 
   .estimate-hero {
@@ -88,35 +84,33 @@
   }
 
   .estimate-hero-num {
-    font-size: 38px;
+    color: var(--accent-text);
+    font-size: 28px;
     font-weight: 800;
     line-height: 1;
-    letter-spacing: -0.04em;
-    color: var(--accent-text);
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
 
   .estimate-hero-num small {
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 700;
   }
 
   .estimate-hero-word {
-    font-size: 15px;
-    font-weight: 500;
     color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 500;
   }
 
   .estimate-range {
-    font-family: var(--font-mono);
-    font-size: 12px;
     color: var(--text-secondary);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
 
   .estimate-scanning {
-    font-size: 13px;
     color: var(--text-muted);
-    font-style: italic;
+    font-size: 13px;
   }
 </style>
