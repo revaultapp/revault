@@ -126,8 +126,29 @@ export function clearResults() {
   skippedLibraries.set(0);
 }
 
-/** Bytes reclaimable in a group: every file but the largest (the kept original), minus files already deleted. */
+/** A group's files with the one that stays (the largest) first; the rest are copies. */
+export function keeperFirst(group: DuplicateGroup): DuplicateFile[] {
+  return [...group.files].sort((a, b) => b.size - a.size);
+}
+
+/** Bytes reclaimable in a group: every copy not deleted yet. */
 export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number {
-  const [, ...dupes] = [...group.files].sort((a, b) => b.size - a.size);
-  return dupes.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
+  const [, ...copies] = keeperFirst(group);
+  return copies.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
+}
+
+/** The copies a bulk move sends to the Trash: never a group's keeper, never one already gone. */
+export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): DuplicateFile[] {
+  return groups.flatMap((g) =>
+    keeperFirst(g)
+      .slice(1)
+      .filter((f) => !deleted.has(f.path)),
+  );
+}
+
+/** Bytes freed so far, however the copies were moved (one by one or all at once). */
+export function freedBytes(groups: DuplicateGroup[], deleted: Set<string>): number {
+  return groups
+    .flatMap((g) => g.files)
+    .reduce((acc, f) => (deleted.has(f.path) ? acc + f.size : acc), 0);
 }
