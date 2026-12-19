@@ -37,18 +37,6 @@
     background: var(--navy-bg);
   }
 
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-  }
-
   .output-btn {
     display: flex;
     align-items: center;

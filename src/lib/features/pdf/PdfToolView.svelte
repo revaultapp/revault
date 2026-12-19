@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { CircleAlert, Trash2 } from "@lucide/svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import Deck from "#lib/ui/Deck.svelte";
 
   interface Props {
     title: string;
@@ -41,9 +42,9 @@
 
   {@render children?.()}
 
-  <div class="controls">
-    {@render controls()}
-  </div>
+  <Deck>
+    <div class="controls">{@render controls()}</div>
+  </Deck>
 </div>
 
 <style>
@@ -117,22 +118,14 @@
     color: var(--danger);
   }
 
+  /* Bottom-aligned, so the action key lines up with the inputs under their labels. */
   .controls {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     align-items: flex-end;
-    column-gap: 20px;
-    row-gap: 10px;
-    padding: 12px 16px;
-    background: var(--bg-card);
-    border-radius: 12px;
-    border: 1px solid var(--border);
-  }
-
-  .controls :global(.action-btn) {
-    margin-left: auto;
-    padding: 8px 24px;
-    font-size: 13px;
+    column-gap: 24px;
+    row-gap: 12px;
   }
 
   @media (prefers-reduced-motion: reduce) {

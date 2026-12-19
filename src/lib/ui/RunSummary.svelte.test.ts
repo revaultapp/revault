@@ -18,21 +18,24 @@ function render(props: Record<string, unknown>) {
 }
 
 describe("RunSummary", () => {
-  it("shows the result and runs its action", () => {
+  it("reads out the amount in cells and runs its action", () => {
     const onaction = vi.fn();
     const target = render({
-      value: "Saved 19.8 MB",
+      label: "Saved",
+      amount: "19.8 MB",
       detail: "61% smaller",
       actionLabel: "Open output folder",
       onaction,
     });
-    expect(target.querySelector("strong")?.textContent).toBe("Saved 19.8 MB");
+    expect(target.querySelectorAll(".cell")).toHaveLength(3);
+    expect(target.textContent).toContain("19.8 MB");
     target.querySelector<HTMLButtonElement>("button.action")?.click();
     expect(onaction).toHaveBeenCalledOnce();
   });
 
-  it("renders no button without both a label and a handler", () => {
-    const target = render({ value: "Saved 1 MB", actionLabel: "Open output folder" });
+  it("shows the label alone when there is no amount, and no button without a handler", () => {
+    const target = render({ label: "Already optimal", actionLabel: "Open output folder" });
+    expect(target.querySelector("strong")?.textContent).toBe("Already optimal");
     expect(target.querySelector("button")).toBeNull();
   });
 });

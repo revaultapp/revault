@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatBytes } from "#lib/shared/utils.ts";
+  import TickGauge from "#lib/ui/TickGauge.svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { videoMode, videoFiles, gifskiAvailable, gifSizeEstimate } from "./video.ts";
 
@@ -31,12 +32,7 @@
         </span>
         <span class="estimate-hero-word">{t("video.smaller")}</span>
       </div>
-      <div class="estimate-bar-track">
-        <div
-          class="estimate-bar-fill"
-          style="transform: scaleX({Math.min(Math.max(pct, 0), 100) / 100})"
-        ></div>
-      </div>
+      <TickGauge value={pct / 100} />
       <span class="estimate-range">
         {estimate.filesTotal === 1
           ? t("video.estimateSummaryOne", {
@@ -65,22 +61,23 @@
 {/if}
 
 <style>
+  /* The estimate readout at the top of the graphite deck (same as Compress). */
   .estimate-card {
     width: 100%;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 16px 20px;
-    background: var(--accent-subtle);
-    border: 1px solid var(--accent-glow);
-    border-radius: var(--radius-sm);
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--chrome-edge);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
   .estimate-label {
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.1em;
     color: var(--text-muted);
   }
 
@@ -92,16 +89,16 @@
 
   .estimate-hero-num {
     font-size: 38px;
-    font-weight: 700;
+    font-weight: 800;
     line-height: 1;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.04em;
     color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
 
   .estimate-hero-num small {
     font-size: 18px;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .estimate-hero-word {
@@ -110,24 +107,9 @@
     color: var(--text-secondary);
   }
 
-  .estimate-bar-track {
-    width: 100%;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--navy-bg);
-    overflow: hidden;
-  }
-
-  .estimate-bar-fill {
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--accent);
-    transform-origin: left center;
-  }
-
   .estimate-range {
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }

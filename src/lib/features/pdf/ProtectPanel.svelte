@@ -98,6 +98,7 @@
       <div class="control-group">
         <span class="label">{t("pdf.modeLabel")}</span>
         <SegmentedControl
+          hardware
           segments={kinds}
           bind:selected={kind}
           label={t("pdf.protectModeAriaLabel")}
@@ -163,18 +164,6 @@
 <style>
   .mode-empty {
     height: 100%;
-  }
-
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
   }
 
   .password-row {

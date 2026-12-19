@@ -109,6 +109,7 @@
       <div class="control-group">
         <span class="label">{t("pdf.pageSizeLabel")}</span>
         <SegmentedControl
+          hardware
           segments={pageSizes}
           bind:selected={$pageSize}
           label={t("pdf.pageSizeAriaLabel")}
@@ -118,6 +119,7 @@
         <div class="control-group">
           <span class="label">{t("pdf.marginLabel")}</span>
           <SegmentedControl
+            hardware
             segments={marginChoices}
             bind:selected={$pageMargin}
             label={t("pdf.marginAriaLabel")}
@@ -140,17 +142,5 @@
 <style>
   .mode-empty {
     height: 100%;
-  }
-
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
   }
 </style>

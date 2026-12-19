@@ -1,7 +1,8 @@
 <script lang="ts">
   import { getCurrentWebviewWindow, open } from "#lib/ipc/index.ts";
   import { onMount } from "svelte";
-  import { Lock, Upload } from "@lucide/svelte";
+  import { Lock } from "@lucide/svelte";
+  import VaultDial from "./VaultDial.svelte";
   import { fade } from "svelte/transition";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -34,6 +35,8 @@
   } = $props();
 
   let isDragging = $state(false);
+  // Pointer over or keyboard focus on the zone: the door wakes up, as for a drag.
+  let isNear = $state(false);
   let isDropped = $state(false);
   let isInvalid = $state(false);
   let dropTimer: ReturnType<typeof setTimeout>;
@@ -102,6 +105,10 @@
   role="button"
   tabindex="0"
   onclick={browseFiles}
+  onpointerenter={() => (isNear = true)}
+  onpointerleave={() => (isNear = false)}
+  onfocus={() => (isNear = true)}
+  onblur={() => (isNear = false)}
   onkeydown={(e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -110,27 +117,7 @@
   }}
 >
   <div class="drop-zone">
-    <svg
-      class="border-svg"
-      width="100%"
-      height="100%"
-      style="position:absolute;inset:0;pointer-events:none;overflow:visible"
-    >
-      <rect
-        class="border-rect"
-        x="1"
-        y="1"
-        width="calc(100% - 2px)"
-        height="calc(100% - 2px)"
-        rx="15"
-        ry="15"
-        fill="none"
-        stroke="var(--border)"
-        stroke-width="2"
-        stroke-dasharray="8 6"
-      />
-    </svg>
-    <Upload class="upload-icon" size={40} strokeWidth={1.5} />
+    <div class="door"><VaultDial door active={isDragging || isNear} /></div>
     <p class="drop-title">{dropTitle}</p>
     <p class="drop-sub">{t("dropZone.dropSubtitle")}</p>
     <div class="format-tags">
@@ -156,6 +143,7 @@
     cursor: pointer;
   }
 
+  /* The vault door in a machined panel: every tool's way in. */
   .drop-zone {
     position: relative;
     display: flex;
@@ -168,60 +156,35 @@
     gap: 12px;
     width: min(600px, 100%);
     min-height: 320px;
-    padding: 40px 48px;
-    border-radius: 16px;
+    padding: 36px 48px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-xs);
     color: var(--text-muted);
     transition:
       transform var(--duration-normal) var(--ease-out),
       box-shadow var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out);
+      border-color var(--duration-normal) var(--ease-out);
   }
 
-  /* SVG border rect */
-  .border-rect {
-    transition: stroke var(--duration-normal) var(--ease-out);
-    animation: dash-march 0.8s linear infinite;
+  .door {
+    width: 168px;
+    margin-bottom: 8px;
   }
 
-  @keyframes dash-march {
-    to {
-      stroke-dashoffset: -14;
-    }
-  }
-
-  /* Pause march + accent on hover or drag */
-  .empty:hover .border-rect,
-  .empty.dragging .border-rect {
-    animation-play-state: paused;
-    stroke: var(--accent);
-  }
-
-  /* Invalid border */
-  .empty.invalid .border-rect {
-    animation-play-state: paused;
-    stroke: var(--danger);
-  }
-
-  /* Hover color */
-  .empty:hover .drop-zone {
-    color: var(--accent);
+  .empty:hover .drop-zone,
+  .empty:focus-visible .drop-zone {
+    border-color: color-mix(in oklch, var(--accent) 60%, var(--border));
   }
 
   /* Magnetic drag-over */
   .empty.dragging .drop-zone {
     transform: scale(1.02);
+    border-color: var(--accent);
     box-shadow:
-      0 0 0 4px var(--accent-glow),
-      0 8px 32px color-mix(in oklch, var(--accent) 12%, transparent);
-    color: var(--accent);
-  }
-
-  /* Upload icon hover/drag — upload-icon class only, not border-svg */
-  .empty:hover .drop-zone :global(.upload-icon),
-  .empty.dragging .drop-zone :global(.upload-icon) {
-    transform: translateY(-3px) scale(1.1);
-    transition: transform var(--duration-normal) var(--ease-out);
-    color: var(--accent);
+      var(--shadow-xs),
+      0 0 0 4px var(--accent-glow);
   }
 
   /* Drop confirm animation */
@@ -244,12 +207,12 @@
     }
   }
 
-  /* Ring expansivo on drop */
+  /* Ring expanding out of the panel on drop */
   .empty.dropped .drop-zone::after {
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     border: 2px solid var(--accent);
     animation: ring-expand 600ms var(--ease-out) forwards;
     pointer-events: none;
@@ -269,7 +232,10 @@
   /* Shake on invalid */
   .empty.invalid .drop-zone {
     animation: shake 400ms var(--ease-out);
-    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12);
+    border-color: var(--danger);
+    box-shadow:
+      var(--shadow-xs),
+      0 0 0 4px var(--danger-bg);
   }
 
   @keyframes shake {
@@ -297,26 +263,38 @@
     bottom: 16px;
     font-size: 13px;
     font-weight: 500;
-    color: var(--danger);
+    color: var(--danger-text);
   }
 
   .drop-title {
     font-size: 18px;
-    font-weight: 600;
+    font-weight: 800;
+    letter-spacing: -0.02em;
     color: var(--text-primary);
+    text-align: center;
   }
 
   .drop-sub {
     font-size: 13px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
   }
 
+  /* Accepted formats, stamped like a plate on the door. */
   .format-tags {
     display: flex;
-    gap: 6px;
-    margin-top: 8px;
     flex-wrap: wrap;
     justify-content: center;
+    gap: 4px 12px;
+    margin-top: 4px;
+  }
+
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 
   /* Every drop zone says it: files are processed on this device, never uploaded. */
@@ -329,29 +307,26 @@
     color: var(--text-secondary);
   }
 
-  .tag {
-    padding: 3px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    background: var(--navy-bg);
-    color: var(--text-secondary);
+  /* Short windows: a smaller door so the panel fits under the tool's switches. */
+  @media (max-height: 720px) {
+    .drop-zone {
+      padding: 24px 40px;
+    }
+
+    .door {
+      width: 120px;
+      margin-bottom: 4px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .border-rect {
-      animation: none;
-    }
-
     .empty.dropped .drop-zone,
     .empty.dropped .drop-zone::after,
     .empty.invalid .drop-zone {
       animation: none;
     }
 
-    .drop-zone,
-    .empty:hover .drop-zone :global(.upload-icon),
-    .empty.dragging .drop-zone :global(.upload-icon) {
+    .drop-zone {
       transition: none;
     }
   }

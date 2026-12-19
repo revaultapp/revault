@@ -80,32 +80,31 @@
     min-width: 0;
   }
 
+  /* Glyph, then an instrument label. */
   .kpi-top {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
   .kpi-label {
     min-width: 0;
-    font-size: 12px;
-    font-weight: 500;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
     color: var(--chart-tick);
-    letter-spacing: -0.01em;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     overflow-wrap: anywhere;
   }
 
   .kpi-icon {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
     flex-shrink: 0;
-    border-radius: var(--radius-sm);
-    background: var(--navy-bg);
-    color: var(--text-secondary);
+    align-items: center;
+    color: var(--chart-tick);
   }
 
   .kpi-value {
@@ -113,7 +112,7 @@
     font-weight: 800;
     color: var(--text-primary);
     line-height: 1;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
     overflow: hidden;
     text-overflow: ellipsis;

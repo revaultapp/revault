@@ -13,11 +13,14 @@
     selected = $bindable(),
     onselect,
     label,
+    hardware = false,
   }: {
     segments: readonly Segment[];
     selected: string;
     onselect?: (id: string) => void;
     label: string;
+    /** Graphite keys, for the toolbar (chrome); content switches stay steel. */
+    hardware?: boolean;
   } = $props();
 
   // Refs for each button so we can measure widths/offsets
@@ -87,6 +90,7 @@
 
 <div
   class="segmented-control"
+  class:hardware
   bind:this={containerEl}
   role="radiogroup"
   aria-label={label}
@@ -95,8 +99,8 @@
 >
   <!-- Sliding pill indicator -->
   <div
-    class="pill"
-    class:pill--visible={measured}
+    class="thumb"
+    class:thumb--visible={measured}
     style="transform: translate({pillLeft}px, {pillTop}px); width: {pillWidth}px; height: {pillHeight}px;"
     aria-hidden="true"
   ></div>
@@ -137,18 +141,26 @@
     border-radius: 12px;
     background: var(--navy-bg);
     border: 1px solid var(--border);
+    /* A track milled into the surface. */
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   }
 
-  /* The sliding white pill */
-  .pill {
+  .segmented-control.hardware {
+    border-color: var(--chrome-edge);
+    background: var(--chrome-surface);
+    box-shadow: var(--shadow-slot);
+  }
+
+  /* The sliding key. Not `.pill`: that name is the tool deck's option-key contract. */
+  .thumb {
     position: absolute;
     top: 0;
     left: 0;
     border-radius: 9px;
     background: var(--bg-card);
     box-shadow:
-      0 1px 3px rgba(0, 0, 0, 0.08),
-      0 1px 2px rgba(0, 0, 0, 0.06);
+      var(--shadow-xs),
+      0 1px 3px rgba(0, 0, 0, 0.1);
     transition: transform var(--duration-slow) var(--ease-in-out);
     will-change: transform;
     opacity: 0;
@@ -156,7 +168,7 @@
     z-index: 0;
   }
 
-  .pill--visible {
+  .thumb--visible {
     opacity: 1;
   }
 
@@ -192,5 +204,22 @@
   /* Ensure icons align nicely */
   .segment :global(svg) {
     flex-shrink: 0;
+  }
+
+  .hardware .thumb {
+    background: var(--chrome-raised);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .hardware .segment {
+    color: var(--chrome-text-muted);
+  }
+
+  .hardware .segment--active {
+    color: var(--chrome-text-primary);
+  }
+
+  .hardware .segment--active :global(svg) {
+    color: var(--accent);
   }
 </style>

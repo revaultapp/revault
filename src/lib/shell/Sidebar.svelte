@@ -17,6 +17,7 @@
   import { formatBytes } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { isMac } from "#lib/shared/platform.ts";
+  import Odometer from "#lib/ui/Odometer.svelte";
 
   type IconComponent = Component<{ size?: number; strokeWidth?: number; class?: string }>;
   type NavItem = { icon: IconComponent; id: string; label: string };
@@ -57,7 +58,7 @@
     prevSavedBytes = current;
   });
 
-  // Sliding active indicator
+  // The lit LED slides to the active item (6px dot, centred on the row).
   let sidebarInnerEl: HTMLElement | undefined = $state();
   let navRefs: Record<string, HTMLElement> = $state({});
   let indicatorVisible = $state(false);
@@ -71,7 +72,7 @@
       if (!sidebarInnerEl || !activeRef) return;
       const containerRect = sidebarInnerEl.getBoundingClientRect();
       const itemRect = activeRef.getBoundingClientRect();
-      indicatorY.set(itemRect.top - containerRect.top + itemRect.height / 2 - 14, {
+      indicatorY.set(itemRect.top - containerRect.top + itemRect.height / 2 - 3, {
         instant: prefersReducedMotion.current,
       });
       indicatorVisible = true;
@@ -114,14 +115,19 @@
           <span>{item.label}</span>
         </button>
       {/each}
-
-      <div class="saved-badge" class:just-updated={savingsJustUpdated}>
-        <SavedIcon size={16} strokeWidth={1.8} />
-        <span>{t("sidebar.savedBadge", { amount: formatBytes(displayedBytes.current) })}</span>
-      </div>
     </nav>
 
     <div class="spacer"></div>
+
+    <!-- The vault's counter: everything ReVault has saved, in split-flap cells. -->
+    <div class="vault-counter" class:just-updated={savingsJustUpdated}>
+      <div class="counter-head">
+        <SavedIcon size={14} strokeWidth={1.8} />
+        <span>{t("common.savedLabel")}</span>
+        <span class="led" aria-hidden="true"></span>
+      </div>
+      <Odometer value={formatBytes(displayedBytes.current)} />
+    </div>
 
     <div class="divider"></div>
 
@@ -142,13 +148,15 @@
 </aside>
 
 <style>
+  /* Graphite hardware: the sidebar is always dark, with a faint grain. */
   .sidebar {
     width: 220px;
     height: 100%;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    background: var(--chrome-bg);
+    border-right: 1px solid var(--chrome-edge);
+    background: var(--chrome-surface);
   }
 
   .sidebar-inner {
@@ -160,14 +168,18 @@
     position: relative;
   }
 
+  /* The lit LED. It sits over the active item's own (unlit) LED and springs
+     to the next one on navigation. */
   .sliding-indicator {
     position: absolute;
-    left: 0;
+    left: 30px;
     top: 0;
-    width: 3px;
-    height: 28px;
-    border-radius: 2px;
+    z-index: 1;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
     background: var(--accent);
+    box-shadow: var(--led-glow);
     pointer-events: none;
     will-change: transform;
   }
@@ -192,8 +204,8 @@
   }
 
   .logo-icon {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: var(--radius-sm);
     flex-shrink: 0;
   }
@@ -201,8 +213,8 @@
   .logo-text {
     color: var(--chrome-text-primary);
     font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 800;
+    letter-spacing: -0.03em;
   }
 
   .nav {
@@ -211,21 +223,34 @@
     gap: 4px;
   }
 
+  /* Each item is a slot with its own LED (the ::before dot). */
   .nav-item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
     height: 40px;
-    padding: 0 16px 0 8px;
+    padding: 0 12px 0 32px;
     border-radius: var(--radius-sm);
     color: var(--chrome-text-muted);
     font-size: 14px;
     font-weight: 500;
     transition:
       background var(--duration-fast),
-      backdrop-filter var(--duration-fast),
-      border-color var(--duration-fast),
       color var(--duration-fast);
+  }
+
+  .nav-item::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--led-off);
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
   }
 
   .nav-item :global(svg) {
@@ -252,14 +277,11 @@
     color: var(--chrome-text-muted);
   }
 
+  /* Active: the slot is recessed into the panel and its LED is lit. */
   .nav-item.active {
-    background: rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(8px) saturate(150%);
-    -webkit-backdrop-filter: blur(8px) saturate(150%);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    background: var(--chrome-deep);
+    box-shadow: var(--shadow-slot);
     color: var(--accent);
-    border-radius: 10px;
     /* Full accent tint, kept well under 100% so the duo fill doesn't blur
        into the now-accent-colored primary stroke sitting on top of it. */
     --icon-duo: color-mix(in oklch, var(--accent) 32%, transparent);
@@ -280,70 +302,77 @@
     flex: 1;
   }
 
+  /* An engraved line: a dark cut with a highlight under it. */
   .divider {
     height: 1px;
     margin: 16px 0;
-    background: var(--chrome-border);
+    background: var(--chrome-edge);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
-  .saved-badge {
+  .vault-counter {
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
     gap: 8px;
-    height: 40px;
-    padding: 0 12px;
+    margin-top: 12px;
+    padding: 12px;
     border-radius: 10px;
-    background: linear-gradient(
-      90deg,
-      color-mix(in oklch, var(--accent) 12%, transparent),
-      color-mix(in oklch, var(--accent) 6%, transparent)
-    );
-    border: 1px solid color-mix(in oklch, var(--accent) 16%, transparent);
-    color: var(--accent);
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    margin: 4px 0;
-    transition: box-shadow var(--duration-slow) var(--ease-out);
-    /* Not a nav-item, so there's no hover/active toggle to drive this —
-       the vault dial stays permanently tinted, matching the badge's
-       always-on accent state. */
+    background: var(--chrome-deep);
+    box-shadow: var(--shadow-slot);
+    /* The SavedIcon's duo layer stays tinted: the counter is always on. */
     --icon-duo: color-mix(in oklch, var(--accent) 30%, transparent);
   }
 
-  .saved-badge :global(svg) {
+  .counter-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--chrome-label);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .counter-head :global(svg) {
     flex-shrink: 0;
+    color: var(--chrome-text-muted);
   }
 
-  .saved-badge.just-updated {
-    animation: savings-pulse 1200ms var(--ease-out) forwards;
+  .led {
+    width: 6px;
+    height: 6px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: var(--led-glow);
   }
 
-  @keyframes savings-pulse {
-    0% {
-      box-shadow:
-        0 0 0 3px color-mix(in oklch, var(--accent) 35%, transparent),
-        0 0 20px color-mix(in oklch, var(--accent) 20%, transparent);
+  /* New savings: the counter's LED blinks once. */
+  .vault-counter.just-updated .led {
+    animation: led-blink 1200ms var(--ease-out);
+  }
+
+  @keyframes led-blink {
+    0%,
+    40% {
+      opacity: 0.25;
+      transform: scale(1.6);
     }
     100% {
-      box-shadow:
-        0 0 0 0px transparent,
-        0 0 0px transparent;
+      opacity: 1;
+      transform: scale(1);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .saved-badge {
-      animation: none !important;
-      transition: none !important;
+    .vault-counter.just-updated .led {
+      animation: none;
     }
-  }
 
-  @media (prefers-reduced-motion: reduce) {
-    /* backdrop-filter is not motion, so it stays; only transitions are disabled. */
     .nav-item {
-      transition: none !important;
+      transition: none;
     }
   }
 </style>

@@ -78,8 +78,10 @@
     background: var(--accent);
     color: var(--text-on-accent);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 700;
     border: none;
+    /* A machined key: lit top edge, shaded bottom edge. Flat colour, no gradient. */
+    box-shadow: var(--shadow-key);
     cursor: pointer;
     transition:
       opacity var(--duration-normal) var(--ease-out),

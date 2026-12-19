@@ -1,26 +1,36 @@
 <script lang="ts">
   import { Check } from "@lucide/svelte";
+  import Odometer from "./Odometer.svelte";
 
   let {
-    value,
+    label,
+    amount,
     detail,
     actionLabel,
     onaction,
   }: {
-    /** The run's headline result, e.g. "Saved 19.8 MB". */
-    value: string;
+    /** What the run did, e.g. "Saved" (or the whole result when there is no amount). */
+    label: string;
+    /** The figure, already formatted, e.g. "19.8 MB": shown in odometer cells. */
+    amount?: string;
     detail?: string;
     actionLabel?: string;
     onaction?: () => void;
   } = $props();
 </script>
 
+<!-- The run's readout, first in the control deck. -->
 <div class="run-summary">
   <span class="mark" aria-hidden="true"><Check size={16} strokeWidth={3} /></span>
-  <p class="text">
-    <strong>{value}</strong>
-    {#if detail}<span>{detail}</span>{/if}
-  </p>
+  <div class="text">
+    {#if amount}
+      <span class="label">{label}</span>
+      <Odometer value={amount} large />
+    {:else}
+      <strong>{label}</strong>
+    {/if}
+  </div>
+  {#if detail}<p class="detail">{detail}</p>{/if}
   {#if actionLabel && onaction}
     <button type="button" class="action" onclick={onaction}>{actionLabel}</button>
   {/if}
@@ -29,42 +39,55 @@
 <style>
   .run-summary {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    column-gap: 16px;
+    row-gap: 8px;
     width: 100%;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--chrome-edge);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
+  /* A lit check in a recessed slot. */
   .mark {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--text-on-accent);
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background: var(--chrome-deep);
+    box-shadow: var(--shadow-slot);
+    color: var(--accent);
   }
 
   .text {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    min-width: 0;
+    gap: 4px;
+  }
+
+  .label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 
   .text strong {
     font-size: 18px;
-    font-weight: 700;
-    line-height: 1.3;
+    font-weight: 800;
     letter-spacing: -0.02em;
     color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
   }
 
-  .text span {
+  .detail {
+    flex: 1;
+    min-width: 160px;
     font-size: 12px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
@@ -73,19 +96,21 @@
   .action {
     flex-shrink: 0;
     min-height: 36px;
+    margin-left: auto;
     padding: 0 16px;
-    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+    background: var(--chrome-raised);
+    box-shadow: var(--shadow-raised);
     font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
+    font-weight: 600;
+    color: var(--text-primary);
     transition:
       background-color var(--duration-normal) var(--ease-out),
       transform var(--duration-fast) var(--ease-out);
   }
 
   .action:hover {
-    background: var(--navy-bg);
+    background: color-mix(in oklch, var(--chrome-raised) 88%, var(--chrome-text-primary));
   }
 
   .action:active {

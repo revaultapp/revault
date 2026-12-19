@@ -6,13 +6,13 @@
     FolderOpen,
     Search,
     ChevronRight,
-    FolderSearch,
     CircleX,
     Layers,
     HardDrive,
     Lock,
   } from "@lucide/svelte";
   import ProgressRing from "#lib/ui/ProgressRing.svelte";
+  import VaultDial from "#lib/ui/VaultDial.svelte";
   import Button from "#lib/ui/Button.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
@@ -253,9 +253,7 @@
 {#if selectedFolders.length === 0}
   <div class="empty-view">
     <div class="folder-drop-zone" class:dragging={isDragging}>
-      <div class="drop-icon">
-        <FolderSearch size={48} strokeWidth={1.5} />
-      </div>
+      <div class="door"><VaultDial door active={isDragging} /></div>
       <h2 class="drop-title">{t("analyze.dropTitle")}</h2>
       <p class="drop-subtitle">{t("analyze.dropSubtitle")}</p>
 
@@ -464,15 +462,18 @@
     min-height: 100%;
   }
 
+  /* The vault door panel, like DropZone.svelte. */
   .folder-drop-zone {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     width: min(600px, 100%);
-    padding: 40px 48px;
-    border: 2px dashed var(--border);
+    padding: 36px 48px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-xs);
     text-align: center;
     transition:
       transform var(--duration-normal) var(--ease-out),
@@ -484,24 +485,25 @@
   .folder-drop-zone.dragging {
     border-color: var(--accent);
     box-shadow:
-      0 0 0 4px var(--accent-glow),
-      0 8px 32px color-mix(in oklch, var(--accent) 12%, transparent);
+      var(--shadow-xs),
+      0 0 0 4px var(--accent-glow);
     transform: scale(1.02);
   }
 
-  .drop-icon {
-    color: var(--text-muted);
-    opacity: 0.6;
+  .door {
+    width: 112px;
+    margin-bottom: 4px;
   }
 
-  .folder-drop-zone.dragging .drop-icon {
-    color: var(--accent);
-    opacity: 1;
+  @media (max-height: 720px) {
+    .door {
+      width: 80px;
+    }
   }
 
   .drop-title {
     font-size: 18px;
-    font-weight: 600;
+    font-weight: 800;
     color: var(--text-primary);
     letter-spacing: -0.02em;
   }
@@ -680,9 +682,10 @@
   }
 
   .mode-tag {
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--text-secondary);
     background: var(--navy-bg);
@@ -707,8 +710,9 @@
     align-items: center;
     padding: 12px 16px;
     background: var(--bg-card);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
+    box-shadow: var(--shadow-xs);
   }
 
   .folder-chip {

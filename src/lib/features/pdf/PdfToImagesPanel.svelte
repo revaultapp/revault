@@ -129,6 +129,7 @@
       <div class="control-group">
         <span class="label">{t("pdf.p2iPagesLabel")}</span>
         <SegmentedControl
+          hardware
           segments={p2iPageModes}
           bind:selected={opts.pages}
           label={t("pdf.p2iPagesAriaLabel")}
@@ -166,6 +167,7 @@
       <div class="control-group">
         <span class="label">{t("pdf.p2iFormatLabel")}</span>
         <SegmentedControl
+          hardware
           segments={p2iFormatModes}
           bind:selected={$p2iFormat}
           label={t("pdf.p2iFormatLabel")}
@@ -174,7 +176,7 @@
 
       <div class="control-group">
         <span class="label">{t("pdf.p2iDpiLabel")}</span>
-        <div class="pill-row">
+        <div class="pills">
           {#each p2iDpiOptions as dpi}
             <button
               class="pill"
@@ -206,37 +208,6 @@
 <style>
   .mode-empty {
     height: 100%;
-  }
-
-  .pill-row {
-    display: flex;
-    gap: 4px;
-  }
-
-  /* Shared .pill contract (values must match ToolShell.svelte's documented
-     pill classes) — PdfPage's non-optimize modes render outside ToolShell so
-     the classes are re-declared locally rather than reinvented visually. */
-  .pill {
-    padding: 4px 11px;
-    border-radius: 6px;
-    border: none;
-    background: var(--navy-bg);
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    transition:
-      background var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out);
-  }
-
-  .pill:hover {
-    background: var(--border);
-  }
-
-  .pill.active {
-    background: var(--accent);
-    color: var(--text-on-accent);
   }
 
   .p2i-progress {
@@ -279,22 +250,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pill,
     .p2i-progress-fill {
       transition: none;
     }
-  }
-
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
   }
 
   .page-input {
