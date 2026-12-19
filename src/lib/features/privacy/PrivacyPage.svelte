@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
   import type { LucideIcon } from "@lucide/svelte";
   import {
     CircleCheck,
@@ -12,9 +12,11 @@
     Calendar,
     User,
     Settings2,
-    ShieldCheck,
+    ChevronDown,
   } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
+  import RunSummary from "#lib/ui/RunSummary.svelte";
+  import Seal from "#lib/ui/Seal.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
@@ -25,7 +27,7 @@
   import {
     files,
     isProcessing,
-    summary,
+    summary as totals,
     outputDir,
     resolvedOutputDir,
     stripGps,
@@ -37,7 +39,7 @@
     clearFiles,
     type PrivacyFile,
   } from "./privacy.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
+  import { t, getLocale } from "#lib/shared/locale.svelte.ts";
 
   const PRIVACY_SUPPORTED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif"] as const;
   const PRIVACY_SUPPORTED_RE = /\.(jpe?g|png|webp|heic|heif)$/i;
@@ -68,16 +70,17 @@
   }
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.stripped + $summary.failed) / $files.length) * 100,
+    $files.length === 0 ? 0 : (($totals.stripped + $totals.failed) / $files.length) * 100,
   );
 
+  const photos = (count: number) =>
+    t(count === 1 ? "common.photosOne" : "common.photosOther", { count });
+
   let headerText = $derived(
-    $summary.stripped > 0 || $summary.failed > 0
-      ? t("privacy.headerDone", { done: $summary.stripped, total: $files.length }) +
-          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
-      : $files.length === 1
-        ? t("common.imagesSelectedOne", { count: $files.length })
-        : t("common.imagesSelectedOther", { count: $files.length }),
+    $totals.stripped > 0 || $totals.failed > 0
+      ? t("privacy.headerDone", { done: $totals.stripped, total: $files.length }) +
+          ($totals.failed > 0 ? t("common.failedSuffix", { count: $totals.failed }) : "")
+      : photos($files.length),
   );
 
   let gpsCount = $derived($files.filter((f) => f.gps).length);
@@ -85,11 +88,43 @@
   let datetimeCount = $derived($files.filter((f) => f.datetime).length);
   let authorCount = $derived($files.filter((f) => f.author).length);
   let techCount = $derived($files.filter((f) => f.technical).length);
-  let totalFound = $derived(gpsCount + deviceCount + datetimeCount + authorCount + techCount);
-  let allStripped = $derived(
-    $summary.stripped > 0 &&
-      $summary.stripped === $files.filter((f) => f.hasMetadata !== undefined).length,
+  const scanningAny = $derived(
+    $files.some((f) => f.status === "scanning" || f.status === "pending"),
   );
+  // The result leads only when every file has finished (files added after a run still need it).
+  const allDone = $derived(
+    $totals.stripped > 0 && $files.every((f) => f.status === "done" || f.status === "error"),
+  );
+  // "Also stored: the phone or camera in 9 and the date in 11." Zero counts are left out.
+  const verdictAlso = $derived.by(() => {
+    const parts = [
+      deviceCount > 0 ? t("privacy.verdictDevice", { count: deviceCount }) : "",
+      datetimeCount > 0 ? t("privacy.verdictDate", { count: datetimeCount }) : "",
+    ].filter(Boolean);
+    return parts.length > 0
+      ? t("privacy.verdictAlso", { list: parts.join(t("privacy.verdictAnd")) })
+      : "";
+  });
+  const removedKinds = $derived(
+    [
+      $stripGps && gpsCount > 0 ? { icon: MapPin, label: t("privacy.location") } : null,
+      $stripDevice && deviceCount > 0 ? { icon: Camera, label: t("privacy.device") } : null,
+      $stripDatetime && datetimeCount > 0 ? { icon: Calendar, label: t("privacy.date") } : null,
+      $stripAuthor && authorCount > 0 ? { icon: User, label: t("privacy.author") } : null,
+    ].filter((k) => k !== null),
+  );
+
+  function day(raw: string): string {
+    const d = new Date(raw.replace(" ", "T"));
+    return isNaN(d.getTime())
+      ? raw
+      : new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium" }).format(d);
+  }
+
+  async function revealOutput() {
+    const out = $files.find((f) => f.outputPath)?.outputPath;
+    if (out) await revealItemInDir(out).catch((e) => showToastMessage(errorMessage(e)));
+  }
 
   // Cleaned copies saved next to originals in a synced folder get uploaded.
   let syncedRoot = $state<string | null>(null);
@@ -320,77 +355,140 @@
   }
 </script>
 
-{#snippet metaChip(Icon: LucideIcon, category: string, text: string, removed: boolean)}
-  <span class="meta-chip meta-chip--{category}" class:removed>
-    <Icon size={11} aria-hidden="true" />
-    <span class="meta-chip-text">{text}</span>
+{#snippet chip(Icon: LucideIcon, kind: string, text: string, removed: boolean)}
+  <span class="chip chip--{kind}" class:removed>
+    <Icon size={12} aria-hidden="true" />
+    <span class="chip-text">{text}</span>
   </span>
+{/snippet}
+
+{#snippet chips(file: PrivacyFile, done: boolean)}
+  <span class="chips">
+    {#if file.gps}{@render chip(MapPin, "gps", t("privacy.location"), done && $stripGps)}{/if}
+    {#if file.device}{@render chip(Camera, "device", file.device, done && $stripDevice)}{/if}
+    {#if file.datetime}{@render chip(
+        Calendar,
+        "date",
+        day(file.datetime),
+        done && $stripDatetime,
+      )}{/if}
+    {#if file.author}{@render chip(User, "author", file.author, done && $stripAuthor)}{/if}
+    {#if file.technical}{@render chip(
+        Settings2,
+        "technical",
+        t("privacy.technicalWord"),
+        done,
+      )}{/if}
+  </span>
+{/snippet}
+
+{#snippet explain()}
+  <ul class="explain">
+    <li>
+      <span class="ex-ico"><MapPin size={16} /></span><b>{t("privacy.where")}</b>{t(
+        "privacy.whereDesc",
+      )}
+    </li>
+    <li>
+      <span class="ex-ico"><Camera size={16} /></span><b>{t("privacy.withWhat")}</b>{t(
+        "privacy.withWhatDesc",
+      )}
+    </li>
+    <li>
+      <span class="ex-ico"><Calendar size={16} /></span><b>{t("privacy.when")}</b>{t(
+        "privacy.whenDesc",
+      )}
+    </li>
+  </ul>
 {/snippet}
 
 <ToolShell
   files={$files}
   isProcessing={$isProcessing}
   {targetPct}
-  progressLabel={t("common.progressLabel", {
-    done: $summary.stripped + $summary.failed,
-    total: $files.length,
-  })}
+  progressLabel={t("privacy.working")}
+  progressSublabel={photos($files.length)}
   onfiles={handleAddFiles}
   onrejectedfiles={handleRejectedFiles}
   onbrowse={browseFiles}
   onclear={clearFiles}
+  dropZoneKind="privacy"
   dropZoneTitle={t("privacy.dropTitle")}
+  dropZoneSub={t("privacy.dropSub")}
+  dropZoneExtra={explain}
   dropZoneAcceptedExtensions={PRIVACY_SUPPORTED_RE}
   dropZoneFilePickerName={t("privacy.filePickerName")}
   dropZoneFilePickerExtensions={[...PRIVACY_SUPPORTED_EXTENSIONS]}
-  actionLabel={t("privacy.actionLabel")}
+  dropZoneFormatTags={["JPEG", "PNG", "WebP", "HEIC"]}
+  actionLabel={t($files.length === 1 ? "privacy.actionOne" : "privacy.actionOther", {
+    count: $files.length,
+  })}
   onaction={startStrip}
-  actionDisabled={$files.some((f) => f.status === "scanning" || f.status === "pending")}
+  actionDisabled={scanningAny}
+  done={allDone}
   {headerText}
 >
   {#snippet emptyFooter()}
     <CloudFolders onpick={(path) => addFolder(path, true)} />
   {/snippet}
+
+  {#snippet runSummary()}
+    {#if $totals.stripped > 0}
+      <RunSummary
+        title={t($totals.stripped === 1 ? "privacy.doneTitleOne" : "privacy.doneTitleOther", {
+          count: $totals.stripped,
+        })}
+        detail={t("privacy.doneDetail")}
+        actionLabel={t("common.showFiles")}
+        onaction={revealOutput}
+        secondaryLabel={t("privacy.again")}
+        onsecondary={clearFiles}
+      >
+        {#snippet extra()}
+          {#if removedKinds.length > 0}
+            <div class="removed-row">
+              <span class="removed-label">{t("privacy.removed")}</span>
+              {#each removedKinds as k (k.label)}
+                <span class="removed-chip"><k.icon size={12} aria-hidden="true" />{k.label}</span>
+              {/each}
+            </div>
+          {/if}
+        {/snippet}
+      </RunSummary>
+    {/if}
+  {/snippet}
+
+  {#snippet banner()}
+    <!-- The verdict: what these photos give away, in one sentence. -->
+    {#if !scanningAny && $totals.stripped === 0}
+      <div class="verdict" class:none={gpsCount === 0} role="status">
+        <span class="v-ico">
+          {#if gpsCount > 0}<MapPin size={20} />{:else}<Seal size={18} variant="check" />{/if}
+        </span>
+        <div class="v-text">
+          <p class="v-title">
+            {gpsCount > 0
+              ? t(gpsCount === 1 ? "privacy.verdictOne" : "privacy.verdictOther", {
+                  count: gpsCount,
+                  total: $files.length,
+                })
+              : t("privacy.verdictNone")}
+          </p>
+          {#if verdictAlso}<p class="v-sub">{verdictAlso}</p>{/if}
+        </div>
+      </div>
+    {/if}
+  {/snippet}
+
   {#snippet fileDetail(file)}
-    {#if file.status === "scanning"}
-      {t("privacy.scanning")}
+    {#if file.status === "scanning" || file.status === "pending"}
+      {t("privacy.checking")}
     {:else if file.status === "error"}
       {file.error}
-    {:else if file.status === "done"}
-      {#if file.hasMetadata}
-        <span class="meta-chips">
-          {#if file.gps}{@render metaChip(MapPin, "gps", t("privacy.gpsWord"), true)}{/if}
-          {#if file.device}{@render metaChip(Camera, "device", file.device, true)}{/if}
-          {#if file.datetime}{@render metaChip(Calendar, "date", file.datetime, true)}{/if}
-          {#if file.author}{@render metaChip(User, "author", t("privacy.authorWord"), true)}{/if}
-          {#if file.technical}{@render metaChip(
-              Settings2,
-              "technical",
-              t("privacy.technicalWord"),
-              true,
-            )}{/if}
-        </span>
-      {/if}
-      {#if file.outputPath}<span class="meta-tag">{file.outputPath.split(/[\\/]/).pop()}</span>{/if}
-    {:else if file.status === "scanned" || file.status === "stripping"}
-      {#if file.hasMetadata}
-        <span class="meta-chips">
-          {#if file.gps}{@render metaChip(MapPin, "gps", t("privacy.gpsWord"), false)}{/if}
-          {#if file.device}{@render metaChip(Camera, "device", file.device, false)}{/if}
-          {#if file.datetime}{@render metaChip(Calendar, "date", file.datetime, false)}{/if}
-          {#if file.author}{@render metaChip(User, "author", file.author, false)}{/if}
-          {#if file.technical}{@render metaChip(
-              Settings2,
-              "technical",
-              t("privacy.technicalWord"),
-              false,
-            )}{/if}
-        </span>
-      {:else}
-        {t("privacy.noMetadataFound")}
-      {/if}
+    {:else if file.hasMetadata}
+      {@render chips(file, file.status === "done")}
     {:else}
-      {t("privacy.ready")}
+      {t("privacy.nothingHidden")}
     {/if}
   {/snippet}
 
@@ -411,206 +509,275 @@
   {/snippet}
 
   <div class="control-group">
-    <span class="label">{allStripped ? t("privacy.removedLabel") : t("privacy.foundLabel")}</span>
-    <div class="pills">
-      {#if totalFound === 0}
-        <span class="pill">{t("privacy.noMetadataPill")}</span>
-      {:else}
-        {#if gpsCount > 0}<span class="pill" class:active={allStripped}>
-            {t("privacy.pillGps", { count: gpsCount })}
-          </span>{/if}
-        {#if deviceCount > 0}<span class="pill" class:active={allStripped}>
-            {t("privacy.pillDevice", { count: deviceCount })}
-          </span>{/if}
-        {#if datetimeCount > 0}<span class="pill" class:active={allStripped}>
-            {t("privacy.pillDate", { count: datetimeCount })}
-          </span>{/if}
-        {#if authorCount > 0}<span class="pill" class:active={allStripped}>
-            {t("privacy.pillAuthor", { count: authorCount })}
-          </span>{/if}
-        {#if techCount > 0}<span class="pill" class:active={allStripped}>
-            {t("privacy.pillTechnical", { count: techCount })}
-          </span>{/if}
-      {/if}
-    </div>
-  </div>
-  <div class="control-group">
-    <span class="label">{t("privacy.stripLabel")}</span>
-    <div class="strip-options">
+    <span class="label">{t("privacy.what")}</span>
+    <div class="opts">
       <div class="toggle-row">
-        <div class="toggle-label">
-          <span class="option-name" class:active={$stripGps}>
-            <MapPin size={14} class="option-icon option-icon--gps" aria-hidden="true" />
-            <span class="option-text">{t("privacy.gpsWord")}</span>
+        <span class="opt-name">
+          <MapPin size={16} aria-hidden="true" />{t("privacy.location")}<span class="opt-n">
+            {gpsCount}
           </span>
-        </div>
+        </span>
         <ToggleSwitch bind:checked={$stripGps} label={t("privacy.stripGpsToggleLabel")} />
       </div>
       <div class="toggle-row">
-        <div class="toggle-label">
-          <span class="option-name" class:active={$stripDevice}>
-            <Camera size={14} class="option-icon option-icon--device" aria-hidden="true" />
-            <span class="option-text">{t("privacy.deviceWord")}</span>
+        <span class="opt-name">
+          <Camera size={16} aria-hidden="true" />{t("privacy.device")}<span class="opt-n">
+            {deviceCount}
           </span>
-        </div>
+        </span>
         <ToggleSwitch bind:checked={$stripDevice} label={t("privacy.stripDeviceToggleLabel")} />
       </div>
       <div class="toggle-row">
-        <div class="toggle-label">
-          <span class="option-name" class:active={$stripDatetime}>
-            <Calendar size={14} class="option-icon option-icon--date" aria-hidden="true" />
-            <span class="option-text">{t("privacy.dateTimeWord")}</span>
+        <span class="opt-name">
+          <Calendar size={16} aria-hidden="true" />{t("privacy.date")}<span class="opt-n">
+            {datetimeCount}
           </span>
-        </div>
+        </span>
         <ToggleSwitch bind:checked={$stripDatetime} label={t("privacy.stripDatetimeToggleLabel")} />
       </div>
       <div class="toggle-row">
-        <div class="toggle-label">
-          <span class="option-name" class:active={$stripAuthor}>
-            <User size={14} class="option-icon option-icon--author" aria-hidden="true" />
-            <span class="option-text">{t("privacy.authorWord")}</span>
+        <span class="opt-name">
+          <User size={16} aria-hidden="true" />{t("privacy.author")}<span class="opt-n">
+            {authorCount}
           </span>
-        </div>
+        </span>
         <ToggleSwitch bind:checked={$stripAuthor} label={t("privacy.stripAuthorToggleLabel")} />
       </div>
     </div>
-    <span class="ifd1-hint">
-      <ShieldCheck size={12} aria-hidden="true" />
-      {t("privacy.ifd1Hint")}
+    <span class="control-hint thumb-note">
+      <Seal size={12} variant="check" />{t("privacy.thumbNote")}
     </span>
   </div>
-  <div class="control-group">
-    <span class="label">{t("common.outputLabel")}</span>
-    <button class="btn-ghost output-btn" onclick={handleBrowseOutputDir}>
-      <FolderOpen size={14} />
-      {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
-    </button>
-    {#if savesIntoSyncedFolder}
-      <span class="ifd1-hint">{t("cloud.syncedOutputHint")}</span>
-    {/if}
-  </div>
+
+  <details class="more">
+    <summary>{t("common.moreOptions")} <ChevronDown size={16} /></summary>
+    <div class="more-body">
+      <div class="control-group">
+        <span class="label">{t("common.outputLabel")}</span>
+        <button class="output-btn" onclick={handleBrowseOutputDir}>
+          <FolderOpen size={16} />
+          {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameFolderAsPhotos")}
+        </button>
+        <span class="control-hint">{t("privacy.copyNote")}</span>
+      </div>
+    </div>
+  </details>
+  {#if savesIntoSyncedFolder}
+    <span class="control-hint">{t("cloud.syncedOutputHint")}</span>
+  {/if}
 </ToolShell>
 
 <PrivacyToast visible={showToast} message={toastMessage} />
 
 <style>
-  .strip-options {
+  .explain {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+    list-style: none;
   }
 
-  .option-name {
+  .explain li {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-  }
-
-  .option-name :global(.option-icon) {
-    flex-shrink: 0;
-    color: var(--text-muted);
-    transition: color var(--duration-normal) var(--ease-out);
-  }
-
-  .option-text {
+    gap: 8px;
+    padding: 4px 12px 4px 4px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-secondary);
     font-size: 13px;
-    font-weight: 500;
-    color: var(--text-muted);
-    transition: color var(--duration-normal) var(--ease-out);
   }
 
-  .option-name.active .option-text {
+  .explain b {
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: 700;
   }
 
-  .option-name.active :global(.option-icon--gps) {
-    color: var(--cat-blue);
-  }
-  .option-name.active :global(.option-icon--device) {
-    color: var(--cat-violet);
-  }
-  .option-name.active :global(.option-icon--date) {
-    color: var(--cat-amber);
-  }
-  .option-name.active :global(.option-icon--author) {
-    color: var(--cat-pink);
-  }
-
-  .ifd1-hint {
+  .ex-ico {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-top: 8px;
-    font-size: 11px;
-    color: var(--text-muted);
-    line-height: 1.4;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--bg-solid);
+    color: var(--text-primary);
   }
 
-  .ifd1-hint :global(svg) {
+  .verdict {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--warning-bg);
+  }
+
+  .verdict.none {
+    background: var(--accent-subtle);
+  }
+
+  .v-ico {
+    display: flex;
     flex-shrink: 0;
-    color: var(--accent-text);
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: var(--bg-solid);
+    color: var(--warning-text);
   }
 
-  .meta-tag {
-    display: inline;
+  .v-title {
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
   }
 
-  .meta-chips {
+  .v-sub {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chips {
     display: inline-flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 4px;
+    margin-top: 2px;
   }
 
-  .meta-chip {
+  .chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 7px 2px 6px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1.4;
-    color: var(--text-secondary);
+    max-width: 220px;
+    padding: 0 8px 0 4px;
+    border-radius: 999px;
     background: color-mix(in oklch, var(--chip-color) 14%, transparent);
-    border: 1px solid color-mix(in oklch, var(--chip-color) 32%, transparent);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 550;
     white-space: nowrap;
   }
 
-  .meta-chip :global(svg) {
+  .chip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chip :global(svg) {
     flex-shrink: 0;
-    /* Darkened -text tint for AA icon contrast; bg/border stay on the raw
-       --chip-color (3:1 floor, not text). See app.css --cat-*-text. */
-    color: var(--chip-icon-color);
+    color: var(--chip-ink);
   }
 
-  .meta-chip--gps {
-    --chip-color: var(--cat-blue);
-    --chip-icon-color: var(--cat-blue-text);
-  }
-  .meta-chip--device {
-    --chip-color: var(--cat-violet);
-    --chip-icon-color: var(--cat-violet-text);
-  }
-  .meta-chip--date {
+  .chip--gps {
     --chip-color: var(--cat-amber);
-    --chip-icon-color: var(--cat-amber-text);
+    --chip-ink: var(--cat-amber-text);
   }
-  .meta-chip--author {
+
+  .chip--device {
+    --chip-color: var(--cat-violet);
+    --chip-ink: var(--cat-violet-text);
+  }
+
+  .chip--date {
+    --chip-color: var(--cat-blue);
+    --chip-ink: var(--cat-blue-text);
+  }
+
+  .chip--author {
     --chip-color: var(--cat-pink);
-    --chip-icon-color: var(--cat-pink-text);
+    --chip-ink: var(--cat-pink-text);
   }
-  .meta-chip--technical {
+
+  .chip--technical {
     --chip-color: var(--cat-cyan);
-    --chip-icon-color: var(--cat-cyan-text);
+    --chip-ink: var(--cat-cyan-text);
   }
 
-  .meta-chip.removed {
-    opacity: 0.5;
+  /* Removed: struck through and greyed, so the change never relies on colour alone. */
+  .chip.removed {
+    background: var(--surface-2);
+    color: var(--text-muted);
   }
 
-  .meta-chip.removed .meta-chip-text {
+  .chip.removed .chip-text {
     text-decoration: line-through;
+  }
+
+  .chip.removed :global(svg) {
+    color: var(--text-muted);
+  }
+
+  .opts {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .opt-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .opt-name :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+  }
+
+  .opt-n {
+    min-width: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .thumb-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .removed-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .removed-label {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .removed-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-size: 12px;
+    font-weight: 650;
   }
 </style>

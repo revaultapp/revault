@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { browseOutputDir, errorMessage, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
-  import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
+  import { FolderOpen, CheckCircle, AlertCircle, X, Eye, ChevronDown } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import RunSummary from "#lib/ui/RunSummary.svelte";
+  import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
   import Meter from "#lib/ui/Meter.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
-  import HelperTooltip from "./HelperTooltip.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { animatedNumber } from "#lib/ui/motion.ts";
@@ -19,7 +19,7 @@
     resolvedOutputDir,
     isCompressing,
     isEstimating,
-    summary,
+    summary as totals,
     stripGps,
     estimateSavings,
     addFiles,
@@ -37,17 +37,33 @@
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
+    $files.length === 0 ? 0 : (($totals.done + $totals.failed) / $files.length) * 100,
   );
 
+  const photos = (count: number) =>
+    t(count === 1 ? "common.photosOne" : "common.photosOther", { count });
+
   let headerText = $derived(
-    $summary.done > 0 || $summary.failed > 0
-      ? t("compress.headerDone", { done: $summary.done, total: $files.length }) +
-          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
-      : $files.length === 1
-        ? t("common.imagesSelectedOne", { count: $files.length })
-        : t("common.imagesSelectedOther", { count: $files.length }),
+    $totals.done > 0 || $totals.failed > 0
+      ? t("compress.headerDone", { done: $totals.done, total: $files.length }) +
+          ($totals.failed > 0 ? t("common.failedSuffix", { count: $totals.failed }) : "")
+      : photos($files.length),
   );
+  const totalBytes = $derived($files.reduce((acc, f) => acc + (f.size || 0), 0));
+  // The result leads only when every file has finished (files added after a run still need it).
+  const allDone = $derived(
+    $totals.done > 0 && $files.every((f) => f.status === "done" || f.status === "error"),
+  );
+
+  let qualities = $derived<{ value: QualityPreset; label: string; hint: string }[]>([
+    {
+      value: "HighQuality",
+      label: t("common.qualityHighQuality"),
+      hint: t("compress.qualityHigh"),
+    },
+    { value: "Balanced", label: t("common.qualityBalanced"), hint: t("compress.qualityBalanced") },
+    { value: "Smallest", label: t("common.qualitySmallest"), hint: t("compress.qualitySmallest") },
+  ]);
 
   interface CompressionResult {
     input_path: string;
@@ -122,14 +138,14 @@
         ),
       );
     }
-    if ($summary.done > 0) {
+    if ($totals.done > 0) {
       const doneFiles = $files.filter((f) => f.status === "done");
       const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
       const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.compressedSize ?? f.size), 0);
-      recordResult("img", $summary.done, originalBytes, compressedBytes, $summary.savedBytes);
-      activity.add({ type: "compress", fileCount: $summary.done, savedBytes: $summary.savedBytes });
+      recordResult("img", $totals.done, originalBytes, compressedBytes, $totals.savedBytes);
+      activity.add({ type: "compress", fileCount: $totals.done, savedBytes: $totals.savedBytes });
       if (gps) {
-        const n = $summary.done;
+        const n = $totals.done;
         toastMessage =
           n === 1
             ? t("compress.gpsRemovedOne", { count: n })
@@ -141,7 +157,7 @@
         }, 3000);
       }
     }
-    if ($summary.done > 0 || $summary.failed > 0) {
+    if ($totals.done > 0 || $totals.failed > 0) {
       compressSuccess = true;
       clearTimeout(successTimer);
       successTimer = setTimeout(() => {
@@ -154,7 +170,7 @@
   // Share of the finished files' original size that the run saved.
   let savedPct = $derived.by(() => {
     const original = $files.filter((f) => f.status === "done").reduce((acc, f) => acc + f.size, 0);
-    return original > 0 ? Math.round(($summary.savedBytes / original) * 100) : 0;
+    return original > 0 ? Math.round(($totals.savedBytes / original) * 100) : 0;
   });
 
   function savedPercent(file: CompressFile): string {
@@ -193,7 +209,7 @@
 
   // Re-estimate when files, quality, or format changes
   $effect(() => {
-    if ($files.length === 0 || $isCompressing || $summary.done > 0) {
+    if ($files.length === 0 || $isCompressing || $totals.done > 0) {
       savingsEstimate = null;
       return;
     }
@@ -218,7 +234,7 @@
 
   // Derived banner from real estimate
   let estimatedBanner = $derived.by(() => {
-    if ($files.length === 0 || $isCompressing || $summary.done > 0) return null;
+    if ($files.length === 0 || $isCompressing || $totals.done > 0) return null;
     if (!savingsEstimate) return null;
     const { sampleRatio, filesMayIncrease, totalOriginalBytes } = savingsEstimate;
     const totalOriginal = totalOriginalBytes;
@@ -260,72 +276,62 @@
   files={$files}
   isProcessing={$isCompressing}
   {targetPct}
-  progressLabel={t("common.progressLabel", {
-    done: $summary.done + $summary.failed,
-    total: $files.length,
-  })}
-  progressSublabel={$summary.savedBytes > 0
-    ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })
-    : undefined}
+  progressLabel={t("compress.working")}
+  progressSublabel={photos($files.length)}
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
-  actionLabel={$files.length > 1 ? t("compress.actionButtonAll") : t("compress.actionButton")}
+  dropZoneKind="compress"
+  dropZoneTitle={t("compress.dropTitle")}
+  actionLabel={t($files.length === 1 ? "compress.actionOne" : "compress.actionOther", {
+    count: $files.length,
+  })}
   onaction={startCompression}
   actionLoading={$isCompressing}
   actionSuccess={compressSuccess}
+  done={allDone}
   {headerText}
 >
+  {#snippet headerSub()}
+    {#if $totals.done === 0}
+      <span class="head-sub">{t("common.totalSize", { size: formatBytes(totalBytes) })}</span>
+    {/if}
+  {/snippet}
+
   {#snippet runSummary()}
-    {#if $summary.done > 0}
+    {#if $totals.done > 0}
       <RunSummary
-        label={$summary.savedBytes > 0 ? t("common.savedLabel") : t("compress.alreadyOptimal")}
-        amount={$summary.savedBytes > 0 ? formatBytes($summary.savedBytes) : undefined}
-        detail={$summary.savedBytes > 0
-          ? `${t("compress.pctSmaller", { pct: savedPct })} · ${t("common.originalsKept")}`
-          : t("common.originalsKept")}
-        actionLabel={t("compress.openOutputFolder")}
+        title={$totals.savedBytes > 0
+          ? t("compress.doneTitle", { size: formatBytes($totals.savedBytes) })
+          : t("compress.alreadyOptimal")}
+        detail={t($totals.done === 1 ? "compress.doneDetailOne" : "compress.doneDetailOther", {
+          count: $totals.done,
+          pct: `${savedPct} %`,
+        })}
+        actionLabel={t("common.showFiles")}
         onaction={openOutputFolder}
+        secondaryLabel={t("compress.again")}
+        onsecondary={handleClear}
       />
       {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
     {/if}
   {/snippet}
 
   {#snippet estimateCard()}
-    {#if $isEstimating}
-      <div class="estimate-card">
-        <span class="estimate-label">{t("compress.estimatedLabel")}</span>
-        <span class="estimate-scanning">{t("compress.scanningSampleFiles")}</span>
-      </div>
-    {:else if estimatedBanner}
-      <div class="estimate-card">
-        <span class="estimate-label">{t("compress.estimatedLabel")}</span>
-        <div class="estimate-hero">
-          <span class="estimate-hero-num" class:grow={estimatedBanner.wouldGrow}>
-            {Math.round(estimatedPctTween.current)}<small>%</small>
-          </span>
-          <span class="estimate-hero-word">
-            {t(estimatedBanner.wouldGrow ? "compress.larger" : "compress.smaller")}
+    {#if estimatedBanner}
+      <div class="estimate">
+        <div class="estimate-top">
+          <span class="estimate-label">{t("compress.estimateTitle")}</span>
+          <span class="estimate-pct" class:grow={estimatedBanner.wouldGrow}>
+            {estimatedBanner.wouldGrow ? "+" : "−"}{Math.round(estimatedPctTween.current)} %
           </span>
         </div>
-        <div class="estimate-bar-track">
-          <Meter
-            value={Math.abs(estimatedPctTween.current) / 100}
-            warn={estimatedBanner.wouldGrow}
-          />
-        </div>
-        <span class="estimate-range">
-          {estimatedBanner.count === 1
-            ? t("compress.estimateSummaryOne", {
-                count: estimatedBanner.count,
-                original: formatBytes(estimatedBanner.totalOriginal),
-                estimated: formatBytes(estimatedBytesTween.current),
-              })
-            : t("compress.estimateSummaryOther", {
-                count: estimatedBanner.count,
-                original: formatBytes(estimatedBanner.totalOriginal),
-                estimated: formatBytes(estimatedBytesTween.current),
-              })}
+        <Meter
+          value={estimatedBanner.wouldGrow ? 1 : 1 - estimatedPctTween.current / 100}
+          warn={estimatedBanner.wouldGrow}
+        />
+        <span class="estimate-line">
+          {formatBytes(estimatedBanner.totalOriginal)} → {formatBytes(estimatedBytesTween.current)}
         </span>
         {#if estimatedBanner.filesMayIncrease > 0}
           <span class="estimate-warn">
@@ -336,12 +342,18 @@
           </span>
         {/if}
       </div>
+    {:else if $isEstimating}
+      <div class="estimate">
+        <span class="estimate-label">{t("compress.estimateTitle")}</span>
+        <span class="estimate-line">{t("compress.scanningSampleFiles")}</span>
+      </div>
     {/if}
   {/snippet}
 
   {#snippet fileDetail(file)}
     {#if file.status === "done"}
-      {formatBytes(file.size)} → {formatBytes(file.compressedSize ?? 0)} · {savedPercent(file)}
+      {formatBytes(file.size)} → <b class="after">{formatBytes(file.compressedSize ?? 0)}</b>
+      <span class="saved-pct">{savedPercent(file)}</span>
     {:else if file.status === "error"}
       {file.error}
     {:else}
@@ -352,7 +364,7 @@
   {#snippet fileStatus(file)}
     {#if file.status === "done"}
       <button
-        class="btn-icon compare-btn"
+        class="btn-icon"
         onclick={() => (compareFile = file)}
         title={t("compress.compareTitle")}
         aria-label={t("common.compareAriaLabel")}
@@ -373,78 +385,50 @@
     {/if}
   {/snippet}
 
-  <div class="control-group">
-    <span class="label">
-      {t("common.formatLabel")}
-      <HelperTooltip tip={t("compress.formatTooltip")} />
-    </span>
-    <div class="pills">
-      {#each formats as f}
-        <button
-          class="pill"
-          class:active={$format === f.value}
-          aria-pressed={$format === f.value}
-          onclick={() => format.set(f.value)}
-        >
-          {f.label}
-        </button>
-      {/each}
-    </div>
-  </div>
-  <div class="control-group">
-    <span class="label">
-      {t("common.qualityLabel")}
-      <HelperTooltip tip={t("common.qualityTooltip")} />
-    </span>
-    <div class="pills">
-      <button
-        class="pill"
-        class:active={$qualityPreset === "Smallest"}
-        aria-pressed={$qualityPreset === "Smallest"}
-        onclick={() => qualityPreset.set("Smallest")}
-      >
-        {t("common.qualitySmallest")}
-      </button>
-      <button
-        class="pill"
-        class:active={$qualityPreset === "Balanced"}
-        aria-pressed={$qualityPreset === "Balanced"}
-        onclick={() => qualityPreset.set("Balanced")}
-      >
-        {t("common.qualityBalanced")}
-      </button>
-      <button
-        class="pill"
-        class:active={$qualityPreset === "HighQuality"}
-        aria-pressed={$qualityPreset === "HighQuality"}
-        onclick={() => qualityPreset.set("HighQuality")}
-      >
-        {t("common.qualityHighQuality")}
-      </button>
-    </div>
-    {#if $format === "Png"}
-      <span class="format-hint">{t("compress.pngLosslessHint")}</span>
-    {/if}
-  </div>
-  <div class="control-group">
-    <span class="label">
-      {t("common.outputLabel")}
-      <HelperTooltip tip={t("compress.outputTooltip")} />
-    </span>
-    <button class="btn-ghost output-btn" onclick={handleBrowseOutputDir}>
-      <FolderOpen size={14} />
-      {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
-    </button>
-  </div>
-  <div class="control-group">
-    <div class="toggle-row">
-      <div class="toggle-label">
-        <span class="label">{t("compress.stripLocationLabel")}</span>
-        <span class="control-hint">{t("compress.stripLocationHint")}</span>
+  <ChoiceGroup
+    label={t("common.qualityLabel")}
+    options={qualities}
+    value={$qualityPreset}
+    onchange={(v) => qualityPreset.set(v)}
+  />
+  {#if $format === "Png"}
+    <span class="control-hint">{t("compress.pngLosslessHint")}</span>
+  {/if}
+
+  <details class="more">
+    <summary>{t("common.moreOptions")} <ChevronDown size={16} /></summary>
+    <div class="more-body">
+      <div class="control-group">
+        <span class="label">{t("common.formatLabel")}</span>
+        <div class="pills">
+          {#each formats as f (f.label)}
+            <button
+              class="pill"
+              class:active={$format === f.value}
+              aria-pressed={$format === f.value}
+              onclick={() => format.set(f.value)}
+            >
+              {f.label}
+            </button>
+          {/each}
+        </div>
       </div>
-      <ToggleSwitch bind:checked={$stripGps} label={t("compress.stripLocationLabel")} />
+      <div class="control-group">
+        <span class="label">{t("common.outputLabel")}</span>
+        <button class="output-btn" onclick={handleBrowseOutputDir}>
+          <FolderOpen size={16} />
+          {$resolvedOutputDir?.split(/[\\/]/).pop() ?? t("common.sameFolderAsPhotos")}
+        </button>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-label">
+          <span class="label">{t("compress.stripLocationLabel")}</span>
+          <span class="control-hint">{t("compress.stripLocationHint")}</span>
+        </div>
+        <ToggleSwitch bind:checked={$stripGps} label={t("compress.stripLocationLabel")} />
+      </div>
     </div>
-  </div>
+  </details>
 </ToolShell>
 
 {#if compareFile?.outputPath}
@@ -460,130 +444,76 @@
 <PrivacyToast visible={showToast} message={toastMessage} />
 
 <style>
-  .pill.active {
-    font-weight: 600;
-    box-shadow: var(--shadow-xs);
-  }
-
-  .format-hint {
-    display: block;
-    margin-top: 6px;
-    font-size: 12px;
+  .head-sub {
     color: var(--text-muted);
-  }
-
-  .compare-btn {
-    margin-right: 6px;
-    color: var(--text-muted);
-    transition: color var(--duration-normal) var(--ease-out);
-  }
-  .compare-btn:hover {
-    color: var(--accent);
-  }
-
-  .reveal-error {
     font-size: 12px;
-    color: var(--danger-text);
+    font-variant-numeric: tabular-nums;
   }
 
-  /* Estimate readout — the pre-compression savings preview, the app's
-     signature panel. It sits in the graphite deck: the hero number carries the
-     accent, the gauge lights one tick per ~2% saved. */
-  .estimate-card {
-    width: 100%;
+  .estimate {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 0 0 16px;
-    border-bottom: 1px solid var(--chrome-edge);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--accent-subtle);
   }
 
-  .estimate-label {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-muted);
-  }
-
-  .estimate-hero {
+  .estimate-top {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
     gap: 8px;
   }
 
-  .estimate-hero-num {
-    font-size: 38px;
-    font-weight: 800;
-    line-height: 1;
-    letter-spacing: -0.04em;
-    color: var(--accent-text);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .estimate-hero-num.grow {
-    color: var(--warning-text);
-  }
-
-  .estimate-hero-num small {
-    font-size: 18px;
+  .estimate-label {
+    color: var(--text-secondary);
+    font-size: 13px;
     font-weight: 600;
   }
 
-  .estimate-hero-word {
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--text-secondary);
-  }
-
-  .estimate-bar-track {
-    width: 100%;
-  }
-
-  .estimate-range {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--text-secondary);
+  .estimate-pct {
+    flex-shrink: 0;
+    color: var(--accent-text);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
 
-  .estimate-scanning {
-    font-size: 13px;
-    color: var(--text-muted);
-    font-style: italic;
+  .estimate-pct.grow {
+    color: var(--warning-text);
+  }
+
+  .estimate-line {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 
   .estimate-warn {
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 12px;
     color: var(--warning-text);
+    font-size: 12px;
   }
 
-  /* Short windows (down to the 600px minimum): one row instead of four, so the
-     file list and the Compress button both stay on screen. */
-  @media (max-height: 720px) {
-    .estimate-card {
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      column-gap: 16px;
-      row-gap: 4px;
-      padding-bottom: 12px;
-    }
-
-    .estimate-label {
-      display: none;
-    }
-
-    .estimate-bar-track {
-      flex: 1;
-      min-width: 120px;
-    }
+  .after {
+    color: var(--text-primary);
+    font-weight: 650;
   }
 
-  /* .toggle-row, .toggle-label, .control-hint — styled globally in ToolShell */
+  .saved-pct {
+    margin-left: 8px;
+    color: var(--accent-text);
+    font-weight: 650;
+  }
+
+  .reveal-error {
+    color: var(--danger-text);
+    font-size: 12px;
+  }
 </style>

@@ -16,11 +16,11 @@ describe("locale store", () => {
   it("t() resolves a key in the current locale for en/es/fr", async () => {
     const mod = await import("./locale.svelte");
     mod.setLocale("en");
-    expect(mod.t("common.outputLabel")).toBe("Output");
+    expect(mod.t("common.outputLabel")).toBe("Save to");
     mod.setLocale("es");
-    expect(mod.t("common.outputLabel")).toBe("Salida");
+    expect(mod.t("common.outputLabel")).toBe("Guardar en");
     mod.setLocale("fr");
-    expect(mod.t("common.outputLabel")).toBe("Sortie");
+    expect(mod.t("common.outputLabel")).toBe("Enregistrer dans");
   });
 
   it("t() interpolates params", async () => {
@@ -49,7 +49,7 @@ describe("locale store", () => {
     const { dictionaries } = await import("#lib/shared/i18n/index.ts");
     mod.setLocale("es");
     delete (dictionaries.es.common as Record<string, unknown>).outputLabel;
-    expect(mod.t("common.outputLabel")).toBe("Output");
+    expect(mod.t("common.outputLabel")).toBe("Save to");
   });
 
   it("t() returns the raw key when missing from every locale", async () => {
