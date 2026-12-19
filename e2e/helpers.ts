@@ -103,7 +103,8 @@ export async function waitForOutputs(
   await browser.waitUntil(
     () => {
       const fresh = readdirSync(dir)
-        .filter((f) => !before.includes(f))
+        // The app writes to a hidden `.<name>.revault-tmp-…` file and renames it when done.
+        .filter((f) => !before.includes(f) && !f.startsWith(".") && !f.includes(".revault-tmp-"))
         .sort();
       if (fresh.length !== count) return false;
       found = fresh.map((f) => path.join(dir, f));

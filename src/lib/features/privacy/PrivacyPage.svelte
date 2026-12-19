@@ -345,6 +345,7 @@
   dropZoneFilePickerExtensions={[...PRIVACY_SUPPORTED_EXTENSIONS]}
   actionLabel={t("privacy.actionLabel")}
   onaction={startStrip}
+  actionDisabled={$files.some((f) => f.status === "scanning" || f.status === "pending")}
   {headerText}
 >
   {#snippet emptyFooter()}

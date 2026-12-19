@@ -120,4 +120,21 @@ describe("PrivacyPage synced folder", () => {
     flushSync();
     expect(target.textContent).toContain("will sync to the cloud");
   });
+
+  it("keeps the action disabled until every photo has been checked", () => {
+    files.set([
+      { path: "/a.jpg", name: "a.jpg", status: "scanned", hasMetadata: false },
+      { path: "/b.jpg", name: "b.jpg", status: "scanning" },
+    ]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(PrivacyPage, { target }));
+    flushSync();
+    // A click now would skip the photo still being checked, so the run must wait for it.
+    expect(target.querySelector<HTMLButtonElement>(".action-btn")!.disabled).toBe(true);
+
+    files.update((all) => all.map((f) => ({ ...f, status: "scanned" as const })));
+    flushSync();
+    expect(target.querySelector<HTMLButtonElement>(".action-btn")!.disabled).toBe(false);
+  });
 });
