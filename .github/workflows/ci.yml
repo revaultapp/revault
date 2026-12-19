@@ -275,7 +275,7 @@ jobs:
           curl -fsSL -o "$ARCHIVE" "https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/$ARCHIVE"
           # Compare the digest, not `sha256sum -c`: macOS's BSD sha256sum reads no check list from stdin.
           test "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "${{ matrix.gifski-sha }}"
-          if [[ "$ARCHIVE" == *.zip ]]; then unzip -q "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
+          if [[ "$ARCHIVE" == *.zip ]]; then 7z x -bso0 "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
           echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/${{ matrix.gifski-bin }}" >> "$GITHUB_ENV"
 
       - name: Build the e2e app
