@@ -3,8 +3,10 @@
 import path from "node:path";
 import { browser } from "@wdio/globals";
 
-// shortcut: macOS/Linux binary name only, add ".exe" when a Windows leg is added.
-const binary = path.resolve(import.meta.dirname, "../src-tauri/target/debug/revault");
+const binary = path.resolve(
+  import.meta.dirname,
+  `../src-tauri/target/debug/revault${process.platform === "win32" ? ".exe" : ""}`,
+);
 
 export const config: WebdriverIO.Config = {
   runner: "local",
