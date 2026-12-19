@@ -83,6 +83,71 @@ pub async fn images_to_pdf(
     .map_err(Error::from)
 }
 
+pub(crate) fn pdfium_lib_dir(app: &tauri::AppHandle) -> Result<PathBuf, Error> {
+    // Bundled dylib directory. In debug builds only, REVAULT_PDFIUM_PATH (the
+    // library FILE) overrides it for dev without a full bundle — gated behind
+    // debug_assertions so release binaries can never be coaxed into dlopen-ing
+    // an attacker-controlled dylib via the process environment.
+    #[cfg(debug_assertions)]
+    let dev_override: Option<PathBuf> = std::env::var("REVAULT_PDFIUM_PATH")
+        .ok()
+        .and_then(|p| PathBuf::from(&p).parent().map(|d| d.to_path_buf()));
+    #[cfg(not(debug_assertions))]
+    let dev_override: Option<PathBuf> = None;
+
+    match dev_override {
+        Some(dir) => Ok(dir),
+        None => app
+            .path()
+            .resolve("resources/pdfium", BaseDirectory::Resource)
+            .map_err(|e| Error::from(e.to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn word_to_pdf(
+    input: String,
+    output_dir: Option<String>,
+) -> Result<pdf::from_docx::DocxToPdfResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::from_docx::docx_to_pdf(&input, output_dir.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+// The password lives only in this call: never logged, never stored.
+#[tauri::command]
+pub async fn protect_pdf(
+    input: String,
+    password: String,
+    output_dir: Option<String>,
+) -> Result<pdf::merge_split::MergeResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::protect::protect_pdf(&input, &password, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
+pub async fn unlock_pdf(
+    input: String,
+    password: String,
+    output_dir: Option<String>,
+) -> Result<pdf::merge_split::MergeResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::protect::unlock_pdf(&input, &password, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
 // IPC boundary: each param is deserialized by name from the JS invoke call,
 // mirroring the flat-argument shape of the other PDF commands (split_pdf etc.).
 #[allow(clippy::too_many_arguments)]
@@ -110,24 +175,7 @@ pub async fn pdf_to_images(
         "png" => pdf::render::RasterFormat::Png,
         other => return Err(format!("unknown image format: {other}").into()),
     };
-    // Bundled dylib directory. In debug builds only, REVAULT_PDFIUM_PATH (the
-    // library FILE) overrides it for dev without a full bundle — gated behind
-    // debug_assertions so release binaries can never be coaxed into dlopen-ing
-    // an attacker-controlled dylib via the process environment.
-    #[cfg(debug_assertions)]
-    let dev_override: Option<PathBuf> = std::env::var("REVAULT_PDFIUM_PATH")
-        .ok()
-        .and_then(|p| PathBuf::from(&p).parent().map(|d| d.to_path_buf()));
-    #[cfg(not(debug_assertions))]
-    let dev_override: Option<PathBuf> = None;
-
-    let lib_dir: PathBuf = match dev_override {
-        Some(dir) => dir,
-        None => app
-            .path()
-            .resolve("resources/pdfium", BaseDirectory::Resource)
-            .map_err(|e| e.to_string())?,
-    };
+    let lib_dir = pdfium_lib_dir(&app)?;
 
     let cancel_flag = PDF_RENDER_CANCEL.start("PDF conversion already running")?;
     let cancel_for_worker = cancel_flag.clone();
@@ -175,6 +223,70 @@ pub async fn split_pdf(
     tauri::async_runtime::spawn_blocking(move || {
         pdf::merge_split::split_pdf(&input, split_mode, output_dir.as_deref())
             .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
+pub async fn pdf_page_thumbnails(
+    app: tauri::AppHandle,
+    input: String,
+) -> Result<Vec<String>, Error> {
+    let lib_dir = pdfium_lib_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || pdf::render::page_thumbnails(&lib_dir, &input))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn organize_pdf(
+    input: String,
+    pages: Vec<pdf::organize::PageEdit>,
+    output_dir: Option<String>,
+) -> Result<String, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::organize::organize_pdf(&input, &pages, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
+pub async fn pdf_page_preview(
+    app: tauri::AppHandle,
+    input: String,
+    page: u32,
+) -> Result<pdf::render::PagePreview, Error> {
+    let lib_dir = pdfium_lib_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || pdf::render::page_preview(&lib_dir, &input, page))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn sign_pdf(
+    input: String,
+    signature: pdf::sign::SignatureImage,
+    placement: pdf::sign::Placement,
+    output_dir: Option<String>,
+) -> Result<String, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::sign::sign_pdf(&input, &signature, placement, output_dir.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
+#[tauri::command]
+pub async fn signature_preview(path: String, remove_white: bool) -> Result<String, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::sign::imported_preview(&path, remove_white).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

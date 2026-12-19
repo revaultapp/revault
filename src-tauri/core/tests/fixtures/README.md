@@ -18,6 +18,9 @@ list of commands; this table says which tool wrote what.
 | `alpha_exif_xmp.webp` | lossy with alpha: VP8X + ALPH + VP8 + EXIF (raw TIFF) + XMP (same packet as the JPEG) | `cwebp`, then `webpmux -set exif/xmp` |
 | `photo_gps.heic` | HEIC with Exif Make + GPS | ImageIO |
 | `three_pages.pdf` | 3 pages, Flate content `RV-PAGE-n-MARKER` per page, Info Author/Creator, XMP metadata stream | `cargo run -p revault-core --example make_pdf_fixture` (lopdf) |
+| `enc_rc4_128.pdf`, `enc_aes_128.pdf`, `enc_aes_256_objstm.pdf` | `three_pages.pdf` encrypted with RC4-128 (R3), AES-128 (R4) and AES-256 (R6, in object streams); user password `user-pw`, owner `owner-pw` | `qpdf --encrypt` |
+| `enc_owner_only_rc4.pdf` | same, RC4-128 with an empty user password and printing disallowed (restrictions only) | `qpdf --encrypt` |
+| `ocr_page.jpg` + `ocr_page.txt` | 1000x368 crop of a synthetic degraded scan (Times New Roman, 0.7 degree tilt, blur, noise, JPEG q55): seven Spanish/German/French/Portuguese lines with «», €, ß, ç, ñ. The `.txt` is the reference text oar-ocr 0.12 reads from it with the same pinned PP-OCRv6 small models | AppKit/Core Image script, lossless `jpegtran -crop`; text from `oar ocr --det --rec --dict`; not part of `generate.sh` (it needs the models and oar-ocr) |
 
 Why the Python patches: ImageIO moves `exif:GPS*` from XMP into the Exif GPS
 IFD when it writes a JPEG, and writes PNG comments into XMP, so it cannot

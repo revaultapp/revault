@@ -3,9 +3,31 @@
   "productName": "revault",
   "bundle": {
     "linux": {
-      "deb": { "desktopTemplate": "./revault.desktop" },
-      "rpm": { "desktopTemplate": "./revault.desktop" },
-      "pacman": { "desktopTemplate": "./revault.desktop" }
+      "deb": {
+        "desktopTemplate": "./revault.desktop",
+        "files": {
+          "/usr/share/kio/servicemenus/revault-optimize.desktop": "./linux/dolphin/revault-optimize.desktop",
+          "/usr/share/nemo/actions/revault-optimize.nemo_action": "./linux/nemo/revault-optimize.nemo_action",
+          "/usr/share/kio/servicemenus/revault-privacy.desktop": "./linux/dolphin/revault-privacy.desktop",
+          "/usr/share/nemo/actions/revault-privacy.nemo_action": "./linux/nemo/revault-privacy.nemo_action",
+          "/usr/share/kio/servicemenus/revault-dedupe.desktop": "./linux/dolphin/revault-dedupe.desktop",
+          "/usr/share/nemo/actions/revault-dedupe.nemo_action": "./linux/nemo/revault-dedupe.nemo_action"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "./revault.desktop",
+        "files": {
+          "/usr/share/kio/servicemenus/revault-optimize.desktop": "./linux/dolphin/revault-optimize.desktop",
+          "/usr/share/nemo/actions/revault-optimize.nemo_action": "./linux/nemo/revault-optimize.nemo_action",
+          "/usr/share/kio/servicemenus/revault-privacy.desktop": "./linux/dolphin/revault-privacy.desktop",
+          "/usr/share/nemo/actions/revault-privacy.nemo_action": "./linux/nemo/revault-privacy.nemo_action",
+          "/usr/share/kio/servicemenus/revault-dedupe.desktop": "./linux/dolphin/revault-dedupe.desktop",
+          "/usr/share/nemo/actions/revault-dedupe.nemo_action": "./linux/nemo/revault-dedupe.nemo_action"
+        }
+      },
+      "pacman": {
+        "desktopTemplate": "./revault.desktop"
+      }
     }
   }
 }

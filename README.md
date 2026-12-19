@@ -50,7 +50,7 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 - **Duplicates:** Exact mode matches byte-identical files by SHA-256; Similar mode uses perceptual hashing to catch resized, recompressed or converted copies, with a match percentage. Scan several folders at once, see the space each group wastes, and move the copies you pick to the system trash.
 - **Images:** compress JPEG (mozjpeg), PNG (oxipng), WebP and AVIF with quality presets, convert between them, and batch resize with a warning before upscaling. Reads HEIC/HEIF (on macOS, and on Windows with Microsoft's HEVC Video Extensions), JPEG XL, TIFF and BMP. Results are new files next to the originals or in a folder you choose; existing files are never overwritten.
 - **Video:** compress with three presets and a size estimate (MOV can be remuxed to MP4), trim without re-encoding, extract audio to M4A or MP3, export a clip as an animated GIF (gifski).
-- **PDF:** optimize (strip metadata, recompress streams and embedded images), merge, split out page ranges, combine images into a PDF (fit, A4 or Letter), render pages to JPG or PNG at 150 or 300 DPI.
+- **PDF:** optimize (strip metadata, recompress streams and embedded images), merge, split out page ranges, combine images into a PDF (fit, A4 or Letter), convert Word documents (.docx) to PDF, render pages to JPG or PNG at 150 or 300 DPI, place a drawn or imported signature on a page, and make scanned PDFs searchable or copy the text out of a photo (OCR, on your machine).
 - **App:** a dashboard of space saved, savings by file type and recent activity; English, Spanish, French, German and Brazilian Portuguese; light, dark or system theme, a default output folder and default presets; signed in-app updates that never interrupt a running job.
 
 ## Download
@@ -63,10 +63,13 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 
 Installers go on the [Releases page](https://github.com/revaultapp/revault/releases). Early builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen warn on first launch.
 
+On macOS the app is not notarized yet, so the first launch is blocked.
+Open **System Settings → Privacy & Security** and click **Open Anyway** next to ReVault; you only need to do it once.
+
 <details>
 <summary>Opening an unsigned build</summary>
 
-- **macOS:** open **System Settings → Privacy & Security** and click **Open Anyway** next to ReVault, or run:
+- **macOS:** besides **Open Anyway** above, you can clear the quarantine flag from Terminal:
   ```bash
   xattr -dr com.apple.quarantine /Applications/ReVault.app
   ```
@@ -76,7 +79,7 @@ Installers go on the [Releases page](https://github.com/revaultapp/revault/relea
 
 ## Privacy
 
-Images, videos and PDFs are processed on your machine and never uploaded, and there is no account, analytics, crash reporting or usage ping. ReVault makes only two kinds of network request: the update check, which fetches `latest.json` from this repository's GitHub releases and verifies each update against the public key built into the app; and the one-time ffmpeg or gifski download you start from the Video page, from a fixed URL whose SHA-256 is pinned in the source, so a mismatch installs nothing. Neither sends file contents, file names or usage data ([why](ARCHITECTURE.md#offline-only-zero-telemetry)).
+Images, videos and PDFs are processed on your machine and never uploaded, and there is no account, analytics, crash reporting or usage ping. ReVault makes only two kinds of network request: the update check, which fetches `latest.json` from this repository's GitHub releases and verifies each update against the public key built into the app; and the one-time ffmpeg or gifski download you start from the Video page (or the text recognition models from the PDF page), from a fixed URL whose SHA-256 is pinned in the source, so a mismatch installs nothing. Neither sends file contents, file names or usage data ([why](ARCHITECTURE.md#offline-only-zero-telemetry)).
 
 ## Contributing
 
@@ -88,4 +91,4 @@ Please report vulnerabilities privately, as described in [SECURITY.md](.github/S
 
 ## License
 
-[MIT](LICENSE). Bundled and downloaded third-party components (pdfium, ffmpeg, gifski and others) keep their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+[MIT](LICENSE). Bundled and downloaded third-party components (pdfium, ffmpeg, gifski, the OCR models and others) keep their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

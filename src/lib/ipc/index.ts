@@ -1,14 +1,30 @@
 // The app's single Tauri boundary: nothing outside src/lib/ipc/ may import
 // @tauri-apps/* (enforced by boundary.test.ts).
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
+import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
 
 export { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 export { getCurrentWebview } from "@tauri-apps/api/webview";
 export { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 export { getCurrentWindow } from "@tauri-apps/api/window";
-export { open } from "@tauri-apps/plugin-dialog";
 export { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+
+/**
+ * The native file picker. No WebDriver can drive an OS dialog, so in builds made
+ * with `VITE_E2E=1` (`pnpm e2e` only) a spec can preset the answer on
+ * `window.__REVAULT_E2E_PICK__`; it is used once. Vite replaces
+ * `import.meta.env.VITE_E2E` at build time, so normal builds drop this branch.
+ */
+export const open = ((options) => {
+  if (import.meta.env.VITE_E2E) {
+    const g = globalThis as { __REVAULT_E2E_PICK__?: unknown };
+    const picked = g.__REVAULT_E2E_PICK__;
+    delete g.__REVAULT_E2E_PICK__;
+    if (picked !== undefined) return Promise.resolve(picked);
+  }
+  return dialogOpen(options);
+}) as typeof dialogOpen;
 
 /** How every ReVault command rejects (`revault_core::Error` in Rust; see ARCHITECTURE.md, Key decisions). */
 export type IpcError = { kind: "cancelled" } | { kind: "failed"; message: string };
@@ -29,6 +45,19 @@ export async function browseOutputDir(): Promise<string | null> {
   return typeof dir === "string" ? dir : null;
 }
 
+export interface CloudFolder {
+  label: string;
+  path: string;
+}
+
+let cloudFoldersOnce: Promise<CloudFolder[]> | undefined;
+
+/** Synced cloud folders found on disk (Rust `cloud::detect_cloud_folders`), detected once per session. */
+export function cloudFolders(): Promise<CloudFolder[]> {
+  cloudFoldersOnce ??= invoke<CloudFolder[]>("detect_cloud_folders").catch(() => []);
+  return cloudFoldersOnce;
+}
+
 /**
  * Runs `work` with a Tauri event listener attached, guaranteeing the listener
  * is removed on every exit path — including a rejection from `listen()`
@@ -47,4 +76,24 @@ export async function withListener<T, P>(
   } finally {
     unlisten?.();
   }
+}
+
+/** Paths the OS file manager sent (right-click verbs, Open With), validated in Rust (`revault_core::open`). */
+export interface OpenRequest {
+  action: "optimize" | "privacy" | "dedupe";
+  files: string[];
+  folders: string[];
+}
+
+/**
+ * Calls `handle` for every OpenRequest: the ones queued before the window
+ * loaded (a launch from the file manager) and each one that arrives later.
+ */
+export async function onOpenRequests(handle: (req: OpenRequest) => void): Promise<() => void> {
+  const drain = async () => {
+    for (const req of await invoke<OpenRequest[]>("take_open_requests")) handle(req);
+  };
+  const unlisten = await listen("open-paths", () => void drain());
+  await drain();
+  return unlisten;
 }

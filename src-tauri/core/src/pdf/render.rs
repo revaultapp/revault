@@ -107,25 +107,25 @@ fn map_pdfium_load_err(e: PdfiumError) -> String {
 }
 
 struct RenderRequest {
-    lib_dir: PathBuf,
     input: String,
     output_dir: Option<String>,
     opts: PdfToImagesOptions,
     cancelled: Arc<AtomicBool>,
     progress: Box<dyn Fn(RasterizeProgress) + Send>,
-    reply: mpsc::Sender<Result<Vec<String>, crate::Error>>,
 }
 
-static RENDER_TX: Mutex<Option<mpsc::Sender<RenderRequest>>> = Mutex::new(None);
+type RenderJob = Box<dyn FnOnce(&mut Option<Pdfium>) + Send>;
 
-fn render_sender() -> Result<mpsc::Sender<RenderRequest>, String> {
+static RENDER_TX: Mutex<Option<mpsc::Sender<RenderJob>>> = Mutex::new(None);
+
+fn render_sender() -> Result<mpsc::Sender<RenderJob>, String> {
     let mut guard = RENDER_TX
         .lock()
         .map_err(|_| "PDF render thread lock poisoned".to_string())?;
     if let Some(tx) = guard.as_ref() {
         return Ok(tx.clone());
     }
-    let (tx, rx) = mpsc::channel::<RenderRequest>();
+    let (tx, rx) = mpsc::channel::<RenderJob>();
     std::thread::Builder::new()
         .name("pdfium-render".to_string())
         .spawn(move || render_thread_main(rx))
@@ -134,42 +134,23 @@ fn render_sender() -> Result<mpsc::Sender<RenderRequest>, String> {
     Ok(tx)
 }
 
-fn render_thread_main(rx: mpsc::Receiver<RenderRequest>) {
+fn render_thread_main(rx: mpsc::Receiver<RenderJob>) {
     // Bound lazily on the first request (binding needs the library path) and
     // cached for the thread's lifetime; the dylib stays loaded.
     let mut pdfium: Option<Pdfium> = None;
-    while let Ok(req) = rx.recv() {
-        // catch_unwind so a panic inside the pdfium FFI / image-encode path
-        // (mirroring the mozjpeg guard in image/codec.rs) becomes an Err
-        // reply instead of killing this actor thread — a dead thread would
-        // leave the cached RENDER_TX sender permanently disconnected, breaking
-        // the feature for the rest of the app session.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            handle_request(&mut pdfium, &req)
-        }))
-        .unwrap_or_else(|payload| {
-            // A panic mid-render may leave the Pdfium/document state
-            // inconsistent — drop the binding so the next request rebinds clean.
-            pdfium = None;
-            let msg = payload
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| payload.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "unknown panic".to_string());
-            Err(format!("Internal error while rendering PDF: {msg}").into())
-        });
-        let _ = req.reply.send(result);
+    while let Ok(job) = rx.recv() {
+        job(&mut pdfium);
     }
 }
 
-fn handle_request(
-    pdfium_slot: &mut Option<Pdfium>,
-    req: &RenderRequest,
-) -> Result<Vec<String>, crate::Error> {
-    let pdfium: &Pdfium = match pdfium_slot {
-        Some(p) => p,
+fn bind_pdfium<'a>(
+    pdfium_slot: &'a mut Option<Pdfium>,
+    lib_dir: &Path,
+) -> Result<&'a Pdfium, crate::Error> {
+    match pdfium_slot {
+        Some(p) => Ok(p),
         None => {
-            let lib_path = Pdfium::pdfium_platform_library_name_at_path(&req.lib_dir);
+            let lib_path = Pdfium::pdfium_platform_library_name_at_path(lib_dir);
             let bindings = Pdfium::bind_to_library(&lib_path).map_err(|e| {
                 format!(
                     "PDF rendering component missing or unloadable at '{}' — reinstall the app \
@@ -177,10 +158,49 @@ fn handle_request(
                     lib_path.display()
                 )
             })?;
-            pdfium_slot.insert(Pdfium::new(bindings))
+            Ok(pdfium_slot.insert(Pdfium::new(bindings)))
         }
-    };
+    }
+}
 
+/// Runs `job` on the render thread and waits for its result.
+fn on_render_thread<T: Send + 'static>(
+    lib_dir: &Path,
+    job: impl FnOnce(&Pdfium) -> Result<T, crate::Error> + Send + 'static,
+) -> Result<T, crate::Error> {
+    let lib_dir = lib_dir.to_path_buf();
+    let (reply_tx, reply_rx) = mpsc::channel();
+    let job: RenderJob = Box::new(move |pdfium_slot| {
+        // catch_unwind so a panic inside the pdfium FFI / image-encode path
+        // (mirroring the mozjpeg guard in image/codec.rs) becomes an Err
+        // reply instead of killing this actor thread — a dead thread would
+        // leave the cached RENDER_TX sender permanently disconnected, breaking
+        // the feature for the rest of the app session.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            job(bind_pdfium(pdfium_slot, &lib_dir)?)
+        }))
+        .unwrap_or_else(|payload| {
+            // A panic mid-render may leave the Pdfium/document state
+            // inconsistent — drop the binding so the next request rebinds clean.
+            *pdfium_slot = None;
+            let msg = payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown panic".to_string());
+            Err(format!("Internal error while rendering PDF: {msg}").into())
+        });
+        let _ = reply_tx.send(result);
+    });
+    render_sender()?
+        .send(job)
+        .map_err(|_| "PDF render thread is not available".to_string())?;
+    reply_rx
+        .recv()
+        .map_err(|_| "PDF render thread terminated unexpectedly".to_string())?
+}
+
+fn handle_request(pdfium: &Pdfium, req: &RenderRequest) -> Result<Vec<String>, crate::Error> {
     // Early check so a cancel issued while the request sat in the actor's
     // queue skips validation/probing entirely (symmetry with compress_video
     // and extract_audio's up-front checks).
@@ -296,22 +316,177 @@ pub fn pdf_to_images(
     progress_cb: impl Fn(RasterizeProgress) + Send + 'static,
 ) -> Result<Vec<String>, crate::Error> {
     validate_dpi(opts.dpi)?;
-    let (reply_tx, reply_rx) = mpsc::channel();
     let request = RenderRequest {
-        lib_dir: lib_dir.to_path_buf(),
         input: input.to_string(),
         output_dir: output_dir.map(String::from),
         opts,
         cancelled,
         progress: Box::new(progress_cb),
-        reply: reply_tx,
     };
-    render_sender()?
-        .send(request)
-        .map_err(|_| "PDF render thread is not available".to_string())?;
-    reply_rx
-        .recv()
-        .map_err(|_| "PDF render thread terminated unexpectedly".to_string())?
+    on_render_thread(lib_dir, move |pdfium| handle_request(pdfium, &request))
+}
+
+/// A page raster for OCR, or `None` when the page already has a text layer.
+pub(crate) type OcrPage = Option<image::RgbImage>;
+
+/// Renders every page of `input` at `dpi` for OCR and sends each, in page
+/// order, through `pages`; the receiver drives the pace (a bounded channel
+/// keeps one page in flight). Pages whose text pdfium can already extract are
+/// sent as `None` (skip-text, like ocrmypdf's default). Stops quietly when
+/// the receiver hangs up. Fails if pdfium does not see `expected_pages`
+/// pages (the caller's lopdf view), so no text layer lands on the wrong page.
+pub(crate) fn render_for_ocr(
+    lib_dir: &Path,
+    input: &str,
+    dpi: u32,
+    expected_pages: usize,
+    pages: mpsc::SyncSender<OcrPage>,
+) -> Result<(), crate::Error> {
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        resolve_page_range(PageSelection::All, doc.pages().len() as u32)?;
+        if doc.pages().len() as usize != expected_pages {
+            return Err(
+                "This PDF's page structure is damaged, so it can't be made searchable".into(),
+            );
+        }
+        for (i, page) in doc.pages().iter().enumerate() {
+            let has_text = page
+                .text()
+                .map(|t| !t.all().trim().is_empty())
+                .unwrap_or(false);
+            let raster = if has_text {
+                None
+            } else {
+                let scale = raster_scale(page.width().value, page.height().value, dpi);
+                let px_w = ((page.width().value * scale).round() as i32).max(1);
+                let config = PdfRenderConfig::new().set_target_width(px_w);
+                let rgb = page
+                    .render_with_config(&config)
+                    .and_then(|bitmap| bitmap.as_image())
+                    .map_err(|e| format!("Failed to render page {}: {e:?}", i + 1))?
+                    .to_rgb8();
+                Some(rgb)
+            };
+            if pages.send(raster).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Text pdfium extracts from each page, for tests that check a text layer.
+#[cfg(test)]
+pub(crate) fn page_texts(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate::Error> {
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        doc.pages()
+            .iter()
+            .map(|p| Ok(p.text().map_err(|e| format!("{e:?}"))?.all()))
+            .collect()
+    })
+}
+
+/// Longest side, in pixels, of an Organize page thumbnail.
+const THUMB_PX: i32 = 240;
+
+/// One JPEG data URI per page, in page order, drawn as the page displays
+/// (its /Rotate applied).
+pub fn page_thumbnails(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate::Error> {
+    use base64::Engine;
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        crate::paths::validate_input_path(&input, false)?;
+        checked_size(&input).map_err(|e| e.to_string())?;
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        resolve_page_range(PageSelection::All, doc.pages().len() as u32)?;
+        let config = PdfRenderConfig::new()
+            .set_target_width(THUMB_PX)
+            .set_maximum_height(THUMB_PX);
+        doc.pages()
+            .iter()
+            .enumerate()
+            .map(|(i, page)| {
+                let rgb = page
+                    .render_with_config(&config)
+                    .and_then(|bitmap| bitmap.as_image())
+                    .map_err(|e| format!("Failed to render page {}: {e:?}", i + 1))?
+                    .to_rgb8();
+                let jpeg = crate::image::codec::encode_jpeg_bytes(
+                    rgb.width() as usize,
+                    rgb.height() as usize,
+                    rgb.as_raw(),
+                    60.0,
+                )
+                .map_err(|e| e.to_string())?;
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+                Ok(format!("data:image/jpeg;base64,{b64}"))
+            })
+            .collect()
+    })
+}
+
+/// Longest side of an in-app page preview, in pixels.
+const PREVIEW_MAX_PX: i32 = 1200;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagePreview {
+    /// JPEG data URL of the page as displayed: /Rotate and CropBox applied.
+    pub image: String,
+    pub page_count: u32,
+}
+
+/// Renders one page (1-based) in memory for on-screen placement; nothing is
+/// written to disk.
+pub fn page_preview(lib_dir: &Path, input: &str, page: u32) -> Result<PagePreview, crate::Error> {
+    crate::paths::validate_input_path(input, false)?;
+    checked_size(input).map_err(|e| e.to_string())?;
+    let input = input.to_string();
+    on_render_thread(lib_dir, move |pdfium| {
+        let doc = pdfium
+            .load_pdf_from_file(&input, None)
+            .map_err(map_pdfium_load_err)?;
+        let page_count = doc.pages().len() as u32;
+        if page < 1 || page > page_count {
+            return Err(
+                format!("page {page} out of bounds (document has {page_count} pages)").into(),
+            );
+        }
+        let config = PdfRenderConfig::new()
+            .set_target_width(PREVIEW_MAX_PX)
+            .set_maximum_width(PREVIEW_MAX_PX)
+            .set_maximum_height(PREVIEW_MAX_PX);
+        let render_err = |e: PdfiumError| format!("Failed to render page {page}: {e:?}");
+        let pdf_page = doc.pages().get((page - 1) as i32).map_err(render_err)?;
+        let rgb = pdf_page
+            .render_with_config(&config)
+            .and_then(|b| b.as_image())
+            .map_err(render_err)?
+            .to_rgb8();
+        let jpeg = crate::image::codec::encode_jpeg_bytes(
+            rgb.width() as usize,
+            rgb.height() as usize,
+            rgb.as_raw(),
+            80.0,
+        )
+        .map_err(|e| e.to_string())?;
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(jpeg);
+        Ok(PagePreview {
+            image: format!("data:image/jpeg;base64,{b64}"),
+            page_count,
+        })
+    })
 }
 
 #[cfg(test)]

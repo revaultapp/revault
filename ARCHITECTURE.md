@@ -14,9 +14,12 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
   core/                    crate revault-core: all business logic, no Tauri dependency
     src/image/             compress, codecs, resize, decode (HEIC, JXL), thumbnails
     src/video/             compress, trim, audio extract
-    src/pdf/               optimize, merge/split, images to PDF, render (pdfium)
-    src/tools/             on-demand ffmpeg and gifski downloads
+    src/pdf/               optimize, merge/split, images to PDF, Word to PDF, organize, sign,
+                           protect/unlock, render (pdfium), searchable (OCR text layer)
+    src/ocr/               PP-OCRv6 text detection + recognition on tract
+    src/tools/             on-demand ffmpeg, gifski and OCR model downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
+    src/open.rs            right-click / Open With paths (`--action <tool> <paths>`), validated before the UI sees them
   src/commands/            thin Tauri IPC adapters, one file per feature
   src/lib.rs               plugin setup and command registration
 src/
@@ -65,8 +68,8 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - Inside core, two families on purpose: in-process encode/decode returns
   `Box<dyn Error>`; helpers return a formatted `String`. Extend the family you
   are in.
-- The four cancellable jobs (video compress, audio extract, GIF export, PDF to
-  images) return `revault_core::Error` and signal a cancel with
+- The cancellable jobs (video compress, audio extract, GIF export, PDF to
+  images, OCR and its model download) return `revault_core::Error` and signal a cancel with
   `Error::Cancelled`, never with a message string.
 - Every command returns `Result<T, revault_core::Error>`; the other families
   convert at the boundary (`?`, `.map_err(Error::from)`). On the wire it is
@@ -81,10 +84,18 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - Rust: inline `#[cfg(test)] mod tests` next to the code they test, mostly in
   `revault-core`, plus integration tests on real-export fixtures in
   `src-tauri/core/tests/` (see `tests/fixtures/README.md`). Run
-  `cd src-tauri && cargo test`. One `#[ignore]` real-render pdfium test runs in
-  CI on Ubuntu.
+  `cd src-tauri && cargo test`. The `#[ignore]` tests that need pdfium or the
+  downloaded OCR models run in CI on Ubuntu; the one opening Protect output
+  with its password binds pdfium directly, which is safe only because it is
+  the sole pdfium user in its test process.
 - Frontend: Vitest, `*.test.ts` next to the source (`src/**/*.test.ts`, jsdom).
   Includes the IPC boundary test, locale key parity and color contrast checks.
+- End to end: `pnpm e2e` (WebdriverIO, `e2e/`) drives a debug build that embeds a
+  localhost WebDriver server (`tauri-plugin-wdio-webdriver`, Cargo feature `e2e`,
+  config `tauri.e2e.conf.json` with its own identifier). No WebDriver can drive the
+  native file picker, so in `VITE_E2E` builds `ipc/index.ts` `open()` returns paths a
+  spec preset; that build also skips the update check. Release builds have neither,
+  and a CI step fails if they ever do.
 - CI: one Ubuntu job runs Prettier, build, type check, Vitest, `cargo fmt`, strict clippy,
   `cargo audit`, `cargo deny` and Rust tests; macOS and Windows run clippy and
   Rust tests.
@@ -131,15 +142,19 @@ stores share one handler (`isCancelled` / `errorMessage`). Core keeps its two
 internal families and converts only at the boundary; per-file batch failures
 stay data (`Option<String>`), not errors.
 
-### No Office to/from PDF conversion
+### Word to PDF in-process; no other Office conversion
 
-DOCX/XLSX/PPTX to PDF and back is not built. Every engine evaluated broke a
-constraint: Pandoc re-lays out documents (tables and pages break),
-LibreOffice headless adds about 300 MB and crashes headless on macOS,
-OnlyOffice's converter is AGPL, and tools that ship it via LibreOffice
-produce broken PDF to DOCX output. PDF Tools stays on what pure Rust or the
-bundled pdfium does well. Revisit in 2027-H1 if a pure-Rust engine renders
-tables and layout faithfully, stays small and has a permissive license.
+Word (.docx) to PDF uses `jubarte-render`, a pure-Rust layout engine
+(Apache-2.0), linked into `revault-core`: no sidecar, no download. It beat
+`docxide-pdf` on Word-made reference PDFs, and its embedded Carlito and
+Liberation fonts (metric-compatible with Calibri, Arial, Times New Roman
+and Courier New) make the layout independent of the fonts a machine has.
+A .docx is an untrusted ZIP laid out in-process, so `pdf/from_docx.rs`
+inflates every entry before the engine runs and refuses too many entries,
+more than 256 MiB inflated, a 100x ratio past 1 MiB, or more than 8 MiB of
+XML. XLSX/PPTX and PDF to Word stay out: LibreOffice adds about 300 MB and
+is not closer to Word, OnlyOffice is AGPL, and no PDF to DOCX engine
+rebuilds paragraphs and tables without an AGPL dependency.
 
 ### pdfium behind a single-thread actor
 
@@ -151,8 +166,8 @@ issue #262).
   `thread_safe`.
 - All pdfium calls go through one render thread (an actor in
   `core/src/pdf/render.rs`); the `Pdfium` instance never leaves it, callers
-  talk to it over a channel. Rendering is serialized, which is fine for one
-  user-driven job at a time.
+  send it work over a channel through `on_render_thread`. Rendering is
+  serialized, which is fine for one user-driven job at a time.
 - `pdfium-render` is capped `>=0.9.3, <0.9.7`: 0.9.7 segfaults in the
   real-render test against the pinned pdfium binary. Raising the cap
   requires the ignored real-render test to pass (run in CI on Ubuntu).
@@ -201,6 +216,10 @@ mix GPL/AGPL binaries into the MIT installer.
 - Developer path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`)
   exist only in debug builds.
 - pdfium is the exception: it is loaded in-process, so it is bundled.
+- The OCR models (PP-OCRv6 small, Apache-2.0, ~31 MB) follow the same rule
+  from the PDF page: Hugging Face URLs pinned to a commit, SHA-256 checked on
+  download and again before every load. They run on tract (pure Rust)
+  because ONNX Runtime ships no macOS x86_64 build and needs macOS 14+.
 
 ### Offline only, zero telemetry
 

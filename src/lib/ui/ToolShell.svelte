@@ -44,6 +44,8 @@
     banner?: Snippet;
     estimateCard?: Snippet;
     children?: Snippet;
+    /** Extra actions under the empty drop zone (outside it: the zone is itself a button). */
+    emptyFooter?: Snippet;
     fileDetail: Snippet<[T]>;
     fileStatus: Snippet<[T]>;
   }
@@ -68,6 +70,7 @@
     banner,
     estimateCard,
     children,
+    emptyFooter,
     fileDetail,
     fileStatus,
     dropZoneTitle,
@@ -109,16 +112,19 @@
 <p class="visually-hidden" role="status">{files.length > 0 && !isProcessing ? headerText : ""}</p>
 
 {#if files.length === 0}
-  <div style="height: 100%" out:fade={{ duration: rm ? 0 : 150 }}>
-    <DropZone
-      {onfiles}
-      {onrejectedfiles}
-      dropTitle={dropZoneTitle}
-      formatTags={dropZoneFormatTags}
-      acceptedExtensions={dropZoneAcceptedExtensions}
-      filePickerName={dropZoneFilePickerName}
-      filePickerExtensions={dropZoneFilePickerExtensions}
-    />
+  <div class="empty-state" out:fade={{ duration: rm ? 0 : 150 }}>
+    <div class="empty-drop" class:fill={!emptyFooter}>
+      <DropZone
+        {onfiles}
+        {onrejectedfiles}
+        dropTitle={dropZoneTitle}
+        formatTags={dropZoneFormatTags}
+        acceptedExtensions={dropZoneAcceptedExtensions}
+        filePickerName={dropZoneFilePickerName}
+        filePickerExtensions={dropZoneFilePickerExtensions}
+      />
+    </div>
+    {#if emptyFooter}{@render emptyFooter()}{/if}
   </div>
 {:else if isProcessing}
   <div
@@ -209,6 +215,21 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+
+  /* With a footer, the drop zone and footer centre together instead of the
+     zone filling the page and pushing the footer to the bottom edge. */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+    height: 100%;
+  }
+
+  .empty-drop.fill {
+    flex: 1;
+    min-height: 0;
   }
 
   .tool-view {

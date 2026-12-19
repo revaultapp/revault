@@ -23,3 +23,73 @@ describe("nav store", () => {
     expect(get(activeTool)).toBe("resize");
   });
 });
+
+describe("routeOpen / onOpen", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it("sends images to Compress, videos to Video, and drops other files", async () => {
+    const { activePage, activeTool, routeOpen, onOpen } = await import("./nav");
+    activeTool.set("resize");
+
+    routeOpen({ action: "optimize", files: ["/a.jpg", "/b.mp4", "/c.gif"], folders: [] });
+
+    expect(get(activePage)).toBe("optimize");
+    expect(get(activeTool)).toBe("compress");
+    const optimize = vi.fn();
+    const video = vi.fn();
+    onOpen("optimize", optimize)();
+    onOpen("video", video)();
+    expect(optimize).toHaveBeenCalledWith({ files: ["/a.jpg"], folders: [] });
+    expect(video).toHaveBeenCalledWith({ files: ["/b.mp4"], folders: [] });
+  });
+
+  it("opens the Video page when only videos came in", async () => {
+    const { activePage, routeOpen } = await import("./nav");
+    routeOpen({ action: "optimize", files: ["/b.MOV"], folders: [] });
+    expect(get(activePage)).toBe("video");
+  });
+
+  it("routes privacy and dedupe with their files and folders", async () => {
+    const { activePage, routeOpen, onOpen } = await import("./nav");
+    routeOpen({ action: "privacy", files: ["/a.jpg"], folders: ["/photos"] });
+    expect(get(activePage)).toBe("privacy");
+    routeOpen({ action: "dedupe", files: [], folders: ["/photos"] });
+    expect(get(activePage)).toBe("duplicates");
+
+    const privacy = vi.fn();
+    const duplicates = vi.fn();
+    onOpen("privacy", privacy)();
+    onOpen("duplicates", duplicates)();
+    expect(privacy).toHaveBeenCalledWith({ files: ["/a.jpg"], folders: ["/photos"] });
+    expect(duplicates).toHaveBeenCalledWith({ files: [], folders: ["/photos"] });
+  });
+
+  it("merges queued requests, hands each path over once, and delivers later ones live", async () => {
+    const { routeOpen, onOpen } = await import("./nav");
+    // Windows launches one process per selected file: a burst of single-file requests.
+    routeOpen({ action: "optimize", files: ["/a.jpg"], folders: [] });
+    routeOpen({ action: "optimize", files: ["/b.png"], folders: [] });
+
+    const handle = vi.fn();
+    const stop = onOpen("optimize", handle);
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(handle).toHaveBeenLastCalledWith({ files: ["/a.jpg", "/b.png"], folders: [] });
+
+    routeOpen({ action: "optimize", files: ["/c.webp"], folders: [] });
+    expect(handle).toHaveBeenCalledTimes(2);
+    expect(handle).toHaveBeenLastCalledWith({ files: ["/c.webp"], folders: [] });
+    stop();
+
+    const late = vi.fn();
+    onOpen("optimize", late)();
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it("ignores a request with nothing usable", async () => {
+    const { activePage, routeOpen } = await import("./nav");
+    routeOpen({ action: "optimize", files: ["/notes.txt"], folders: [] });
+    expect(get(activePage)).toBe("dashboard");
+  });
+});
