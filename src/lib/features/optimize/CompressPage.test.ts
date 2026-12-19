@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
+import { get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 
 import CompressPage from "./CompressPage.svelte";
@@ -11,6 +12,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 // jsdom has no Web Animations API; Svelte transitions only need a cancellable handle.
 Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
+Element.prototype.getAnimations ??= () => [];
 
 const instances: ReturnType<typeof mount>[] = [];
 
@@ -38,5 +40,45 @@ describe("CompressPage savings estimate", () => {
 
     const previews = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "preview_compress");
     expect(previews).toHaveLength(1);
+  });
+});
+
+describe("CompressPage clarity", () => {
+  function render() {
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(CompressPage, { target }));
+    flushSync();
+    return target;
+  }
+
+  it("offers quality as three explained choices the arrow keys move through", () => {
+    qualityPreset.set("Balanced");
+    files.set([{ path: "/a.jpg", name: "a.jpg", size: 100, status: "pending" }]);
+    const target = render();
+    const radios = [...target.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    expect(radios.map((r) => r.querySelector("b")?.textContent)).toEqual([
+      "High quality",
+      "Balanced",
+      "Smallest",
+    ]);
+    radios[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(get(qualityPreset)).toBe("Smallest");
+    expect(target.querySelector(".action-btn")?.textContent?.trim()).toBe("Compress 1 photo");
+  });
+
+  it("leads with the done card only once every file has finished", () => {
+    files.set([
+      { path: "/a.jpg", name: "a.jpg", size: 100, status: "done", compressedSize: 40 },
+      { path: "/b.jpg", name: "b.jpg", size: 100, status: "pending" },
+    ]);
+    let target = render();
+    expect(target.querySelector(".action-btn")).not.toBeNull();
+
+    files.set([{ path: "/a.jpg", name: "a.jpg", size: 100, status: "done", compressedSize: 40 }]);
+    flushSync();
+    target = document.body as HTMLDivElement;
+    expect(target.querySelector(".action-btn")).toBeNull();
+    expect(target.querySelector(".result h2")?.textContent).toBe("60 B lighter.");
   });
 });

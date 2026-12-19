@@ -34,7 +34,11 @@ describe("PrivacyPage strip", () => {
         error: null,
       },
     ]);
-    files.set([{ path: "/a.jpg", name: "a.jpg", status: "done", gps: "1,2", hasMetadata: true }]);
+    // A photo added after a run brings the panel back; the run covers the cleaned one again.
+    files.set([
+      { path: "/a.jpg", name: "a.jpg", status: "done", gps: "1,2", hasMetadata: true },
+      { path: "/c.jpg", name: "c.jpg", status: "scanned", hasMetadata: false },
+    ]);
     const target = document.createElement("div");
     document.body.append(target);
     instances.push(mount(PrivacyPage, { target }));
@@ -45,7 +49,7 @@ describe("PrivacyPage strip", () => {
 
     expect(invoke).toHaveBeenCalledWith(
       "strip_files_selective",
-      expect.objectContaining({ paths: ["/a.jpg"] }),
+      expect.objectContaining({ paths: ["/a.jpg", "/c.jpg"] }),
     );
   });
 
@@ -136,5 +140,41 @@ describe("PrivacyPage synced folder", () => {
     files.update((all) => all.map((f) => ({ ...f, status: "scanned" as const })));
     flushSync();
     expect(target.querySelector<HTMLButtonElement>(".action-btn")!.disabled).toBe(false);
+  });
+
+  it("opens with a verdict that leaves out what no photo stores", () => {
+    files.set([
+      {
+        path: "/a.jpg",
+        name: "a.jpg",
+        status: "scanned",
+        gps: "1,2",
+        datetime: "2026:01:02 10:00:00",
+        hasMetadata: true,
+      },
+      { path: "/b.jpg", name: "b.jpg", status: "scanned", hasMetadata: false },
+    ]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(PrivacyPage, { target }));
+    flushSync();
+
+    expect(target.querySelector(".v-title")?.textContent).toBe(
+      "1 of 2 photos shows where it was taken",
+    );
+    expect(target.querySelector(".v-sub")?.textContent).toBe("Also stored: the date in 1.");
+  });
+
+  it("says plainly when no photo shows a location, with no zero counts", () => {
+    files.set([{ path: "/b.jpg", name: "b.jpg", status: "scanned", hasMetadata: false }]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(PrivacyPage, { target }));
+    flushSync();
+
+    expect(target.querySelector(".v-title")?.textContent).toBe(
+      "None of these photos show a location",
+    );
+    expect(target.querySelector(".v-sub")).toBeNull();
   });
 });
