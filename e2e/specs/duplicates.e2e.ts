@@ -39,11 +39,12 @@ describe("duplicates", () => {
     copyFileSync(base, path.join(dir, "exact-copy.jpg"));
 
     await goTo("Duplicates");
-    await $("aria/Similar").click();
+    await $("button*=Similar photos").click();
+    // One step: choosing the folder starts the search.
     await pick([dir]);
-    await $("aria/Choose folders to scan").click();
-    await $("button=Scan").click();
+    await $(".intro .pick button").click();
 
-    await expect($(".results-view h2")).toHaveText("1 similar group found", { wait: 60_000 });
+    await expect($(".group .g-count")).toHaveText("3 alike", { wait: 60_000 });
+    await expect($(".sum-title")).toHaveText(expect.stringContaining("2 copies take up"));
   });
 });

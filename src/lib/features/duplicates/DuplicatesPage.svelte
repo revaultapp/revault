@@ -1,20 +1,13 @@
 <script lang="ts">
-  import { getCurrentWebview, invoke, open } from "#lib/ipc/index.ts";
-  import { onMount } from "svelte";
-  import {
-    Trash2,
-    FolderOpen,
-    Search,
-    ChevronRight,
-    CircleX,
-    Layers,
-    HardDrive,
-    Lock,
-  } from "@lucide/svelte";
+  import { errorMessage, getCurrentWebview, invoke, open } from "#lib/ipc/index.ts";
+  import { onMount, tick } from "svelte";
+  import { Trash2, FolderOpen } from "@lucide/svelte";
   import ProgressRing from "#lib/ui/ProgressRing.svelte";
-  import VaultDial from "#lib/ui/VaultDial.svelte";
+  import RunSummary from "#lib/ui/RunSummary.svelte";
   import Button from "#lib/ui/Button.svelte";
-  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
+  import Art from "#lib/ui/Art.svelte";
+  import Seal from "#lib/ui/Seal.svelte";
   import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
   import DuplicateGroupList from "./DuplicateGroupList.svelte";
   import {
@@ -33,116 +26,52 @@
     scanMode,
     setMode,
     wastedBytes,
+    copiesToTrash,
+    freedBytes,
   } from "./dedupe.ts";
-  import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
+  import { IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
+  import { formatBytes } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
+  import { t, getLocale } from "#lib/shared/locale.svelte.ts";
   import { onOpen } from "#lib/shared/nav.ts";
 
-  let modeSegments = $derived([
-    { id: "exact", label: t("analyze.modeExact") },
-    { id: "similar", label: t("analyze.modeSimilar") },
-  ] as const);
-
-  let modeSelection = $state<string>($scanMode);
-
-  $effect(() => {
-    modeSelection = $scanMode;
-  });
-
-  // Both mode blurbs stay mounted and cross-fade in place (see .mode-copy-stack).
-  // Keeping both lets the grid reserve the taller copy's height, so switching
-  // Exact/Similar never reflows the card or nudges the CTA.
-  let exactDescription = $derived(t("analyze.modeDescExact"));
-  let exactDescriptionDetail = $derived(t("analyze.modeDescExactDetail"));
-  let similarDescription = $derived(t("analyze.modeDescSimilar"));
-  let similarDescriptionDetail = $derived(t("analyze.modeDescSimilarDetail"));
-
   let selectedFolders = $state<string[]>([]);
-  let expandedGroups = $state<Set<string>>(new Set());
   let deletedPaths = $state<Set<string>>(new Set());
   let isDragging = $state(false);
-  let thumbnails = $state<Record<string, string>>({});
+  // The bulk move asks once, in place, before anything goes to the Trash.
+  let confirming = $state(false);
+  let moving = $state(false);
+  let confirmButton = $state<HTMLButtonElement>();
 
-  onMount(() => {
-    const unlisten = getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type === "over") {
-        isDragging = true;
-      } else if (event.payload.type === "drop") {
-        isDragging = false;
-        const paths = event.payload.paths;
-        // Filter to only paths that don't look like image files (Analyze expects folders)
-        const folders = paths.filter((p: string) => {
-          const ext = p.split(".").pop()?.toLowerCase();
-          const imageExts = [
-            "jpg",
-            "jpeg",
-            "png",
-            "webp",
-            "heic",
-            "heif",
-            "tiff",
-            "tif",
-            "bmp",
-            "gif",
-            "avif",
-            "jxl",
-          ];
-          return !ext || !imageExts.includes(ext);
-        });
-        addFolders(folders);
-      } else {
-        isDragging = false;
-      }
-    });
-    return () => {
-      unlisten.then((fn: () => void) => fn());
-    };
-  });
+  const count = (n: number) => new Intl.NumberFormat(getLocale()).format(n);
 
   function remaining(g: DuplicateGroup) {
     return g.files.filter((f) => !deletedPaths.has(f.path)).length;
   }
 
-  // A group stops being a duplicate group once only its original is left.
+  // A group stops being a duplicate group once only the photo that stays is left.
   let visibleGroups = $derived($duplicateGroups.filter((g) => remaining(g) > 1));
+  let copies = $derived(visibleGroups.reduce((acc, g) => acc + remaining(g) - 1, 0));
+  let wasted = $derived(visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0));
+  let allCleared = $derived(
+    $scanComplete && $duplicateGroups.length > 0 && visibleGroups.length === 0,
+  );
+  let freed = $derived(freedBytes($duplicateGroups, deletedPaths));
+  let note = $derived(skipNote($notDownloaded, $skippedLibraries));
+  let modes = $derived([
+    { value: "exact" as const, label: t("analyze.exactTitle"), hint: t("analyze.exactDesc") },
+    { value: "similar" as const, label: t("analyze.similarTitle"), hint: t("analyze.similarDesc") },
+  ]);
 
-  let totalWastedSpace = $derived(
-    visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0),
+  let ringPct = $derived(
+    $scanProgress?.phase === "grouping"
+      ? 100
+      : $scanProgress && $scanProgress.total > 0
+        ? Math.round(($scanProgress.current / $scanProgress.total) * 100)
+        : 0,
   );
 
-  let groupsTitle = $derived.by(() => {
-    const count = visibleGroups.length;
-    if ($scanMode === "similar") {
-      return count === 1
-        ? t("analyze.groupsFoundSimilarOne", { count })
-        : t("analyze.groupsFoundSimilarOther", { count });
-    }
-    return count === 1
-      ? t("analyze.groupsFoundDuplicateOne", { count })
-      : t("analyze.groupsFoundDuplicateOther", { count });
-  });
-
-  let visibleFileCount = $derived(visibleGroups.reduce((acc, g) => acc + remaining(g), 0));
-
-  // Lazily fetch thumbnails only for files inside expanded groups (collapsed
-  // groups don't need one yet), bounded like ToolShell.
-  $effect(() => {
-    const pending = visibleGroups
-      .filter((group) => expandedGroups.has(group.hash))
-      .flatMap((group) => group.files.map((f) => f.path))
-      .filter((path) => thumbnails[path] === undefined);
-    for (const path of pending) thumbnails[path] = ""; // mark as loading
-    runWithConcurrency(pending, async (path) => {
-      try {
-        thumbnails[path] = await invoke<string>("generate_thumbnail", { path });
-      } catch {
-        thumbnails[path] = "error";
-      }
-    });
-  });
-
-  // Scan/Cancel buttons unmount while scanning; move focus to the outcome heading when it appears.
+  // The scan's controls unmount while it runs; move focus to the outcome heading when it appears.
   let focusHeadingOnMount = false;
   $effect(() => {
     if ($isScanning) focusHeadingOnMount = true;
@@ -153,621 +82,404 @@
     el.focus();
   }
 
-  let progressPct = $derived(
-    $scanProgress && $scanProgress.total > 0
-      ? Math.round(($scanProgress.current / $scanProgress.total) * 100)
-      : 0,
-  );
-
-  let ringPct = $derived($scanProgress?.phase === "grouping" ? 100 : progressPct);
+  onMount(() => {
+    const unlisten = getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type === "over") {
+        isDragging = true;
+      } else if (event.payload.type === "drop") {
+        isDragging = false;
+        // Anything that is not a photo is taken as a folder, so "Trip.2024" is not mistaken for a file.
+        addFolders(event.payload.paths.filter((p: string) => !IMAGE_EXTENSIONS_RE.test(p)));
+      } else {
+        isDragging = false;
+      }
+    });
+    return () => {
+      unlisten.then((fn: () => void) => fn());
+    };
+  });
+  onMount(() => onOpen("duplicates", ({ folders }) => addFolders(folders)));
 
   async function browseFolders() {
-    const selected = await open({
-      directory: true,
-      multiple: true,
-    });
+    const selected = await open({ directory: true, multiple: true });
     if (selected) addFolders(Array.isArray(selected) ? selected : [selected]);
   }
 
+  // One step: choosing a folder starts the search.
   function addFolders(folders: string[]) {
-    const newFolders = folders.filter((f) => !selectedFolders.includes(f));
-    if (newFolders.length === 0) return;
-    selectedFolders = [...selectedFolders, ...newFolders];
-    clearResults();
-    deletedPaths = new Set();
-    expandedGroups = new Set();
-  }
-
-  onMount(() => onOpen("duplicates", ({ folders }) => addFolders(folders)));
-
-  function removeFolder(path: string) {
-    selectedFolders = selectedFolders.filter((f) => f !== path);
-    clearResults();
-    deletedPaths = new Set();
-    expandedGroups = new Set();
+    // The backend runs one search at a time; a folder dropped mid-search waits for the result.
+    if ($isScanning) return;
+    const fresh = folders.filter((f) => !selectedFolders.includes(f));
+    if (fresh.length === 0) return;
+    selectedFolders = [...selectedFolders, ...fresh];
+    void startScan();
   }
 
   async function startScan() {
-    if (selectedFolders.length === 0) return;
     deletedPaths = new Set();
-    expandedGroups = new Set();
+    confirming = false;
     await scanForDuplicates(selectedFolders);
-    if ($totalFound > 0) {
-      activity.add({ type: "analyze", fileCount: $totalFound, savedBytes: 0 });
-    }
+    if ($totalFound > 0) activity.add({ type: "analyze", fileCount: $totalFound, savedBytes: 0 });
   }
 
   function scanCloudFolder(path: string) {
-    selectedFolders = [path];
-    return startScan();
+    selectedFolders = [];
+    addFolders([path]);
   }
 
-  function handleModeSelect(mode: string) {
-    setMode(mode as "exact" | "similar");
+  function newSearch() {
+    selectedFolders = [];
+    deletedPaths = new Set();
+    confirming = false;
+    clearResults();
   }
 
   async function stopScan() {
     await cancelScan();
+    newSearch();
   }
 
-  function clearAll() {
-    selectedFolders = [];
-    clearResults();
-    deletedPaths = new Set();
-    expandedGroups = new Set();
+  async function askToMove() {
+    confirming = true;
+    await tick();
+    confirmButton?.focus();
   }
 
-  function folderName(path: string): string {
-    return path.split(/[\\/]/).pop() ?? path;
+  // Every copy at once; the photo that stays in each group is never sent. The backend
+  // still refuses files inside a photo library another app manages (#128).
+  async function moveCopies() {
+    const targets = copiesToTrash(visibleGroups, deletedPaths);
+    if (targets.length === 0) return;
+    moving = true;
+    try {
+      const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
+        "delete_files",
+        { paths: targets.map((f) => f.path) },
+      );
+      const moved = results.filter((r) => r.success).map((r) => r.path);
+      deletedPaths = new Set([...deletedPaths, ...moved]);
+      const failed = results.find((r) => !r.success);
+      if (failed) scanError.set(failed.error ?? t("analyze.failedToDeleteFile"));
+    } catch (e) {
+      scanError.set(errorMessage(e));
+    } finally {
+      moving = false;
+      confirming = false;
+    }
   }
 </script>
 
 <p class="visually-hidden" role="status">
   {$scanComplete
-    ? $duplicateGroups.length > 0
-      ? groupsTitle
-      : t("analyze.noDuplicatesTitle")
+    ? copies > 0
+      ? t(copies === 1 ? "analyze.resultTitleOne" : "analyze.resultTitleOther", {
+          count: count(copies),
+          size: formatBytes(wasted),
+        })
+      : t("analyze.noneTitle")
     : ""}
 </p>
 
-{#snippet notDownloadedNote()}
-  {@const note = skipNote($notDownloaded, $skippedLibraries)}
-  {#if note}
-    <p class="not-downloaded">{note}</p>
-  {/if}
-{/snippet}
-
-{#snippet errorBanner()}
+{#snippet errorLine()}
   {#if $scanError}
-    <div class="error-banner" role="alert">
-      <span class="error-text">{$scanError}</span>
-      <button
-        class="error-dismiss"
-        onclick={() => scanError.set(null)}
-        aria-label={t("analyze.dismissErrorAriaLabel")}
-      >
-        ×
-      </button>
-    </div>
+    <p class="error" role="alert">{$scanError}</p>
   {/if}
 {/snippet}
 
 {#if selectedFolders.length === 0}
-  <div class="empty-view">
-    <div class="folder-drop-zone" class:dragging={isDragging}>
-      <div class="door"><VaultDial door active={isDragging} /></div>
-      <h2 class="drop-title">{t("analyze.dropTitle")}</h2>
-      <p class="drop-subtitle">{t("analyze.dropSubtitle")}</p>
-
-      <!-- Decorative — the same flow is already spelled out in the title,
-           subtitle, and action button below, so it's redundant for AT users. -->
-      <div class="flow-diagram" aria-hidden="true">
-        <span class="flow-step">
-          <Search size={14} class="flow-icon" />
-          {t("analyze.flowStepScan")}
-        </span>
-        <ChevronRight size={12} class="flow-arrow" />
-        <span class="flow-step">
-          <Layers size={14} class="flow-icon" />
-          {t("analyze.flowStepGroup")}
-        </span>
-        <ChevronRight size={12} class="flow-arrow" />
-        <span class="flow-step">
-          <HardDrive size={14} class="flow-icon" />
-          {t("analyze.flowStepReclaim")}
-        </span>
+  <div class="center">
+    <section class="intro" class:dragging={isDragging}>
+      <div class="intro-art"><Art kind="duplicates" /></div>
+      <h2 class="intro-title">{t("analyze.title")}</h2>
+      <p class="intro-sub">{t("analyze.sub")}</p>
+      <div class="modes">
+        <ChoiceGroup
+          label={t("analyze.lookFor")}
+          options={modes}
+          value={$scanMode}
+          onchange={setMode}
+          row
+        />
       </div>
-
-      <SegmentedControl
-        segments={modeSegments}
-        bind:selected={modeSelection}
-        onselect={handleModeSelect}
-        label={t("analyze.matchModeAriaLabel")}
-      />
-      <div class="mode-copy-stack">
-        <div
-          class="mode-copy"
-          class:is-active={modeSelection === "exact"}
-          aria-hidden={modeSelection !== "exact"}
-        >
-          <p class="mode-description">{exactDescription}</p>
-          <p class="mode-detail">{exactDescriptionDetail}</p>
-        </div>
-        <div
-          class="mode-copy"
-          class:is-active={modeSelection === "similar"}
-          aria-hidden={modeSelection !== "similar"}
-        >
-          <p class="mode-description">{similarDescription}</p>
-          <p class="mode-detail">{similarDescriptionDetail}</p>
-        </div>
+      <div class="pick">
+        <Button size="lg" onclick={browseFolders}>
+          <FolderOpen size={16} />
+          {t("analyze.chooseFolder")}
+        </Button>
       </div>
-      <Button onclick={browseFolders} aria-label={t("analyze.chooseFoldersAriaLabel")}>
-        <FolderOpen size={16} />
-        {t("analyze.chooseFolders")}
-      </Button>
       <CloudFolders onpick={scanCloudFolder} />
-      <p class="local-note"><Lock size={12} />{t("dropZone.localNote")}</p>
-    </div>
+      <p class="local"><Seal size={14} />{t("dropZone.localNote")}</p>
+    </section>
   </div>
 {:else if $isScanning}
-  <div class="scanning-view">
+  <div class="scanning">
     <ProgressRing
       targetPct={ringPct}
-      label={$scanProgress?.phase === "grouping"
-        ? t("analyze.groupingLabel")
-        : t("analyze.scanningFilesLabel")}
-      sublabel={$scanProgress
-        ? t("analyze.scanProgressSublabel", {
-            current: $scanProgress.current,
-            total: $scanProgress.total,
+      label={t("analyze.scanning")}
+      sublabel={$scanProgress && $scanProgress.total > 0
+        ? t("analyze.progress", {
+            current: count($scanProgress.current),
+            total: count($scanProgress.total),
           })
-        : selectedFolders.length === 1
-          ? t("analyze.folderCountOne", { count: selectedFolders.length })
-          : t("analyze.folderCountOther", { count: selectedFolders.length })}
+        : undefined}
     />
-    <div class="scanning-actions">
-      <Button
-        variant="ghost"
-        danger
-        onclick={stopScan}
-        aria-label={t("analyze.cancelScanAriaLabel")}
-      >
-        <CircleX size={14} />
-        {t("analyze.cancel")}
-      </Button>
-    </div>
+    <Button variant="ghost" onclick={stopScan} aria-label={t("analyze.cancelScanAriaLabel")}>
+      {t("analyze.cancel")}
+    </Button>
   </div>
-{:else if $duplicateGroups.length === 0}
-  <div class="empty-view">
-    <div class="no-dupes">
-      {@render errorBanner()}
-      <Search size={40} strokeWidth={1.5} />
-      {#if $scanComplete}
-        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>
-          {t("analyze.noDuplicatesTitle")}
-        </p>
-        <p class="no-dupes-sub">{t("analyze.noDuplicatesSub")}</p>
-        {@render notDownloadedNote()}
-      {:else}
-        <p class="no-dupes-title" tabindex="-1" {@attach focusAfterScan}>
-          {t("analyze.readyToScanTitle")}
-        </p>
-      {/if}
-      <div class="folders-added">
-        {#each selectedFolders as folder (folder)}
-          <span class="folder-chip">
-            <FolderOpen size={12} />
-            {folderName(folder)}
-            <button
-              class="chip-remove"
-              onclick={() => removeFolder(folder)}
-              aria-label={t("analyze.removeFolderAriaLabel", { name: folderName(folder) })}
-            >
-              ×
-            </button>
-          </span>
-        {/each}
+{:else if allCleared}
+  <div class="done">
+    <RunSummary
+      title={t("analyze.doneTitle", { size: formatBytes(freed) })}
+      detail={t(deletedPaths.size === 1 ? "analyze.doneDetailOne" : "analyze.doneDetailOther", {
+        count: count(deletedPaths.size),
+      })}
+      actionLabel={t("analyze.newSearch")}
+      onaction={newSearch}
+    />
+    {@render errorLine()}
+  </div>
+{:else if visibleGroups.length === 0}
+  <div class="center">
+    <section class="intro">
+      <div class="intro-art"><Art kind="nodup" /></div>
+      <h2 class="intro-title" tabindex="-1" {@attach focusAfterScan}>
+        {$scanError ? t("home.scanFailed") : t("analyze.noneTitle")}
+      </h2>
+      <p class="intro-sub">{$scanError ?? t("analyze.noneSub")}</p>
+      {#if note}<p class="intro-sub">{note}</p>{/if}
+      <div class="pick">
+        <Button onclick={newSearch}>{t("analyze.newSearch")}</Button>
       </div>
-      <Button onclick={startScan}>
-        <Search size={14} />
-        {$scanComplete ? t("analyze.rescan") : t("analyze.scan")}
-      </Button>
-    </div>
+    </section>
   </div>
 {:else}
-  <div class="results-view">
-    {@render errorBanner()}
-    <div class="header">
-      <div class="header-left">
-        <div class="title-row">
-          <h2 tabindex="-1" {@attach focusAfterScan}>{groupsTitle}</h2>
-          <span class="mode-tag">
-            {$scanMode === "similar" ? t("analyze.modeTagSimilar") : t("analyze.modeTagExact")}
-          </span>
-        </div>
-        <span class="sub">
-          {t("analyze.filesWastedSummary", {
-            count: visibleFileCount,
-            size: formatBytes(totalWastedSpace),
+  <div class="results">
+    <section class="summary">
+      <div class="sum-text">
+        <span class="sum-tag">
+          {$scanMode === "similar" ? t("analyze.similarTitle") : t("analyze.exactTitle")} ·
+          {selectedFolders.map((f) => f.split(/[\\/]/).pop()).join(", ")}
+        </span>
+        <h2 class="sum-title" tabindex="-1" {@attach focusAfterScan}>
+          {t(copies === 1 ? "analyze.resultTitleOne" : "analyze.resultTitleOther", {
+            count: count(copies),
+            size: formatBytes(wasted),
           })}
-        </span>
-        {@render notDownloadedNote()}
+        </h2>
+        <p class="sum-sub">
+          {confirming
+            ? t($scanMode === "similar" ? "analyze.confirmSimilar" : "analyze.confirmExact")
+            : t("analyze.resultSub")}
+        </p>
+        {#if note}<p class="sum-sub">{note}</p>{/if}
       </div>
-      <div class="header-actions">
-        <Button
-          variant="ghost"
-          onclick={browseFolders}
-          aria-label={t("analyze.addMoreFoldersAriaLabel")}
-        >
-          <FolderOpen size={14} />
-          {t("analyze.addFolders")}
-        </Button>
-        <Button variant="ghost" onclick={clearAll} aria-label={t("analyze.clearAllAriaLabel")}>
-          <Trash2 size={14} />
-          {t("analyze.clear")}
-        </Button>
-      </div>
-    </div>
-
-    <div class="folders-bar">
-      <SegmentedControl
-        segments={modeSegments}
-        bind:selected={modeSelection}
-        onselect={handleModeSelect}
-        label={t("analyze.matchModeAriaLabel")}
-      />
-      {#each selectedFolders as folder (folder)}
-        <span class="folder-chip">
-          <FolderOpen size={12} />
-          {folderName(folder)}
-          <button
-            class="chip-remove"
-            onclick={() => removeFolder(folder)}
-            aria-label={t("analyze.removeFolderAriaLabel", { name: folderName(folder) })}
+      <div class="sum-actions">
+        {#if confirming}
+          <Button
+            size="lg"
+            class="confirm-move"
+            loading={moving}
+            onclick={moveCopies}
+            bind:el={confirmButton}
           >
-            ×
-          </button>
-        </span>
-      {/each}
-      {#if selectedFolders.length > 0}
-        <Button onclick={startScan} disabled={$isScanning}>
-          <Search size={14} />
-          {t("analyze.scan")}
-        </Button>
-      {/if}
-    </div>
-
-    <DuplicateGroupList groups={visibleGroups} bind:deletedPaths bind:expandedGroups {thumbnails} />
+            <Trash2 size={16} />
+            {t("analyze.confirmMove")}
+          </Button>
+          <Button variant="ghost" onclick={() => (confirming = false)}>
+            {t("analyze.cancel")}
+          </Button>
+        {:else}
+          <Button size="lg" class="move-all" onclick={askToMove}>
+            <Trash2 size={16} />
+            {t(copies === 1 ? "analyze.trashAllOne" : "analyze.trashAllOther", {
+              count: count(copies),
+            })}
+          </Button>
+          <Button variant="ghost" onclick={newSearch}>{t("analyze.newSearch")}</Button>
+        {/if}
+      </div>
+    </section>
+    {@render errorLine()}
+    <DuplicateGroupList groups={visibleGroups} bind:deletedPaths />
   </div>
 {/if}
 
 <style>
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  /* min-height, not height: a card taller than the window (900×600) grows the
-     page and scrolls, instead of being cut off above and below the centre. */
-  .empty-view {
+  .center {
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 100%;
   }
 
-  /* The vault door panel, like DropZone.svelte. */
-  .folder-drop-zone {
+  .intro {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    width: min(600px, 100%);
-    padding: 36px 48px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    gap: 8px;
+    width: min(640px, 100%);
+    padding: 32px 40px;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-xl);
     background: var(--bg-card);
-    box-shadow: var(--shadow-xs);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
     text-align: center;
     transition:
-      transform var(--duration-normal) var(--ease-out),
-      box-shadow var(--duration-normal) var(--ease-out),
-      border-color var(--duration-normal) var(--ease-out);
+      border-color var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out);
   }
 
-  /* Drag-over feedback — same language as DropZone.svelte's .dragging state. */
-  .folder-drop-zone.dragging {
+  .intro.dragging {
     border-color: var(--accent);
     box-shadow:
-      var(--shadow-xs),
-      0 0 0 4px var(--accent-glow);
-    transform: scale(1.02);
+      var(--glass-shadow),
+      0 0 0 4px var(--accent-subtle);
   }
 
-  .door {
-    width: 112px;
-    margin-bottom: 4px;
+  .intro-art {
+    width: 240px;
+    height: 150px;
+    margin-bottom: 8px;
   }
 
-  @media (max-height: 720px) {
-    .door {
-      width: 80px;
-    }
-  }
-
-  .drop-title {
-    font-size: 18px;
-    font-weight: 800;
+  .intro-title {
     color: var(--text-primary);
-    letter-spacing: -0.02em;
-  }
-
-  .not-downloaded {
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .drop-subtitle {
-    font-size: 13px;
-    color: var(--text-muted);
-    margin-top: -8px;
-  }
-
-  .flow-diagram {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .flow-step {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-    color: var(--text-muted);
-  }
-
-  .flow-step :global(.flow-icon) {
-    flex-shrink: 0;
-    color: var(--text-secondary);
-  }
-
-  .local-note {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--text-secondary);
-  }
-
-  .flow-diagram :global(.flow-arrow) {
-    color: var(--text-muted);
-    opacity: 0.5;
-    flex-shrink: 0;
-  }
-
-  .mode-description {
-    max-width: 280px;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--text-muted);
-  }
-
-  /* Both mode blurbs share a single grid cell, so the block is always as tall
-     as the taller copy and the CTA below never shifts when the mode changes.
-     The swap is then a pure in-place cross-fade instead of a reflow. */
-  .mode-copy-stack {
-    display: grid;
-    justify-items: center;
-  }
-
-  /* The method detail is visible text: an (i) icon with a native title
-     shows no tooltip in WKWebView (macOS), so it was never seen. */
-  .mode-copy {
-    grid-area: 1 / 1;
-    align-self: start;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    opacity: 0;
-    pointer-events: none;
-    /* Leaving copy fades out fast; the entering copy (below) waits a beat and
-       fades in slower — exit-faster-than-enter keeps the two texts from
-       muddying each other mid-swap. Reduced-motion is zeroed globally. */
-    transition: opacity var(--duration-fast) var(--ease-out);
-  }
-
-  .mode-copy.is-active {
-    opacity: 1;
-    pointer-events: auto;
-    transition: opacity var(--duration-normal) var(--ease-out) 80ms;
-  }
-
-  .mode-detail {
-    max-width: 340px;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--text-muted);
-    opacity: 0.8;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
     text-wrap: balance;
   }
 
-  .scanning-view {
+  .intro-title:focus {
+    outline: none;
+  }
+
+  .intro-sub {
+    max-width: 440px;
+    color: var(--text-secondary);
+    font-size: 15px;
+    text-wrap: pretty;
+  }
+
+  .modes {
+    width: 100%;
+    margin: 12px 0 4px;
+    text-align: left;
+  }
+
+  .pick {
+    margin: 8px 0 4px;
+  }
+
+  .local {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .scanning {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 18px;
-    height: 100%;
-  }
-
-  .scanning-actions {
-    display: flex;
-    justify-content: center;
-  }
-
-  .results-view {
-    display: flex;
-    flex-direction: column;
     gap: 16px;
-    padding: 28px;
     height: 100%;
-    overflow: hidden;
   }
 
-  .error-banner {
+  .done {
     display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .results {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
-    background: var(--danger-bg);
-    border: 1px solid var(--danger);
-    border-radius: var(--radius-sm);
-    color: var(--danger);
-    font-size: 13px;
+    gap: 16px 24px;
+    padding: 20px 24px;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
   }
 
-  .error-text {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .error-dismiss {
-    background: none;
-    border: none;
-    color: var(--danger);
-    cursor: pointer;
-    font-size: 18px;
-    line-height: 1;
-    padding: 0;
-    flex-shrink: 0;
-  }
-
-  .header {
+  .sum-text {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-  }
-
-  .header-left {
-    display: flex;
+    flex: 1 1 320px;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
   }
 
-  .title-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .header h2 {
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-
-  .mode-tag {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    background: var(--navy-bg);
-    padding: 2px 8px;
-    border-radius: 4px;
-  }
-
-  .sub {
-    font-size: 13px;
+  .sum-tag {
     color: var(--text-muted);
-  }
-
-  .header-actions {
-    display: flex;
-    gap: 8px;
-  }
-
-  .folders-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    padding: 12px 16px;
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-xs);
-  }
-
-  .folder-chip {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    background: var(--navy-bg);
-    border-radius: 6px;
     font-size: 12px;
-    color: var(--text-secondary);
-  }
-
-  .chip-remove {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: 14px;
-    line-height: 1;
-    padding: 0 0 0 2px;
-  }
-
-  .chip-remove:hover {
-    color: var(--danger);
-  }
-
-  .no-dupes {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    color: var(--text-muted);
-    padding: 64px;
-  }
-
-  .no-dupes-title {
-    font-size: 18px;
     font-weight: 600;
+  }
+
+  .sum-title {
     color: var(--text-primary);
-    margin-top: 8px;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
   }
 
-  .no-dupes-sub {
+  .sum-title:focus {
+    outline: none;
+  }
+
+  .sum-sub {
+    max-width: 560px;
+    color: var(--text-secondary);
     font-size: 13px;
-    color: var(--text-muted);
   }
 
-  .folders-added {
+  .sum-actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
-    justify-content: center;
-    margin: 8px 0;
+  }
+
+  .error {
+    color: var(--danger-text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  @media (max-height: 700px) {
+    .intro {
+      padding: 20px 32px;
+    }
+
+    .intro-art {
+      width: 180px;
+      height: 112px;
+      margin-bottom: 0;
+    }
+
+    .intro-title {
+      font-size: 20px;
+    }
   }
 </style>

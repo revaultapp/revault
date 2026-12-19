@@ -15,6 +15,8 @@ import {
   clearResults,
   scanForDuplicates,
   wastedBytes,
+  copiesToTrash,
+  freedBytes,
 } from "./dedupe";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -248,5 +250,34 @@ describe("dedupe store", () => {
     };
     expect(wastedBytes(group, new Set())).toBe(30);
     expect(wastedBytes(group, new Set(["mid"]))).toBe(10);
+  });
+
+  it("moves only copies in bulk and counts freed bytes however they were moved", () => {
+    const groups = [
+      {
+        hash: "a",
+        distance: 0,
+        max_distance: 0,
+        files: [
+          { path: "a-copy", size: 40, modified: 0 },
+          { path: "a-keep", size: 50, modified: 0 },
+        ],
+      },
+      {
+        hash: "b",
+        distance: 0,
+        max_distance: 0,
+        files: [
+          { path: "b-keep", size: 9, modified: 0 },
+          { path: "b-copy1", size: 7, modified: 0 },
+          { path: "b-copy2", size: 5, modified: 0 },
+        ],
+      },
+    ];
+    // One copy already moved by hand: the bulk move leaves it and every keeper alone.
+    const deleted = new Set(["b-copy1"]);
+    expect(copiesToTrash(groups, deleted).map((f) => f.path)).toEqual(["a-copy", "b-copy2"]);
+    expect(freedBytes(groups, deleted)).toBe(7);
+    expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(52);
   });
 });
