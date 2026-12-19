@@ -176,8 +176,9 @@ jobs:
 
       # dbus-run-session: the right-click spec's second launch finds the
       # running app over the D-Bus session bus (tauri-plugin-single-instance).
+      # Inside xvfb-run, so services the bus starts (xdg-desktop-portal) get DISPLAY.
       - name: Run e2e specs
-        run: dbus-run-session -- xvfb-run -a pnpm exec wdio run e2e/wdio.conf.ts
+        run: xvfb-run -a dbus-run-session -- pnpm exec wdio run e2e/wdio.conf.ts
 
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).
