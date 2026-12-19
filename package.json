@@ -24,7 +24,7 @@
   "packageManager": "pnpm@11.7.0",
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
-    "@lucide/svelte": "^1.92.0",
+    "@lucide/svelte": "^1.94.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
@@ -34,6 +34,7 @@
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.5.3",
+    "@sveltejs/ts-content-mapper": "^0.2.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
@@ -48,7 +49,7 @@
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.61.1",
     "svelte-check": "^4.8.1",
-    "typescript": "~6.0.3",
+    "typescript": "~7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
