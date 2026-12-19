@@ -637,6 +637,10 @@ export const en = {
     scanAriaLabel: "Scan your {name} folder",
     notDownloadedOne: "{count} online-only item skipped: not downloaded to this computer",
     notDownloadedOther: "{count} online-only items skipped: not downloaded to this computer",
+    skippedLibrariesOne:
+      "{count} photo library skipped: managed by another app (Photos, Lightroom...)",
+    skippedLibrariesOther:
+      "{count} photo libraries skipped: managed by other apps (Photos, Lightroom...)",
     manyImagesConfirm: "Add all {count} images from this folder?",
     syncedOutputHint:
       "Copies saved next to the originals will sync to the cloud. Choose an output folder to keep them on this computer.",

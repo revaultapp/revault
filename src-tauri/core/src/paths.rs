@@ -162,6 +162,39 @@ pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>)
     }
 }
 
+/// Folder extensions of media libraries another app manages (Photos, iPhoto,
+/// Aperture, Lightroom, Capture One, Final Cut, iMovie). Their files belong
+/// to that app's database: trashing or rewriting one breaks the library.
+const LIBRARY_BUNDLE_EXTENSIONS: &[&str] = &[
+    "photoslibrary",
+    "photolibrary",
+    "migratedphotolibrary",
+    "aplibrary",
+    "lrlibrary",
+    "lrdata",
+    "cocatalog",
+    "fcpbundle",
+    "imovielibrary",
+];
+
+/// Whether `path` itself is a managed library folder; walkers never descend into one.
+pub(crate) fn is_library_bundle(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| LIBRARY_BUNDLE_EXTENSIONS.contains(&e.to_lowercase().as_str()))
+}
+
+/// Refuses `path` when it is, or sits inside, a managed library. Expects a canonical path.
+pub(crate) fn reject_library_bundle(path: &Path) -> Result<(), String> {
+    match path.ancestors().find(|p| is_library_bundle(p)) {
+        Some(lib) => Err(format!(
+            "{} is a library managed by another app (Photos, Lightroom, ...): ReVault does not scan or delete files inside it",
+            lib.display()
+        )),
+        None => Ok(()),
+    }
+}
+
 pub fn validated_file_size(path: &str) -> Result<u64, String> {
     validate_input_path(path, false).and_then(|canonical| {
         std::fs::metadata(&canonical)
@@ -175,6 +208,21 @@ mod tests {
     use super::*;
     use std::fs;
     use std::io::Write;
+
+    #[test]
+    fn library_bundles_are_recognized_case_insensitively() {
+        assert!(is_library_bundle(Path::new(
+            "/Users/a/Pictures/Photos Library.photoslibrary"
+        )));
+        assert!(is_library_bundle(Path::new("/x/Cat Previews.LRDATA")));
+        assert!(!is_library_bundle(Path::new("/Users/a/Pictures")));
+        assert!(!is_library_bundle(Path::new("/x/photo.jpg")));
+
+        let inside = Path::new("/p/Photos Library.photoslibrary/originals/A/IMG_1.heic");
+        let err = reject_library_bundle(inside).unwrap_err();
+        assert!(err.contains("Photos Library.photoslibrary"), "{err}");
+        assert!(reject_library_bundle(Path::new("/p/Holiday/IMG_1.heic")).is_ok());
+    }
 
     #[test]
     fn validate_input_path_happy() {

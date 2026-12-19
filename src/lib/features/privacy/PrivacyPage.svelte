@@ -17,7 +17,7 @@
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
-  import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
+  import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
   import { runWithConcurrency } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { history } from "#lib/shared/history.ts";
@@ -197,10 +197,11 @@
   // Same scanner as the Dashboard: online-only cloud files are skipped, not downloaded.
   async function addFolder(path: string, synced: boolean) {
     try {
-      const result = await invoke<{ images: { path: string }[]; not_downloaded: number }>(
-        "scan_folder",
-        { path, recursive: true },
-      );
+      const result = await invoke<{
+        images: { path: string }[];
+        not_downloaded: number;
+        skipped_libraries: number;
+      }>("scan_folder", { path, recursive: true });
       const paths = result.images.map((i) => i.path).filter((p) => PRIVACY_SUPPORTED_RE.test(p));
       const count = paths.length;
       if (count > CLOUD_CONFIRM_ABOVE && !window.confirm(t("cloud.manyImagesConfirm", { count })))
@@ -209,7 +210,7 @@
       const added = handleAddFiles(paths);
       const notes = [
         added === 0 ? t("dashboard.scanCompleteEmpty") : "",
-        result.not_downloaded > 0 ? notDownloadedLabel(result.not_downloaded) : "",
+        skipNote(result.not_downloaded, result.skipped_libraries),
       ].filter(Boolean);
       if (notes.length > 0) showToastMessage(notes.join(" · "));
     } catch (err) {
