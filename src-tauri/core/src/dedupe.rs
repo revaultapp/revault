@@ -298,8 +298,11 @@ where
     let mut groups: Vec<DuplicateGroup> = Vec::new();
     let mut used: std::collections::HashSet<usize> = std::collections::HashSet::new();
 
-    let mut sha_buckets: std::collections::HashMap<[u8; 32], Vec<usize>> =
-        std::collections::HashMap::new();
+    // Ordered by hash so which group a look-alike joins on a tie never varies between scans.
+    let mut sha_buckets: std::collections::BTreeMap<[u8; 32], Vec<usize>> =
+        std::collections::BTreeMap::new();
+    // (group index, member whose pHash stands for the group: same bytes, same hash).
+    let mut exact_reps: Vec<(usize, usize)> = Vec::new();
     for (i, fd) in files_data.iter().enumerate() {
         check_cancelled(cancel)?;
         sha_buckets.entry(fd.sha256).or_default().push(i);
@@ -321,6 +324,7 @@ where
         for i in &indices {
             used.insert(*i);
         }
+        exact_reps.push((groups.len(), indices[0]));
         groups.push(DuplicateGroup {
             hash: sha256_to_hex(&sha),
             distance: 0,
@@ -340,13 +344,42 @@ where
         });
     }
 
-    // Stage 2: Perceptual match by pHash for remaining ungrouped files in
-    // Similar mode. Recompressed copies can differ in bytes and size.
+    // Stage 2: Perceptual match by pHash in Similar mode, for the files stage 1 left
+    // ungrouped. Recompressed copies can differ in bytes and size.
     check_cancelled(cancel)?;
     on_progress(total, total, "grouping");
     let all: Vec<usize> = (0..files_data.len())
         .filter(|i| !used.contains(i))
         .collect();
+
+    // A resized or re-encoded copy of a photo that also has a byte-identical copy joins
+    // that exact group (the closest one), so all its copies are offered together. Two exact
+    // groups that look alike stay apart: merging them would send a distinct version to the
+    // Trash on a look-based guess, while each group alone only ever trashes byte copies.
+    for &i in &all {
+        check_cancelled(cancel)?;
+        let Some(hash_i) = &files_data[i].perceptual_hash else {
+            continue;
+        };
+        let closest = exact_reps
+            .iter()
+            .filter_map(|&(g, rep)| {
+                let hash_rep = files_data[rep].perceptual_hash.as_ref()?;
+                Some((hash_i.dist(hash_rep), g))
+            })
+            .min();
+        if let Some((dist, g)) = closest.filter(|&(d, _)| d <= PERCEPTUAL_THRESHOLD_SIMILAR) {
+            used.insert(i);
+            let group = &mut groups[g];
+            group.max_distance = group.max_distance.max(dist);
+            group.files.push(DuplicateFile {
+                path: files_data[i].path.clone(),
+                size: files_data[i].size,
+                modified: files_data[i].modified,
+            });
+        }
+    }
+
     let buckets: Vec<Vec<usize>> = vec![all];
 
     for indices in buckets {
@@ -877,6 +910,98 @@ mod tests {
         .unwrap();
         assert_eq!(result.groups.len(), 1);
         assert_eq!(result.groups[0].files.len(), 2);
+    }
+
+    fn save_resized_jpeg(from: &std::path::Path, to: &std::path::Path) {
+        let small = image::open(from)
+            .unwrap()
+            .resize_exact(128, 128, image::imageops::FilterType::Triangle)
+            .to_luma8();
+        let file = std::fs::File::create(to).unwrap();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 70)
+            .encode(small.as_raw(), 128, 128, image::ExtendedColorType::L8)
+            .unwrap();
+    }
+
+    #[test]
+    fn similar_mode_groups_resized_copy_with_its_exact_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        let resized = dir.path().join("photo_whatsapp.jpg");
+        save_gradient_jpeg(&photo, 95, false);
+        fs::copy(&photo, dir.path().join("photo_copy.jpg")).unwrap();
+        save_resized_jpeg(&photo, &resized);
+        let root = [dir.path().to_str().unwrap().to_string()];
+
+        let result = find_duplicates(&root, true, ScanMode::Similar).unwrap();
+        assert_eq!(result.groups.len(), 1);
+        let group = &result.groups[0];
+        assert_eq!(group.files.len(), 3);
+        assert!(group
+            .files
+            .iter()
+            .any(|f| f.path.ends_with("photo_whatsapp.jpg")));
+        assert_eq!(group.distance, 0);
+        // The largest file stays in the UI: it must be an original, not the resized copy.
+        let largest = group.files.iter().max_by_key(|f| f.size).unwrap();
+        assert!(!largest.path.ends_with("photo_whatsapp.jpg"));
+
+        // Exact mode stays byte-identical only.
+        let exact = find_duplicates(&root, true, ScanMode::Exact).unwrap();
+        assert_eq!(exact.groups.len(), 1);
+        assert_eq!(exact.groups[0].files.len(), 2);
+    }
+
+    #[test]
+    fn similar_mode_keeps_look_alike_exact_groups_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let high = dir.path().join("high.jpg");
+        let low = dir.path().join("low.jpg");
+        save_gradient_jpeg(&high, 95, false);
+        save_gradient_jpeg(&low, 50, false);
+        fs::copy(&high, dir.path().join("high_copy.jpg")).unwrap();
+        fs::copy(&low, dir.path().join("low_copy.jpg")).unwrap();
+        save_resized_jpeg(&high, &dir.path().join("resized.jpg"));
+
+        let result = find_duplicates(
+            &[dir.path().to_str().unwrap().to_string()],
+            true,
+            ScanMode::Similar,
+        )
+        .unwrap();
+        // Each exact group keeps its own keeper; the resized file joins exactly one of them.
+        let sizes: Vec<usize> = result.groups.iter().map(|g| g.files.len()).collect();
+        assert_eq!(sizes, vec![3, 2]);
+        let with_resized = result
+            .groups
+            .iter()
+            .filter(|g| g.files.iter().any(|f| f.path.ends_with("resized.jpg")))
+            .count();
+        assert_eq!(with_resized, 1);
+    }
+
+    #[test]
+    fn similar_mode_cancels_while_grouping() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        save_gradient_jpeg(&photo, 95, false);
+        fs::copy(&photo, dir.path().join("photo_copy.jpg")).unwrap();
+        save_resized_jpeg(&photo, &dir.path().join("resized.jpg"));
+        let cancel = AtomicBool::new(false);
+
+        let result = find_duplicates_with_progress_and_cancel(
+            &[dir.path().to_str().unwrap().to_string()],
+            true,
+            ScanMode::Similar,
+            |_, _, phase| {
+                if phase == "grouping" {
+                    cancel.store(true, Ordering::SeqCst);
+                }
+            },
+            &cancel,
+        );
+
+        assert!(result.unwrap_err().to_string().contains("cancelled"));
     }
 
     #[test]

@@ -132,12 +132,12 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-18, on main with right-click, Word to PDF and OCR merged):
+Current test suite (verified 2026-12-19, on main with the Luz redesign and the Similar-mode dedupe fix):
 
-- Rust: 359 tests via `cd src-tauri && cargo test`, all in `revault-core`: 337 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
+- Rust: 366 tests via `cd src-tauri && cargo test`, all in `revault-core`: 344 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
 - Frontend: 391 Vitest tests in 50 files via `pnpm test` (verified 2026-12-19, after the Luz redesign removed the Dashboard chart components and their tests).
 - End to end: 23 WebdriverIO tests in 9 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), Word to PDF, OCR (image to text, searchable PDF), right-click open (`--action optimize` handed to the running app), smoke (sidebar navigation, PDF mode grid width); CI job `e2e` on ubuntu under `xvfb-run -a dbus-run-session`. The e2e window is hidden and never takes focus on macOS (`tauri.e2e.conf.json`), so use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`. Verified 2026-12-19.
-- Total: 750 passing unit and integration tests, plus the 23 end-to-end tests.
+- Total: 757 passing unit and integration tests, plus the 23 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 
