@@ -18,24 +18,28 @@ function render(props: Record<string, unknown>) {
 }
 
 describe("RunSummary", () => {
-  it("reads out the amount in cells and runs its action", () => {
+  it("says the result in one line and runs both actions", () => {
     const onaction = vi.fn();
+    const onsecondary = vi.fn();
     const target = render({
-      label: "Saved",
-      amount: "19.8 MB",
+      title: "Done: 19.8 MB smaller",
       detail: "61% smaller",
-      actionLabel: "Open output folder",
+      actionLabel: "Show files",
       onaction,
+      secondaryLabel: "Compress more",
+      onsecondary,
     });
-    expect(target.querySelectorAll(".cell")).toHaveLength(3);
-    expect(target.textContent).toContain("19.8 MB");
-    target.querySelector<HTMLButtonElement>("button.action")?.click();
+    expect(target.querySelector("h2")?.textContent).toBe("Done: 19.8 MB smaller");
+    const [primary, secondary] = target.querySelectorAll<HTMLButtonElement>("button");
+    primary.click();
+    secondary.click();
     expect(onaction).toHaveBeenCalledOnce();
+    expect(onsecondary).toHaveBeenCalledOnce();
   });
 
-  it("shows the label alone when there is no amount, and no button without a handler", () => {
-    const target = render({ label: "Already optimal", actionLabel: "Open output folder" });
-    expect(target.querySelector("strong")?.textContent).toBe("Already optimal");
+  it("joins label and amount without a title, and shows no button without a handler", () => {
+    const target = render({ label: "Saved", amount: "19.8 MB", actionLabel: "Open output folder" });
+    expect(target.querySelector("h2")?.textContent).toBe("Saved 19.8 MB");
     expect(target.querySelector("button")).toBeNull();
   });
 });

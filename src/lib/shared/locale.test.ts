@@ -33,7 +33,7 @@ describe("locale store", () => {
     expect(mod.t("common.savedTotal", { amount: "2 Mo" })).toBe("2 Mo économisés");
   });
 
-  it("lets Intl-formatted dashboard percentages own the percent sign", async () => {
+  it("lets Intl-formatted Home percentages own the percent sign", async () => {
     const mod = await import("./locale.svelte");
     const percent = new Intl.NumberFormat("de", {
       style: "percent",
@@ -41,9 +41,7 @@ describe("locale store", () => {
     }).format(0.8);
     mod.setLocale("de");
 
-    expect(mod.t("dashboard.chartCategoryAria", { img: percent, vid: percent, pdf: percent })).toBe(
-      `Ersparnis nach Dateityp: ${percent} Bilder, ${percent} Video, ${percent} PDF`,
-    );
+    expect(mod.t("home.vsLast", { pct: percent })).toBe(`${percent} mehr als letzten Monat`);
   });
 
   it("t() falls back to the English dictionary when the key is missing in the current locale", async () => {

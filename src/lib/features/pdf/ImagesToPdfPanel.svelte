@@ -77,7 +77,7 @@
 
 {#if $imageFiles.length === 0}
   <div class="mode-empty">
-    <DropZone onfiles={handleImagesAdd} dropTitle={t("pdf.dropTitleImagesToPdf")} />
+    <DropZone onfiles={handleImagesAdd} dropTitle={t("pdf.dropTitleImagesToPdf")} kind="pdf" />
   </div>
 {:else if $imagesResult}
   <ResultCard
@@ -109,7 +109,6 @@
       <div class="control-group">
         <span class="label">{t("pdf.pageSizeLabel")}</span>
         <SegmentedControl
-          hardware
           segments={pageSizes}
           bind:selected={$pageSize}
           label={t("pdf.pageSizeAriaLabel")}
@@ -119,7 +118,6 @@
         <div class="control-group">
           <span class="label">{t("pdf.marginLabel")}</span>
           <SegmentedControl
-            hardware
             segments={marginChoices}
             bind:selected={$pageMargin}
             label={t("pdf.marginAriaLabel")}

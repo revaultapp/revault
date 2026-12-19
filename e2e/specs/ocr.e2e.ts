@@ -26,7 +26,7 @@ describe("ocr", () => {
     await $("aria/Text (OCR)").click();
     // Without the models (~31 MB) the gate offers the download: take it, like a first-time
     // user. CI caches the app's models folder, so this runs only when the pinned models change.
-    const ready = $(".empty[role=button]");
+    const ready = $(".drop .pick button");
     const download = $(".btn-download");
     await browser.waitUntil(
       async () => (await ready.isExisting()) || (await download.isExisting()),

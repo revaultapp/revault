@@ -209,7 +209,7 @@
       if (synced) syncedRoot = path;
       const added = handleAddFiles(paths);
       const notes = [
-        added === 0 ? t("dashboard.scanCompleteEmpty") : "",
+        added === 0 ? t("home.scanCompleteEmpty") : "",
         skipNote(result.not_downloaded, result.skipped_libraries),
       ].filter(Boolean);
       if (notes.length > 0) showToastMessage(notes.join(" · "));
@@ -345,6 +345,7 @@
   dropZoneFilePickerExtensions={[...PRIVACY_SUPPORTED_EXTENSIONS]}
   actionLabel={t("privacy.actionLabel")}
   onaction={startStrip}
+  actionDisabled={$files.some((f) => f.status === "scanning" || f.status === "pending")}
   {headerText}
 >
   {#snippet emptyFooter()}

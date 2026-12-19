@@ -13,14 +13,11 @@
     selected = $bindable(),
     onselect,
     label,
-    hardware = false,
   }: {
     segments: readonly Segment[];
     selected: string;
     onselect?: (id: string) => void;
     label: string;
-    /** Graphite keys, for the toolbar (chrome); content switches stay steel. */
-    hardware?: boolean;
   } = $props();
 
   // Refs for each button so we can measure widths/offsets
@@ -90,7 +87,6 @@
 
 <div
   class="segmented-control"
-  class:hardware
   bind:this={containerEl}
   role="radiogroup"
   aria-label={label}
@@ -138,17 +134,10 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
-    border-radius: 12px;
-    background: var(--navy-bg);
-    border: 1px solid var(--border);
-    /* A track milled into the surface. */
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
-  }
-
-  .segmented-control.hardware {
-    border-color: var(--chrome-edge);
-    background: var(--chrome-surface);
-    box-shadow: var(--shadow-slot);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--shadow-xs);
   }
 
   /* The sliding key. Not `.pill`: that name is the tool deck's option-key contract. */
@@ -156,11 +145,9 @@
     position: absolute;
     top: 0;
     left: 0;
-    border-radius: 9px;
-    background: var(--bg-card);
-    box-shadow:
-      var(--shadow-xs),
-      0 1px 3px rgba(0, 0, 0, 0.1);
+    border-radius: var(--radius-sm);
+    background: var(--bg-solid);
+    box-shadow: var(--shadow-sm);
     transition: transform var(--duration-slow) var(--ease-in-out);
     will-change: transform;
     opacity: 0;
@@ -206,20 +193,7 @@
     flex-shrink: 0;
   }
 
-  .hardware .thumb {
-    background: var(--chrome-raised);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .hardware .segment {
-    color: var(--chrome-text-muted);
-  }
-
-  .hardware .segment--active {
-    color: var(--chrome-text-primary);
-  }
-
-  .hardware .segment--active :global(svg) {
-    color: var(--accent);
+  .segment--active :global(svg) {
+    color: var(--accent-text);
   }
 </style>

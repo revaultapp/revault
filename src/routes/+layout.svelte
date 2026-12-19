@@ -63,7 +63,7 @@
     z-index: 20;
     padding: 8px 14px;
     border-radius: var(--radius-sm);
-    background: var(--bg-card);
+    background: var(--bg-solid);
     color: var(--text-primary);
     font-weight: 600;
     box-shadow: var(--shadow-md);
@@ -78,10 +78,12 @@
     outline: none;
   }
 
+  /* The aurora paints the whole window, behind the sidebar's dark glass too. */
   .shell {
     display: flex;
     width: 100vw;
     height: 100vh;
+    background: var(--shell-bg);
   }
 
   .main {
@@ -89,13 +91,13 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: var(--bg-main);
   }
 
   .content-area {
     flex: 1;
-    padding: 28px;
+    padding: 8px 28px 28px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     /* Defense-in-depth: no child (chart cards, tables, etc.) should ever be
        able to push horizontal scroll onto the shell — it must stay contained
        and scroll internally instead of escaping this area. */

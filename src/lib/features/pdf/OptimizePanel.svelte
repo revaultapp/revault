@@ -124,6 +124,8 @@
   dropZoneFilePickerName={t("pdf.filePickerName")}
   dropZoneFilePickerExtensions={[...PDF_SUPPORTED_EXTENSIONS]}
   dropZoneTitle={t("pdf.dropZoneTitleOptimize")}
+  dropZoneKind="pdf"
+  dropZoneChooseLabel={t("dropZone.chooseFiles")}
   dropZoneFormatTags={["PDF"]}
   placeholderIcon="image"
   actionLabel={t("pdf.processAction")}

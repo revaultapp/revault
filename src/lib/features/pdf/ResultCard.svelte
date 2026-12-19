@@ -74,7 +74,7 @@
     text-align: center;
   }
 
-  /* A lit check in a recessed graphite slot, like the tools' run summary. */
+  /* A lit check on a soft green tile, like the tools' done card. */
   .mark {
     display: flex;
     align-items: center;
@@ -82,10 +82,9 @@
     width: 56px;
     height: 56px;
     margin-bottom: 4px;
-    border-radius: var(--radius-md);
-    background: var(--chrome-deep);
-    box-shadow: var(--shadow-slot);
-    color: var(--accent);
+    border-radius: var(--radius-lg);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
   }
 
   .result-name {
@@ -99,7 +98,6 @@
   }
 
   .result-meta {
-    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
@@ -116,13 +114,13 @@
     align-items: center;
     gap: 6px;
     padding: 8px 18px;
-    background: var(--accent);
+    background: var(--primary-bg);
     color: var(--text-on-accent);
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     font-size: 13px;
     font-weight: 700;
-    box-shadow: var(--shadow-key);
+    box-shadow: var(--primary-shadow);
     cursor: pointer;
     transition:
       opacity var(--duration-normal) var(--ease-out),

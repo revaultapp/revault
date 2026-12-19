@@ -4,7 +4,7 @@
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import RunSummary from "#lib/ui/RunSummary.svelte";
-  import TickGauge from "#lib/ui/TickGauge.svelte";
+  import Meter from "#lib/ui/Meter.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
@@ -309,7 +309,7 @@
           </span>
         </div>
         <div class="estimate-bar-track">
-          <TickGauge
+          <Meter
             value={Math.abs(estimatedPctTween.current) / 100}
             warn={estimatedBanner.wouldGrow}
           />

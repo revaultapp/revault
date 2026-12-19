@@ -344,7 +344,6 @@
     segments={modeSegments}
     bind:selected={$videoMode}
     label={t("video.modeAriaLabel")}
-    hardware
   />
 {/snippet}
 
@@ -383,6 +382,8 @@
     onfiles={handleFiles}
     onbrowse={browseFiles}
     onclear={clearVideoFiles}
+    dropZoneKind="video"
+    dropZoneChooseLabel={t("dropZone.chooseVideos")}
     actionLabel={$videoMode === "gif"
       ? !$gifskiAvailable
         ? ""
@@ -517,14 +518,10 @@
     text-align: left;
   }
 
-  /* The settings summary reads as an instrument label on the deck. */
   .accordion-header .label {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-secondary);
   }
 
   .accordion-chevron {

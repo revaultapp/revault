@@ -1,119 +1,156 @@
 <script lang="ts">
-  import { Check } from "@lucide/svelte";
-  import Odometer from "./Odometer.svelte";
+  import type { Snippet } from "svelte";
+  import Art from "./Art.svelte";
+  import Button from "./Button.svelte";
 
   let {
-    label,
+    label = "",
     amount,
+    title,
     detail,
     actionLabel,
     onaction,
+    secondaryLabel,
+    onsecondary,
+    extra,
   }: {
-    /** What the run did, e.g. "Saved" (or the whole result when there is no amount). */
-    label: string;
-    /** The figure, already formatted, e.g. "19.8 MB": shown in odometer cells. */
+    /** What the run did, e.g. "Saved" (joined with `amount` when there is no `title`). */
+    label?: string;
+    /** The figure, already formatted, e.g. "19.8 MB". */
     amount?: string;
+    /** The whole result in one line, e.g. "Done: 19.8 MB smaller". */
+    title?: string;
     detail?: string;
     actionLabel?: string;
     onaction?: () => void;
+    secondaryLabel?: string;
+    onsecondary?: () => void;
+    extra?: Snippet;
   } = $props();
 </script>
 
-<!-- The run's readout, first in the control deck. -->
-<div class="run-summary">
-  <span class="mark" aria-hidden="true"><Check size={16} strokeWidth={3} /></span>
-  <div class="text">
-    {#if amount}
-      <span class="label">{label}</span>
-      <Odometer value={amount} large />
-    {:else}
-      <strong>{label}</strong>
+<!-- The payoff: what happened in one line, then what to do next. -->
+<section class="result">
+  <div class="result-in">
+    <div class="result-art"><Art kind="done" /></div>
+    <div class="result-text">
+      <h2 class="result-title">{title ?? [label, amount].filter(Boolean).join(" ")}</h2>
+      {#if detail}<p class="result-detail">{detail}</p>{/if}
+      {#if extra}{@render extra()}{/if}
+    </div>
+    {#if (actionLabel && onaction) || (secondaryLabel && onsecondary)}
+      <div class="result-actions">
+        {#if actionLabel && onaction}
+          <Button onclick={onaction}>{actionLabel}</Button>
+        {/if}
+        {#if secondaryLabel && onsecondary}
+          <Button variant="ghost" onclick={onsecondary}>{secondaryLabel}</Button>
+        {/if}
+      </div>
     {/if}
   </div>
-  {#if detail}<p class="detail">{detail}</p>{/if}
-  {#if actionLabel && onaction}
-    <button type="button" class="action" onclick={onaction}>{actionLabel}</button>
-  {/if}
-</div>
+</section>
 
 <style>
-  .run-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 16px;
-    row-gap: 8px;
-    width: 100%;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--chrome-edge);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+  .result {
+    container: result / inline-size;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid color-mix(in oklch, var(--accent) 30%, transparent);
+    border-radius: var(--radius-xl);
+    background: color-mix(in oklch, var(--accent) 10%, var(--bg-card));
+    box-shadow: var(--glass-shadow);
   }
 
-  /* A lit check in a recessed slot. */
-  .mark {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    background: var(--chrome-deep);
-    box-shadow: var(--shadow-slot);
-    color: var(--accent);
+  /* Done: one sweep of light across the card, then it rests. */
+  .result::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgba(255, 255, 255, 0.16) 50%,
+      transparent 70%
+    );
+    transform: translateX(-100%);
+    animation: sweep 900ms var(--ease-out) 150ms 1 both;
+    pointer-events: none;
   }
 
-  .text {
+  @keyframes sweep {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  .result-in {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: 20px;
+    align-items: center;
+    padding: 20px 24px;
+  }
+
+  .result-art {
+    width: 96px;
+    height: 96px;
+  }
+
+  .result-text {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
   }
 
-  .label {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-  }
-
-  .text strong {
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+  .result-title {
     color: var(--text-primary);
-  }
-
-  .detail {
-    flex: 1;
-    min-width: 160px;
-    font-size: 12px;
-    color: var(--text-secondary);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
     font-variant-numeric: tabular-nums;
   }
 
-  .action {
-    flex-shrink: 0;
-    min-height: 36px;
-    margin-left: auto;
-    padding: 0 16px;
-    border-radius: var(--radius-sm);
-    background: var(--chrome-raised);
-    box-shadow: var(--shadow-raised);
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-primary);
-    transition:
-      background-color var(--duration-normal) var(--ease-out),
-      transform var(--duration-fast) var(--ease-out);
+  .result-detail {
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
   }
 
-  .action:hover {
-    background: color-mix(in oklch, var(--chrome-raised) 88%, var(--chrome-text-primary));
+  .result-actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
-  .action:active {
-    transform: scale(0.98);
+  @container result (max-width: 640px) {
+    .result-in {
+      grid-template-columns: 72px minmax(0, 1fr);
+    }
+
+    .result-art {
+      width: 72px;
+      height: 72px;
+    }
+
+    .result-title {
+      font-size: 22px;
+    }
+
+    .result-actions {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .result::after {
+      display: none;
+    }
   }
 </style>

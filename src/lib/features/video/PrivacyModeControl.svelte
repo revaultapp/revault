@@ -41,7 +41,6 @@
       <span class="label">{t("video.privacyLabel")}</span>
     </div>
     <SegmentedControl
-      hardware
       segments={privacySegments}
       bind:selected={$videoPrivacyMode}
       label={t("video.privacyModeAriaLabel")}

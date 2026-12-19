@@ -51,7 +51,7 @@ cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
 - File path validation must go through `revault_core::paths` before filesystem operations.
 - Output paths must avoid clobbering existing files.
 - Error types: every Tauri command returns `Result<T, revault_core::Error>`, on the wire `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the frontend only via `isCancelled(e)` / `errorMessage(e)` from `src/lib/ipc/`. In core, encode/decode returns `Box<dyn Error>` and the cancellable jobs (video compress, audio extract, GIF export, PDF to images, OCR and its model download) return `revault_core::Error`, with `Error::Cancelled` for a cancel (never a message string); match the family you extend. Full rules and the why: `ARCHITECTURE.md` (Errors, Key decisions).
-- Design-system exception: the Dashboard scan CTA intentionally uses the `--chart-hero-a/b` gradient to tie it to the chart's hero bar (contrast pre-validated in `app.css`). It is the only permitted gradient button; don't replicate it elsewhere or "fix" it back to flat.
+- Design-system exception: the Home (`dashboard` page) folder-scan CTA intentionally uses the `--chart-hero-a/b` gradient to tie it to the scan's green bar (contrast checked in `src/contrast.test.ts`). It is the only permitted gradient button; don't replicate it elsewhere or "fix" it back to flat.
 
 ## Current Modules
 
@@ -92,7 +92,7 @@ Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, 
 
 Current sidebar pages:
 
-- Dashboard
+- Home (page id `dashboard`)
 - Optimize
 - Duplicates
 - Privacy
@@ -108,8 +108,8 @@ Current sidebar pages:
 - Privacy: image metadata scan/strip UI, selective GPS/device/date/author stripping.
 - Video: FFmpeg sidecar, presets, cancellation, size prediction, privacy modes `off | smart | gps_only | full` (applied to compress, trim and audio extract — trim stays a lossless stream-copy; trim and audio share the container-level tag args of `privacy_tag_args`), trim to start/end range.
 - GIF export: implemented via gifski sidecar from the Video flow.
-- PDF Tools: metadata stripping, stream compression with embedded image re-encoding, merge/split (combine PDFs, extract page ranges), images to PDF, Word (.docx) to PDF (in-process `jubarte-render`, zip-bomb and size checks in `pdf::from_docx`), PDF to images, Organize (rotate/reorder/delete pages, `_organized`), Sign (drawn or imported visual signature, not a PKI signature, `_signed`), and Password (add AES-256 / remove a known password, `_protected` / `_unlocked`). The nine modes sit in a 3×3 grid in `PdfPage`.
-- Dashboard: implemented with savings, storage analysis, quick actions, and recent activity; charts, component interactions, localization, responsive layout, and accessibility are covered by frontend tests.
+- PDF Tools: metadata stripping, stream compression with embedded image re-encoding, merge/split (combine PDFs, extract page ranges), images to PDF, Word (.docx) to PDF (in-process `jubarte-render`, zip-bomb and size checks in `pdf::from_docx`), PDF to images, Organize (rotate/reorder/delete pages, `_organized`), Sign (drawn or imported visual signature, not a PKI signature, `_signed`), and Password (add AES-256 / remove a known password, `_protected` / `_unlocked`). The ten modes (with Text (OCR)) sit in a 5×2 grid in `PdfPage`.
+- Home (`features/dashboard/DashboardPage.svelte`): one hero figure (space recovered, or a welcome on first run), three task cards (Optimize, Privacy, Duplicates), Video/PDF shortcuts and the folder scan (stacked bar by file type, the only gradient button). Covered by `DashboardPage.test.ts`.
 - Settings: theme (light/dark/system), language selector, default output folder, global processing defaults (image preset, video preset, video privacy — `null` = remember last use; non-null values seed the tool stores at init AND propagate to them live, wired via `persistedWithGlobalDefault` in `utils.ts`; persisted values are guarded by try/catch + allowlist validators), a static zero-telemetry statement, and the app version injected from `package.json` via `__APP_VERSION__` (Vite `define`).
 - Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/shared/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `shared/i18n/index.ts` + `shared/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Plus Jakarta Sans has no CJK coverage.
 - OCR: PDF page mode "Text (OCR)": scanned PDF → `_searchable.pdf` (invisible Occulta text layer, `pdf::searchable`) and image → copyable text / `.txt`. Models download on first use (`tools::ocr_models`); tests that need them are `#[ignore]` (`REVAULT_OCR_MODELS`, filled by `cargo run -p revault-core --example fetch_ocr_models -- <dir>`), run in CI on ubuntu.
@@ -117,12 +117,16 @@ Current sidebar pages:
 
 ## Design Tokens
 
-Source of truth is `src/app.css`.
+Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aurora, dark sidebar in both themes.
 
-- Accent: `--accent: #10D87A`.
-- Light background: `--bg-main: #f0f3f6`.
-- Dark background: `--bg-main: #060808`.
-- Chrome/sidebar background: `--chrome-bg: #0c0f0e`.
+- Accent: `--accent: #10D87A`; text in accent colour uses `--accent-text`, ink on the accent uses `--text-on-accent`. The main button is `--primary-bg` with `--primary-shadow` (the lit halo), via `ui/Button.svelte`.
+- Page: `--shell-bg` (the aurora, painted on the shell) over `--bg-main` (`#e9f0ed` light, `#070b0a` dark).
+- Surfaces: `--bg-card` is translucent glass; floating layers (dialogs, toasts, popovers) use the opaque `--bg-solid`. `--glass-edge`, `--glass-shadow`, `--glass-blur`.
+- `backdrop-filter: var(--glass-blur)` only on a few large still surfaces (Home hero, drop card, side panel, sidebar), never on a scrolling list (WebKitGTK cost).
+- `@media (prefers-reduced-transparency: reduce)` swaps glass for solid cards, a flat page and no blur.
+- Contrast: `src/contrast.test.ts` checks every text token on the page and on glass composited over the aurora's brightest points, in both themes.
+- Chrome/sidebar: `--chrome-bg: #0b100e`, `--sidebar-bg`, `--chrome-text-*`.
+- Illustrations and the logo shield: `ui/Art.svelte` (every spot illustration) and `ui/Seal.svelte`, painted by the `--art-*` tokens.
 - Radius tokens: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`.
 - Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`, `--ease-spring`.
 

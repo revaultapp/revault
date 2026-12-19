@@ -139,7 +139,7 @@
   }
 
   .slider-card {
-    background: var(--bg-card);
+    background: var(--bg-solid);
     border-radius: var(--radius-xl);
     border: 1px solid var(--border);
     padding: 16px;
@@ -217,7 +217,7 @@
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    background: var(--bg-card);
+    background: var(--bg-solid);
     border: 2px solid var(--accent);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   }
