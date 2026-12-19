@@ -1,0 +1,76 @@
+name: Installer dry run
+
+# Builds every installer the release ships, from any ref, and uploads them as
+# plain workflow artifacts. No tag, no GitHub release, no updater signing, no
+# latest.json: run it before tagging to prove the installer hooks compile.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/installer-dry-run]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, windows-latest, macos-latest]
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system dependencies (Ubuntu)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - run: pnpm install
+
+      - name: Fetch pdfium library
+        shell: bash
+        run: |
+          case "${{ matrix.platform }}" in
+            ubuntu*)  TARGET=linux-x64 ;;
+            windows*) TARGET=win-x64 ;;
+            macos*)   TARGET=mac-arm64 ;;
+          esac
+          bash scripts/fetch-pdfium.sh "$TARGET"
+
+      # Same bundler as release.yml's tauri-action, minus the updater
+      # artifacts: those need the signing key, which this job never gets.
+      - name: Build installers
+        shell: bash
+        run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      # The generated installer.nsi / main.wxs ride along so the hooks can be
+      # read as the bundler actually emitted them.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/**/*.deb
+            src-tauri/target/release/bundle/**/*.rpm
+            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*-setup.exe
+            src-tauri/target/release/bundle/**/*.dmg
+            src-tauri/target/release/nsis/**/installer.nsi
+            src-tauri/target/release/wix/**/*.wxs
