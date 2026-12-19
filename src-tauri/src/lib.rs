@@ -85,6 +85,7 @@ pub fn run() {
             commands::pdf::merge_pdfs,
             commands::pdf::split_pdf,
             commands::pdf::images_to_pdf,
+            commands::pdf::word_to_pdf,
             commands::pdf::pdf_to_images,
             commands::pdf::cancel_pdf_to_images,
             commands::pdf::pdf_page_thumbnails,

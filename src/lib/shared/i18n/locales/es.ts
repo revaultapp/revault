@@ -471,6 +471,13 @@ export const es: Dictionary = {
     reorderImagesHint: "Cada imagen será una página — reordena con las flechas",
     imagesToPdfAction: "Crear PDF",
     imagesToPdfAnotherAction: "Crear otro",
+    modeWordToPdf: "Word → PDF",
+    dropTitleWordToPdf: "Suelta un documento de Word (.docx) para convertirlo a PDF",
+    wordFilePickerName: "Documentos de Word",
+    wordToPdfHint:
+      "Se convierte en este dispositivo. El diseño puede variar un poco respecto a Word, y las fuentes que no tengas se sustituyen por otras parecidas.",
+    wordToPdfAction: "Convertir a PDF",
+    wordToPdfAnotherAction: "Convertir otro",
     modePdfToImages: "PDF → Imágenes",
     dropTitlePdfToImages: "Suelta un PDF para convertir sus páginas en imágenes",
     p2iHint: "Cada página se convierte en una imagen independiente",

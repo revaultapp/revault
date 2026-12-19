@@ -14,8 +14,8 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
   core/                    crate revault-core: all business logic, no Tauri dependency
     src/image/             compress, codecs, resize, decode (HEIC, JXL), thumbnails
     src/video/             compress, trim, audio extract
-    src/pdf/               optimize, merge/split, images to PDF, organize, sign, protect/unlock,
-                           render (pdfium)
+    src/pdf/               optimize, merge/split, images to PDF, Word to PDF, organize, sign,
+                           protect/unlock, render (pdfium)
     src/tools/             on-demand ffmpeg and gifski downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
     src/open.rs            right-click / Open With paths (`--action <tool> <paths>`), validated before the UI sees them
@@ -141,15 +141,19 @@ stores share one handler (`isCancelled` / `errorMessage`). Core keeps its two
 internal families and converts only at the boundary; per-file batch failures
 stay data (`Option<String>`), not errors.
 
-### No Office to/from PDF conversion
+### Word to PDF in-process; no other Office conversion
 
-DOCX/XLSX/PPTX to PDF and back is not built. Every engine evaluated broke a
-constraint: Pandoc re-lays out documents (tables and pages break),
-LibreOffice headless adds about 300 MB and crashes headless on macOS,
-OnlyOffice's converter is AGPL, and tools that ship it via LibreOffice
-produce broken PDF to DOCX output. PDF Tools stays on what pure Rust or the
-bundled pdfium does well. Revisit in 2027-H1 if a pure-Rust engine renders
-tables and layout faithfully, stays small and has a permissive license.
+Word (.docx) to PDF uses `jubarte-render`, a pure-Rust layout engine
+(Apache-2.0), linked into `revault-core`: no sidecar, no download. It beat
+`docxide-pdf` on Word-made reference PDFs, and its embedded Carlito and
+Liberation fonts (metric-compatible with Calibri, Arial, Times New Roman
+and Courier New) make the layout independent of the fonts a machine has.
+A .docx is an untrusted ZIP laid out in-process, so `pdf/from_docx.rs`
+inflates every entry before the engine runs and refuses too many entries,
+more than 256 MiB inflated, a 100x ratio past 1 MiB, or more than 8 MiB of
+XML. XLSX/PPTX and PDF to Word stay out: LibreOffice adds about 300 MB and
+is not closer to Word, OnlyOffice is AGPL, and no PDF to DOCX engine
+rebuilds paragraphs and tables without an AGPL dependency.
 
 ### pdfium behind a single-thread actor
 

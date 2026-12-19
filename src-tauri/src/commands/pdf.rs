@@ -104,6 +104,19 @@ fn pdfium_lib_dir(app: &tauri::AppHandle) -> Result<PathBuf, Error> {
     }
 }
 
+#[tauri::command]
+pub async fn word_to_pdf(
+    input: String,
+    output_dir: Option<String>,
+) -> Result<pdf::from_docx::DocxToPdfResult, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf::from_docx::docx_to_pdf(&input, output_dir.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(Error::from)
+}
+
 // The password lives only in this call: never logged, never stored.
 #[tauri::command]
 pub async fn protect_pdf(
