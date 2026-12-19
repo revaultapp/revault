@@ -44,7 +44,9 @@ describe("duplicates", () => {
     await pick([dir]);
     await $(".intro .pick button").click();
 
-    await expect($(".group .g-count")).toHaveText("3 alike", { wait: 60_000 });
-    await expect($(".sum-title")).toHaveText(expect.stringContaining("2 copies take up"));
+    // One group, as before the redesign: Similar mode first groups the byte-identical copy
+    // (core dedupe, stage 1) and only matches the resized file against photos left ungrouped.
+    await expect($(".group .g-count")).toHaveText("2 alike", { wait: 60_000 });
+    await expect($(".sum-title")).toHaveText(expect.stringContaining("1 copy takes up"));
   });
 });
