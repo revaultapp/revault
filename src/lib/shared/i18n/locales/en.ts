@@ -667,7 +667,7 @@ export const en = {
     videoTitle: "Video",
     videoSubtitle: "Compress and optimize videos",
     pdfTitle: "PDF",
-    pdfSubtitle: "Optimize, merge and split PDFs",
+    pdfSubtitle: "Optimize, convert, edit and protect PDFs",
     settingsTitle: "Settings",
     settingsSubtitle: "Manage your preferences",
   },
