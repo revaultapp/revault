@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::scanner::{is_image, is_online_only};
+use crate::scanner::{is_image, is_online_only, Skipped};
 
 const HASH_SIZE: u32 = 16;
 const PERCEPTUAL_THRESHOLD_SIMILAR: u32 = 24;
@@ -42,6 +42,8 @@ pub struct FindDuplicatesResult {
     pub errors: Vec<String>,
     /// Online-only images and folders skipped (see `scanner::is_online_only`).
     pub not_downloaded: u32,
+    /// Photo libraries managed by another app, never entered (see `paths::is_library_bundle`).
+    pub skipped_libraries: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -99,7 +101,7 @@ fn collect_images_recursive(
     images: &mut Vec<String>,
     errors: &mut Vec<String>,
     seen: &mut HashSet<std::path::PathBuf>,
-    not_downloaded: &mut u32,
+    skipped: &mut Skipped,
     cancel: &AtomicBool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     check_cancelled(cancel)?;
@@ -120,8 +122,10 @@ fn collect_images_recursive(
                     };
                     let wanted_file = meta.is_file() && is_image(&entry_path);
                     let wanted_dir = meta.is_dir() && recursive;
-                    if (wanted_file || wanted_dir) && is_online_only(&meta) {
-                        *not_downloaded += 1;
+                    if wanted_dir && crate::paths::is_library_bundle(&entry_path) {
+                        skipped.libraries += 1;
+                    } else if (wanted_file || wanted_dir) && is_online_only(&meta) {
+                        skipped.not_downloaded += 1;
                     } else if wanted_file {
                         collect_image(&entry_path, images, errors, seen);
                     } else if wanted_dir {
@@ -131,7 +135,7 @@ fn collect_images_recursive(
                             images,
                             errors,
                             seen,
-                            not_downloaded,
+                            skipped,
                             cancel,
                         )?;
                     }
@@ -164,13 +168,14 @@ fn collect_image(
 #[cfg(test)]
 fn collect_images(paths: &[String], recursive: bool) -> (Vec<String>, Vec<String>) {
     let cancel = AtomicBool::new(false);
-    collect_images_with_cancel(paths, recursive, &mut 0, &cancel).unwrap_or_default()
+    collect_images_with_cancel(paths, recursive, &mut Skipped::default(), &cancel)
+        .unwrap_or_default()
 }
 
 fn collect_images_with_cancel(
     paths: &[String],
     recursive: bool,
-    not_downloaded: &mut u32,
+    skipped: &mut Skipped,
     cancel: &AtomicBool,
 ) -> Result<(Vec<String>, Vec<String>), Box<dyn std::error::Error>> {
     let mut images = Vec::new();
@@ -180,13 +185,15 @@ fn collect_images_with_cancel(
         check_cancelled(cancel)?;
         match crate::paths::validate_input_path(path_str, true) {
             Ok(canonical) => {
+                // Fatal, not a per-path error: the user aimed the scan at another app's library.
+                crate::paths::reject_library_bundle(&canonical)?;
                 collect_images_recursive(
                     &canonical,
                     recursive,
                     &mut images,
                     &mut errors,
                     &mut seen,
-                    not_downloaded,
+                    skipped,
                     cancel,
                 )?;
             }
@@ -220,9 +227,9 @@ pub fn find_duplicates_with_progress_and_cancel<F>(
 where
     F: FnMut(usize, usize, &str),
 {
-    let mut not_downloaded = 0;
+    let mut skipped = Skipped::default();
     let (image_paths, mut collect_errors) =
-        collect_images_with_cancel(paths, recursive, &mut not_downloaded, cancel)?;
+        collect_images_with_cancel(paths, recursive, &mut skipped, cancel)?;
     let total = image_paths.len();
     let total_scanned = image_paths.len();
 
@@ -328,7 +335,8 @@ where
             groups,
             total_scanned,
             errors: collect_errors,
-            not_downloaded,
+            not_downloaded: skipped.not_downloaded,
+            skipped_libraries: skipped.libraries,
         });
     }
 
@@ -405,7 +413,8 @@ where
         groups,
         total_scanned,
         errors: collect_errors,
-        not_downloaded,
+        not_downloaded: skipped.not_downloaded,
+        skipped_libraries: skipped.libraries,
     })
 }
 
@@ -417,7 +426,10 @@ pub struct DeleteResult {
 }
 
 fn delete_one(path: String) -> DeleteResult {
-    match crate::paths::validate_input_path(&path, false) {
+    // Defense in depth: scans never list library files, but the IPC takes any path.
+    let checked = crate::paths::validate_input_path(&path, false)
+        .and_then(|c| crate::paths::reject_library_bundle(&c).map(|()| c));
+    match checked {
         Ok(canonical) => match trash::delete(&canonical) {
             Ok(()) => DeleteResult {
                 path,
@@ -956,5 +968,39 @@ mod tests {
         let result = delete_one(temp_dir.path().to_str().unwrap().to_string());
         assert!(!result.success);
         assert!(result.error.unwrap().contains("not a regular file"));
+    }
+
+    #[test]
+    fn delete_one_refuses_files_inside_a_photo_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let originals = dir.path().join("Photos Library.photoslibrary/originals");
+        fs::create_dir_all(&originals).unwrap();
+        let photo = originals.join("IMG_1.jpg");
+        fs::write(&photo, b"original").unwrap();
+
+        let result = delete_one(photo.to_str().unwrap().to_string());
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("managed by another app"));
+        assert!(photo.exists());
+    }
+
+    #[test]
+    fn find_duplicates_skips_photo_libraries_and_refuses_one_as_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path().join("iPhoto Library.photolibrary");
+        fs::create_dir_all(lib.join("Masters")).unwrap();
+        // Byte-identical copies: without the skip these would form a duplicate group.
+        fs::write(dir.path().join("a.jpg"), b"same bytes").unwrap();
+        fs::write(lib.join("Masters/a.jpg"), b"same bytes").unwrap();
+
+        let root = dir.path().to_str().unwrap().to_string();
+        let result = find_duplicates(&[root], true, ScanMode::Exact).unwrap();
+        assert_eq!(result.total_scanned, 1);
+        assert!(result.groups.is_empty());
+        assert_eq!(result.skipped_libraries, 1);
+
+        let err = find_duplicates(&[lib.to_str().unwrap().to_string()], true, ScanMode::Exact)
+            .unwrap_err();
+        assert!(err.to_string().contains("managed by another app"), "{err}");
     }
 }

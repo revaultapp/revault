@@ -1,11 +1,16 @@
 <script module lang="ts">
   import { t } from "#lib/shared/locale.svelte.ts";
 
-  /** "N online-only items skipped" for a scan's `not_downloaded` count. */
-  export function notDownloadedLabel(count: number): string {
-    return count === 1
-      ? t("cloud.notDownloadedOne", { count })
-      : t("cloud.notDownloadedOther", { count });
+  function plural(key: "notDownloaded" | "skippedLibraries", count: number): string {
+    if (!count) return "";
+    return t(`cloud.${key}${count === 1 ? "One" : "Other"}`, { count });
+  }
+
+  /** Why a folder scan left things out: online-only items and other apps' photo libraries. */
+  export function skipNote(notDownloaded: number, skippedLibraries: number): string {
+    return [plural("notDownloaded", notDownloaded), plural("skippedLibraries", skippedLibraries)]
+      .filter(Boolean)
+      .join(" · ");
   }
 </script>
 

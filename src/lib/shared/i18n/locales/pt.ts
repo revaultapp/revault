@@ -644,6 +644,10 @@ export const pt: Dictionary = {
     scanAriaLabel: "Escanear sua pasta do {name}",
     notDownloadedOne: "{count} item somente on-line ignorado: não baixado neste computador",
     notDownloadedOther: "{count} itens somente on-line ignorados: não baixados neste computador",
+    skippedLibrariesOne:
+      "{count} biblioteca de fotos ignorada: gerenciada por outro app (Fotos, Lightroom...)",
+    skippedLibrariesOther:
+      "{count} bibliotecas de fotos ignoradas: gerenciadas por outros apps (Fotos, Lightroom...)",
     manyImagesConfirm: "Adicionar todas as {count} imagens desta pasta?",
     syncedOutputHint:
       "Cópias salvas ao lado dos originais serão sincronizadas com a nuvem. Escolha uma pasta de saída para mantê-las neste computador.",

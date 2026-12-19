@@ -652,6 +652,10 @@ export const de: Dictionary = {
       "{count} reines Online-Element übersprungen: nicht auf diesen Computer heruntergeladen",
     notDownloadedOther:
       "{count} reine Online-Elemente übersprungen: nicht auf diesen Computer heruntergeladen",
+    skippedLibrariesOne:
+      "{count} Fotomediathek übersprungen: wird von einer anderen App verwaltet (Fotos, Lightroom...)",
+    skippedLibrariesOther:
+      "{count} Fotomediatheken übersprungen: werden von anderen Apps verwaltet (Fotos, Lightroom...)",
     manyImagesConfirm: "Alle {count} Bilder aus diesem Ordner hinzufügen?",
     syncedOutputHint:
       "Neben den Originalen gespeicherte Kopien werden mit der Cloud synchronisiert. Wähle einen Ausgabeordner, um sie auf diesem Computer zu behalten.",

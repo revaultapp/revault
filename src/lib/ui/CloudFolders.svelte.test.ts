@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, tick, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 
-import CloudFolders from "./CloudFolders.svelte";
+import CloudFolders, { skipNote } from "./CloudFolders.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -33,5 +33,15 @@ describe("CloudFolders", () => {
 
     buttons[1].click();
     expect(onpick).toHaveBeenCalledWith("/Users/me/Dropbox");
+  });
+
+  it("words the skip note per count and leaves it empty when nothing was skipped", () => {
+    expect(skipNote(0, 0)).toBe("");
+    expect(skipNote(0, 1)).toBe(
+      "1 photo library skipped: managed by another app (Photos, Lightroom...)",
+    );
+    expect(skipNote(2, 3)).toBe(
+      "2 online-only items skipped: not downloaded to this computer · 3 photo libraries skipped: managed by other apps (Photos, Lightroom...)",
+    );
   });
 });

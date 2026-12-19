@@ -20,6 +20,7 @@ export interface FindDuplicatesResult {
   total_scanned: number;
   errors: string[];
   not_downloaded: number;
+  skipped_libraries: number;
 }
 
 export interface ScanProgress {
@@ -44,6 +45,8 @@ export const scanProgress = writable<ScanProgress | null>(null);
 export const scanComplete = writable(false);
 // Online-only cloud files the last scan left alone rather than download.
 export const notDownloaded = writable(0);
+// Photo libraries managed by another app (Photos, Lightroom...) the scan never entered.
+export const skippedLibraries = writable(0);
 
 let scanRequestId = 0;
 
@@ -61,6 +64,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
   scanProgress.set(null);
   scanComplete.set(false);
   notDownloaded.set(0);
+  skippedLibraries.set(0);
 
   try {
     // Progress events from Rust — scoped to this call via the request id.
@@ -83,6 +87,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     duplicateGroups.set(result.groups);
     totalFound.set(total);
     notDownloaded.set(result.not_downloaded);
+    skippedLibraries.set(result.skipped_libraries);
     scanComplete.set(true);
   } catch (err) {
     if (requestId !== scanRequestId) return;
@@ -118,6 +123,7 @@ export function clearResults() {
   scanProgress.set(null);
   scanComplete.set(false);
   notDownloaded.set(0);
+  skippedLibraries.set(0);
 }
 
 /** Bytes reclaimable in a group: every file but the largest (the kept original), minus files already deleted. */

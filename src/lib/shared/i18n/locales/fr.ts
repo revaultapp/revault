@@ -654,6 +654,10 @@ export const fr: Dictionary = {
       "{count} élément en ligne uniquement ignoré : non téléchargé sur cet ordinateur",
     notDownloadedOther:
       "{count} éléments en ligne uniquement ignorés : non téléchargés sur cet ordinateur",
+    skippedLibrariesOne:
+      "{count} photothèque ignorée : gérée par une autre app (Photos, Lightroom...)",
+    skippedLibrariesOther:
+      "{count} photothèques ignorées : gérées par d'autres apps (Photos, Lightroom...)",
     manyImagesConfirm: "Ajouter les {count} images de ce dossier ?",
     syncedOutputHint:
       "Les copies enregistrées à côté des originaux seront synchronisées dans le cloud. Choisissez un dossier de sortie pour les garder sur cet ordinateur.",
