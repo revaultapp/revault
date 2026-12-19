@@ -196,6 +196,7 @@ jobs:
   # verified first: a spec skips itself when one is missing, and here that
   # would pass a leg that tested nothing.
   e2e-platform:
+    name: e2e-platform (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +230,11 @@ jobs:
 
       - name: Install CLI tools (Windows)
         if: runner.os == 'Windows'
-        run: choco install -y --no-progress ffmpeg qpdf poppler exiftool
+        # Git for Windows puts its own xpdf pdftotext first on Git Bash's PATH;
+        # its `-v` exits 99, so the specs would take it for missing and skip.
+        run: |
+          rm "$(command -v pdftotext)"
+          choco install -y --no-progress ffmpeg qpdf poppler exiftool
 
       - name: Verify CLI tools
         run: |
@@ -268,8 +273,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL -o "$ARCHIVE" "https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/$ARCHIVE"
-          if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
-          echo "${{ matrix.gifski-sha }}  $ARCHIVE" | $sum -c
+          # Compare the digest, not `sha256sum -c`: macOS's BSD sha256sum reads no check list from stdin.
+          test "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "${{ matrix.gifski-sha }}"
           if [[ "$ARCHIVE" == *.zip ]]; then unzip -q "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
           echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/${{ matrix.gifski-bin }}" >> "$GITHUB_ENV"
 
