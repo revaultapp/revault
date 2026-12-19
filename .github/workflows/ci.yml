@@ -125,7 +125,7 @@ jobs:
 
   # Drives the real debug app through WebDriver (`pnpm e2e`): file picks go
   # through the VITE_E2E seam, everything after them (IPC, Rust, ffmpeg,
-  # pdfium, disk writes) is real. Inputs are the committed fixtures plus
+  # pdfium, OCR, disk writes) is real. Inputs are the committed fixtures plus
   # media generated with ffmpeg at test time.
   e2e:
     runs-on: ubuntu-22.04
@@ -137,7 +137,7 @@ jobs:
       - name: Install system dependencies (Ubuntu)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm xvfb ffmpeg libimage-exiftool-perl qpdf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm xvfb ffmpeg libimage-exiftool-perl qpdf poppler-utils dbus
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -165,8 +165,19 @@ jobs:
       - name: Build the e2e app
         run: pnpm e2e:build
 
+      # The OCR spec downloads the models (~31 MB, pinned + hash-checked)
+      # through the app's own gate when they are missing; the key follows the
+      # pinned revisions, so only a model bump downloads again.
+      - name: Cache OCR models
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/com.revault.desktop.e2e/models
+          key: ocr-models-${{ hashFiles('src-tauri/core/src/tools/ocr_models.rs') }}
+
+      # dbus-run-session: the right-click spec's second launch finds the
+      # running app over the D-Bus session bus (tauri-plugin-single-instance).
       - name: Run e2e specs
-        run: xvfb-run -a pnpm exec wdio run e2e/wdio.conf.ts
+        run: dbus-run-session -- xvfb-run -a pnpm exec wdio run e2e/wdio.conf.ts
 
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).
