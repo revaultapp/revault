@@ -111,6 +111,7 @@
     display: flex;
     justify-content: center;
     padding-bottom: 20px;
+    container-type: inline-size;
   }
 
   /* Ten modes never fit one row at minWidth, and free wrapping leaves a
@@ -124,6 +125,15 @@
 
   .mode-header :global(.segment) {
     justify-content: center;
+  }
+
+  /* The widest locale (de) needs 688px at the default 16px segment padding;
+     the header is 624px at the 900px minWidth. Halving the padding there
+     keeps the grid inside the content area in every locale. */
+  @container (width < 688px) {
+    .mode-header :global(.segment) {
+      padding-inline: 8px;
+    }
   }
 
   .mode-content {

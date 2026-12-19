@@ -44,8 +44,9 @@
     const containerRect = containerEl.getBoundingClientRect();
     const btnRect = btn.getBoundingClientRect();
 
-    pillLeft = btnRect.left - containerRect.left;
-    pillTop = btnRect.top - containerRect.top;
+    // The pill is absolutely positioned from the padding box, inside the border.
+    pillLeft = btnRect.left - containerRect.left - containerEl.clientLeft;
+    pillTop = btnRect.top - containerRect.top - containerEl.clientTop;
     pillWidth = btnRect.width;
     pillHeight = btnRect.height;
     measured = true;
