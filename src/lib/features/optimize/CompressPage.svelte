@@ -3,6 +3,7 @@
   import { browseOutputDir, errorMessage, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
+  import RunSummary from "#lib/ui/RunSummary.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
@@ -149,6 +150,12 @@
     isCompressing.set(false);
   }
 
+  // Share of the finished files' original size that the run saved.
+  let savedPct = $derived.by(() => {
+    const original = $files.filter((f) => f.status === "done").reduce((acc, f) => acc + f.size, 0);
+    return original > 0 ? Math.round(($summary.savedBytes / original) * 100) : 0;
+  });
+
   function savedPercent(file: CompressFile): string {
     if (!file.compressedSize || file.size === 0) return "";
     if (file.alreadyOptimal) return t("compress.alreadyOptimal");
@@ -268,16 +275,18 @@
   actionSuccess={compressSuccess}
   {headerText}
 >
-  {#snippet headerSub()}
-    {#if $summary.savedBytes > 0}
-      <span class="saved-total">
-        {t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
-      </span>
-    {/if}
+  {#snippet runSummary()}
     {#if $summary.done > 0}
-      <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
-        {t("compress.openOutputFolder")}
-      </button>
+      <RunSummary
+        value={$summary.savedBytes > 0
+          ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })
+          : t("compress.alreadyOptimal")}
+        detail={$summary.savedBytes > 0
+          ? `${t("compress.pctSmaller", { pct: savedPct })} · ${t("common.originalsKept")}`
+          : t("common.originalsKept")}
+        actionLabel={t("compress.openOutputFolder")}
+        onaction={openOutputFolder}
+      />
       {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
     {/if}
   {/snippet}
@@ -337,7 +346,7 @@
     {:else if file.status === "error"}
       {file.error}
     {:else}
-      {t("compress.ready")}
+      {file.size > 0 ? formatBytes(file.size) : t("compress.ready")}
     {/if}
   {/snippet}
 
@@ -452,12 +461,6 @@
 <PrivacyToast visible={showToast} message={toastMessage} />
 
 <style>
-  .saved-total {
-    font-size: 13px;
-    color: var(--accent-text);
-    font-weight: 500;
-  }
-
   .pill.active {
     font-weight: 600;
     box-shadow: var(--shadow-xs);
@@ -479,13 +482,7 @@
     color: var(--accent);
   }
 
-  .open-folder-btn {
-    margin-left: 8px;
-    font-size: 12px;
-  }
-
   .reveal-error {
-    margin-left: 8px;
     font-size: 12px;
     color: var(--danger-text);
   }
@@ -581,6 +578,28 @@
     gap: 4px;
     font-size: 12px;
     color: var(--warning-text);
+  }
+
+  /* Short windows (down to the 600px minimum): one row instead of four, so the
+     file list and the Compress button both stay on screen. */
+  @media (max-height: 720px) {
+    .estimate-card {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 16px;
+      row-gap: 4px;
+      padding: 8px 16px;
+    }
+
+    .estimate-label {
+      display: none;
+    }
+
+    .estimate-bar-track {
+      flex: 1;
+      min-width: 120px;
+    }
   }
 
   /* .toggle-row, .toggle-label, .control-hint — styled globally in ToolShell */

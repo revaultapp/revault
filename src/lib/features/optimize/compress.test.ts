@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { get } from "svelte/store";
+import { invoke } from "@tauri-apps/api/core";
 import {
   files,
   qualityPreset,
@@ -34,6 +35,14 @@ describe("compress store", () => {
       expect(current[0].status).toBe("pending");
       expect(current[1].path).toBe("/path/to/photo2.png");
       expect(current[1].name).toBe("photo2.png");
+    });
+
+    it("fills in each new file's size for the list", async () => {
+      vi.mocked(invoke).mockResolvedValueOnce([2048, 0]);
+      await addFiles(["/a.jpg", "/b.jpg"]);
+
+      expect(invoke).toHaveBeenCalledWith("get_file_sizes", { paths: ["/a.jpg", "/b.jpg"] });
+      expect(get(files).map((f) => f.size)).toEqual([2048, 0]);
     });
 
     it("skips duplicate file paths", () => {

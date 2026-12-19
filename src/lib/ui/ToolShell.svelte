@@ -43,6 +43,8 @@
     headerSub?: Snippet;
     banner?: Snippet;
     estimateCard?: Snippet;
+    /** The finished run's result (RunSummary), shown first in the controls. */
+    runSummary?: Snippet;
     children?: Snippet;
     /** Extra actions under the empty drop zone (outside it: the zone is itself a button). */
     emptyFooter?: Snippet;
@@ -69,6 +71,7 @@
     headerSub,
     banner,
     estimateCard,
+    runSummary,
     children,
     emptyFooter,
     fileDetail,
@@ -187,6 +190,7 @@
     {#if banner}{@render banner()}{/if}
 
     <div class="controls">
+      {#if runSummary}{@render runSummary()}{/if}
       {#if estimateCard}{@render estimateCard()}{/if}
       {#if children}{@render children()}{/if}
       {#if actionLabel}
@@ -281,12 +285,15 @@
     border-color: var(--danger);
   }
 
+  /* Takes the space between the header and the controls and never collapses:
+     at the 900×600 minimum window it still shows two rows above the controls. */
   .file-list {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 4px;
+    min-height: 124px;
     overflow-y: auto;
-    max-height: 320px;
   }
 
   .file-row {
@@ -351,10 +358,12 @@
     align-items: center;
   }
 
-  .file-status :global(svg) {
+  /* Status marks only (done, failed): icons inside buttons, such as remove,
+     keep their button's neutral colour. */
+  .file-status :global(svg:not(button svg)) {
     color: var(--accent);
   }
-  .file-row.failed .file-status :global(svg) {
+  .file-row.failed .file-status :global(svg:not(button svg)) {
     color: var(--danger);
   }
 

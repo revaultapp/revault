@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getCurrentWebviewWindow, open } from "#lib/ipc/index.ts";
   import { onMount } from "svelte";
-  import { Upload } from "@lucide/svelte";
+  import { Lock, Upload } from "@lucide/svelte";
   import { fade } from "svelte/transition";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -138,6 +138,7 @@
         <span class="tag">{tag}</span>
       {/each}
     </div>
+    <p class="local-note"><Lock size={12} />{t("dropZone.localNote")}</p>
     <p class="invalid-msg" role="alert">
       {#if isInvalid}
         <span transition:fade={{ duration: 200 }}>{t("dropZone.formatNotSupported")}</span>
@@ -316,6 +317,16 @@
     margin-top: 8px;
     flex-wrap: wrap;
     justify-content: center;
+  }
+
+  /* Every drop zone says it: files are processed on this device, never uploaded. */
+  .local-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text-secondary);
   }
 
   .tag {

@@ -2,6 +2,7 @@
   import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
+  import RunSummary from "#lib/ui/RunSummary.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
@@ -246,11 +247,12 @@
   onaction={startConversion}
   {headerText}
 >
-  {#snippet headerSub()}
+  {#snippet runSummary()}
     {#if $summary.savedBytes > 0}
-      <span class="saved-total">
-        {t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
-      </span>
+      <RunSummary
+        value={t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
+        detail={t("common.originalsKept")}
+      />
     {/if}
   {/snippet}
 
@@ -466,12 +468,6 @@
 
   .banner-dismiss:hover {
     color: var(--text-primary);
-  }
-
-  .saved-total {
-    font-size: 13px;
-    color: var(--accent-text);
-    font-weight: 500;
   }
 
   .pill.active {

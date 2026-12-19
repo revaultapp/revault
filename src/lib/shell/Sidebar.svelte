@@ -16,6 +16,7 @@
   import { savings } from "#lib/shared/savings.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import { isMac } from "#lib/shared/platform.ts";
 
   type IconComponent = Component<{ size?: number; strokeWidth?: number; class?: string }>;
   type NavItem = { icon: IconComponent; id: string; label: string };
@@ -78,7 +79,7 @@
   });
 </script>
 
-<aside class="sidebar">
+<aside class="sidebar" class:mac={isMac}>
   <div class="sidebar-inner" bind:this={sidebarInnerEl}>
     {#if indicatorVisible}
       <span
@@ -88,7 +89,13 @@
       ></span>
     {/if}
 
-    <div class="logo-row">
+    {#if isMac}
+      <!-- Room for the native traffic lights, level with the toolbar, and a window handle. -->
+      <div class="traffic-band" data-tauri-drag-region></div>
+    {/if}
+
+    <!-- On Windows/Linux this row is the sidebar's part of the title bar. -->
+    <div class="logo-row" data-tauri-drag-region="deep">
       <img class="logo-icon" src="/logo-mark.png" alt="" />
       <span class="logo-text">ReVault</span>
     </div>
@@ -148,7 +155,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    padding: 24px 18px 20px;
+    padding: 0 18px 20px;
     overflow: hidden;
     position: relative;
   }
@@ -165,12 +172,23 @@
     will-change: transform;
   }
 
+  .traffic-band {
+    flex-shrink: 0;
+    height: var(--topbar-height);
+  }
+
   .logo-row {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 12px;
-    height: 34px;
-    margin-bottom: 20px;
+    height: var(--topbar-height);
+    margin-bottom: 8px;
+  }
+
+  .sidebar.mac .logo-row {
+    height: 36px;
+    margin-bottom: 16px;
   }
 
   .logo-icon {

@@ -13,6 +13,7 @@
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import { open } from "#lib/ipc/index.ts";
   import ToolShell from "#lib/ui/ToolShell.svelte";
+  import RunSummary from "#lib/ui/RunSummary.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import DownloadGate from "#lib/ui/DownloadGate.svelte";
   import VideoFileDetail from "./VideoFileDetail.svelte";
@@ -68,6 +69,7 @@
     type PrivacyMode,
   } from "./video.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import { useToolbar } from "#lib/shared/toolbar.svelte.ts";
 
   // Icon rule: same concept → same glyph across the app. Minimize2 mirrors
   // PdfPage's Optimize mode and Scissors mirrors its Split mode.
@@ -332,7 +334,18 @@
       gifSizeTween.set($gifSizeEstimate);
     }
   });
+
+  // The mode switch lives in the toolbar once FFmpeg is ready (not over the download gate).
+  $effect(() => ($ffmpegStatus === "ready" ? useToolbar(modeSwitch) : undefined));
 </script>
+
+{#snippet modeSwitch()}
+  <SegmentedControl
+    segments={modeSegments}
+    bind:selected={$videoMode}
+    label={t("video.modeAriaLabel")}
+  />
+{/snippet}
 
 {#if $ffmpegStatus !== "ready"}
   <DownloadGate
@@ -355,147 +368,127 @@
     }}
   />
 {:else}
-  <!-- Full-height column: the mode bar on top and ToolShell filling the REAL
-       remaining space. Without it, ToolShell's empty wrapper (height:100%)
-       adds to the bar's height, so the DropZone sits off-center and a phantom
-       scrollbar appears. -->
-  <div class="video-flow">
-    <!-- Mode toggle: centered, above DropZone / file list -->
-    <div class="mode-bar">
-      <SegmentedControl
-        segments={modeSegments}
-        bind:selected={$videoMode}
-        label={t("video.modeAriaLabel")}
+  <ToolShell
+    files={$videoFiles}
+    isProcessing={$isCompressing || $gifState === "generating" || $audioState === "extracting"}
+    {targetPct}
+    progressLabel={t("common.progressLabel", {
+      done: $videoSummary.done + $videoSummary.failed,
+      total: $videoFiles.length,
+    })}
+    progressSublabel={$videoSummary.savedBytes > 0
+      ? t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })
+      : undefined}
+    onfiles={handleFiles}
+    onbrowse={browseFiles}
+    onclear={clearVideoFiles}
+    actionLabel={$videoMode === "gif"
+      ? !$gifskiAvailable
+        ? ""
+        : $gifState === "generating"
+          ? t("video.gifExportCancel")
+          : t("video.gifExportAction")
+      : $videoMode === "trim"
+        ? trimValid
+          ? t("video.trimAction")
+          : ""
+        : $videoMode === "audio"
+          ? $audioState === "extracting"
+            ? t("video.audioExtractCancel")
+            : t("video.audioExtractAction")
+          : $isCompressing
+            ? t("video.compressCancel")
+            : $videoSummary.pending === 0 && $videoFiles.length > 0
+              ? t("video.compressMoreAction")
+              : t("video.compressAction")}
+    onaction={$videoMode === "gif"
+      ? $gifState === "generating"
+        ? cancelGifExport
+        : startGifExport
+      : $videoMode === "trim"
+        ? startTrim
+        : $videoMode === "audio"
+          ? $audioState === "extracting"
+            ? cancelAudioExtract
+            : startAudioExtract
+          : $isCompressing
+            ? cancelCompression
+            : $videoSummary.pending === 0 && $videoFiles.length > 0
+              ? compressMore
+              : startCompression}
+    actionLoading={$videoMode === "trim" && $trimState === "trimming"}
+    {headerText}
+    dropZoneTitle={t("video.dropZoneTitle")}
+    dropZoneFormatTags={["MP4", "MOV", "AVI", "MKV", "WebM", "M4V"]}
+    dropZoneAcceptedExtensions={VIDEO_EXTENSIONS_RE}
+    dropZoneFilePickerName={t("video.filePickerName")}
+    dropZoneFilePickerExtensions={[...VIDEO_EXTENSIONS]}
+    showThumbnails={false}
+    placeholderIcon="video"
+  >
+    {#snippet runSummary()}
+      {#if $videoSummary.savedBytes > 0}
+        <RunSummary
+          value={t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })}
+          detail={t("common.originalsKept")}
+        />
+      {/if}
+    {/snippet}
+
+    {#snippet fileDetail(file)}<VideoFileDetail {file} />{/snippet}
+    {#snippet fileStatus(file)}<VideoFileStatus {file} />{/snippet}
+    {#snippet estimateCard()}
+      <EstimateCard
+        estimate={estimateState}
+        pct={estimatedPctTween.current}
+        bytes={estimatedBytesTween.current}
+        gifBytes={gifSizeTween.current}
       />
-    </div>
+    {/snippet}
 
-    <div class="tool-area">
-      <ToolShell
-        files={$videoFiles}
-        isProcessing={$isCompressing || $gifState === "generating" || $audioState === "extracting"}
-        {targetPct}
-        progressLabel={t("common.progressLabel", {
-          done: $videoSummary.done + $videoSummary.failed,
-          total: $videoFiles.length,
-        })}
-        progressSublabel={$videoSummary.savedBytes > 0
-          ? t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })
-          : undefined}
-        onfiles={handleFiles}
-        onbrowse={browseFiles}
-        onclear={clearVideoFiles}
-        actionLabel={$videoMode === "gif"
-          ? !$gifskiAvailable
-            ? ""
-            : $gifState === "generating"
-              ? t("video.gifExportCancel")
-              : t("video.gifExportAction")
-          : $videoMode === "trim"
-            ? trimValid
-              ? t("video.trimAction")
-              : ""
-            : $videoMode === "audio"
-              ? $audioState === "extracting"
-                ? t("video.audioExtractCancel")
-                : t("video.audioExtractAction")
-              : $isCompressing
-                ? t("video.compressCancel")
-                : $videoSummary.pending === 0 && $videoFiles.length > 0
-                  ? t("video.compressMoreAction")
-                  : t("video.compressAction")}
-        onaction={$videoMode === "gif"
-          ? $gifState === "generating"
-            ? cancelGifExport
-            : startGifExport
-          : $videoMode === "trim"
-            ? startTrim
-            : $videoMode === "audio"
-              ? $audioState === "extracting"
-                ? cancelAudioExtract
-                : startAudioExtract
-              : $isCompressing
-                ? cancelCompression
-                : $videoSummary.pending === 0 && $videoFiles.length > 0
-                  ? compressMore
-                  : startCompression}
-        actionLoading={$videoMode === "trim" && $trimState === "trimming"}
-        {headerText}
-        dropZoneTitle={t("video.dropZoneTitle")}
-        dropZoneFormatTags={["MP4", "MOV", "AVI", "MKV", "WebM", "M4V"]}
-        dropZoneAcceptedExtensions={VIDEO_EXTENSIONS_RE}
-        dropZoneFilePickerName={t("video.filePickerName")}
-        dropZoneFilePickerExtensions={[...VIDEO_EXTENSIONS]}
-        showThumbnails={false}
-        placeholderIcon="video"
+    <!-- Ajustes accordion -->
+    <div class="control-group accordion">
+      <button
+        class="accordion-header"
+        onclick={() => (settingsOpen = !settingsOpen)}
+        type="button"
+        aria-expanded={settingsOpen}
+        aria-controls="video-settings-body"
       >
-        {#snippet headerSub()}
-          {#if $videoSummary.savedBytes > 0}
-            <span class="saved-total">
-              {t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })}
-            </span>
+        <span class="label">{accordionHeader}</span>
+        <span class="accordion-chevron" class:open={settingsOpen}>
+          <ChevronDown size={14} />
+        </span>
+      </button>
+
+      {#if settingsOpen}
+        <div id="video-settings-body" class="accordion-body" transition:slide={{ duration: 180 }}>
+          {#if $videoMode === "compress"}
+            <CompressPanel />
+          {:else if $videoMode === "trim"}
+            <TrimPanel />
+          {:else if $videoMode === "audio"}
+            <AudioPanel />
+          {:else}
+            <GifPanel gateState={gifGateState} ondownload={handleGifDownload} />
           {/if}
-        {/snippet}
 
-        {#snippet fileDetail(file)}<VideoFileDetail {file} />{/snippet}
-        {#snippet fileStatus(file)}<VideoFileStatus {file} />{/snippet}
-        {#snippet estimateCard()}
-          <EstimateCard
-            estimate={estimateState}
-            pct={estimatedPctTween.current}
-            bytes={estimatedBytesTween.current}
-            gifBytes={gifSizeTween.current}
-          />
-        {/snippet}
-
-        <!-- Ajustes accordion -->
-        <div class="control-group accordion">
-          <button
-            class="accordion-header"
-            onclick={() => (settingsOpen = !settingsOpen)}
-            type="button"
-            aria-expanded={settingsOpen}
-            aria-controls="video-settings-body"
-          >
-            <span class="label">{accordionHeader}</span>
-            <span class="accordion-chevron" class:open={settingsOpen}>
-              <ChevronDown size={14} />
-            </span>
-          </button>
-
-          {#if settingsOpen}
-            <div
-              id="video-settings-body"
-              class="accordion-body"
-              transition:slide={{ duration: 180 }}
-            >
-              {#if $videoMode === "compress"}
-                <CompressPanel />
-              {:else if $videoMode === "trim"}
-                <TrimPanel />
-              {:else if $videoMode === "audio"}
-                <AudioPanel />
-              {:else}
-                <GifPanel gateState={gifGateState} ondownload={handleGifDownload} />
-              {/if}
-
-              <!-- Carpeta output — visible in both modes -->
-              {#if $videoMode === "compress" || $videoMode === "trim" || $videoMode === "audio" || $gifskiAvailable}
-                <div class="control-group">
-                  <span class="label">{t("video.folderLabel")}</span>
-                  <button class="btn-ghost output-btn" onclick={browseOutputDir}>
-                    <FolderOpen size={14} />
-                    {$resolvedVideoOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
-                  </button>
-                </div>
-              {/if}
+          <!-- Carpeta output — visible in both modes -->
+          {#if $videoMode === "compress" || $videoMode === "trim" || $videoMode === "audio" || $gifskiAvailable}
+            <div class="control-group">
+              <span class="label">{t("video.folderLabel")}</span>
+              <button class="btn-ghost output-btn" onclick={browseOutputDir}>
+                <FolderOpen size={14} />
+                {$resolvedVideoOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput")}
+              </button>
             </div>
           {/if}
         </div>
-
-        <JobStatus />
-      </ToolShell>
+      {/if}
     </div>
-  </div>
+
+    <JobStatus />
+  </ToolShell>
 
   <PrivacyToast
     visible={showPrivacyChip}
@@ -504,36 +497,6 @@
 {/if}
 
 <style>
-  /* ── Mode bar (above DropZone/ToolShell) ── */
-  .video-flow {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  /* ToolShell's empty state (height:100%) resolves against this flex area,
-     so the DropZone centers in the real space under the bar. In the results
-     state, tall content overflows visibly and still scrolls through
-     .content-area, as before. */
-  .tool-area {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .mode-bar {
-    display: flex;
-    justify-content: center;
-    padding: 0 0 20px;
-    flex-shrink: 0;
-  }
-
-  .saved-total {
-    font-size: 13px;
-    color: var(--accent-text);
-    font-weight: 500;
-  }
-
   /* ── Accordion ── */
   .accordion {
     width: 100%;

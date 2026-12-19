@@ -10,6 +10,7 @@
     CircleX,
     Layers,
     HardDrive,
+    Lock,
   } from "@lucide/svelte";
   import ProgressRing from "#lib/ui/ProgressRing.svelte";
   import Button from "#lib/ui/Button.svelte";
@@ -262,17 +263,17 @@
            subtitle, and action button below, so it's redundant for AT users. -->
       <div class="flow-diagram" aria-hidden="true">
         <span class="flow-step">
-          <Search size={14} class="flow-icon flow-icon--blue" />
+          <Search size={14} class="flow-icon" />
           {t("analyze.flowStepScan")}
         </span>
         <ChevronRight size={12} class="flow-arrow" />
         <span class="flow-step">
-          <Layers size={14} class="flow-icon flow-icon--violet" />
+          <Layers size={14} class="flow-icon" />
           {t("analyze.flowStepGroup")}
         </span>
         <ChevronRight size={12} class="flow-arrow" />
         <span class="flow-step">
-          <HardDrive size={14} class="flow-icon flow-icon--amber" />
+          <HardDrive size={14} class="flow-icon" />
           {t("analyze.flowStepReclaim")}
         </span>
       </div>
@@ -306,6 +307,7 @@
         {t("analyze.chooseFolders")}
       </Button>
       <CloudFolders onpick={scanCloudFolder} />
+      <p class="local-note"><Lock size={12} />{t("dropZone.localNote")}</p>
     </div>
   </div>
 {:else if $isScanning}
@@ -453,12 +455,13 @@
     border: 0;
   }
 
+  /* min-height, not height: a card taller than the window (900×600) grows the
+     page and scrolls, instead of being cut off above and below the centre. */
   .empty-view {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 100%;
-    padding: 28px;
+    min-height: 100%;
   }
 
   .folder-drop-zone {
@@ -466,12 +469,11 @@
     flex-direction: column;
     align-items: center;
     gap: 14px;
-    padding: 44px 56px;
-    background: var(--bg-card);
+    width: min(600px, 100%);
+    padding: 40px 48px;
     border: 2px dashed var(--border);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     text-align: center;
-    max-width: 480px;
     transition:
       transform var(--duration-normal) var(--ease-out),
       box-shadow var(--duration-normal) var(--ease-out),
@@ -535,16 +537,15 @@
 
   .flow-step :global(.flow-icon) {
     flex-shrink: 0;
+    color: var(--text-secondary);
   }
 
-  .flow-step :global(.flow-icon--blue) {
-    color: var(--cat-blue);
-  }
-  .flow-step :global(.flow-icon--violet) {
-    color: var(--cat-violet);
-  }
-  .flow-step :global(.flow-icon--amber) {
-    color: var(--cat-amber);
+  .local-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
   }
 
   .flow-diagram :global(.flow-arrow) {
