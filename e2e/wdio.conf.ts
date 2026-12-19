@@ -24,8 +24,5 @@ export const config: WebdriverIO.Config = {
   // the one window turns that polling off.
   before: async () => {
     await browser.switchToWindow(await browser.getWindowHandle());
-    // WebKitGTK only: a script sent while freshApp's reload is still loading hangs
-    // until the script timeout (30 s by default); waitUntil then simply retries.
-    if (process.platform === "linux") await browser.setTimeout({ script: 3_000 });
   },
 };

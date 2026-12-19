@@ -1,5 +1,5 @@
 import { $, $$, browser, expect } from "@wdio/globals";
-import { freshApp, goTo } from "../helpers.ts";
+import { freshApp, goTo, reload } from "../helpers.ts";
 
 describe("smoke", () => {
   before(freshApp);
@@ -24,7 +24,7 @@ describe("smoke", () => {
     await browser.setWindowSize(900, 600);
     for (const locale of ["en", "es", "fr", "de", "pt"]) {
       await browser.execute((l) => localStorage.setItem("revault:locale", l), locale);
-      await browser.refresh();
+      await reload();
       await goTo("PDF");
       await $(".mode-header .segmented-control").waitForExist();
       const overflow = await browser.execute(() => {
@@ -39,6 +39,6 @@ describe("smoke", () => {
       expect(overflow).toBeLessThanOrEqual(0);
     }
     await browser.execute(() => localStorage.setItem("revault:locale", "en"));
-    await browser.refresh();
+    await reload();
   });
 });

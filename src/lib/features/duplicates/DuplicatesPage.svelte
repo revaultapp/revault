@@ -15,7 +15,7 @@
   import VaultDial from "#lib/ui/VaultDial.svelte";
   import Button from "#lib/ui/Button.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
-  import CloudFolders, { notDownloadedLabel } from "#lib/ui/CloudFolders.svelte";
+  import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
   import DuplicateGroupList from "./DuplicateGroupList.svelte";
   import {
     type DuplicateGroup,
@@ -25,6 +25,7 @@
     scanError,
     scanComplete,
     notDownloaded,
+    skippedLibraries,
     scanForDuplicates,
     cancelScan,
     clearResults,
@@ -230,8 +231,9 @@
 </p>
 
 {#snippet notDownloadedNote()}
-  {#if $notDownloaded > 0}
-    <p class="not-downloaded">{notDownloadedLabel($notDownloaded)}</p>
+  {@const note = skipNote($notDownloaded, $skippedLibraries)}
+  {#if note}
+    <p class="not-downloaded">{note}</p>
   {/if}
 {/snippet}
 

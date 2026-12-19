@@ -14,6 +14,7 @@ export interface ScanResult {
   total_size: number;
   skipped: number;
   not_downloaded: number;
+  skipped_libraries: number;
 }
 
 export interface ExtensionGroup {

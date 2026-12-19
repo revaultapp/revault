@@ -18,14 +18,20 @@ export async function freshApp() {
   await browser.execute(() => {
     localStorage.clear();
     localStorage.setItem("revault:locale", "en");
-    (window as { stale?: boolean }).stale = true;
   });
+  await reload();
+}
+
+/**
+ * Reloads the app and waits for the new page, telling it from the old one by element lookups
+ * alone. The embedded driver's `execute` runs a script, then polls `window` for its result: one
+ * sent while the reload is pending starts in the old page and polls the new one until the script
+ * timeout (30 s). An element lookup is a single evaluation, so it never straddles the two.
+ */
+export async function reload() {
+  await browser.execute(() => document.documentElement.setAttribute("data-stale", ""));
   await browser.refresh();
-  await browser.waitUntil(() =>
-    browser.execute(
-      () => !(window as { stale?: boolean }).stale && !!document.querySelector("aside .nav-item"),
-    ),
-  );
+  await $("html:not([data-stale]) aside .nav-item").waitForExist();
 }
 
 export async function goTo(page: string) {

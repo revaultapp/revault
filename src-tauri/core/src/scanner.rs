@@ -19,6 +19,15 @@ pub struct ScanResult {
     pub skipped: u32,
     /// Online-only images and folders left alone so the scan never triggers a download.
     pub not_downloaded: u32,
+    /// Photo libraries managed by another app (see `paths::is_library_bundle`), never entered.
+    pub skipped_libraries: u32,
+}
+
+/// What a folder walk left alone, reported so the UI can say why.
+#[derive(Default)]
+pub(crate) struct Skipped {
+    pub not_downloaded: u32,
+    pub libraries: u32,
 }
 
 pub(crate) fn is_image(path: &Path) -> bool {
@@ -55,22 +64,24 @@ fn collect_files(
     dir: &Path,
     recursive: bool,
     out: &mut Vec<PathBuf>,
-    not_downloaded: &mut u32,
+    skipped: &mut Skipped,
 ) -> io::Result<()> {
     for entry in fs::read_dir(dir)?.flatten() {
         let Ok(meta) = entry.metadata() else { continue };
         let path = entry.path();
         let wanted_dir = meta.is_dir() && recursive;
-        if is_online_only(&meta) {
+        if wanted_dir && crate::paths::is_library_bundle(&path) {
+            skipped.libraries += 1;
+        } else if is_online_only(&meta) {
             if wanted_dir || (meta.is_file() && is_image(&path)) {
-                *not_downloaded += 1;
+                skipped.not_downloaded += 1;
             }
         } else if meta.is_file() {
             out.push(path);
         } else if wanted_dir {
             // An unreadable subfolder (permissions, dead mount) must not abort
             // the whole scan; only the root's errors are fatal.
-            let _ = collect_files(&path, true, out, not_downloaded);
+            let _ = collect_files(&path, true, out, skipped);
         }
     }
     Ok(())
@@ -82,9 +93,10 @@ pub fn scan_folder(root: &str, recursive: bool) -> Result<ScanResult, Box<dyn st
     if !root_path.is_dir() {
         return Err(format!("not a directory: {}", root_path.display()).into());
     }
+    crate::paths::reject_library_bundle(&root_path)?;
     let mut files = Vec::new();
-    let mut not_downloaded = 0;
-    collect_files(&root_path, recursive, &mut files, &mut not_downloaded)?;
+    let mut skipped_dirs = Skipped::default();
+    collect_files(&root_path, recursive, &mut files, &mut skipped_dirs)?;
 
     let mut images = Vec::new();
     let mut total_size = 0u64;
@@ -128,7 +140,8 @@ pub fn scan_folder(root: &str, recursive: bool) -> Result<ScanResult, Box<dyn st
         images,
         total_size,
         skipped,
-        not_downloaded,
+        not_downloaded: skipped_dirs.not_downloaded,
+        skipped_libraries: skipped_dirs.libraries,
     })
 }
 
@@ -208,6 +221,29 @@ mod tests {
         }
         let result = scan_folder(dir.path().to_str().unwrap(), true).unwrap();
         assert_eq!(result.not_downloaded, 0);
+    }
+
+    #[test]
+    fn scan_skips_photo_library_bundles_and_refuses_one_as_root() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("top.jpg"), b"top").unwrap();
+        let lib = dir.path().join("Photos Library.photoslibrary");
+        fs::create_dir_all(lib.join("originals/A")).unwrap();
+        fs::write(lib.join("originals/A/IMG_1.jpg"), b"original").unwrap();
+        let previews = dir.path().join("Catalog Previews.LRDATA");
+        fs::create_dir(&previews).unwrap();
+        fs::write(previews.join("p.jpg"), b"preview").unwrap();
+
+        let result = scan_folder(dir.path().to_str().unwrap(), true).unwrap();
+        assert_eq!(result.images.len(), 1);
+        assert_eq!(result.images[0].relative_path, "top.jpg");
+        assert_eq!(result.skipped_libraries, 2);
+
+        let Err(err) = scan_folder(lib.to_str().unwrap(), true) else {
+            panic!("a library root must be refused");
+        };
+        assert!(err.to_string().contains("managed by another app"), "{err}");
+        assert!(scan_folder(lib.join("originals").to_str().unwrap(), true).is_err());
     }
 
     #[test]
