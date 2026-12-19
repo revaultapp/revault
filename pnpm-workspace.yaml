@@ -1,6 +1,10 @@
 # Install-time scripts of dev-only WebdriverIO deps: none are needed.
 # edgedriver/geckodriver only download browser drivers the Tauri e2e suite
 # never uses; esbuild ships its binary as an optional platform package.
+# Scripts run in pnpm's bash-like shell on every OS, so `VITE_E2E=1 tauri …`
+# (e2e:build) also works on Windows, where cmd.exe cannot set a variable inline.
+shellEmulator: true
+
 allowBuilds:
   edgedriver: false
   esbuild: false

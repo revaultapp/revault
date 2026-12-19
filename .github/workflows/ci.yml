@@ -189,6 +189,102 @@ jobs:
       - name: Run e2e specs
         run: xvfb-run -a dbus-run-session -- pnpm exec wdio run e2e/wdio.conf.ts
 
+  # The same specs on the other two webviews: WKWebView (macOS arm64) and
+  # WebView2 (Windows). A separate job, not a matrix on `e2e`, so the required
+  # check names stay as they are; promote these to required once they have a
+  # clean streak. The tools the specs check outputs with are installed and
+  # verified first: a spec skips itself when one is missing, and here that
+  # would pass a leg that tested nothing.
+  e2e-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            pdfium: mac-arm64
+            # GIFSKI_VERSION and the per-target hashes in core/src/tools/gifski.rs.
+            gifski: gifski-1.34.0-aarch64-apple-darwin.tar.gz
+            gifski-sha: 16c16058302d117df0751f59ef24570d59c518f3a587488b11ccd78df756092e
+            gifski-bin: gifski-1.34.0-aarch64-apple-darwin/gifski
+            app-data: ~/Library/Application Support/com.revault.desktop.e2e
+          - platform: windows-latest
+            pdfium: win-x64
+            gifski: gifski-1.34.0-x86_64-pc-windows-msvc.zip
+            gifski-sha: ed3960edd04028a30521aeacdd59a7f84efe8309e59aba40b8bbaf341d330370
+            gifski-bin: gifski-1.34.0-x86_64-pc-windows-msvc/gifski.exe
+            app-data: ~/AppData/Roaming/com.revault.desktop.e2e
+
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install CLI tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg qpdf poppler exiftool
+
+      - name: Install CLI tools (Windows)
+        if: runner.os == 'Windows'
+        run: choco install -y --no-progress ffmpeg qpdf poppler exiftool
+
+      - name: Verify CLI tools
+        run: |
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+          qpdf --version | head -1
+          pdftotext -v 2>&1 | head -1
+          exiftool -ver
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: e2e
+
+      - name: Install frontend dependencies
+        run: pnpm install
+
+      - name: Fetch pdfium
+        run: ./scripts/fetch-pdfium.sh ${{ matrix.pdfium }}
+
+      - name: Fetch gifski
+        env:
+          ARCHIVE: ${{ matrix.gifski }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$ARCHIVE" "https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/$ARCHIVE"
+          if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
+          echo "${{ matrix.gifski-sha }}  $ARCHIVE" | $sum -c
+          if [[ "$ARCHIVE" == *.zip ]]; then unzip -q "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
+          echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/${{ matrix.gifski-bin }}" >> "$GITHUB_ENV"
+
+      - name: Build the e2e app
+        run: pnpm e2e:build
+
+      - name: Cache OCR models
+        uses: actions/cache@v6
+        with:
+          path: ${{ matrix.app-data }}/models
+          key: ocr-models-${{ runner.os }}-${{ hashFiles('src-tauri/core/src/tools/ocr_models.rs') }}
+
+      - name: Run e2e specs
+        run: pnpm exec wdio run e2e/wdio.conf.ts
+
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).
   platform-test:
