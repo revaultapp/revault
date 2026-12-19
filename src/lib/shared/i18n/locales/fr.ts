@@ -680,7 +680,7 @@ export const fr: Dictionary = {
     videoTitle: "Vidéo",
     videoSubtitle: "Compressez et optimisez les vidéos",
     pdfTitle: "PDF",
-    pdfSubtitle: "Optimisez, fusionnez et divisez des PDF",
+    pdfSubtitle: "Optimisez, convertissez, modifiez et protégez vos PDF",
     settingsTitle: "Paramètres",
     settingsSubtitle: "Gérez vos préférences",
   },
