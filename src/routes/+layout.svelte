@@ -8,7 +8,6 @@
   import Sidebar from "#lib/shell/Sidebar.svelte";
   import TopBar from "#lib/shell/TopBar.svelte";
   import UpdateDialog from "#lib/features/updates/UpdateDialog.svelte";
-  import WindowControls from "#lib/shell/WindowControls.svelte";
   import { scheduleStartupUpdateCheck } from "#lib/features/updates/startUpdateCheck.ts";
   import { tauriUpdateAdapter } from "#lib/ipc/updater.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -43,10 +42,6 @@
 >
   {t("common.skipToContent")}
 </a>
-
-<div class="titlebar" data-tauri-drag-region>
-  <WindowControls />
-</div>
 
 <UpdateDialog />
 
@@ -83,21 +78,10 @@
     outline: none;
   }
 
-  .titlebar {
-    display: flex;
-    justify-content: flex-end;
-    align-items: stretch;
-    width: 100%;
-    height: 28px;
-    background: var(--bg-card);
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-
   .shell {
     display: flex;
     width: 100vw;
-    height: calc(100vh - 28px);
+    height: 100vh;
   }
 
   .main {

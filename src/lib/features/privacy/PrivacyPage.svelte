@@ -338,6 +338,7 @@
   onrejectedfiles={handleRejectedFiles}
   onbrowse={browseFiles}
   onclear={clearFiles}
+  dropZoneTitle={t("privacy.dropTitle")}
   dropZoneAcceptedExtensions={PRIVACY_SUPPORTED_RE}
   dropZoneFilePickerName={t("privacy.filePickerName")}
   dropZoneFilePickerExtensions={[...PRIVACY_SUPPORTED_EXTENSIONS]}

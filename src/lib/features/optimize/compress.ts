@@ -84,7 +84,8 @@ export const summary = derived(files, ($files) => {
   return { done: done.length, failed: failed.length, pending: pending.length, savedBytes };
 });
 
-export function addFiles(paths: string[]) {
+export async function addFiles(paths: string[]) {
+  let newPaths: string[] = [];
   files.update((current) => {
     const existing = new Set(current.map((f) => f.path));
     const newFiles: CompressFile[] = paths
@@ -95,8 +96,24 @@ export function addFiles(paths: string[]) {
         size: 0,
         status: "pending" as const,
       }));
+    newPaths = newFiles.map((f) => f.path);
     return [...current, ...newFiles];
   });
+  if (newPaths.length === 0) return;
+  // Sizes for the file list before the run (same as Convert/Resize).
+  try {
+    const sizes = await invoke<number[]>("get_file_sizes", { paths: newPaths });
+    files.update((current) =>
+      current.map((f) => {
+        const idx = newPaths.indexOf(f.path);
+        return idx >= 0 && sizes[idx] > 0 && f.status === "pending"
+          ? { ...f, size: sizes[idx] }
+          : f;
+      }),
+    );
+  } catch {
+    // sizes stay at 0: the row falls back to "Ready"
+  }
 }
 
 export function removeFile(path: string) {

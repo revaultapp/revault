@@ -4,9 +4,6 @@
     Layers,
     Minimize2,
     Shield,
-    Calendar,
-    Share2,
-    Download,
     Search,
     ChartColumn,
     Table2,
@@ -31,6 +28,7 @@
     protectedTotal,
   } from "#lib/shared/history.ts";
   import { t, getLocale } from "#lib/shared/locale.svelte.ts";
+  import { useToolbar } from "#lib/shared/toolbar.svelte.ts";
 
   let avgCompression = $derived(
     $savings.totalOriginalBytes > 0
@@ -181,33 +179,22 @@
   function goToOptimize() {
     activePage.set("optimize");
   }
+
+  $effect(() => useToolbar(scanAction));
 </script>
+
+{#snippet scanAction()}
+  <Button size="sm" class="scan-cta" onclick={() => storage.scanFolder()}>
+    <Search size={14} />
+    {t("dashboard.scanFolderButton")}
+  </Button>
+{/snippet}
 
 <div class="dashboard-shell">
   <span class="scan-announcement visually-hidden" aria-live="polite" aria-atomic="true">
     {scanAnnouncement}
   </span>
   <div class="dashboard">
-    <header class="dash-head">
-      <h2>{t("dashboard.panelTitle")}</h2>
-      <div class="dash-head-actions">
-        <button class="range-pill" type="button" disabled>
-          <Calendar size={12} />
-          {t("dashboard.rangeLastYear")}
-        </button>
-        <button class="icon-btn" type="button" aria-label={t("dashboard.shareAria")} disabled>
-          <Share2 size={14} />
-        </button>
-        <button class="icon-btn" type="button" aria-label={t("dashboard.exportAria")} disabled>
-          <Download size={14} />
-        </button>
-        <Button size="sm" class="scan-cta" onclick={() => storage.scanFolder()}>
-          <Search size={14} />
-          {t("dashboard.scanFolderButton")}
-        </Button>
-      </div>
-    </header>
-
     <div class="row row-a">
       <div class="kpi-grid">
         <KpiCard
@@ -406,8 +393,12 @@
 </div>
 
 <style>
+  /* Flex column so .dashboard (and .row-b) can grow into the window's height:
+     a percentage min-height alone does not resolve against this min-height. */
   .dashboard-shell {
     container: dashboard / inline-size;
+    display: flex;
+    flex-direction: column;
     width: 100%;
     min-width: 0;
     min-height: 100%;
@@ -415,6 +406,7 @@
 
   .dashboard {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 14px;
     /* .content-area already contributes 28px; no extra padding here. */
@@ -433,74 +425,6 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
-  }
-
-  .dash-head {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .dash-head h2 {
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--text-primary);
-    letter-spacing: -0.02em;
-  }
-
-  .dash-head-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .range-pill {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 30px;
-    padding: 0 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: default;
-  }
-
-  .icon-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    color: var(--text-secondary);
-    transition:
-      background-color var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out);
-  }
-
-  .icon-btn:hover:not(:disabled) {
-    background: var(--navy-bg);
-    color: var(--text-primary);
-  }
-
-  .icon-btn:active:not(:disabled) {
-    transform: scale(0.96);
-  }
-
-  .icon-btn:disabled,
-  .range-pill:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 
   :global(button.scan-cta) {

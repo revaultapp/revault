@@ -334,8 +334,11 @@
     white-space: nowrap;
   }
 
+  /* A size container, so the centre label scales with the ring instead of
+     overflowing its hole (61% of the ring) when the card is narrow. */
   .ring-wrap {
     position: relative;
+    container-type: inline-size;
     width: 100%;
     max-width: 160px;
     aspect-ratio: 1;
@@ -367,7 +370,7 @@
     pointer-events: none;
   }
   .ring-total {
-    font-size: 19px;
+    font-size: clamp(11px, 10.5cqi, 19px);
     font-weight: 800;
     color: var(--text-primary);
     letter-spacing: -0.02em;
@@ -380,6 +383,12 @@
     color: var(--chart-tick);
     letter-spacing: 0.04em;
     text-transform: uppercase;
+  }
+
+  @container (max-width: 155px) {
+    .ring-sub {
+      display: none;
+    }
   }
 
   .legend-col {
