@@ -9,6 +9,7 @@
   import DropZone from "./DropZone.svelte";
   import ProgressRing from "./ProgressRing.svelte";
   import Button from "./Button.svelte";
+  import Deck from "./Deck.svelte";
   import type { BaseFile } from "#lib/shared/types.ts";
   import { runWithConcurrency } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -189,7 +190,7 @@
 
     {#if banner}{@render banner()}{/if}
 
-    <div class="controls">
+    <Deck>
       {#if runSummary}{@render runSummary()}{/if}
       {#if estimateCard}{@render estimateCard()}{/if}
       {#if children}{@render children()}{/if}
@@ -204,7 +205,7 @@
           {actionLabel}
         </Button>
       {/if}
-    </div>
+    </Deck>
   </div>
 {/if}
 
@@ -291,29 +292,37 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 4px;
     min-height: 124px;
+    padding: 4px 0;
     overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-xs);
   }
 
+  /* A manifest: one panel, rows separated by engraved rules. */
   .file-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 14px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
+    padding: 8px 16px;
+    box-shadow: inset 0 -1px 0 var(--border);
     transition: background var(--duration-normal) var(--ease-out);
   }
 
+  .file-row:last-child {
+    box-shadow: none;
+  }
+
   .file-row.failed {
-    background: rgba(239, 68, 68, 0.06);
+    background: var(--danger-bg);
   }
 
   .file-thumb {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     border-radius: 6px;
     object-fit: cover;
     flex-shrink: 0;
@@ -328,15 +337,22 @@
     color: var(--text-muted);
   }
 
+  /* Name on the left, the figures right-aligned in mono like a manifest; when
+     both don't fit (Privacy's badges at 900px), the figures wrap under the name. */
   .file-info {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 16px;
+    row-gap: 4px;
     flex: 1;
     min-width: 0;
   }
 
   .file-name {
+    flex: 1 1 160px;
+    min-width: 0;
     font-size: 13px;
     font-weight: 500;
     overflow: hidden;
@@ -345,8 +361,12 @@
   }
 
   .file-detail {
+    flex-shrink: 0;
+    max-width: 100%;
+    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
   .file-row.failed .file-detail {
     color: var(--danger);
@@ -376,157 +396,5 @@
 
   .file-status :global(.btn-icon:hover) {
     color: var(--danger);
-  }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 20px;
-    row-gap: 10px;
-    padding: 12px 16px;
-    background: var(--bg-card);
-    border-radius: 12px;
-    border: 1px solid var(--border);
-  }
-
-  .controls :global(.action-btn) {
-    margin-left: auto;
-    padding: 8px 24px;
-    font-size: 13px;
-  }
-
-  /*
-   * Shared slot styles — these :global() rules style content passed via
-   * Svelte snippets from CompressPage, ConvertPage, ResizePage.
-   * Child components MUST use these class names: .control-group, .pill,
-   * .quality-value, .btn-ghost, .output-btn, .btn-icon
-   * This is an intentional design contract, not an accident.
-   */
-  .controls :global(.control-group) {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .controls :global(.control-group label),
-  .controls :global(.control-group .label) {
-    font-size: 11px;
-    font-weight: 500;
-    text-transform: none;
-    letter-spacing: 0;
-    color: var(--text-muted);
-  }
-
-  .controls :global(.pills) {
-    display: flex;
-    gap: 4px;
-  }
-
-  .controls :global(.pill) {
-    padding: 4px 11px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: var(--navy-bg);
-    transition:
-      background var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out);
-  }
-
-  .controls :global(.pill:hover:not(.active)) {
-    background: color-mix(in oklch, var(--navy-bg) 70%, var(--text-muted) 30%);
-  }
-
-  .controls :global(.pill:active) {
-    transform: scale(0.97);
-  }
-
-  .controls :global(.pill.active) {
-    background: var(--accent);
-    color: var(--text-on-accent);
-  }
-
-  .controls :global(.quality-value) {
-    color: var(--accent-text);
-    text-transform: none;
-    letter-spacing: 0;
-  }
-
-  .controls :global(input[type="range"]) {
-    width: 160px;
-    accent-color: var(--accent);
-  }
-
-  .controls :global(.btn-ghost) {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    transition:
-      background var(--duration-normal) var(--ease-out),
-      border-color var(--duration-normal) var(--ease-out);
-  }
-
-  .controls :global(.btn-ghost:hover) {
-    background: var(--navy-bg);
-    border-color: var(--text-muted);
-  }
-
-  .controls :global(.output-btn) {
-    max-width: 200px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .controls :global(.controls-row) {
-    width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 20px;
-    align-items: flex-start;
-  }
-
-  .controls :global(.controls-divider) {
-    width: 100%;
-    height: 0;
-    border-top: 1px solid var(--border);
-    opacity: 0.6;
-    margin: 2px 0;
-  }
-
-  .controls :global(.toggle-row) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-width: 240px;
-  }
-
-  .controls :global(.toggle-row .label) {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    letter-spacing: 0;
-    text-transform: none;
-  }
-
-  .controls :global(.toggle-label) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .controls :global(.control-hint) {
-    display: block;
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-top: 1px;
   }
 </style>

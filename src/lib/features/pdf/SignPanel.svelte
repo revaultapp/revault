@@ -425,18 +425,6 @@
     color: var(--text-muted);
   }
 
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-  }
-
   input[type="range"] {
     width: 160px;
     accent-color: var(--accent);

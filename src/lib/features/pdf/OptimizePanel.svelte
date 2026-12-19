@@ -2,6 +2,7 @@
   import { errorMessage, open } from "#lib/ipc/index.ts";
   import { CircleCheck, CircleAlert, X, FolderOpen } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
+  import RunSummary from "#lib/ui/RunSummary.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
@@ -129,16 +130,15 @@
   onaction={startProcess}
   {headerText}
 >
-  {#snippet headerSub()}
-    {#if $summary.savedBytes > 0}
-      <span class="saved-total">
-        {t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
-      </span>
-    {/if}
+  {#snippet runSummary()}
     {#if $summary.done > 0}
-      <button class="btn-ghost open-folder-btn" onclick={openOutputFolder}>
-        {t("pdf.openOutputFolder")}
-      </button>
+      <RunSummary
+        label={$summary.savedBytes > 0 ? t("common.savedLabel") : t("compress.alreadyOptimal")}
+        amount={$summary.savedBytes > 0 ? formatBytes($summary.savedBytes) : undefined}
+        detail={t("common.originalsKept")}
+        actionLabel={t("pdf.openOutputFolder")}
+        onaction={openOutputFolder}
+      />
       {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
     {/if}
   {/snippet}
@@ -222,19 +222,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .saved-total {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--accent-text);
-  }
-
-  .open-folder-btn {
-    margin-left: 8px;
-    font-size: 12px;
-  }
-
   .reveal-error {
-    margin-left: 8px;
     font-size: 12px;
     color: var(--danger-text);
   }
@@ -260,41 +248,5 @@
 
   .done-actions .reveal-btn:hover {
     color: var(--accent);
-  }
-
-  .btn-ghost {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: var(--radius-sm);
-    font-size: 13px;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    background: none;
-    cursor: pointer;
-    transition: background var(--duration-normal) var(--ease-out);
-  }
-
-  .btn-ghost:hover {
-    background: var(--navy-bg);
-  }
-
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .label {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .btn-ghost {
-      transition: none;
-    }
   }
 </style>

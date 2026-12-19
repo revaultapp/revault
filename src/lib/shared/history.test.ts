@@ -106,7 +106,6 @@ describe("history store", () => {
     history.recordSavings("img", 1000, 400);
     const deltas = get(momDeltas);
     expect(deltas.saved).toBeNull();
-    expect(deltas.compression).toBeNull();
     const series = get(monthlySeries);
     expect(series.length).toBe(12);
     expect(series[11].img).toBe(600);

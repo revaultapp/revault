@@ -167,11 +167,6 @@ export const monthlySeries = derived(history, ($h) => {
   return result;
 });
 
-function compressionRatio(b: MonthBucket | undefined): number | null {
-  if (!b || b.orig <= 0) return null;
-  return (1 - b.comp / b.orig) * 100;
-}
-
 export const momDeltas = derived(history, ($h) => {
   const now = new Date();
   const curKey = monthKey(now);
@@ -187,15 +182,7 @@ export const momDeltas = derived(history, ($h) => {
     saved = { pct: Math.abs(pct), up: pct >= 0 };
   }
 
-  let compression: { pct: number; up: boolean } | null = null;
-  const curRatio = compressionRatio(cur);
-  const prevRatio = compressionRatio(prev);
-  if (curRatio !== null && prevRatio !== null) {
-    const delta = curRatio - prevRatio;
-    compression = { pct: Math.abs(delta), up: delta >= 0 };
-  }
-
-  return { saved, compression };
+  return { saved };
 });
 
 export interface CategoryShare {

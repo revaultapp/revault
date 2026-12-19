@@ -38,7 +38,7 @@
     gap: 16px;
     height: var(--topbar-height);
     padding: 0 28px;
-    background: var(--bg-card);
+    background: var(--bg-main);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
   }
@@ -65,15 +65,19 @@
 
   .title-area h1 {
     font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 800;
+    letter-spacing: -0.03em;
     color: var(--text-primary);
   }
 
+  /* Instrument label: what the page does, stamped under its name. */
   .title-area p {
-    font-size: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     color: var(--text-muted);
-    font-weight: 400;
   }
 
   .actions {

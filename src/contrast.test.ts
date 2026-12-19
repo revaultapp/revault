@@ -34,4 +34,16 @@ describe("muted text tokens meet WCAG AA (4.5:1)", () => {
       ratio(token(":root", "chrome-text-muted"), token(":root", "chrome-bg")),
     ).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("--chrome-label (instrument labels) on recessed and plain graphite", () => {
+    for (const bg of ["chrome-deep", "chrome-bg"]) {
+      expect(ratio(token(":root", "chrome-label"), token(":root", bg))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("--accent-text on the light steel and panel surfaces", () => {
+    for (const bg of ["bg-main", "bg-card", "navy-bg"]) {
+      expect(ratio(token(":root", "accent-text"), token(":root", bg))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

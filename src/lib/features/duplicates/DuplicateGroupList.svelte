@@ -161,7 +161,8 @@
   .group-card {
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
     overflow: hidden;
   }
 
@@ -188,7 +189,9 @@
     color: var(--text-muted);
   }
 
+  /* Badges are stamped labels: mono figures, no colour fills except the kept file. */
   .similarity-badge {
+    font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 600;
     color: var(--text-secondary);
@@ -205,6 +208,7 @@
   }
 
   .wasted-badge {
+    font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 600;
     color: var(--accent-text);
@@ -291,29 +295,47 @@
   }
 
   .dup-size {
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
+  /* The kept file: its tag carries a lit LED. */
   .original-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--accent-text);
     background: var(--accent-subtle);
     padding: 2px 8px;
     border-radius: 4px;
   }
 
+  .original-tag::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: var(--led-glow);
+  }
+
   .largest-tag {
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
     color: var(--text-secondary);
     background: var(--navy-bg);
     padding: 2px 8px;
     border-radius: 4px;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 

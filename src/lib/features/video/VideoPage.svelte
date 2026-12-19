@@ -344,6 +344,7 @@
     segments={modeSegments}
     bind:selected={$videoMode}
     label={t("video.modeAriaLabel")}
+    hardware
   />
 {/snippet}
 
@@ -429,7 +430,8 @@
     {#snippet runSummary()}
       {#if $videoSummary.savedBytes > 0}
         <RunSummary
-          value={t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })}
+          label={t("common.savedLabel")}
+          amount={formatBytes($videoSummary.savedBytes)}
           detail={t("common.originalsKept")}
         />
       {/if}
@@ -513,6 +515,16 @@
     border: none;
     cursor: pointer;
     text-align: left;
+  }
+
+  /* The settings summary reads as an instrument label on the deck. */
+  .accordion-header .label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 
   .accordion-chevron {

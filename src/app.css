@@ -1,24 +1,25 @@
 :root {
-  --bg-main: #f0f3f6;
-  --bg-card: #ffffff;
+  /* Vault: content is machined steel in light mode, gunmetal in dark; the
+     chrome (sidebar, control deck) is always graphite hardware (--chrome-*). */
+  --bg-main: #e4e8e6;
+  --bg-card: #fbfcfc;
   --accent: #10d87a;
   --accent-glow: rgba(16, 216, 122, 0.15);
 
   --navy: #1a3350;
-  --navy-bg: #e4ecf2;
+  --navy-bg: #edf0ef;
 
-  --text-primary: #0a0f1a;
-  --text-secondary: #1e3a5f;
-  /* Darkened from #7b8da6 (3.39:1 on white) at the same OKLCH hue/chroma:
-     5.51:1 on --bg-card, 4.95:1 on --bg-main, 4.62:1 on --navy-bg. */
-  --text-muted: #596a82;
+  --text-primary: #0b110f;
+  --text-secondary: #2e3a36;
+  /* 6.21:1 on --bg-card, 5.16:1 on --bg-main, 5.56:1 on --navy-bg. */
+  --text-muted: #55625d;
   /* Dark ink, not white: #10D87A is a high-luminance green, so white text on it
      is only 1.89:1 (fails WCAG AA). #0c0f0e gives 10.20:1 on --accent and
      6.64:1 on --accent-hover (color-mix darkens it) — both clear AA (4.5:1). */
   --text-on-accent: #0c0f0e;
 
-  --border: #c5d5e8;
-  --toggle-off: #d1d5db;
+  --border: #cbd3cf;
+  --toggle-off: #c4ccc8;
   --knob-fill: #fff;
 
   --radius-sm: 8px;
@@ -26,8 +27,9 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.06);
+  /* The inset top line is the machined bevel every panel and key carries. */
+  --shadow-xs: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(10, 20, 16, 0.08);
+  --shadow-md: 0 1px 2px rgba(10, 20, 16, 0.08), 0 8px 18px -10px rgba(10, 20, 16, 0.3);
   --overlay-scrim: rgba(0, 0, 0, 0.6);
 
   --danger: #ef4444;
@@ -37,10 +39,11 @@
   --warning-bg: rgba(245, 158, 11, 0.1);
   /* Text-only variants: --accent/--warning as body text on --bg-card (#fff)
      are 1.89:1 / 2.15:1 (fail WCAG AA). Dark tints of the same hue clear AA:
-     #0a7d47 is 5.2:1 on white, #b45309 is 4.65:1 on --warning-bg-over-white.
+     #08703f is 6.0:1 on --bg-card and 5.0:1 on the steel --bg-main, #b45309 is
+     4.65:1 on --warning-bg-over-white.
      Use these for legible text; keep --accent/--warning for icons, borders,
      and other non-text/graphical uses (only need 3:1 or no requirement). */
-  --accent-text: #0a7d47;
+  --accent-text: #08703f;
   --warning-text: #b45309;
   /* --danger (#ef4444) as small text on --bg-card white is 3.76:1 (fails AA).
      #c0362c is a darker tint of the same hue, 5.52:1 on white. Use this for
@@ -113,34 +116,68 @@
   --duration-slow: 0.3s;
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Mechanical overshoot: a dial or key settling into place. */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
-  /* Chrome tokens — always dark, never redefined in [data-theme="dark"] */
-  --chrome-bg: #0c0f0e;
-  --chrome-text-primary: #e4e8e6;
-  /* Lightened from #5a6b63 (3.41:1) at the same hue: 5.13:1 on --chrome-bg,
-     4.62:1 on the hover state layer. */
-  --chrome-text-muted: #76887f;
+  /* Chrome tokens — graphite hardware, always dark, never redefined in
+     [data-theme="dark"]: the sidebar, the tool control deck, dials, keys. */
+  --chrome-bg: #0e1312;
+  /* Recessed: slots, display windows, key tracks. */
+  --chrome-deep: #050807;
+  /* Raised: a pressed key, a dial's hub. */
+  --chrome-raised: #1f2926;
+  --chrome-edge: #000000;
+  --chrome-text-primary: #e8eeeb;
+  /* 6.97:1 on --chrome-bg. */
+  --chrome-text-muted: #93a19b;
+  /* Instrument labels (mono, uppercase): 5.58:1 on --chrome-deep. */
+  --chrome-label: #7c8a84;
   --chrome-border: #1e2824;
-  --chrome-hover-bg: rgba(255, 255, 255, 0.05);
+  --chrome-hover-bg: rgba(255, 255, 255, 0.04);
+
+  /* LEDs: the accent is a signal, lit only where something is on. Keep the
+     glow to this one small layer; a heavy glow reads as a gaming rig. */
+  --led-off: #26302d;
+  --led-glow: 0 0 6px color-mix(in oklch, var(--accent) 60%, transparent);
+  /* 5% white grain on graphite surfaces. */
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Machined depth, the same in both themes (it sits on graphite or on the accent). */
+  --shadow-slot: inset 0 1px 3px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.7);
+  --shadow-deck:
+    0 0 0 1px var(--chrome-edge), inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 24px -10px rgba(0, 0, 0, 0.6);
+  --shadow-key:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.15),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+  /* Graphite surface: grain over a slight top-to-bottom falloff. */
+  --chrome-surface:
+    var(--noise),
+    linear-gradient(
+      180deg,
+      var(--chrome-bg),
+      color-mix(in oklch, var(--chrome-bg) 80%, var(--chrome-deep))
+    );
+  /* Instrument readouts: the system's monospace, no extra font to ship. */
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 }
 
 [data-theme="dark"] {
-  --bg-main: #060808;
-  --bg-card: #0c0f0e;
+  --bg-main: #080b0a;
+  --bg-card: #101614;
 
   --navy: #4ade80;
-  --navy-bg: #141918;
+  --navy-bg: #151c1a;
 
-  --text-primary: #e4e8e6;
-  --text-secondary: #8f9e97;
-  /* Same value as --chrome-text-muted: 5.35:1 on --bg-main, 5.13:1 on
-     --bg-card, 4.74:1 on --navy-bg (was #5a6b63, 3.41:1 on --bg-card). */
-  --text-muted: #76887f;
+  --text-primary: #e7ece9;
+  --text-secondary: #a3b0aa;
+  /* 5.78:1 on --bg-main, 5.36:1 on --bg-card, 5.06:1 on --navy-bg. */
+  --text-muted: #808e88;
 
   --border: #1e2824;
-  --toggle-off: #2a3530;
+  --toggle-off: #26302d;
 
   --danger-bg: rgba(239, 68, 68, 0.15);
   --warning-bg: rgba(245, 158, 11, 0.15);
@@ -159,8 +196,8 @@
   --cat-pink-text: var(--cat-pink);
   --cat-cyan-text: var(--cat-cyan);
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.35);
+  --shadow-xs: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.55);
 
   /* Dark theme's ramp already validated (verified 2026-07): all 5 steps clear
      3:1 against --bg-card #0c0f0e. */
@@ -218,7 +255,7 @@ button {
 
 /* Keyboard focus indicator. --accent-text, not --accent: raw accent is only
    ~1.7:1 against light --bg-main (fails the 3:1 focus-indicator floor);
-   --accent-text is #0a7d47 in light mode and aliases --accent in dark, so
+   --accent-text is #08703f in light mode and aliases --accent in dark, so
    dark mode is pixel-identical. */
 :focus-visible {
   outline: 2px solid var(--accent-text);

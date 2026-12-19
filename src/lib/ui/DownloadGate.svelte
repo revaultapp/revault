@@ -2,6 +2,7 @@
   import type { Component } from "svelte";
   import { Shield, Download, Zap, Wifi, CircleAlert } from "@lucide/svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
+  import TickGauge from "./TickGauge.svelte";
 
   // One-time download screen for an on-demand component (FFmpeg for Video,
   // the OCR models for PDF): checking → offer → progress, then the caller
@@ -54,8 +55,7 @@
   <div class="ffmpeg-state">
     <div class="download-hero" role="region" aria-label={text.ariaLabel}>
       <div class="hero-icon">
-        <div class="icon-glow"></div>
-        <Icon size={48} color="var(--accent)" />
+        <Icon size={40} color="var(--accent)" />
       </div>
       <h2>{text.title}</h2>
       <p class="subtitle">
@@ -97,9 +97,8 @@
       aria-label={text.downloadingAriaLabel}
       aria-live="polite"
     >
-      <div class="hero-icon downloading">
-        <div class="icon-glow pulse"></div>
-        <Icon size={48} color="var(--accent)" />
+      <div class="hero-icon">
+        <Icon size={40} color="var(--accent)" />
       </div>
       <h2>{text.preparingTitle}</h2>
       <p class="subtitle">{text.preparingSubtitle}</p>
@@ -111,9 +110,7 @@
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <div class="big-progress-fill" style="transform: scaleX({progress.percent / 100})">
-            <div class="progress-shine"></div>
-          </div>
+          <TickGauge value={progress.percent / 100} />
         </div>
         <div class="progress-meta">
           <span>
@@ -162,38 +159,17 @@
     }
   }
 
-  /* ── Hero icon ── */
+  /* ── Hero icon: the tool's glyph in a recessed graphite slot ── */
   .hero-icon {
-    position: relative;
-    width: 80px;
-    height: 80px;
     display: flex;
     align-items: center;
     justify-content: center;
+    width: 80px;
+    height: 80px;
     margin: 0 auto 28px;
-  }
-
-  .icon-glow {
-    position: absolute;
-    inset: -12px;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-  }
-
-  .icon-glow.pulse {
-    animation: pulse-glow 2s ease-in-out infinite;
-  }
-
-  @keyframes pulse-glow {
-    0%,
-    100% {
-      opacity: 0.6;
-      transform: scale(1);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1.12);
-    }
+    border-radius: var(--radius-lg);
+    background: var(--chrome-deep);
+    box-shadow: var(--shadow-slot);
   }
 
   /* ── Download hero ── */
@@ -234,12 +210,8 @@
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-xs);
     padding: 12px 16px;
-    transition: border-color 0.2s ease;
-  }
-
-  .trust-item:hover {
-    border-color: var(--accent-glow);
   }
 
   .download-error {
@@ -267,11 +239,12 @@
     border: none;
     border-radius: var(--radius-sm);
     font-size: 15px;
-    font-weight: 600;
+    font-weight: 700;
+    box-shadow: var(--shadow-key);
     cursor: pointer;
     transition:
-      opacity 0.15s ease,
-      transform 0.15s ease;
+      opacity var(--duration-normal) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .btn-download:hover {
@@ -322,46 +295,18 @@
     margin-top: 32px;
   }
 
+  /* The gauge sits in a recessed graphite slot in either theme. */
   .big-progress-track {
-    height: 8px;
-    background: var(--navy-bg);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-
-  .big-progress-fill {
-    height: 100%;
-    width: 100%;
-    background: var(--accent);
-    border-radius: 4px;
-    position: relative;
-    overflow: hidden;
-    transform-origin: left;
-    transition: transform 0.3s ease;
-  }
-
-  .progress-shine {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 60px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-    animation: shine 1.5s ease-in-out infinite;
-  }
-
-  @keyframes shine {
-    0% {
-      transform: translateX(-100px);
-    }
-    100% {
-      transform: translateX(100px);
-    }
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--chrome-deep);
+    box-shadow: var(--shadow-slot);
   }
 
   .progress-meta {
     display: flex;
     justify-content: space-between;
+    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
     margin-top: 8px;
@@ -369,12 +314,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .spinner,
-    .icon-glow.pulse,
-    .progress-shine {
+    .spinner {
       animation: none;
     }
-    .big-progress-fill,
     .btn-download {
       transition: none;
     }

@@ -394,17 +394,20 @@
 
   .section-header h2 {
     font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 800;
+    letter-spacing: -0.03em;
     color: var(--text-primary);
   }
 
+  /* Instrument label, like the page subtitles in the toolbar (5.2:1 on --bg-main). */
   .section-header p {
     margin-top: 4px;
-    font-size: 13px;
-    /* --chart-tick, not --text-muted: the legible small-text token
-       (app.css documents --text-muted as failing AA at this size). */
-    color: var(--chart-tick);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 
   .workspace-grid {
@@ -422,6 +425,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-card);
+    box-shadow: var(--shadow-xs);
   }
 
   .setting-card {
@@ -515,6 +519,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg-card);
+    box-shadow: var(--shadow-xs);
     overflow: hidden;
   }
 
@@ -618,6 +623,7 @@
   }
 
   .version-val {
+    font-family: var(--font-mono);
     font-size: 13px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;

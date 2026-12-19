@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { CircleCheck, FolderOpen } from "@lucide/svelte";
+  import { Check, FolderOpen } from "@lucide/svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   interface Props {
@@ -16,7 +16,7 @@
 
 <div class="result-view">
   <div class="result-card" role="status" aria-live="polite">
-    <CircleCheck size={28} color="var(--accent)" />
+    <span class="mark" aria-hidden="true"><Check size={24} strokeWidth={3} /></span>
     <span class="result-name">{title}</span>
     {#if meta}
       <span class="result-meta">{meta}</span>
@@ -64,10 +64,28 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     padding: 32px 40px;
     max-width: 420px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-xs);
     text-align: center;
+  }
+
+  /* A lit check in a recessed graphite slot, like the tools' run summary. */
+  .mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 4px;
+    border-radius: var(--radius-md);
+    background: var(--chrome-deep);
+    box-shadow: var(--shadow-slot);
+    color: var(--accent);
   }
 
   .result-name {
@@ -81,6 +99,7 @@
   }
 
   .result-meta {
+    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
@@ -102,7 +121,8 @@
     border: none;
     border-radius: var(--radius-sm);
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
+    box-shadow: var(--shadow-key);
     cursor: pointer;
     transition:
       opacity var(--duration-normal) var(--ease-out),

@@ -250,7 +250,8 @@
   {#snippet runSummary()}
     {#if $summary.savedBytes > 0}
       <RunSummary
-        value={t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })}
+        label={t("common.savedLabel")}
+        amount={formatBytes($summary.savedBytes)}
         detail={t("common.originalsKept")}
       />
     {/if}

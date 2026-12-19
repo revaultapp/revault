@@ -1,8 +1,9 @@
 <script lang="ts">
   import {
-    HardDrive,
+    ArrowDown,
+    ArrowUp,
+    Images,
     Layers,
-    Minimize2,
     Shield,
     Search,
     ChartColumn,
@@ -10,6 +11,7 @@
     FolderOpen,
   } from "@lucide/svelte";
   import KpiCard from "./KpiCard.svelte";
+  import VaultDial from "#lib/ui/VaultDial.svelte";
   import MonthlyBars from "./MonthlyBars.svelte";
   import CategoryLines from "./CategoryLines.svelte";
   import StorageDonut from "./StorageDonut.svelte";
@@ -197,26 +199,40 @@
   <div class="dashboard">
     <div class="row row-a">
       <div class="kpi-grid">
-        <KpiCard
-          label={t("dashboard.kpiSpaceRecovered")}
-          icon={HardDrive}
-          value={formatDashboardBytes(spaceSavedTween.current)}
-          delta={$momDeltas.saved}
-          deltaSuffix={t("dashboard.vsPrevMonth")}
-          formatPercent={formatDashboardDeltaPercent}
-        />
+        <!-- The vault: what was reclaimed, around a dial lit by the average compression. -->
+        <section class="vault-hero" aria-labelledby="hero-title">
+          <div class="hero-dial">
+            <VaultDial value={avgCompressionTween.current / 100}>
+              <span class="dial-pct">
+                {formatDashboardWholePercent(avgCompressionTween.current)}
+              </span>
+            </VaultDial>
+          </div>
+          <p class="dial-caption">{t("dashboard.avgCompression")}</p>
+          <p class="hero-value">{formatDashboardBytes(spaceSavedTween.current)}</p>
+          <h3 id="hero-title" class="hero-label">{t("dashboard.kpiSpaceRecovered")}</h3>
+          {#if $momDeltas.saved}
+            <p class="hero-delta" class:down={!$momDeltas.saved.up}>
+              {#if $momDeltas.saved.up}
+                <ArrowUp size={12} strokeWidth={2.5} aria-hidden="true" />
+              {:else}
+                <ArrowDown size={12} strokeWidth={2.5} aria-hidden="true" />
+              {/if}
+              {$momDeltas.saved.up ? "+" : "−"}{formatDashboardDeltaPercent($momDeltas.saved.pct)}
+              <span>{t("dashboard.vsPrevMonth")}</span>
+            </p>
+          {/if}
+        </section>
         <KpiCard
           label={t("dashboard.kpiAnalyzedSize")}
           icon={Layers}
           value={$history.lastScan ? formatDashboardBytes(analyzedTween.current) : "—"}
         />
         <KpiCard
-          label={t("dashboard.avgCompression")}
-          icon={Minimize2}
-          value={formatDashboardWholePercent(avgCompressionTween.current)}
-          delta={$momDeltas.compression}
-          deltaSuffix={t("dashboard.vsPrevMonth")}
-          formatPercent={formatDashboardDeltaPercent}
+          label={t("dashboard.kpiFilesOptimized")}
+          icon={Images}
+          value={formatDashboardCount($savings.filesProcessed)}
+          sub={t("dashboard.kpiFilesOptimizedSub")}
         />
         <KpiCard
           label={t("dashboard.kpiProtectedFiles")}
@@ -452,10 +468,77 @@
 
   .kpi-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 12px;
     min-height: 0;
+  }
+
+  /* Graphite hardware, like the sidebar and the tool deck. */
+  .vault-hero {
+    grid-row: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background: var(--chrome-surface);
+    box-shadow: var(--shadow-deck);
+    text-align: center;
+  }
+
+  .hero-dial {
+    width: min(136px, 80%);
+  }
+
+  .dial-pct {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--chrome-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dial-caption,
+  .hero-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--chrome-label);
+  }
+
+  .hero-value {
+    margin-top: 12px;
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--chrome-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hero-delta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hero-delta.down {
+    color: var(--danger);
+  }
+
+  .hero-delta span {
+    font-weight: 400;
+    color: var(--chrome-text-muted);
   }
 
   .chart-card {
@@ -484,17 +567,32 @@
     min-width: 0;
   }
 
+  /* Instrument label followed by a fading tick ruler. */
   .card-title {
     display: flex;
+    flex: 1;
     align-items: center;
     gap: 4px;
     min-width: 0;
     margin: 0;
     overflow: hidden;
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
     color: var(--chart-tick);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .card-title::after {
+    content: "";
+    flex: 1;
+    min-width: 24px;
+    height: 8px;
+    margin-left: 8px;
+    background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 6px);
+    mask-image: linear-gradient(90deg, black, transparent);
   }
 
   /* Scan context (folder · date) appended to the last-scan card title. Same

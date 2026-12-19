@@ -4,6 +4,7 @@
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import RunSummary from "#lib/ui/RunSummary.svelte";
+  import TickGauge from "#lib/ui/TickGauge.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
@@ -278,9 +279,8 @@
   {#snippet runSummary()}
     {#if $summary.done > 0}
       <RunSummary
-        value={$summary.savedBytes > 0
-          ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })
-          : t("compress.alreadyOptimal")}
+        label={$summary.savedBytes > 0 ? t("common.savedLabel") : t("compress.alreadyOptimal")}
+        amount={$summary.savedBytes > 0 ? formatBytes($summary.savedBytes) : undefined}
         detail={$summary.savedBytes > 0
           ? `${t("compress.pctSmaller", { pct: savedPct })} · ${t("common.originalsKept")}`
           : t("common.originalsKept")}
@@ -309,11 +309,10 @@
           </span>
         </div>
         <div class="estimate-bar-track">
-          <div
-            class="estimate-bar-fill"
-            class:grow={estimatedBanner.wouldGrow}
-            style="transform: scaleX({Math.min(Math.abs(estimatedPctTween.current), 100) / 100})"
-          ></div>
+          <TickGauge
+            value={Math.abs(estimatedPctTween.current) / 100}
+            warn={estimatedBanner.wouldGrow}
+          />
         </div>
         <span class="estimate-range">
           {estimatedBanner.count === 1
@@ -487,25 +486,25 @@
     color: var(--danger-text);
   }
 
-  /* Estimate card — the pre-compression savings preview, the app's signature
-     panel. Hero number carries the sole accent usage; everything else stays
-     on the neutral scale so the number keeps all the visual weight. */
+  /* Estimate readout — the pre-compression savings preview, the app's
+     signature panel. It sits in the graphite deck: the hero number carries the
+     accent, the gauge lights one tick per ~2% saved. */
   .estimate-card {
     width: 100%;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 16px 20px;
-    background: var(--accent-subtle);
-    border: 1px solid var(--accent-glow);
-    border-radius: var(--radius-sm);
+    padding: 0 0 16px;
+    border-bottom: 1px solid var(--chrome-edge);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
   .estimate-label {
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.1em;
     color: var(--text-muted);
   }
 
@@ -517,9 +516,9 @@
 
   .estimate-hero-num {
     font-size: 38px;
-    font-weight: 700;
+    font-weight: 800;
     line-height: 1;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.04em;
     color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
@@ -530,7 +529,7 @@
 
   .estimate-hero-num small {
     font-size: 18px;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .estimate-hero-word {
@@ -541,27 +540,11 @@
 
   .estimate-bar-track {
     width: 100%;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--navy-bg);
-    overflow: hidden;
-  }
-
-  .estimate-bar-fill {
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--accent);
-    transform-origin: left center;
-    transition: background-color var(--duration-normal) var(--ease-out);
-  }
-
-  .estimate-bar-fill.grow {
-    background: var(--warning);
   }
 
   .estimate-range {
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
@@ -589,7 +572,7 @@
       align-items: center;
       column-gap: 16px;
       row-gap: 4px;
-      padding: 8px 16px;
+      padding-bottom: 12px;
     }
 
     .estimate-label {
