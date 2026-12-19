@@ -53,6 +53,10 @@ pub fn run() {
                 use tauri::Manager;
                 if let Some(window) = _app.get_webview_window("main") {
                     window.set_decorations(false)?;
+                    // The e2e window starts hidden so it stays out of sight on a macOS desktop;
+                    // under xvfb it must be shown, or GTK never resizes or lays it out.
+                    #[cfg(feature = "e2e")]
+                    window.show()?;
                 }
             }
             Ok(())
