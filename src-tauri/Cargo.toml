@@ -46,3 +46,10 @@ e2e = ["dep:tauri-plugin-wdio-webdriver"]
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-process = "2.4.0"
 tauri-plugin-updater = "2.14.1"
+tauri-plugin-single-instance = "2"
+
+# Finder Services provider. Same versions tao already pulls in, so no new crates.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSPasteboard"] }

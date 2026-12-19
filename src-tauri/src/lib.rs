@@ -1,4 +1,8 @@
 mod commands;
+#[cfg(target_os = "macos")]
+mod macos_services;
+
+use commands::open::{queue, PendingOpens};
 
 use rayon::ThreadPoolBuilder;
 use std::thread;
@@ -18,7 +22,12 @@ fn init_rayon_pool() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     init_rayon_pool();
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        // First: a second launch (a right-click verb) must hand off its paths and exit before any other setup.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            queue(app, revault_core::open::from_args(&argv, cwd.as_ref()));
+        }))
+        .manage(PendingOpens::default());
     // WebDriver server for `pnpm e2e` (localhost only); compiled in only with `--features e2e`.
     #[cfg(feature = "e2e")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
@@ -28,6 +37,13 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|_app| {
+            #[cfg(target_os = "macos")]
+            macos_services::register(_app.handle());
+            let args: Vec<String> = std::env::args_os()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            queue(_app.handle(), revault_core::open::from_args(&args, &cwd));
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             {
                 use tauri::Manager;
@@ -80,7 +96,19 @@ pub fn run() {
             commands::pdf::protect_pdf,
             commands::pdf::unlock_pdf,
             commands::video::reveal_video_output,
+            commands::open::take_open_requests,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            // "Open With" in Finder: no second process, the files arrive as an event.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+                queue(
+                    _app,
+                    revault_core::open::from_paths(revault_core::open::OpenAction::Optimize, paths),
+                );
+            }
+        });
 }
