@@ -96,6 +96,12 @@ pub fn run() {
             commands::pdf::signature_preview,
             commands::pdf::protect_pdf,
             commands::pdf::unlock_pdf,
+            commands::ocr::check_ocr_models,
+            commands::ocr::download_ocr_models,
+            commands::ocr::make_pdf_searchable,
+            commands::ocr::image_to_text,
+            commands::ocr::save_ocr_text,
+            commands::ocr::cancel_ocr,
             commands::video::reveal_video_output,
             commands::open::take_open_requests,
         ])

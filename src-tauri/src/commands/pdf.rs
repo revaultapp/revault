@@ -83,7 +83,7 @@ pub async fn images_to_pdf(
     .map_err(Error::from)
 }
 
-fn pdfium_lib_dir(app: &tauri::AppHandle) -> Result<PathBuf, Error> {
+pub(crate) fn pdfium_lib_dir(app: &tauri::AppHandle) -> Result<PathBuf, Error> {
     // Bundled dylib directory. In debug builds only, REVAULT_PDFIUM_PATH (the
     // library FILE) overrides it for dev without a full bundle — gated behind
     // debug_assertions so release binaries can never be coaxed into dlopen-ing

@@ -53,3 +53,12 @@ tauri-plugin-single-instance = "2"
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSPasteboard"] }
+
+# tract runs the OCR models ~70x slower unoptimized; optimizing just its
+# crates keeps OCR usable in `tauri dev` and in the debug-built ignored tests.
+[profile.dev.package."tract-linalg"]
+opt-level = 3
+[profile.dev.package."tract-core"]
+opt-level = 3
+[profile.dev.package."tract-data"]
+opt-level = 3

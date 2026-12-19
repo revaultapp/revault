@@ -50,7 +50,7 @@ cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
 - Frontend stores/components handle UI state and orchestration only.
 - File path validation must go through `revault_core::paths` before filesystem operations.
 - Output paths must avoid clobbering existing files.
-- Error types: every Tauri command returns `Result<T, revault_core::Error>`, on the wire `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the frontend only via `isCancelled(e)` / `errorMessage(e)` from `src/lib/ipc/`. In core, encode/decode returns `Box<dyn Error>` and the cancellable jobs (video compress, audio extract, GIF export, PDF to images) return `revault_core::Error`, with `Error::Cancelled` for a cancel (never a message string); match the family you extend. Full rules and the why: `ARCHITECTURE.md` (Errors, Key decisions).
+- Error types: every Tauri command returns `Result<T, revault_core::Error>`, on the wire `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the frontend only via `isCancelled(e)` / `errorMessage(e)` from `src/lib/ipc/`. In core, encode/decode returns `Box<dyn Error>` and the cancellable jobs (video compress, audio extract, GIF export, PDF to images, OCR and its model download) return `revault_core::Error`, with `Error::Cancelled` for a cancel (never a message string); match the family you extend. Full rules and the why: `ARCHITECTURE.md` (Errors, Key decisions).
 - Design-system exception: the Dashboard scan CTA intentionally uses the `--chart-hero-a/b` gradient to tie it to the chart's hero bar (contrast pre-validated in `app.css`). It is the only permitted gradient button; don't replicate it elsewhere or "fix" it back to flat.
 
 ## Current Modules
@@ -65,14 +65,15 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `dedupe`: SHA256 exact duplicate detection and pHash similar mode.
 - `gif`: GIF export via the gifski sidecar.
 - `video::{compress, trim, audio}`: FFmpeg sidecar video compression, trim, audio extract, privacy modes, preview/size estimation.
-- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium).
-- `tools::{ffmpeg, gifski}`: on-demand sidecar downloads and pinned versions.
+- `ocr`: PP-OCRv6 small text detection (DB post-processing in `ocr::db`) and recognition (CTC) on tract; `image_to_text`.
+- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render, searchable}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium), OCR text layer (`searchable`).
+- `tools::{ffmpeg, gifski, ocr_models}`: on-demand sidecar and OCR model downloads with pinned versions and SHA-256.
 - `cancel`: shared cancellation flag for long jobs.
 - `paths`: shared input path and output suffix validation.
 - `privacy`: EXIF/GPS/metadata reading and stripping.
 - `scanner`: folder image scanning.
 
-Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, `delete`, `gif`, `pdf`, `privacy`, `resize`, `scanner`, `thumbnail`, `video`.
+Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, `delete`, `gif`, `ocr`, `pdf`, `privacy`, `resize`, `scanner`, `thumbnail`, `video`.
 
 ## Frontend Structure
 
@@ -111,7 +112,8 @@ Current sidebar pages:
 - Dashboard: implemented with savings, storage analysis, quick actions, and recent activity; charts, component interactions, localization, responsive layout, and accessibility are covered by frontend tests.
 - Settings: theme (light/dark/system), language selector, default output folder, global processing defaults (image preset, video preset, video privacy — `null` = remember last use; non-null values seed the tool stores at init AND propagate to them live, wired via `persistedWithGlobalDefault` in `utils.ts`; persisted values are guarded by try/catch + allowlist validators), a static zero-telemetry statement, and the app version injected from `package.json` via `__APP_VERSION__` (Vite `define`).
 - Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/shared/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `shared/i18n/index.ts` + `shared/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Plus Jakarta Sans has no CJK coverage.
-- Removed/deferred scope: organize/rename, collage, watermark, cloud, OCR.
+- OCR: PDF page mode "Text (OCR)": scanned PDF → `_searchable.pdf` (invisible Occulta text layer, `pdf::searchable`) and image → copyable text / `.txt`. Models download on first use (`tools::ocr_models`); tests that need them are `#[ignore]` (`REVAULT_OCR_MODELS`, filled by `cargo run -p revault-core --example fetch_ocr_models -- <dir>`), run in CI on ubuntu.
+- Removed/deferred scope: organize/rename, collage, watermark, cloud.
 
 ## Design Tokens
 
@@ -126,12 +128,12 @@ Source of truth is `src/app.css`.
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-18, on test/e2e after #115):
+Current test suite (verified 2026-12-18, on main with right-click, Word to PDF and OCR merged):
 
-- Rust: 323 tests via `cd src-tauri && cargo test`, all in `revault-core`: 301 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +4 `#[ignore]` pdfium tests (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), run in CI on ubuntu (`--lib --test pdf_fixtures -- --ignored`) and locally with `REVAULT_PDFIUM_PATH` set. The app crate `revault` has none.
-- Frontend: 400 Vitest tests in 49 files via `pnpm test`. `pnpm check` (svelte-check) needs no extra setup for the new PDF modes.
+- Rust: 359 tests via `cd src-tauri && cargo test`, all in `revault-core`: 337 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
+- Frontend: 418 Vitest tests in 51 files via `pnpm test`.
 - End to end: 9 WebdriverIO tests in 6 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app; CI job `e2e` on ubuntu under xvfb.
-- Total: 723 passing unit and integration tests, plus the 9 end-to-end tests.
+- Total: 777 passing unit and integration tests, plus the 9 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

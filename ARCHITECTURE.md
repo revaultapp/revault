@@ -15,8 +15,9 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
     src/image/             compress, codecs, resize, decode (HEIC, JXL), thumbnails
     src/video/             compress, trim, audio extract
     src/pdf/               optimize, merge/split, images to PDF, Word to PDF, organize, sign,
-                           protect/unlock, render (pdfium)
-    src/tools/             on-demand ffmpeg and gifski downloads
+                           protect/unlock, render (pdfium), searchable (OCR text layer)
+    src/ocr/               PP-OCRv6 text detection + recognition on tract
+    src/tools/             on-demand ffmpeg, gifski and OCR model downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
     src/open.rs            right-click / Open With paths (`--action <tool> <paths>`), validated before the UI sees them
   src/commands/            thin Tauri IPC adapters, one file per feature
@@ -67,8 +68,8 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - Inside core, two families on purpose: in-process encode/decode returns
   `Box<dyn Error>`; helpers return a formatted `String`. Extend the family you
   are in.
-- The four cancellable jobs (video compress, audio extract, GIF export, PDF to
-  images) return `revault_core::Error` and signal a cancel with
+- The cancellable jobs (video compress, audio extract, GIF export, PDF to
+  images, OCR and its model download) return `revault_core::Error` and signal a cancel with
   `Error::Cancelled`, never with a message string.
 - Every command returns `Result<T, revault_core::Error>`; the other families
   convert at the boundary (`?`, `.map_err(Error::from)`). On the wire it is
@@ -83,10 +84,10 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 - Rust: inline `#[cfg(test)] mod tests` next to the code they test, mostly in
   `revault-core`, plus integration tests on real-export fixtures in
   `src-tauri/core/tests/` (see `tests/fixtures/README.md`). Run
-  `cd src-tauri && cargo test`. Two `#[ignore]` pdfium tests (real render, and
-  opening Protect output with its password) run in CI on Ubuntu; the second
-  binds pdfium directly, which is safe only because it is the sole pdfium user
-  in its test process.
+  `cd src-tauri && cargo test`. The `#[ignore]` tests that need pdfium or the
+  downloaded OCR models run in CI on Ubuntu; the one opening Protect output
+  with its password binds pdfium directly, which is safe only because it is
+  the sole pdfium user in its test process.
 - Frontend: Vitest, `*.test.ts` next to the source (`src/**/*.test.ts`, jsdom).
   Includes the IPC boundary test, locale key parity and color contrast checks.
 - End to end: `pnpm e2e` (WebdriverIO, `e2e/`) drives a debug build that embeds a
@@ -215,6 +216,10 @@ mix GPL/AGPL binaries into the MIT installer.
 - Developer path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`)
   exist only in debug builds.
 - pdfium is the exception: it is loaded in-process, so it is bundled.
+- The OCR models (PP-OCRv6 small, Apache-2.0, ~31 MB) follow the same rule
+  from the PDF page: Hugging Face URLs pinned to a commit, SHA-256 checked on
+  download and again before every load. They run on tract (pure Rust)
+  because ONNX Runtime ships no macOS x86_64 build and needs macOS 14+.
 
 ### Offline only, zero telemetry
 

@@ -9,6 +9,7 @@
     LayoutGrid,
     Signature,
     LockKeyhole,
+    ScanText,
   } from "@lucide/svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
@@ -21,6 +22,7 @@
   import OrganizePanel from "./OrganizePanel.svelte";
   import SignPanel from "./SignPanel.svelte";
   import ProtectPanel from "./ProtectPanel.svelte";
+  import OcrPanel from "./OcrPanel.svelte";
   import { ThumbCache } from "./thumbs.svelte.ts";
   import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -39,6 +41,7 @@
     { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
     { id: "sign", label: t("pdf.modeSign"), icon: Signature },
     { id: "protect", label: t("pdf.modeProtect"), icon: LockKeyhole },
+    { id: "ocr", label: t("pdf.modeOcr"), icon: ScanText },
   ] as const);
 
   let mode = $state<(typeof modes)[number]["id"]>("optimize");
@@ -89,6 +92,8 @@
       <SignPanel />
     {:else if mode === "protect"}
       <ProtectPanel />
+    {:else if mode === "ocr"}
+      <OcrPanel />
     {/if}
   </div>
 </div>
@@ -108,14 +113,13 @@
     padding-bottom: 20px;
   }
 
-  /* Nine modes never fit one row at minWidth, and free wrapping leaves a
-     ragged last row (or a lone orphan at the default width in DE/FR).
-     A fixed 3×3 grid keeps the rows even in every locale (edit, convert,
-     page and security tools, in that order); the control's measured pill
-     already follows segments on both axes. */
+  /* Ten modes never fit one row at minWidth, and free wrapping leaves a
+     ragged last row (or a lone orphan in DE/FR). A fixed 5×2 grid keeps
+     both rows even in every locale; the control's measured pill already
+     follows segments on both axes. */
   .mode-header :global(.segmented-control) {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(5, auto);
   }
 
   .mode-header :global(.segment) {
