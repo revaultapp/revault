@@ -1,6 +1,7 @@
 import { $, browser } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -29,6 +30,11 @@ export async function freshApp() {
 
 export async function goTo(page: string) {
   await $("aside").$(`button*=${page}`).click();
+}
+
+/** Picks a mode in the page's first segmented control (Optimize tools, Video and PDF modes). */
+export async function chooseMode(name: string) {
+  await $("[role=radiogroup]").$(`aria/${name}`).click();
 }
 
 /** Presets the answer of the next native file dialog (the `VITE_E2E` seam in src/lib/ipc/). */
@@ -76,17 +82,29 @@ export function pdfText(pdf: string, page: number): string {
  * The tools write next to the input under a new name and never overwrite.
  */
 export async function waitForOutput(dir: string, before: string[], timeout = 60_000) {
-  let found = "";
+  return (await waitForOutputs(dir, before, 1, timeout))[0];
+}
+
+/** Like `waitForOutput`, for a job that writes `count` files (sorted by name). */
+export async function waitForOutputs(
+  dir: string,
+  before: string[],
+  count: number,
+  timeout = 60_000,
+) {
+  let found: string[] = [];
   let last = "";
   await browser.waitUntil(
     () => {
-      const fresh = readdirSync(dir).filter((f) => !before.includes(f));
-      if (fresh.length !== 1) return false;
-      found = path.join(dir, fresh[0]);
-      const size = statSync(found, { throwIfNoEntry: false })?.size ?? 0;
-      // Same name and size on two polls in a row: a temp file renamed in between never counts.
-      const seen = `${found}:${size}`;
-      const stable = size > 0 && seen === last;
+      const fresh = readdirSync(dir)
+        .filter((f) => !before.includes(f))
+        .sort();
+      if (fresh.length !== count) return false;
+      found = fresh.map((f) => path.join(dir, f));
+      const sizes = found.map((f) => statSync(f, { throwIfNoEntry: false })?.size ?? 0);
+      // Same names and sizes on two polls in a row: a temp file renamed in between never counts.
+      const seen = `${fresh.join()}:${sizes.join()}`;
+      const stable = sizes.every((s) => s > 0) && seen === last;
       last = seen;
       return stable;
     },
@@ -94,6 +112,15 @@ export async function waitForOutput(dir: string, before: string[], timeout = 60_
   );
   return found;
 }
+
+export const sha256 = (file: string) =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** "width,height" of an image or a video's first stream, by ffprobe. */
+export const dimensions = (file: string) =>
+  run("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", file])
+    .trim()
+    .split("\n")[0];
 
 /** Generates a large, very compressible JPEG: ffmpeg's test pattern at maximum quality. */
 export function makeJpeg(out: string) {

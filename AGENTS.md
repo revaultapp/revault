@@ -29,7 +29,7 @@ pnpm check
 pnpm test
 pnpm format        # Prettier, writes
 pnpm format:check  # Prettier, CI gate
-pnpm e2e           # builds the debug app with the `e2e` feature, drives it via WebDriver; needs pdfium fetched, ffmpeg + qpdf on PATH (exiftool optional), REVAULT_TEST_MEDIA=<corpus dir> optional
+pnpm e2e           # builds the debug app with the `e2e` feature, drives it via WebDriver; needs pdfium fetched, ffmpeg + qpdf on PATH (exiftool optional), REVAULT_TEST_MEDIA=<corpus dir> optional, REVAULT_GIFSKI_PATH=<gifski 1.34.0 binary> for the GIF spec (skipped without it)
 
 cd src-tauri && cargo test
 cd src-tauri && cargo fmt --all -- --check
@@ -132,8 +132,8 @@ Current test suite (verified 2026-12-18, on main with right-click, Word to PDF a
 
 - Rust: 359 tests via `cd src-tauri && cargo test`, all in `revault-core`: 337 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
 - Frontend: 418 Vitest tests in 51 files via `pnpm test`.
-- End to end: 9 WebdriverIO tests in 6 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app; CI job `e2e` on ubuntu under xvfb.
-- Total: 777 passing unit and integration tests, plus the 9 end-to-end tests.
+- End to end: 18 WebdriverIO tests in 6 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), smoke (sidebar navigation, PDF mode grid width); CI job `e2e` on ubuntu under xvfb. Verified 2026-12-19.
+- Total: 777 passing unit and integration tests, plus the 18 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

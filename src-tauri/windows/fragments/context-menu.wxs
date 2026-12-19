@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Machine-wide twin of windows/hooks.nsh for the perMachine MSI; see there. -->
+<!-- [INSTALLDIR]revault.exe, not [#Path]: Tauri puts this component in its
+     "External" feature, apart from the exe's, and light's ICE69 rejects that.
+     revault.exe is the MSI File table name of the main binary (Cargo package name). -->
 <?if $(sys.BUILDARCH)="x86"?>
     <?define Win64 = "no" ?>
 <?else?>
@@ -11,31 +14,31 @@
       <Component Id="ContextMenuEntries" Guid="*" Win64="$(var.Win64)">
         <RegistryKey Root="HKLM" Key="Software\Classes\SystemFileAssociations\image\shell\ReVault.Optimize" Action="createAndRemoveOnUninstall">
           <RegistryValue Type="string" Value="Optimize with ReVault" KeyPath="yes" />
-          <RegistryValue Type="string" Name="Icon" Value="&quot;[#Path]&quot;,0" />
+          <RegistryValue Type="string" Name="Icon" Value="&quot;[INSTALLDIR]revault.exe&quot;,0" />
           <RegistryValue Type="string" Name="MultiSelectModel" Value="Player" />
-          <RegistryValue Type="string" Key="command" Value="&quot;[#Path]&quot; --action optimize &quot;%1&quot;" />
+          <RegistryValue Type="string" Key="command" Value="&quot;[INSTALLDIR]revault.exe&quot; --action optimize &quot;%1&quot;" />
         </RegistryKey>
         <RegistryKey Root="HKLM" Key="Software\Classes\SystemFileAssociations\image\shell\ReVault.Privacy" Action="createAndRemoveOnUninstall">
           <RegistryValue Type="string" Value="Remove metadata with ReVault" />
-          <RegistryValue Type="string" Name="Icon" Value="&quot;[#Path]&quot;,0" />
+          <RegistryValue Type="string" Name="Icon" Value="&quot;[INSTALLDIR]revault.exe&quot;,0" />
           <RegistryValue Type="string" Name="MultiSelectModel" Value="Player" />
-          <RegistryValue Type="string" Key="command" Value="&quot;[#Path]&quot; --action privacy &quot;%1&quot;" />
+          <RegistryValue Type="string" Key="command" Value="&quot;[INSTALLDIR]revault.exe&quot; --action privacy &quot;%1&quot;" />
         </RegistryKey>
         <RegistryKey Root="HKLM" Key="Software\Classes\SystemFileAssociations\video\shell\ReVault.Optimize" Action="createAndRemoveOnUninstall">
           <RegistryValue Type="string" Value="Optimize with ReVault" />
-          <RegistryValue Type="string" Name="Icon" Value="&quot;[#Path]&quot;,0" />
+          <RegistryValue Type="string" Name="Icon" Value="&quot;[INSTALLDIR]revault.exe&quot;,0" />
           <RegistryValue Type="string" Name="MultiSelectModel" Value="Player" />
-          <RegistryValue Type="string" Key="command" Value="&quot;[#Path]&quot; --action optimize &quot;%1&quot;" />
+          <RegistryValue Type="string" Key="command" Value="&quot;[INSTALLDIR]revault.exe&quot; --action optimize &quot;%1&quot;" />
         </RegistryKey>
         <RegistryKey Root="HKLM" Key="Software\Classes\Directory\shell\ReVault.Dedupe" Action="createAndRemoveOnUninstall">
           <RegistryValue Type="string" Value="Find duplicates with ReVault" />
-          <RegistryValue Type="string" Name="Icon" Value="&quot;[#Path]&quot;,0" />
+          <RegistryValue Type="string" Name="Icon" Value="&quot;[INSTALLDIR]revault.exe&quot;,0" />
           <RegistryValue Type="string" Name="MultiSelectModel" Value="Player" />
-          <RegistryValue Type="string" Key="command" Value="&quot;[#Path]&quot; --action dedupe &quot;%1&quot;" />
+          <RegistryValue Type="string" Key="command" Value="&quot;[INSTALLDIR]revault.exe&quot; --action dedupe &quot;%1&quot;" />
         </RegistryKey>
         <RegistryKey Root="HKLM" Key="Software\Classes\ReVault.File" Action="createAndRemoveOnUninstall">
-          <RegistryValue Type="string" Key="DefaultIcon" Value="&quot;[#Path]&quot;,0" />
-          <RegistryValue Type="string" Key="shell\open\command" Value="&quot;[#Path]&quot; --action optimize &quot;%1&quot;" />
+          <RegistryValue Type="string" Key="DefaultIcon" Value="&quot;[INSTALLDIR]revault.exe&quot;,0" />
+          <RegistryValue Type="string" Key="shell\open\command" Value="&quot;[INSTALLDIR]revault.exe&quot; --action optimize &quot;%1&quot;" />
         </RegistryKey>
         <!-- Values only: OpenWithProgids is shared with other apps, MSI removes just ours. -->
         <RegistryValue Root="HKLM" Key="Software\Classes\.jpg\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />

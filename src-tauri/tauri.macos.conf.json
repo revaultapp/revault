@@ -18,7 +18,13 @@
         ],
         "name": "Image",
         "role": "Viewer",
-        "rank": "Alternate"
+        "rank": "Alternate",
+        "contentTypes": [
+          "public.heic",
+          "public.heif",
+          "public.avif",
+          "public.jpeg-xl"
+        ]
       },
       {
         "ext": [
@@ -32,7 +38,12 @@
         ],
         "name": "Video",
         "role": "Viewer",
-        "rank": "Alternate"
+        "rank": "Alternate",
+        "contentTypes": [
+          "public.3gpp",
+          "org.webmproject.webm",
+          "org.matroska.mkv"
+        ]
       }
     ]
   }

@@ -162,6 +162,15 @@ jobs:
       - name: Fetch pdfium
         run: ./scripts/fetch-pdfium.sh linux-x64
 
+      # The GIF spec needs the exact gifski the app pins (GIFSKI_VERSION and the
+      # linux hash in core/src/tools/gifski.rs); debug builds take it from REVAULT_GIFSKI_PATH.
+      - name: Fetch gifski
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gifski.tar.gz" https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/gifski-1.34.0-x86_64-unknown-linux-gnu.tar.gz
+          echo "730bbb643e3307f0379e4aa9993587b3561c280813f8a053d181b06ce322a5d7  $RUNNER_TEMP/gifski.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/gifski.tar.gz" -C "$RUNNER_TEMP"
+          echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/gifski-1.34.0-x86_64-unknown-linux-gnu/gifski" >> "$GITHUB_ENV"
+
       - name: Build the e2e app
         run: pnpm e2e:build
 
