@@ -75,6 +75,47 @@ pub(crate) fn decode_input_rgb(
     jpeg_result.map_or_else(|| decode_rgb(input_path), Ok)
 }
 
+/// A JPEG decoded by mozjpeg at the smallest DCT scale (1/8 to 1) whose long side
+/// still reaches `min_long_side`, upright: no full-size buffer to hold or shrink.
+/// `None` for anything else (not a JPEG, CMYK, any decoder error), so the caller
+/// decodes it in full with `open_image` instead.
+pub(crate) fn decode_jpeg_scaled(path: &str, min_long_side: u32) -> Option<DynamicImage> {
+    if !matches!(ext_lowercase(path).as_deref(), Some("jpg" | "jpeg")) {
+        return None;
+    }
+    let data = read_jpeg_bytes(path).ok()?;
+    if !data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut dinfo = mozjpeg::Decompress::new_mem(&data)?;
+        // CMYK has to go through its profile (decode_cmyk_jpeg).
+        if !matches!(
+            dinfo.color_space(),
+            mozjpeg::ColorSpace::JCS_YCbCr
+                | mozjpeg::ColorSpace::JCS_GRAYSCALE
+                | mozjpeg::ColorSpace::JCS_RGB
+        ) {
+            return Err("not an RGB or gray JPEG".into());
+        }
+        let (w, h) = (dinfo.width() as u32, dinfo.height() as u32);
+        // Full size: a progressive JPEG keeps every coefficient whatever the scale.
+        check_decode_budget(w, h)?;
+        let long = w.max(h);
+        let eighths = (1..8).find(|n| long * n / 8 >= min_long_side).unwrap_or(8);
+        dinfo.scale(eighths as u8);
+        let mut rgb = dinfo.rgb()?;
+        let (sw, sh) = (rgb.width() as u32, rgb.height() as u32);
+        let px: Vec<u8> = rgb.read_scanlines()?;
+        rgb.finish()?;
+        image::RgbImage::from_raw(sw, sh, px).ok_or_else(|| "JPEG size mismatch".into())
+    }));
+    let decoded: Result<_, Box<dyn std::error::Error + Send + Sync>> = decoded.ok()?;
+    let mut img = DynamicImage::ImageRgb8(decoded.ok()?);
+    img.apply_orientation(exif_orientation(path));
+    Some(img)
+}
+
 /// The source's ICC profile, if it is a valid RGB one: a CMYK or gray profile does
 /// not describe the RGB pixels we encode (open_image already turned CMYK into sRGB).
 /// HEIC and AVIF have none here: their native decoder already draws them in sRGB.
@@ -225,12 +266,11 @@ pub(crate) fn encode_webp_bytes(
 pub(crate) fn encode_avif_bytes(
     img: &image::DynamicImage,
     quality: f32,
-    speed: u8,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let (w, h) = (img.width() as usize, img.height() as usize);
-    let encoder = ravif::Encoder::new()
-        .with_quality(quality)
-        .with_speed(speed);
+    // Speed 6 for every preset: on real photos the slower speeds (2-4) took 1.4-10x
+    // longer for the same size (within 3%) and the same SSIM (within 0.003).
+    let encoder = ravif::Encoder::new().with_quality(quality).with_speed(6);
     // Use RGB path for opaque images (5-10% smaller — avoids alpha processing overhead).
     // Only use RGBA when the source actually has transparency.
     let encoded = if img.color().has_alpha() {
@@ -288,7 +328,11 @@ pub(crate) fn compress_jpeg_data(
             // max(1): a panorama-thin strip must not round to a zero-height image.
             let nw = ((w as f32 * scale) as u32).max(1);
             let nh = ((h as f32 * scale) as u32).max(1);
-            img.resize(nw, nh, image::imageops::FilterType::Lanczos3)
+            use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer};
+            let mut small = DynamicImage::new(nw, nh, img.color());
+            let lanczos = ResizeAlg::Convolution(FilterType::Lanczos3);
+            Resizer::new().resize(&img, &mut small, &ResizeOptions::new().resize_alg(lanczos))?;
+            small
         } else {
             img
         }
@@ -368,6 +412,46 @@ mod tests {
     }
 
     #[test]
+    fn scaled_jpeg_decode_picks_the_smallest_scale_and_stays_upright() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rotated.jpg");
+        let p = path.to_str().unwrap();
+        create_test_jpeg(p, 400, 200, 90.0);
+        // 400 * 1/8 = 50 covers 40; 400 * 2/8 = 100 is the first to cover 60.
+        assert_eq!(decode_jpeg_scaled(p, 40).unwrap().width(), 50);
+        assert_eq!(decode_jpeg_scaled(p, 60).unwrap().width(), 100);
+        // Smaller than asked: decoded at full size.
+        assert_eq!(decode_jpeg_scaled(p, 1000).unwrap().width(), 400);
+
+        let mut md = little_exif::metadata::Metadata::new();
+        md.set_tag(little_exif::exif_tag::ExifTag::Orientation(vec![6u16]));
+        md.write_to_file(&path).unwrap();
+        let img = decode_jpeg_scaled(p, 40).unwrap();
+        assert_eq!((img.width(), img.height()), (25, 50));
+    }
+
+    #[test]
+    fn scaled_jpeg_decode_leaves_other_files_to_the_full_decode() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("a.png");
+        image::RgbImage::new(64, 64).save(&png).unwrap();
+        let corrupt = dir.path().join("corrupt.jpg");
+        fs::write(
+            &corrupt,
+            [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', 0, 0, 0xFF],
+        )
+        .unwrap();
+        let cmyk = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/cmyk_generic.jpg"
+        );
+        for path in [png.to_str().unwrap(), corrupt.to_str().unwrap(), cmyk] {
+            assert!(decode_jpeg_scaled(path, 16).is_none(), "{path}");
+        }
+        assert!(crate::image::io::open_image(cmyk).is_ok());
+    }
+
+    #[test]
     fn into_srgb_converts_display_p3_pixels() {
         // sRGB #ff0000 is (234, 51, 35) in Display P3.
         let icc = moxcms::ColorProfile::new_display_p3().encode().unwrap();
@@ -409,5 +493,14 @@ mod tests {
 
         let (_, w, h) = compress_jpeg_data(&data, 78.0).unwrap();
         assert_eq!((w, h), (1920, 1));
+
+        let gray = dir.path().join("gray.jpg");
+        image::GrayImage::from_fn(4000, 3000, |x, y| image::Luma([((x + y) / 32 % 256) as u8]))
+            .save(&gray)
+            .unwrap();
+        let (out, w, h) = compress_jpeg_data(&fs::read(&gray).unwrap(), 78.0).unwrap();
+        assert_eq!((w, h), (1920, 1440));
+        let decoded = image::load_from_memory(&out).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::L8, "gray must stay gray");
     }
 }

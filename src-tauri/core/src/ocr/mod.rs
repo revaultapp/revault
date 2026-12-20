@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use tract_linalg::multithread::{multithread_tract_scope, Executor};
 use tract_onnx::prelude::*;
 
 /// One recognized text line and where it sits in the image (pixels).
@@ -121,7 +122,10 @@ impl Engine {
                 }
             }
         }
-        let out = self.det.run(&data, dh as usize, dw as usize)?;
+        // One detection pass per page: worth all cores (recognition is already parallel per line).
+        let out = multithread_tract_scope(Executor::RayonGlobal, || {
+            self.det.run(&data, dh as usize, dw as usize)
+        })?;
         let shape = out.shape().to_vec();
         let pred = out
             .try_as_plain_ram()

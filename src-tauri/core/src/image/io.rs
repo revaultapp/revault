@@ -199,7 +199,8 @@ pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn s
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     // Thumbnail IPC calls arrive concurrently; hold the decode until encoded.
     crate::image::budget::with_interactive_budget(|| {
-        let img = open_image(path)?;
+        let img = crate::image::codec::decode_jpeg_scaled(path, max_size)
+            .map_or_else(|| open_image(path), Ok)?;
         let thumb = img.thumbnail(max_size, max_size).to_rgb8();
         let (w, h) = (thumb.width() as usize, thumb.height() as usize);
         let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;

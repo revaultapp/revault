@@ -33,22 +33,16 @@ pub enum ResizeMode {
     Exact,
 }
 
-/// Per-format encode parameters for an optional quality preset. `None`
-/// preserves the historical defaults exactly (quality 90.0, AVIF speed 5)
-/// so pre-preset outputs are byte-identical.
-fn resolve_encode_params(fmt: OutputFormat, preset: Option<QualityPreset>) -> (f32, u8) {
-    let Some(p) = preset else { return (90.0, 5) };
-    let quality = match fmt {
+/// Per-format encode quality for an optional quality preset. `None` keeps the
+/// historical default of 90.0.
+fn resolve_quality(fmt: OutputFormat, preset: Option<QualityPreset>) -> f32 {
+    let Some(p) = preset else { return 90.0 };
+    match fmt {
         OutputFormat::Jpeg => p.jpeg_quality(),
         OutputFormat::Webp => p.webp_quality(),
         OutputFormat::Avif => p.avif_quality(),
         OutputFormat::Png => 90.0, // lossless — value is ignored downstream
-    };
-    let speed = match fmt {
-        OutputFormat::Avif => p.avif_speed(),
-        _ => 5,
-    };
-    (quality, speed)
+    }
 }
 
 #[derive(Serialize)]
@@ -159,7 +153,7 @@ pub(crate) fn resize_image(
     let resized = fast_resize(&img, dst_w, dst_h)?;
     let (new_width, new_height) = (resized.width(), resized.height());
 
-    let (quality, avif_speed) = resolve_encode_params(fmt, preset);
+    let quality = resolve_quality(fmt, preset);
 
     let icc = rgb_icc_profile(input);
     let bytes = match fmt {
@@ -171,8 +165,8 @@ pub(crate) fn resize_image(
         }
         OutputFormat::Webp => embed_icc(encode_webp_bytes(&resized, quality)?, icc.as_deref())?,
         OutputFormat::Avif => match icc {
-            Some(icc) => encode_avif_bytes(&into_srgb(resized, &icc)?, quality, avif_speed)?,
-            None => encode_avif_bytes(&resized, quality, avif_speed)?,
+            Some(icc) => encode_avif_bytes(&into_srgb(resized, &icc)?, quality)?,
+            None => encode_avif_bytes(&resized, quality)?,
         },
     };
 
@@ -305,43 +299,31 @@ mod tests {
     }
 
     #[test]
-    fn encode_params_default_to_90_and_speed_5_without_preset() {
+    fn quality_defaults_to_90_without_preset() {
         for fmt in [
             OutputFormat::Jpeg,
             OutputFormat::Png,
             OutputFormat::Webp,
             OutputFormat::Avif,
         ] {
-            assert_eq!(resolve_encode_params(fmt, None), (90.0, 5));
+            assert_eq!(resolve_quality(fmt, None), 90.0);
         }
     }
 
     #[test]
-    fn encode_params_map_preset_per_format() {
+    fn quality_maps_preset_per_format() {
         // Must match image/compress.rs exactly so both tools stay tuned identically.
         let cases = [
-            (QualityPreset::Smallest, 45.0, 40.0, 50.0, 2),
-            (QualityPreset::Balanced, 75.0, 72.0, 72.0, 4),
-            (QualityPreset::HighQuality, 88.0, 85.0, 88.0, 3),
+            (QualityPreset::Smallest, 45.0, 40.0, 50.0),
+            (QualityPreset::Balanced, 75.0, 72.0, 72.0),
+            (QualityPreset::HighQuality, 88.0, 85.0, 88.0),
         ];
-        for (preset, jpeg, webp, avif, speed) in cases {
-            assert_eq!(
-                resolve_encode_params(OutputFormat::Jpeg, Some(preset)),
-                (jpeg, 5)
-            );
-            assert_eq!(
-                resolve_encode_params(OutputFormat::Webp, Some(preset)),
-                (webp, 5)
-            );
-            assert_eq!(
-                resolve_encode_params(OutputFormat::Avif, Some(preset)),
-                (avif, speed)
-            );
-            // PNG is lossless — quality placeholder, never preset-dependent speed.
-            assert_eq!(
-                resolve_encode_params(OutputFormat::Png, Some(preset)),
-                (90.0, 5)
-            );
+        for (preset, jpeg, webp, avif) in cases {
+            assert_eq!(resolve_quality(OutputFormat::Jpeg, Some(preset)), jpeg);
+            assert_eq!(resolve_quality(OutputFormat::Webp, Some(preset)), webp);
+            assert_eq!(resolve_quality(OutputFormat::Avif, Some(preset)), avif);
+            // PNG is lossless: a placeholder the encoder ignores.
+            assert_eq!(resolve_quality(OutputFormat::Png, Some(preset)), 90.0);
         }
     }
 

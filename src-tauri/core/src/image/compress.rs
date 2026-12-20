@@ -180,11 +180,17 @@ impl QualityPreset {
             QualityPreset::HighQuality => 88.0,
         }
     }
-    pub(crate) fn avif_speed(self) -> u8 {
+    /// Zopfli only where the user asked for the smallest file: libdeflate 12 is
+    /// 20-60x faster for 0.3-4% more bytes (level 11 loses ~29% on screenshots).
+    pub(crate) fn png_deflater(self) -> oxipng::Deflater {
         match self {
-            QualityPreset::Smallest => 2,
-            QualityPreset::Balanced => 4,
-            QualityPreset::HighQuality => 3,
+            QualityPreset::Smallest => oxipng::Deflater::Zopfli(oxipng::ZopfliOptions {
+                iteration_count: const { std::num::NonZeroU64::new(20).unwrap() },
+                ..Default::default()
+            }),
+            QualityPreset::Balanced | QualityPreset::HighQuality => {
+                oxipng::Deflater::Libdeflater { compression: 12 }
+            }
         }
     }
 }
@@ -398,6 +404,7 @@ pub(crate) fn compress_jpeg(
 pub(crate) fn compress_png(
     input_path: &str,
     output_path: &str,
+    deflater: oxipng::Deflater,
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let original_size = checked_size(input_path)?;
 
@@ -409,10 +416,7 @@ pub(crate) fn compress_png(
             .into_dimensions()?;
         check_decode_budget(w, h)?;
         let mut opts = oxipng::Options {
-            deflater: oxipng::Deflater::Zopfli(oxipng::ZopfliOptions {
-                iteration_count: std::num::NonZeroU64::new(20).unwrap(),
-                ..Default::default()
-            }),
+            deflater,
             optimize_alpha: true,
             strip: oxipng::StripChunks::None,
             ..Default::default()
@@ -501,7 +505,7 @@ pub(crate) fn compress_avif(
         img = into_srgb(img, &icc)?;
     }
     let (w, h) = (img.width(), img.height());
-    let compressed = encode_avif_bytes(&img, quality, preset.avif_speed())?;
+    let compressed = encode_avif_bytes(&img, quality)?;
     let warning = gather_warnings(
         input_path,
         output_path,
@@ -521,7 +525,7 @@ pub(crate) fn compress_image(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     match format {
         OutputFormat::Jpeg => compress_jpeg(input_path, output_path, preset.jpeg_quality()),
-        OutputFormat::Png => compress_png(input_path, output_path),
+        OutputFormat::Png => compress_png(input_path, output_path, preset.png_deflater()),
         OutputFormat::Webp => compress_webp(input_path, output_path, preset.webp_quality()),
         OutputFormat::Avif => compress_avif(input_path, output_path, preset),
     }
@@ -857,6 +861,20 @@ mod tests {
     }
 
     #[test]
+    fn png_uses_zopfli_only_for_smallest() {
+        assert!(matches!(
+            QualityPreset::Smallest.png_deflater(),
+            oxipng::Deflater::Zopfli(o) if o.iteration_count.get() == 20
+        ));
+        for preset in [QualityPreset::Balanced, QualityPreset::HighQuality] {
+            assert_eq!(
+                preset.png_deflater(),
+                oxipng::Deflater::Libdeflater { compression: 12 }
+            );
+        }
+    }
+
+    #[test]
     fn compress_png_reduces_size() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("test.png");
@@ -865,7 +883,12 @@ mod tests {
         create_test_png(input.to_str().unwrap(), 200, 200);
         let original_size = fs::metadata(&input).unwrap().len();
 
-        let result = compress_png(input.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+        let result = compress_png(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            QualityPreset::Balanced.png_deflater(),
+        )
+        .unwrap();
 
         assert!(output.exists());
         assert_eq!(result.original_size, original_size);
@@ -994,7 +1017,12 @@ mod tests {
         let output = dir.path().join("photo_out.png");
 
         create_test_jpeg(input.to_str().unwrap(), 100, 100, 90.0);
-        let result = compress_png(input.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+        let result = compress_png(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            QualityPreset::Balanced.png_deflater(),
+        )
+        .unwrap();
 
         assert!(result.compressed_size > 0);
         let header = &fs::read(&output).unwrap()[..4];
@@ -1085,7 +1113,12 @@ mod tests {
         let output = dir.path().join("test_out.png");
 
         create_test_png(input.to_str().unwrap(), 200, 200);
-        let result = compress_png(input.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+        let result = compress_png(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            QualityPreset::Balanced.png_deflater(),
+        )
+        .unwrap();
 
         assert!(result.warning.is_some());
         assert!(result
@@ -1245,7 +1278,12 @@ mod tests {
         let output = dir.path().join("test_out.png");
 
         create_test_png(input.to_str().unwrap(), 200, 200);
-        let result = compress_png(input.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+        let result = compress_png(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            QualityPreset::Balanced.png_deflater(),
+        )
+        .unwrap();
 
         // PNG shouldn't trigger "already highly compressed" warning
         assert!(result.warning.is_some());
