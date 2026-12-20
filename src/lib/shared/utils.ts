@@ -98,6 +98,13 @@ export function formatBytes(bytes: number, locale: string = getLocale()): string
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(i) }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
 }
 
+/** A share in points (63 = 63 %), spaced and signed the way the locale writes it: "63%", "63 %". */
+export function formatPercent(points: number, locale: string = getLocale()): string {
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(
+    points / 100,
+  );
+}
+
 export async function runWithConcurrency<T>(
   items: T[],
   task: (item: T) => Promise<void>,

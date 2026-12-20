@@ -28,6 +28,8 @@
     wastedBytes,
     copiesToTrash,
     freedBytes,
+    selectedFolders,
+    deletedPaths,
   } from "./dedupe.ts";
   import { IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
@@ -35,8 +37,6 @@
   import { t, getLocale } from "#lib/shared/locale.svelte.ts";
   import { onOpen } from "#lib/shared/nav.ts";
 
-  let selectedFolders = $state<string[]>([]);
-  let deletedPaths = $state<Set<string>>(new Set());
   let isDragging = $state(false);
   // The bulk move asks once, in place, before anything goes to the Trash.
   let confirming = $state(false);
@@ -46,17 +46,17 @@
   const count = (n: number) => new Intl.NumberFormat(getLocale()).format(n);
 
   function remaining(g: DuplicateGroup) {
-    return g.files.filter((f) => !deletedPaths.has(f.path)).length;
+    return g.files.filter((f) => !$deletedPaths.has(f.path)).length;
   }
 
   // A group stops being a duplicate group once only the photo that stays is left.
   let visibleGroups = $derived($duplicateGroups.filter((g) => remaining(g) > 1));
   let copies = $derived(visibleGroups.reduce((acc, g) => acc + remaining(g) - 1, 0));
-  let wasted = $derived(visibleGroups.reduce((acc, g) => acc + wastedBytes(g, deletedPaths), 0));
+  let wasted = $derived(visibleGroups.reduce((acc, g) => acc + wastedBytes(g, $deletedPaths), 0));
   let allCleared = $derived(
     $scanComplete && $duplicateGroups.length > 0 && visibleGroups.length === 0,
   );
-  let freed = $derived(freedBytes($duplicateGroups, deletedPaths));
+  let freed = $derived(freedBytes($duplicateGroups, $deletedPaths));
   let note = $derived(skipNote($notDownloaded, $skippedLibraries));
   let modes = $derived([
     { value: "exact" as const, label: t("analyze.exactTitle"), hint: t("analyze.exactDesc") },
@@ -109,27 +109,25 @@
   function addFolders(folders: string[]) {
     // The backend runs one search at a time; a folder dropped mid-search waits for the result.
     if ($isScanning) return;
-    const fresh = folders.filter((f) => !selectedFolders.includes(f));
+    const fresh = folders.filter((f) => !$selectedFolders.includes(f));
     if (fresh.length === 0) return;
-    selectedFolders = [...selectedFolders, ...fresh];
+    $selectedFolders = [...$selectedFolders, ...fresh];
     void startScan();
   }
 
   async function startScan() {
-    deletedPaths = new Set();
+    $deletedPaths = new Set();
     confirming = false;
-    await scanForDuplicates(selectedFolders);
+    await scanForDuplicates($selectedFolders);
     if ($totalFound > 0) activity.add({ type: "analyze", fileCount: $totalFound, savedBytes: 0 });
   }
 
   function scanCloudFolder(path: string) {
-    selectedFolders = [];
+    $selectedFolders = [];
     addFolders([path]);
   }
 
   function newSearch() {
-    selectedFolders = [];
-    deletedPaths = new Set();
     confirming = false;
     clearResults();
   }
@@ -148,7 +146,7 @@
   // Every copy at once; the photo that stays in each group is never sent. The backend
   // still refuses files inside a photo library another app manages (#128).
   async function moveCopies() {
-    const targets = copiesToTrash(visibleGroups, deletedPaths);
+    const targets = copiesToTrash(visibleGroups, $deletedPaths);
     if (targets.length === 0) return;
     moving = true;
     try {
@@ -157,7 +155,7 @@
         { paths: targets.map((f) => f.path) },
       );
       const moved = results.filter((r) => r.success).map((r) => r.path);
-      deletedPaths = new Set([...deletedPaths, ...moved]);
+      $deletedPaths = new Set([...$deletedPaths, ...moved]);
       const failed = results.find((r) => !r.success);
       if (failed) scanError.set(failed.error ?? t("analyze.failedToDeleteFile"));
     } catch (e) {
@@ -186,7 +184,7 @@
   {/if}
 {/snippet}
 
-{#if selectedFolders.length === 0}
+{#if $selectedFolders.length === 0}
   <div class="center">
     <section class="intro" class:dragging={isDragging}>
       <div class="intro-art"><Art kind="duplicates" /></div>
@@ -231,8 +229,8 @@
   <div class="done">
     <RunSummary
       title={t("analyze.doneTitle", { size: formatBytes(freed) })}
-      detail={t(deletedPaths.size === 1 ? "analyze.doneDetailOne" : "analyze.doneDetailOther", {
-        count: count(deletedPaths.size),
+      detail={t($deletedPaths.size === 1 ? "analyze.doneDetailOne" : "analyze.doneDetailOther", {
+        count: count($deletedPaths.size),
       })}
       actionLabel={t("analyze.newSearch")}
       onaction={newSearch}
@@ -259,7 +257,7 @@
       <div class="sum-text">
         <span class="sum-tag">
           {$scanMode === "similar" ? t("analyze.similarTitle") : t("analyze.exactTitle")} ·
-          {selectedFolders.map((f) => f.split(/[\\/]/).pop()).join(", ")}
+          {$selectedFolders.map((f) => f.split(/[\\/]/).pop()).join(", ")}
         </span>
         <h2 class="sum-title" tabindex="-1" {@attach focusAfterScan}>
           {t(copies === 1 ? "analyze.resultTitleOne" : "analyze.resultTitleOther", {
@@ -301,7 +299,7 @@
       </div>
     </section>
     {@render errorLine()}
-    <DuplicateGroupList groups={visibleGroups} bind:deletedPaths />
+    <DuplicateGroupList groups={visibleGroups} />
   </div>
 {/if}
 

@@ -29,8 +29,8 @@ describe("open with (right-click)", () => {
 
     await expect($("aside").$("button*=Optimize")).toHaveAttribute("aria-current", "page");
     // CSS, not `aria/`: WebdriverIO reads a selector ending in .jpg/.png as an image file.
-    await $('[aria-label="Remove photo_gps_iptc.jpg"]').waitForExist();
-    await $('[aria-label="Remove portrait_orientation6.png"]').waitForExist();
+    await $('[aria-label="Remove photo_gps_iptc.jpg from the list"]').waitForExist();
+    await $('[aria-label="Remove portrait_orientation6.png from the list"]').waitForExist();
     // Queued, not processed: nothing was written next to the inputs.
     expect(readdirSync(dir)).toEqual(before);
   });

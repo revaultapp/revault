@@ -47,6 +47,10 @@ export const scanComplete = writable(false);
 export const notDownloaded = writable(0);
 // Photo libraries managed by another app (Photos, Lightroom...) the scan never entered.
 export const skippedLibraries = writable(0);
+// The search lives here, not in the page, so leaving Duplicates mid-scan or after it loses nothing.
+export const selectedFolders = writable<string[]>([]);
+// Copies moved to the Trash since the last search, one by one or all at once.
+export const deletedPaths = writable<Set<string>>(new Set());
 
 let scanRequestId = 0;
 
@@ -124,6 +128,8 @@ export function clearResults() {
   scanComplete.set(false);
   notDownloaded.set(0);
   skippedLibraries.set(0);
+  selectedFolders.set([]);
+  deletedPaths.set(new Set());
 }
 
 /** A group's files with the one that stays (the largest) first; the rest are copies. */

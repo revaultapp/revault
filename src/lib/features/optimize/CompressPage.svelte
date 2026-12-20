@@ -8,7 +8,7 @@
   import Meter from "#lib/ui/Meter.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { animatedNumber } from "#lib/ui/motion.ts";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import {
@@ -177,8 +177,8 @@
     if (!file.compressedSize || file.size === 0) return "";
     if (file.alreadyOptimal) return t("compress.alreadyOptimal");
     const pct = Math.round(((file.size - file.compressedSize) / file.size) * 100);
-    if (pct > 0) return t("compress.pctSmaller", { pct });
-    if (pct < 0) return t("compress.pctLarger", { pct: Math.abs(pct) });
+    if (pct > 0) return t("compress.pctSmaller", { pct: formatPercent(pct) });
+    if (pct < 0) return t("compress.pctLarger", { pct: formatPercent(-pct) });
     return t("compress.sameSize");
   }
 
@@ -306,7 +306,7 @@
           : t("compress.alreadyOptimal")}
         detail={t($totals.done === 1 ? "compress.doneDetailOne" : "compress.doneDetailOther", {
           count: $totals.done,
-          pct: `${savedPct} %`,
+          pct: formatPercent(savedPct),
         })}
         actionLabel={t("common.showFiles")}
         onaction={openOutputFolder}
@@ -323,7 +323,9 @@
         <div class="estimate-top">
           <span class="estimate-label">{t("compress.estimateTitle")}</span>
           <span class="estimate-pct" class:grow={estimatedBanner.wouldGrow}>
-            {estimatedBanner.wouldGrow ? "+" : "−"}{Math.round(estimatedPctTween.current)} %
+            {estimatedBanner.wouldGrow ? "+" : "−"}{formatPercent(
+              Math.round(estimatedPctTween.current),
+            )}
           </span>
         </div>
         <Meter

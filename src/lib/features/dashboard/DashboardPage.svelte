@@ -13,7 +13,7 @@
   import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
   import { savings } from "#lib/shared/savings.ts";
   import { activePage, activeTool } from "#lib/shared/nav.ts";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { animatedNumber } from "#lib/ui/motion.ts";
   import { storage, breakdown } from "./storage.ts";
   import { history, monthlySeries, momDeltas, protectedTotal } from "#lib/shared/history.ts";
@@ -28,10 +28,6 @@
   const hasData = $derived($savings.totalSavedBytes > 0 || $savings.filesProcessed > 0);
   const bytes = (n: number) => formatBytes(n, getLocale());
   const count = (n: number) => new Intl.NumberFormat(getLocale()).format(n);
-  const percent = (n: number) =>
-    new Intl.NumberFormat(getLocale(), { style: "percent", maximumFractionDigits: 1 }).format(
-      n / 100,
-    );
 
   const thisMonth = $derived($monthlySeries.at(-1)?.total ?? 0);
 
@@ -123,7 +119,9 @@
           {t("home.thisMonth")}
           <strong>{bytes(thisMonth)}</strong>
           {#if $momDeltas.saved?.up}
-            <span class="delta">{t("home.vsLast", { pct: percent($momDeltas.saved.pct) })}</span>
+            <span class="delta">
+              {t("home.vsLast", { pct: formatPercent($momDeltas.saved.pct) })}
+            </span>
           {/if}
         </p>
       </div>
@@ -184,7 +182,7 @@
           aria-label={t("home.scanAria", {
             total: bytes(scanTotal),
             list: scanTypes
-              .map((s) => `${s.label} ${Math.round((s.bytes / scanTotal) * 100)} %`)
+              .map((s) => `${s.label} ${formatPercent(Math.round((s.bytes / scanTotal) * 100))}`)
               .join(", "),
           })}
         >
@@ -197,7 +195,7 @@
             <li style="--i: {i}">
               <span class="dot"></span>
               <span class="lg-name">{s.label}</span>
-              <span class="lg-pct">{Math.round((s.bytes / scanTotal) * 100)} %</span>
+              <span class="lg-pct">{formatPercent(Math.round((s.bytes / scanTotal) * 100))}</span>
             </li>
           {/each}
         </ul>

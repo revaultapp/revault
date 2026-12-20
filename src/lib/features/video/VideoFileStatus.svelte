@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CircleCheck, CircleAlert, TriangleAlert, FolderOpen, X } from "@lucide/svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import { formatPercent } from "#lib/shared/utils.ts";
   import { isOutputLarger } from "./VideoFileDetail.svelte";
   import { removeVideoFile, revealVideoOutput, type VideoFile } from "./video.ts";
 
@@ -8,7 +9,7 @@
 </script>
 
 {#if file.status === "compressing"}
-  <span class="status-pct">{Math.round(file.progress)}%</span>
+  <span class="status-pct">{formatPercent(Math.round(file.progress))}</span>
 {:else if file.status === "done" && isOutputLarger(file)}
   <div class="done-actions">
     {#if file.outputPath}

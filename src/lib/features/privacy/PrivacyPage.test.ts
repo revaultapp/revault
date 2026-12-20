@@ -178,3 +178,22 @@ describe("PrivacyPage synced folder", () => {
     expect(target.querySelector(".v-sub")).toBeNull();
   });
 });
+
+describe("PrivacyPage names", () => {
+  it("names each switch after what it controls, and the row × as leaving the list", () => {
+    files.set([{ path: "/b.jpg", name: "b.jpg", status: "scanned", hasMetadata: false }]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(PrivacyPage, { target }));
+    flushSync();
+
+    const switches = [...target.querySelectorAll('[role="switch"]')];
+    expect(switches.map((s) => s.getAttribute("aria-label"))).toEqual([
+      "Location",
+      "Phone or camera",
+      "Date and time",
+      "Author name",
+    ]);
+    expect(target.querySelector('[aria-label="Remove b.jpg from the list"]')).not.toBeNull();
+  });
+});
