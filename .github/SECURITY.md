@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-**Do not open a public issue.** Email **revaulthq@gmail.com** instead.
+**Do not open a public issue.** Use GitHub's [private vulnerability reporting](https://github.com/revaultapp/revault/security/advisories/new) or email **revaulthq@gmail.com**.
 
 Include the ReVault version, your OS, and steps or a file that reproduces the problem. We aim to acknowledge reports within 48 hours and to ship a fix for critical issues within 7 days.
 

@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Ideas and questions
+    url: https://github.com/revaultapp/revault/discussions
+    about: Suggest a feature, vote on ideas or ask how something works.
   - name: Report a security vulnerability
-    url: https://github.com/revaultapp/revault/security/policy
-    about: Do not open a public issue for security problems. Report them privately as described here.
+    url: https://github.com/revaultapp/revault/security/advisories/new
+    about: Do not open a public issue for security problems. Report them privately here.
