@@ -138,12 +138,22 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let file = fs::File::open(path)?;
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
+            let is_jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
             let mut decoder = reader.into_decoder()?;
             // from_decoder does not enforce max_alloc, so check the header here.
             let (w, h) = decoder.dimensions();
             check_decode_budget(w, h)?;
             let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-            let mut img = DynamicImage::from_decoder(decoder)?;
+            // The image crate reports CMYK JPEGs as RGB (it converts them, ignoring
+            // the profile), so a CMYK ICC profile is the sign to look for.
+            let cmyk_icc = is_jpeg
+                .then(|| decoder.icc_profile().ok().flatten())
+                .flatten()
+                .filter(|icc| icc.get(16..20) == Some(b"CMYK"));
+            let mut img = match cmyk_icc {
+                Some(icc) => crate::image::codec::decode_cmyk_jpeg(path, &icc)?,
+                None => DynamicImage::from_decoder(decoder)?,
+            };
             img.apply_orientation(orientation);
             Ok(img)
         }

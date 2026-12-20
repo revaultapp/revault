@@ -634,3 +634,37 @@ fn resize_output_extension_matches_encoded_bytes() {
         );
     }
 }
+
+#[test]
+fn cmyk_jpeg_decodes_and_converts_through_its_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture("cmyk_generic.jpg");
+    let converted = compress_batch(
+        std::slice::from_ref(&input),
+        QualityPreset::HighQuality,
+        Some(OutputFormat::Png),
+        Some(dir.path().to_str().unwrap()),
+        "_c",
+        false,
+    )
+    .remove(0);
+    assert_eq!(converted.error, None);
+    // The CMYK profile cannot describe RGB output: it must not be copied.
+    let png = fs::read(&converted.output_path).unwrap();
+    assert!(!contains(&png, "iCCP"), "CMYK profile copied into the PNG");
+
+    // Reference: ColorSync's own sRGB conversion of the fixture (`sips -m`
+    // sRGB Profile), background and red block. The image crate's profile-blind
+    // CMYK conversion gave (35, 101, 242) for the background.
+    for path in [input, converted.output_path] {
+        let img = open_image(&path).unwrap().to_rgb8();
+        for ((x, y), want) in [((48, 36), [48, 94, 151]), ((4, 4), [220, 74, 48])] {
+            let got = img.get_pixel(x, y).0;
+            let off = got.iter().zip(want).map(|(g, w)| g.abs_diff(w)).max();
+            assert!(
+                off <= Some(3),
+                "{path} ({x}, {y}) is {got:?}, ColorSync gives {want:?}"
+            );
+        }
+    }
+}
