@@ -70,7 +70,7 @@
     }
   }
 
-  // reveal_pdf_output instead of the opener plugin's openPath, which the capability does not grant.
+  // revealItemInDir (granted by opener:default), not openPath, which the capability does not grant.
   async function openOutputFolder() {
     const output = $files.find((f) => f.outputPath)?.outputPath;
     if (!output) return;

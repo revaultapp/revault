@@ -1,7 +1,6 @@
 use revault_core::cancel::CancelSlot;
 use revault_core::tools::ocr_models;
 use revault_core::{ocr, pdf, Error};
-use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -21,13 +20,6 @@ pub async fn check_ocr_models(app: AppHandle) -> Result<bool, Error> {
         .map_err(|e| Error::from(e.to_string()))
 }
 
-#[derive(Serialize, Clone)]
-struct DownloadProgress {
-    downloaded: u64,
-    total: u64,
-    percent: f32,
-}
-
 #[tauri::command]
 pub async fn download_ocr_models(app: AppHandle) -> Result<(), Error> {
     let dir = models_dir(&app)?;
@@ -35,15 +27,7 @@ pub async fn download_ocr_models(app: AppHandle) -> Result<(), Error> {
     let worker_flag = flag.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         ocr_models::download(&dir, &worker_flag, |downloaded, total| {
-            let percent = (downloaded as f32 / total.max(1) as f32 * 100.0).min(100.0);
-            let _ = app.emit(
-                "ocr-download-progress",
-                DownloadProgress {
-                    downloaded,
-                    total,
-                    percent,
-                },
-            );
+            super::emit_download_progress(&app, "ocr-download-progress", downloaded, total)
         })
     })
     .await;

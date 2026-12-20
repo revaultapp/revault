@@ -3,49 +3,17 @@
 import { writable, get } from "svelte/store";
 import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 import { activity } from "#lib/shared/activity.ts";
+import { onDemandDownload } from "#lib/shared/download.ts";
 import { savings } from "#lib/shared/savings.ts";
 import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
 import { PDF_SUPPORTED_RE } from "./pdf.ts";
 
-export type OcrModelStatus = "checking" | "needs_download" | "downloading" | "ready";
-export interface OcrDownloadProgress {
-  downloaded: number;
-  total: number;
-  percent: number;
-}
-
-export const ocrModelStatus = writable<OcrModelStatus>("checking");
-export const ocrDownloadProgress = writable<OcrDownloadProgress>({
-  downloaded: 0,
-  total: 0,
-  percent: 0,
-});
-
-export async function checkOcrModels(): Promise<void> {
-  ocrModelStatus.set("checking");
-  try {
-    ocrModelStatus.set((await invoke<boolean>("check_ocr_models")) ? "ready" : "needs_download");
-  } catch {
-    ocrModelStatus.set("needs_download");
-  }
-}
-
-/** Rejects on failure (not on cancel) so the download gate can show its error. */
-export async function downloadOcrModels(): Promise<void> {
-  ocrModelStatus.set("downloading");
-  ocrDownloadProgress.set({ downloaded: 0, total: 0, percent: 0 });
-  try {
-    await withListener<void, OcrDownloadProgress>(
-      "ocr-download-progress",
-      (p) => ocrDownloadProgress.set(p),
-      () => invoke("download_ocr_models"),
-    );
-    ocrModelStatus.set("ready");
-  } catch (e) {
-    ocrModelStatus.set("needs_download");
-    if (!isCancelled(e)) throw e;
-  }
-}
+export const {
+  status: ocrModelStatus,
+  progress: ocrDownloadProgress,
+  check: checkOcrModels,
+  download: downloadOcrModels,
+} = onDemandDownload("check_ocr_models", "download_ocr_models", "ocr-download-progress");
 
 export const OCR_EXTENSIONS = ["pdf", ...IMAGE_EXTENSIONS] as const;
 export const OCR_RE = /\.(pdf|jpe?g|png|webp|heic|heif|tiff?|bmp|avif|jxl)$/i;
