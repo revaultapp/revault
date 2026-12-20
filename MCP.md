@@ -33,6 +33,19 @@ nothing.
 - `find_duplicates` returns at most 200 groups and counts the rest.
 - Text read from a file's metadata is cut at 200 characters, any other string at 1024.
 
+## What an assistant can and cannot do
+
+| It can | It cannot |
+|---|---|
+| Read file names, sizes and, if asked, photo metadata inside the allowed folders | See any file outside the `--allow` folders, or inside another app's photo library |
+| Create new files: compressed, converted, resized, cleaned, trimmed, merged, split, signed, searchable | Delete, move or overwrite any file |
+| Read the text in an image or scanned PDF (OCR) | Send anything over the network, or download an engine |
+| Open ReVault on the right screen for you | Press the app's buttons for you: moving duplicates to the Trash and PDF passwords stay with you |
+| Plan first with `dry_run: true`, and work under `--read-only` | Ask you for a password, or see one |
+
+Everything it reads goes to the assistant's model; with a cloud model that means its
+provider (see [Privacy](#privacy-what-the-assistant-sees)).
+
 ## What it can do
 
 | Tool | What it does | Changes files? |
@@ -63,6 +76,31 @@ nothing.
 
 It also offers three prompts: `prepare_photos_for_web`, `clean_duplicates` and
 `privacy_check`.
+
+Two resources: `revault://capabilities` (allowed folders, read-only mode, limits, which
+engines are installed, formats) and `revault://guide`, the same text as the Agent Skill
+in [`src-tauri/mcp/SKILL.md`](src-tauri/mcp/SKILL.md), which you can also copy into your
+assistant's skills folder.
+
+### Protocol
+
+Checked against the MCP specification **2026-07-28** (the current revision) and the
+official Rust SDK, rmcp **3.16**.
+
+- Every tool has a title, annotations (`readOnlyHint`, `destructiveHint: false`,
+  `openWorldHint: false`), an input schema with a description for each parameter, an
+  output schema, and structured results with the same JSON as text.
+- Tools that write return `resource_link` entries (`file://`) for the new files, up to 20.
+- Long tools (video, GIF, PDF to images, searchable PDF, duplicates) send progress when
+  the client asks for it, and stop when the client cancels.
+- Errors a model can fix come back as tool results with `isError: true`.
+- The server has a name, title, description, website and icon (ReVault's logo, embedded
+  so nothing is fetched).
+- Not used, on purpose: tasks (an optional extension for long jobs; progress and
+  cancel cover ours), elicitation (forms must not carry passwords, and a confirmation
+  form for deleting would depend on each client; the app already asks), completions
+  (no prompt takes a fixed list of values), and the deprecated roots, sampling and
+  logging.
 
 ## What it never does
 
@@ -180,6 +218,13 @@ Windows). Add:
 
 Then quit and reopen Claude Desktop.
 
+Or install the extension: download `revault.mcpb` from the same release as the app
+(from v0.2.0 on), open it, and pick your folders. It holds no program, only the
+settings that start the installed ReVault: install the app first. It expects the app at
+`/Applications/ReVault.app` (macOS), `%LOCALAPPDATA%\ReVault\revault.exe` (Windows,
+`-setup.exe` installer) or `/usr/bin/revault` (Linux `.deb`/`.rpm`); with the `.msi` or
+the AppImage, use the config file instead. Not yet tested in Claude Desktop.
+
 ### Claude Code
 
 ```bash
@@ -203,6 +248,16 @@ In `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
 }
 ```
 
+Or open this install link, then change `/Users/you/Pictures` to your folder in
+Cursor's MCP settings:
+
+```
+cursor://anysphere.cursor-deeplink/mcp/install?name=revault&config=eyJjb21tYW5kIjoiL0FwcGxpY2F0aW9ucy9SZVZhdWx0LmFwcC9Db250ZW50cy9NYWNPUy9yZXZhdWx0IiwiYXJncyI6WyJtY3AiLCItLWFsbG93IiwiL1VzZXJzL3lvdS9QaWN0dXJlcyJdfQ%3D%3D
+```
+
+`config` is the base64 of `{"command":"…/revault","args":["mcp","--allow","/Users/you/Pictures"]}`.
+Only open install links you built or copied from this page: a link can name any program.
+
 ### VS Code
 
 In `.vscode/mcp.json` (one workspace) or your user-profile `mcp.json`. Note the
@@ -220,7 +275,8 @@ top-level key is `servers`:
 }
 ```
 
-Or from a terminal, into your user profile:
+VS Code documents no install link for MCP servers, so use the file above or, from a
+terminal, into your user profile:
 
 ```bash
 code --add-mcp '{"name":"revault","type":"stdio","command":"/Applications/ReVault.app/Contents/MacOS/revault","args":["mcp","--allow","/Users/you/Pictures"]}'
@@ -290,3 +346,23 @@ In Zed's `settings.json`:
   assistant may access Desktop, Documents or Downloads.
 - Long tool calls run one at a time. `find_duplicates` reports progress and stops
   when the assistant cancels it.
+
+## Publishing (maintainers)
+
+Nothing here is automatic. The release workflow builds `revault.mcpb`, attaches it to
+the draft release and saves `server.json` (version, download URL and SHA-256 filled
+in) as the `mcp-registry-server-json` build artifact. To list ReVault in the official
+[MCP Registry](https://modelcontextprotocol.io/registry/about) as
+`io.github.revaultapp/revault`, after publishing the release:
+
+1. Download that artifact's `server.json`.
+2. Log in with the right to publish as the `revaultapp` organization (you must be an
+   Owner). The interactive `mcp-publisher login github` cannot publish for an
+   organization today; use the registry's
+   [GitHub Actions guide](https://modelcontextprotocol.io/registry/github-actions)
+   (OIDC) or `mcp-publisher login github --token <PAT>` with a token that can read the
+   organization role (`read:org`).
+3. `mcp-publisher publish`.
+
+The registry only checks that the name is ours and that the URL holds "mcp"; it does
+not review the code. Never describe a listing as "verified" or "approved".

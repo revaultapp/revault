@@ -11,6 +11,7 @@ mod engines;
 mod jail;
 mod plan;
 mod prompts;
+mod resources;
 mod sanitize;
 mod server;
 mod tools;
@@ -23,7 +24,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const USAGE: &str =
-    "usage: revault mcp --allow <folder> [--allow <folder>...] [--read-only] [--log <file>]";
+    "usage: revault mcp --allow <folder>... [--allow <folder>...] [--read-only] [--log <file>]";
 
 #[derive(Debug, Default)]
 struct Args {
@@ -85,20 +86,29 @@ pub fn main(args: &[OsString], version: &'static str) -> i32 {
 }
 
 fn parse_args(args: &[OsString]) -> Result<Args, String> {
+    let root = |dir: &str| paths::allowed_root(dir).map_err(|e| format!("--allow {dir}: {e}"));
     let mut parsed = Args::default();
+    // `--allow a b` as well as `--allow a --allow b`: an MCPB bundle expands a list of folders
+    // into consecutive arguments after one `--allow`.
+    let mut more_folders = false;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || args.next().and_then(|v| v.to_str()).ok_or(USAGE);
         match arg.to_str() {
             Some("--allow") => {
-                let dir = value()?;
-                let root = paths::allowed_root(dir).map_err(|e| format!("--allow {dir}: {e}"))?;
-                parsed.roots.push(root);
+                parsed.roots.push(root(value()?)?);
+                more_folders = true;
+                continue;
             }
             Some("--read-only") => parsed.read_only = true,
             Some("--log") => parsed.log = Some(PathBuf::from(value()?)),
+            Some(dir) if more_folders && !dir.starts_with("--") => {
+                parsed.roots.push(root(dir)?);
+                continue;
+            }
             _ => return Err(format!("unexpected argument {arg:?}; {USAGE}")),
         }
+        more_folders = false;
     }
     if parsed.roots.is_empty() {
         return Err(USAGE.into());
@@ -130,6 +140,14 @@ mod tests {
         assert!(parse_args(&["--allow".into()]).is_err());
         assert!(parse_args(&[&allow()[..], &["--log".into()]].concat()).is_err());
         assert!(parse_args(&["--verbose".into()]).is_err());
+        let other = tempfile::tempdir().unwrap();
+        let two = [&allow()[..], &[other.path().into()]].concat();
+        assert_eq!(parse_args(&two).unwrap().roots.len(), 2, "--allow a b");
+        let stray = [&allow()[..], &["--read-only".into(), other.path().into()]].concat();
+        assert!(
+            parse_args(&stray).is_err(),
+            "a folder needs --allow before it"
+        );
         assert!(parse_args(&["--allow".into(), "relative".into()]).is_err());
     }
 }
