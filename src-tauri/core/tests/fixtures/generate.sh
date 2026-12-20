@@ -17,6 +17,9 @@ ffmpeg -v error -y -f lavfi -i "color=c=0x3060a0@0.5:s=64x48,format=rgba,drawbox
 # decoder must read files it did not write. SVT_LOG=1 keeps only its errors.
 SVT_LOG=1 ffmpeg -v error -y -i "$tmp/base.png" -frames:v 1 -c:v libsvtav1 -pix_fmt yuv420p photo_svtav1.avif
 
+# CMYK JPEG as Photoshop and ImageIO write it: inverted Adobe CMYK + a CMYK ICC profile.
+sips -s format jpeg -m "/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc" "$tmp/base.png" --out cmyk_generic.jpg >/dev/null
+
 # Exif/GPS/IPTC/XMP as ImageIO (iPhone, Photos) writes them.
 swift imageio.swift "$tmp/base.png" .
 

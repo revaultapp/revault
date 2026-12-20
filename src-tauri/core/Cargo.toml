@@ -22,6 +22,9 @@ kamadak-exif = "0.6"
 img-parts = "0.4"
 little_exif = "0.6"
 image_hasher = "3.1"
+# moxcms: ICC colour conversion (CMYK JPEG decode, sRGB for AVIF output). Same
+# version and features the image crate already builds, so it adds nothing to the build.
+moxcms = "0.8"
 sha2 = "0.11"
 tempfile = "3"
 rayon = "1.11"

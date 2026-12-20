@@ -1,5 +1,7 @@
 use image::metadata::Orientation;
-use image::ImageDecoder;
+use image::{DynamicImage, ImageDecoder};
+use img_parts::ImageICC;
+use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use std::io::Cursor;
 
 use crate::image::io::{
@@ -71,6 +73,93 @@ pub(crate) fn decode_input_rgb(
     });
 
     jpeg_result.map_or_else(|| decode_rgb(input_path), Ok)
+}
+
+/// The source's ICC profile, if it is a valid RGB one: a CMYK or gray profile does
+/// not describe the RGB pixels we encode (open_image already turned CMYK into sRGB).
+/// HEIC and AVIF have none here: their native decoder already draws them in sRGB.
+pub(crate) fn rgb_icc_profile(path: &str) -> Option<Vec<u8>> {
+    let mut reader = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(decode_limits()); // the PNG iCCP chunk is compressed
+    let mut decoder = reader.into_decoder().ok()?;
+    let icc = decoder.icc_profile().ok()??;
+    let profile = ColorProfile::new_from_slice(&icc).ok()?;
+    (profile.color_space == DataColorSpace::Rgb).then_some(icc)
+}
+
+/// Writes `icc` into encoded JPEG, PNG or WebP bytes, so colours look the same as the source's.
+pub(crate) fn embed_icc(
+    encoded: Vec<u8>,
+    icc: Option<&[u8]>,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let Some(icc) = icc else { return Ok(encoded) };
+    let mut image = img_parts::DynImage::from_bytes(encoded.into())?
+        .ok_or("cannot add a colour profile to this format")?;
+    image.set_icc_profile(Some(img_parts::Bytes::copy_from_slice(icc)));
+    Ok(image.encoder().bytes().to_vec())
+}
+
+fn pixels_to_srgb(
+    icc: &[u8],
+    src: &[u8],
+    src_layout: Layout,
+    dst_layout: Layout,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let transform = ColorProfile::new_from_slice(icc)?.create_transform_8bit(
+        src_layout,
+        &ColorProfile::new_srgb(),
+        dst_layout,
+        TransformOptions::default(),
+    )?;
+    let mut dst = vec![0; src.len() / src_layout.channels() * dst_layout.channels()];
+    transform.transform(src, &mut dst)?;
+    Ok(dst)
+}
+
+/// For encoders that cannot carry a profile (ravif): convert the pixels to sRGB instead.
+pub(crate) fn into_srgb(
+    img: DynamicImage,
+    icc: &[u8],
+) -> Result<DynamicImage, Box<dyn std::error::Error>> {
+    let (w, h) = (img.width(), img.height());
+    let converted = if img.color().has_alpha() {
+        let px = pixels_to_srgb(icc, img.into_rgba8().as_raw(), Layout::Rgba, Layout::Rgba)?;
+        image::RgbaImage::from_raw(w, h, px).map(DynamicImage::ImageRgba8)
+    } else {
+        let px = pixels_to_srgb(icc, img.into_rgb8().as_raw(), Layout::Rgb, Layout::Rgb)?;
+        image::RgbImage::from_raw(w, h, px).map(DynamicImage::ImageRgb8)
+    };
+    Ok(converted.ok_or("colour conversion changed the pixel count")?)
+}
+
+/// Decodes a CMYK JPEG through its embedded profile to sRGB. The image crate's
+/// own CMYK conversion ignores the profile and shifts every colour.
+pub(crate) fn decode_cmyk_jpeg(
+    path: &str,
+    icc: &[u8],
+) -> Result<DynamicImage, Box<dyn std::error::Error>> {
+    let data = read_jpeg_bytes(path)?;
+    let (w, h, mut cmyk, adobe) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let dinfo =
+            mozjpeg::Decompress::with_markers(&[mozjpeg::Marker::APP(14)]).from_mem(&data)?;
+        let adobe = dinfo.markers().any(|m| m.data.starts_with(b"Adobe"));
+        let mut dinfo = dinfo.to_colorspace(mozjpeg::ColorSpace::JCS_CMYK)?;
+        let (w, h) = (dinfo.width() as u32, dinfo.height() as u32);
+        let px: Vec<u8> = dinfo.read_scanlines()?;
+        dinfo.finish()?;
+        Ok::<_, Box<dyn std::error::Error>>((w, h, px, adobe))
+    }))
+    .map_err(|payload| format!("mozjpeg decoder panicked: {}", panic_message(&payload)))??;
+    // Photoshop and Apple ImageIO store Adobe CMYK inverted.
+    if adobe {
+        cmyk.iter_mut().for_each(|v| *v = 255 - *v);
+    }
+    let rgb = pixels_to_srgb(icc, &cmyk, Layout::Rgba, Layout::Rgb)?;
+    let img = image::RgbImage::from_raw(w, h, rgb).ok_or("CMYK JPEG size mismatch")?;
+    Ok(DynamicImage::ImageRgb8(img))
 }
 
 pub(crate) fn encode_jpeg_bytes(
@@ -276,6 +365,23 @@ mod tests {
         let data = cinfo.finish().unwrap();
         let mut file = fs::File::create(path).unwrap();
         file.write_all(&data).unwrap();
+    }
+
+    #[test]
+    fn into_srgb_converts_display_p3_pixels() {
+        // sRGB #ff0000 is (234, 51, 35) in Display P3.
+        let icc = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        let p3 = image::RgbImage::from_pixel(2, 2, image::Rgb([234, 51, 35]));
+        let srgb = into_srgb(DynamicImage::ImageRgb8(p3), &icc)
+            .unwrap()
+            .to_rgb8();
+        let got = srgb.get_pixel(1, 1).0;
+        let off = got
+            .iter()
+            .zip([255u8, 0, 0])
+            .map(|(g, w)| g.abs_diff(w))
+            .max();
+        assert!(off <= Some(3), "{got:?}");
     }
 
     #[test]
