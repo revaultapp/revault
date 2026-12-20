@@ -14,6 +14,9 @@ export async function corpusReady(ctx: Mocha.Context) {
   if (!MEDIA || !existsSync(corpus("manifest.json"))) return ctx.skip(); // no corpus
   const tools = ["exiftool", "qpdf", "pdftotext", "ffprobe"];
   if (!tools.every((t) => hasTool(t, flags[t]))) return ctx.skip(); // the checks need these
+  // findDuplicates in Similar mode runs ~1 min on a CI runner: past the 30 s default, wdio
+  // re-sends the script and the second call fails with "dedupe scan already running".
+  await browser.setTimeout({ script: 1_800_000 });
   await freshApp();
 }
 

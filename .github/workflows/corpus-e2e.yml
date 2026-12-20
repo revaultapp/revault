@@ -45,9 +45,11 @@ jobs:
           done
           df -h "$GITHUB_WORKSPACE"
 
-      # The pinned downloads (~1.2 GB from Wikimedia, NASA, GitHub and the Internet Archive),
+      # The pinned downloads (~1.3 GB from Wikimedia, NASA, GitHub and the Internet Archive),
       # keyed on the script's SHA-256 pins: only a new or changed download misses. A partial hit
-      # still helps, since the script re-downloads only what is missing or wrong.
+      # still helps, since the script re-downloads only what is missing or wrong. The repo's Rust
+      # caches already pass GitHub's 10 GB limit, so this one is often evicted (LRU) between runs:
+      # a miss costs ~15 min of downloads, never a failure.
       - name: Corpus download key
         id: pins
         run: echo "key=corpus-sources-$(grep -oE '\b[0-9a-f]{64}\b' scripts/make-test-corpus.sh | sort | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -115,16 +117,14 @@ jobs:
           path: ~/Library/Application Support/com.revault.desktop.e2e/models
           key: ocr-models-${{ runner.os }}-${{ hashFiles('src-tauri/core/src/tools/ocr_models.rs') }}
 
-      # Every spec, so the corpus branches of the other specs run too. REVAULT_E2E_LOG_DIR makes
-      # wdio.conf.ts keep the app's own stderr, which is what a failing job needs to be read.
+      # Every spec, so the corpus branches of the other specs run too.
       - name: Run e2e specs on the corpus
         env:
           REVAULT_TEST_MEDIA: ${{ github.workspace }}/test-corpus
-          REVAULT_E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
         run: |
-          mkdir -p "$REVAULT_E2E_LOG_DIR"
+          mkdir -p "$RUNNER_TEMP/e2e-logs"
           set -o pipefail
-          pnpm exec wdio run e2e/wdio.conf.ts 2>&1 | tee "$REVAULT_E2E_LOG_DIR/wdio.log"
+          pnpm exec wdio run e2e/wdio.conf.ts 2>&1 | tee "$RUNNER_TEMP/e2e-logs/wdio.log"
 
       - name: Failing assertions
         if: failure()

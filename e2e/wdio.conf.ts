@@ -13,18 +13,7 @@ export const config: WebdriverIO.Config = {
   specs: ["./specs/*.e2e.ts"],
   maxInstances: 1,
   capabilities: [{ browserName: "tauri" }],
-  // REVAULT_E2E_LOG_DIR (the corpus CI job) keeps the app's stderr there, to read a failure by.
-  outputDir: process.env.REVAULT_E2E_LOG_DIR,
-  services: [
-    [
-      "@wdio/tauri-service",
-      {
-        appBinaryPath: binary,
-        driverProvider: "embedded",
-        captureBackendLogs: !!process.env.REVAULT_E2E_LOG_DIR,
-      },
-    ],
-  ],
+  services: [["@wdio/tauri-service", { appBinaryPath: binary, driverProvider: "embedded" }]],
   framework: "mocha",
   // The customer corpus (REVAULT_TEST_MEDIA) runs batches for minutes in this debug build.
   mochaOpts: { ui: "bdd", timeout: process.env.REVAULT_TEST_MEDIA ? 1_800_000 : 180_000 },
