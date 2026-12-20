@@ -1,0 +1,162 @@
+{
+  "manifest_version": "0.3",
+  "name": "revault",
+  "display_name": "ReVault",
+  "version": "0.1.0",
+  "description": "Compress, convert, clean and organize photos, videos and PDFs on your computer, inside the folders you choose.",
+  "long_description": "Uses the ReVault app you have installed (download it from https://github.com/revaultapp/revault/releases): this bundle holds no program, only the settings that start `revault mcp`. Everything runs on your computer with no network access. Tools never delete or overwrite files, and work only inside the folders you pick. Deleting duplicates and PDF passwords happen in the ReVault app.",
+  "author": {
+    "name": "ReVault Contributors",
+    "url": "https://github.com/revaultapp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/revaultapp/revault"
+  },
+  "homepage": "https://github.com/revaultapp/revault",
+  "documentation": "https://github.com/revaultapp/revault/blob/main/MCP.md",
+  "support": "https://github.com/revaultapp/revault/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "/Applications/ReVault.app/Contents/MacOS/revault",
+    "mcp_config": {
+      "command": "/Applications/ReVault.app/Contents/MacOS/revault",
+      "args": [
+        "mcp",
+        "--allow",
+        "${user_config.allowed_folders}"
+      ],
+      "env": {},
+      "platform_overrides": {
+        "win32": {
+          "command": "${HOME}\\AppData\\Local\\ReVault\\revault.exe"
+        },
+        "linux": {
+          "command": "/usr/bin/revault"
+        }
+      }
+    }
+  },
+  "user_config": {
+    "allowed_folders": {
+      "type": "directory",
+      "title": "Folders ReVault may use",
+      "description": "ReVault's tools read and write only inside these folders.",
+      "multiple": true,
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "scan_folder",
+      "description": "Count the images in a folder and their size by type."
+    },
+    {
+      "name": "compress_images",
+      "description": "Make images smaller in their own format."
+    },
+    {
+      "name": "convert_images",
+      "description": "Convert images to JPEG, PNG, WebP or AVIF."
+    },
+    {
+      "name": "resize_images",
+      "description": "Resize images to fit a width and height."
+    },
+    {
+      "name": "find_duplicates",
+      "description": "Find identical or visually similar images."
+    },
+    {
+      "name": "read_metadata",
+      "description": "Say which images reveal location, device, date or author."
+    },
+    {
+      "name": "strip_metadata",
+      "description": "Write copies of images without private metadata."
+    },
+    {
+      "name": "compress_video",
+      "description": "Make a video smaller and remove its private metadata."
+    },
+    {
+      "name": "trim_video",
+      "description": "Cut a video to a start and end time."
+    },
+    {
+      "name": "extract_audio",
+      "description": "Save a video's soundtrack as an audio file."
+    },
+    {
+      "name": "export_gif",
+      "description": "Make a GIF from up to 15 seconds of a video."
+    },
+    {
+      "name": "optimize_pdfs",
+      "description": "Make PDFs smaller and strip their metadata."
+    },
+    {
+      "name": "merge_pdfs",
+      "description": "Merge PDFs into one."
+    },
+    {
+      "name": "split_pdf",
+      "description": "Split a PDF into one file per page."
+    },
+    {
+      "name": "extract_pdf_pages",
+      "description": "Copy a range of pages into a new PDF."
+    },
+    {
+      "name": "organize_pdf",
+      "description": "Reorder, rotate or drop the pages of a PDF."
+    },
+    {
+      "name": "images_to_pdf",
+      "description": "Make one PDF from images."
+    },
+    {
+      "name": "docx_to_pdf",
+      "description": "Turn a Word document into a PDF."
+    },
+    {
+      "name": "pdf_to_images",
+      "description": "Render PDF pages as images."
+    },
+    {
+      "name": "sign_pdf",
+      "description": "Stamp a signature image on a PDF page."
+    },
+    {
+      "name": "make_pdf_searchable",
+      "description": "Add a searchable text layer to a scanned PDF (OCR)."
+    },
+    {
+      "name": "image_to_text",
+      "description": "Read the text in an image (OCR)."
+    },
+    {
+      "name": "review_in_revault",
+      "description": "Open ReVault on a screen for the person to decide: delete duplicates, set a PDF password."
+    }
+  ],
+  "keywords": [
+    "images",
+    "photos",
+    "video",
+    "pdf",
+    "privacy",
+    "duplicates",
+    "ocr",
+    "offline"
+  ],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ]
+  }
+}
