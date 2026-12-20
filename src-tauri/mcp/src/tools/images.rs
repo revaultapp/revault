@@ -1,6 +1,7 @@
 //! Folder scan, compression and conversion, resize.
 
 use super::{yes, BatchOutput, FileResult, Preset};
+use crate::plan::image_ext;
 use crate::server::ReVault;
 use revault_core::image::{compress, resize};
 use revault_core::scanner;
@@ -28,6 +29,15 @@ impl Format {
             Format::Png => compress::OutputFormat::Png,
             Format::Webp => compress::OutputFormat::Webp,
             Format::Avif => compress::OutputFormat::Avif,
+        }
+    }
+
+    fn ext(self) -> &'static str {
+        match self {
+            Format::Jpeg => "jpg",
+            Format::Png => "png",
+            Format::Webp => "webp",
+            Format::Avif => "avif",
         }
     }
 }
@@ -59,6 +69,9 @@ struct OptimizeParams {
     /// Remove the GPS location from the new files.
     #[serde(default = "yes")]
     strip_gps: bool,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
 }
 
 /// How the image meets the target size.
@@ -95,6 +108,9 @@ struct ResizeParams {
     /// Remove the GPS location from the new files.
     #[serde(default = "yes")]
     strip_gps: bool,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -194,6 +210,13 @@ impl ReVault {
                 Some(_) => "_converted",
                 None => "_compressed",
             };
+            if p.dry_run {
+                let dir = output_dir.as_deref();
+                return Ok(BatchOutput::planned(&files, |plan, f| {
+                    let ext = p.format.map_or_else(|| image_ext(f), Format::ext);
+                    plan.output(f, dir, suffix, ext)
+                }));
+            }
             let results = compress::compress_batch(
                 &files,
                 p.preset.core(),
@@ -246,6 +269,12 @@ impl ReVault {
         self.job(ct, move |_| {
             let files = jail.images(&p.paths, p.recursive)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            if p.dry_run {
+                let dir = output_dir.as_deref();
+                return Ok(BatchOutput::planned(&files, |plan, f| {
+                    plan.output(f, dir, "_resized", image_ext(f))
+                }));
+            }
             let mode = match p.mode {
                 FitMode::Fit => resize::ResizeMode::Fit,
                 FitMode::Exact => resize::ResizeMode::Exact,
@@ -327,6 +356,7 @@ mod tests {
             format: Some(Format::Webp),
             output_dir: None,
             strip_gps: true,
+            dry_run: false,
         };
         let before = fs::read(&a).unwrap();
         let Json(out) = f
@@ -346,6 +376,7 @@ mod tests {
             format: None,
             output_dir: None,
             strip_gps: true,
+            dry_run: false,
         };
         let err = f
             .server
@@ -368,6 +399,7 @@ mod tests {
             preset: Preset::Balanced,
             output_dir: Some(s(&f.root)),
             strip_gps: true,
+            dry_run: false,
         };
         let Json(out) = f
             .server
@@ -377,5 +409,64 @@ mod tests {
         assert_eq!(out.succeeded, 3);
         assert_eq!(out.results[0].note.as_deref(), Some("32x24 px"));
         assert!(Path::new(out.results[0].output.as_deref().unwrap()).starts_with(&f.root));
+    }
+
+    /// A dry run names exactly the files the real run then writes, collisions included,
+    /// and writes nothing itself.
+    #[tokio::test]
+    async fn dry_run_matches_the_real_run_and_writes_nothing() {
+        let f = fixture();
+        let photos = f.root.join("photos");
+        fs::write(photos.join("a_compressed.png"), b"taken").unwrap();
+        fs::write(photos.join("b_resized.png"), b"taken").unwrap();
+        let files = || fs::read_dir(&photos).unwrap().count();
+        let outputs = |out: BatchOutput| -> Vec<_> {
+            out.results.into_iter().map(|r| r.output.unwrap()).collect()
+        };
+        for dry_run in [true, false] {
+            let before = files();
+            let compress = OptimizeParams {
+                paths: vec![s(&photos.join("a.png")), s(&photos.join("b.png"))],
+                recursive: false,
+                preset: Preset::Balanced,
+                format: None,
+                output_dir: None,
+                strip_gps: false,
+                dry_run,
+            };
+            let resize = ResizeParams {
+                paths: vec![s(&photos.join("b.png"))],
+                recursive: false,
+                width: 16,
+                height: 16,
+                mode: FitMode::Fit,
+                preset: Preset::Balanced,
+                output_dir: None,
+                strip_gps: false,
+                dry_run,
+            };
+            let ct = CancellationToken::new;
+            let Json(c) = f
+                .server
+                .optimize_images(Parameters(compress), ct())
+                .await
+                .unwrap();
+            let Json(r) = f
+                .server
+                .resize_images(Parameters(resize), ct())
+                .await
+                .unwrap();
+            assert_eq!(c.dry_run, dry_run);
+            let got = [outputs(c), outputs(r)].concat();
+            let names: Vec<_> = got
+                .iter()
+                .map(|o| Path::new(o).file_name().unwrap())
+                .collect();
+            assert_eq!(
+                names,
+                ["a_compressed_2.png", "b_compressed.png", "b_resized_2.png"]
+            );
+            assert_eq!(files() - before, if dry_run { 0 } else { 3 });
+        }
     }
 }

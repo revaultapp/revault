@@ -1,6 +1,7 @@
 //! PDF tools.
 
 use super::{yes, BatchOutput, FileResult};
+use crate::plan::{same_ext, Plan};
 use crate::server::ReVault;
 use revault_core::pdf;
 use rmcp::handler::server::wrapper::Parameters;
@@ -21,6 +22,9 @@ struct PdfOptimizeParams {
     strip_metadata: bool,
     /// Absolute path of a folder for the new files. Omit to write each next to its original.
     output_dir: Option<String>,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -29,6 +33,9 @@ struct PdfMergeParams {
     paths: Vec<String>,
     /// Absolute path of a folder for the merged PDF. Omit to write it next to the first file.
     output_dir: Option<String>,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
 }
 
 /// Page size of the PDF.
@@ -57,13 +64,31 @@ struct ImagesToPdfParams {
     page_size: PageSize,
     /// Absolute path of a folder for the PDF. Omit to write it next to the first image.
     output_dir: Option<String>,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
 struct PdfOutput {
+    /// True when nothing was written: `output` is the file a real run would create.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    dry_run: bool,
     output: String,
     output_bytes: u64,
     pages: usize,
+}
+
+impl PdfOutput {
+    /// The dry-run answer of a tool that makes one PDF named after the first input.
+    fn planned(files: &[String], dir: Option<String>, suffix: &str, pages: usize) -> Json<Self> {
+        Json(Self {
+            dry_run: true,
+            output: Plan::default().output(&files[0], dir.as_deref(), suffix, "pdf"),
+            output_bytes: 0,
+            pages,
+        })
+    }
 }
 
 #[tool_router(router = pdf_router, vis = "pub(crate)")]
@@ -86,6 +111,12 @@ impl ReVault {
         self.job(ct, move |_| {
             let files = jail.paths(&p.paths)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            if p.dry_run {
+                let dir = output_dir.as_deref();
+                return Ok(BatchOutput::planned(&files, |plan, f| {
+                    plan.output(f, dir, "_private", same_ext(f, "pdf"))
+                }));
+            }
             let options = pdf::optimize::PdfOptions {
                 strip_metadata: p.strip_metadata,
                 compress_streams: true,
@@ -127,9 +158,13 @@ impl ReVault {
         self.job(ct, move |_| {
             let files = jail.paths(&p.paths)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            if p.dry_run {
+                return Ok(PdfOutput::planned(&files, output_dir, "_merged", 0));
+            }
             let r = pdf::merge_split::merge_pdfs(&files, output_dir.as_deref())
                 .map_err(|e| e.to_string())?;
             Ok(Json(PdfOutput {
+                dry_run: false,
                 output: r.output_path,
                 output_bytes: r.output_size,
                 pages: r.page_count,
@@ -155,6 +190,9 @@ impl ReVault {
         self.job(ct, move |_| {
             let files = jail.images(&p.paths, p.recursive)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            if p.dry_run {
+                return Ok(PdfOutput::planned(&files, output_dir, "_scan", files.len()));
+            }
             let page_size = match p.page_size {
                 PageSize::Fit => pdf::from_images::PageSize::Fit,
                 PageSize::A4 => pdf::from_images::PageSize::A4,
@@ -167,6 +205,7 @@ impl ReVault {
             let r = pdf::from_images::images_to_pdf(&files, output_dir.as_deref(), options)
                 .map_err(|e| e.to_string())?;
             Ok(Json(PdfOutput {
+                dry_run: false,
                 output: r.output_path,
                 output_bytes: r.output_size,
                 pages: r.page_count,
@@ -189,6 +228,7 @@ mod tests {
             recursive: false,
             page_size: PageSize::A4,
             output_dir: Some(s(&f.root)),
+            dry_run: false,
         };
         let Json(first) = f
             .server
@@ -199,6 +239,7 @@ mod tests {
         let merge = PdfMergeParams {
             paths: vec![first.output.clone(), first.output.clone()],
             output_dir: None,
+            dry_run: false,
         };
         let Json(merged) = f
             .server
@@ -211,6 +252,7 @@ mod tests {
             compress_images: true,
             strip_metadata: true,
             output_dir: None,
+            dry_run: false,
         };
         let Json(out) = f
             .server
@@ -218,5 +260,59 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(out.succeeded, 1);
+    }
+
+    #[tokio::test]
+    async fn pdf_dry_runs_name_what_the_real_runs_write() {
+        let f = fixture();
+        let photos = f.root.join("photos");
+        std::fs::write(photos.join("a_scan.pdf"), b"taken").unwrap();
+        let mut seen = Vec::new();
+        for dry_run in [true, false] {
+            let to_pdf = ImagesToPdfParams {
+                paths: vec![s(&photos.join("a.png")), s(&photos.join("b.png"))],
+                recursive: false,
+                page_size: PageSize::Fit,
+                output_dir: None,
+                dry_run,
+            };
+            let Json(pdf) = f
+                .server
+                .images_to_pdf(Parameters(to_pdf), CancellationToken::new())
+                .await
+                .unwrap();
+            let input = s(&photos.join("a_scan.pdf"));
+            let merge = PdfMergeParams {
+                paths: vec![input.clone(), input.clone()],
+                output_dir: Some(s(&f.root)),
+                dry_run,
+            };
+            let optimize = PdfOptimizeParams {
+                paths: vec![input],
+                compress_images: true,
+                strip_metadata: true,
+                output_dir: Some(s(&f.root)),
+                dry_run,
+            };
+            let ct = CancellationToken::new;
+            // a_scan.pdf is not a real PDF: merge and optimize fail for real, so only
+            // their dry runs are checked here; images_to_pdf is checked both ways.
+            if dry_run {
+                let Json(m) = f.server.merge_pdfs(Parameters(merge), ct()).await.unwrap();
+                let Json(o) = f
+                    .server
+                    .optimize_pdfs(Parameters(optimize), ct())
+                    .await
+                    .unwrap();
+                assert!(m.output.ends_with("a_scan_merged.pdf"), "{}", m.output);
+                let out = o.results[0].output.as_deref().unwrap();
+                assert!(out.ends_with("a_scan_private.pdf"), "{out}");
+                assert!(!std::path::Path::new(&m.output).exists());
+            }
+            assert_eq!((pdf.dry_run, pdf.pages), (dry_run, 2));
+            seen.push(pdf.output);
+        }
+        assert!(seen[0].ends_with("a_scan_2.pdf"), "{seen:?}");
+        assert_eq!(seen[0], seen[1]);
     }
 }

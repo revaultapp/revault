@@ -9,6 +9,7 @@ mod pdf;
 mod privacy;
 mod review;
 
+use crate::plan::Plan;
 use crate::server::ReVault;
 use revault_core::image::compress;
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -88,6 +89,9 @@ impl FileResult {
 
 #[derive(Serialize, JsonSchema)]
 struct BatchOutput {
+    /// True when nothing was written: each result's `output` is the file a real run would create.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    dry_run: bool,
     succeeded: usize,
     failed: usize,
     /// Bytes saved over the files that succeeded (negative if they grew).
@@ -99,11 +103,35 @@ impl BatchOutput {
     fn new(results: Vec<FileResult>) -> Json<Self> {
         let ok = || results.iter().filter(|r| r.error.is_none());
         Json(Self {
+            dry_run: false,
             succeeded: ok().count(),
             failed: results.len() - ok().count(),
             saved_bytes: ok()
                 .map(|r| r.input_bytes as i64 - r.output_bytes as i64)
                 .sum(),
+            results,
+        })
+    }
+
+    /// The dry-run answer: for each input, the file `output` names (one `Plan` per call).
+    fn planned(files: &[String], mut output: impl FnMut(&mut Plan, &str) -> String) -> Json<Self> {
+        let mut plan = Plan::default();
+        let results = files
+            .iter()
+            .map(|f| FileResult {
+                input: f.clone(),
+                output: Some(output(&mut plan, f)),
+                input_bytes: std::fs::metadata(f).map_or(0, |m| m.len()),
+                output_bytes: 0,
+                note: None,
+                error: None,
+            })
+            .collect();
+        Json(Self {
+            dry_run: true,
+            succeeded: 0,
+            failed: 0,
+            saved_bytes: 0,
             results,
         })
     }
