@@ -237,19 +237,20 @@ describe("dedupe store", () => {
     expect(get(isScanning)).toBe(false);
   });
 
-  it("wastedBytes keeps the largest file and skips deleted duplicates", () => {
+  it("wastedBytes keeps the first file (Rust's keeper) and skips deleted duplicates", () => {
     const group = {
       hash: "g",
       distance: 0,
       max_distance: 0,
       files: [
-        { path: "small", size: 10, modified: 0 },
+        // The keeper can be smaller than a copy: a higher-resolution original beats a heavier one.
+        { path: "keep", size: 10, modified: 0 },
         { path: "big", size: 50, modified: 0 },
         { path: "mid", size: 20, modified: 0 },
       ],
     };
-    expect(wastedBytes(group, new Set())).toBe(30);
-    expect(wastedBytes(group, new Set(["mid"]))).toBe(10);
+    expect(wastedBytes(group, new Set())).toBe(70);
+    expect(wastedBytes(group, new Set(["mid"]))).toBe(50);
   });
 
   it("moves only copies in bulk and counts freed bytes however they were moved", () => {
@@ -259,8 +260,8 @@ describe("dedupe store", () => {
         distance: 0,
         max_distance: 0,
         files: [
-          { path: "a-copy", size: 40, modified: 0 },
-          { path: "a-keep", size: 50, modified: 0 },
+          { path: "a-keep", size: 40, modified: 0 },
+          { path: "a-copy", size: 50, modified: 0 },
         ],
       },
       {
@@ -278,6 +279,6 @@ describe("dedupe store", () => {
     const deleted = new Set(["b-copy1"]);
     expect(copiesToTrash(groups, deleted).map((f) => f.path)).toEqual(["a-copy", "b-copy2"]);
     expect(freedBytes(groups, deleted)).toBe(7);
-    expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(52);
+    expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(62);
   });
 });

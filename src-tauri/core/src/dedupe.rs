@@ -358,6 +358,7 @@ where
     }
 
     if matches!(mode, ScanMode::Exact) {
+        let mut groups = order_keepers(groups, &files_data, cancel)?;
         groups.sort_by_key(|g| std::cmp::Reverse(g.files.len()));
         return Ok(FindDuplicatesResult {
             groups,
@@ -465,6 +466,7 @@ where
         }
     }
 
+    let mut groups = order_keepers(groups, &files_data, cancel)?;
     groups.sort_by_key(|g| std::cmp::Reverse(g.files.len()));
     Ok(FindDuplicatesResult {
         groups,
@@ -473,6 +475,120 @@ where
         not_downloaded: skipped.not_downloaded,
         skipped_libraries: skipped.libraries,
     })
+}
+
+/// Pixel counts within 2% of the group's largest are "the same resolution": a camera or
+/// export trimming border pixels stays under it, a crop or downscale is well past it, so a
+/// sharper but smaller copy never beats the original. On the real corpus 2% and the study's
+/// 15% keep the same file in every labelled set but one reframe, where 15% kept a frame with
+/// 8% fewer pixels.
+const SAME_RESOLUTION: f64 = 0.02;
+/// Sharpness only overrides the tie-break when the sharpest frame wins by this much
+/// (study: 3 of 21 real bursts pass it, all correctly; smaller gaps are noise).
+const SHARPER_BY: f64 = 1.5;
+/// Long side sharpness is measured at, as in the study that set `SHARPER_BY`.
+const SHARPNESS_SIDE: u32 = 1024;
+
+/// Orders every group's files keeper first, in parallel (see `keeper_first`).
+fn order_keepers(
+    groups: Vec<DuplicateGroup>,
+    files: &[FileData],
+    cancel: &AtomicBool,
+) -> Result<Vec<DuplicateGroup>, Box<dyn std::error::Error>> {
+    let sha: HashMap<&str, [u8; 32]> = files.iter().map(|f| (f.path.as_str(), f.sha256)).collect();
+    let groups = par_map(groups, |mut g| {
+        keeper_first(&mut g.files, &sha, cancel);
+        g
+    });
+    check_cancelled(cancel)?;
+    Ok(groups)
+}
+
+/// Puts the file to keep first: the most pixels; among files of the same resolution, one at
+/// least `SHARPER_BY` sharper than the rest; otherwise the tie-break: most bytes, then oldest
+/// modification, then shortest path (`IMG_1.jpg` before `IMG_1 copy.jpg`). A group of
+/// byte-identical files only gets the tie-break, with no decode; sharpness decodes one file
+/// per distinct content.
+fn keeper_first(
+    files: &mut Vec<DuplicateFile>,
+    sha: &HashMap<&str, [u8; 32]>,
+    cancel: &AtomicBool,
+) {
+    files.sort_by(|a, b| {
+        (b.size, a.modified, a.path.len(), &a.path).cmp(&(
+            a.size,
+            b.modified,
+            b.path.len(),
+            &b.path,
+        ))
+    });
+    let digest = |f: &DuplicateFile| sha.get(f.path.as_str()).copied();
+    if files.iter().all(|f| digest(f) == digest(&files[0])) || cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut ranked: Vec<(u64, DuplicateFile)> = files
+        .drain(..)
+        .map(|f| {
+            let (w, h) = crate::image::io::read_dimensions(&f.path).unwrap_or((0, 0));
+            (u64::from(w) * u64::from(h), f)
+        })
+        .collect();
+    ranked.sort_by_key(|(px, _)| std::cmp::Reverse(*px)); // stable: ties keep the tie-break order
+    let min_px = ranked[0].0 as f64 * (1.0 - SAME_RESOLUTION);
+    let band = ranked
+        .iter()
+        .take_while(|(px, _)| *px as f64 >= min_px)
+        .count();
+    let mut seen = HashSet::new();
+    let distinct: Vec<usize> = (0..band)
+        .filter(|&i| seen.insert(digest(&ranked[i].1)))
+        .collect();
+    if distinct.len() > 1 {
+        let scores: Option<Vec<(f64, usize)>> = distinct
+            .iter()
+            .map(|&i| {
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
+                Some((sharpness(&ranked[i].1.path)?, i))
+            })
+            .collect();
+        if let Some(mut scores) = scores {
+            scores.sort_by(|a, b| b.0.total_cmp(&a.0));
+            if scores[0].0 >= SHARPER_BY * scores[1].0 {
+                ranked[..=scores[0].1].rotate_right(1);
+            }
+        }
+    }
+    files.extend(ranked.into_iter().map(|(_, f)| f));
+}
+
+/// Variance of the Laplacian of the luma, downscaled to `SHARPNESS_SIDE`: higher is sharper.
+fn sharpness(path: &str) -> Option<f64> {
+    let img = crate::image::io::open_image(path).ok()?;
+    let grey = img
+        .resize(
+            SHARPNESS_SIDE,
+            SHARPNESS_SIDE,
+            image::imageops::FilterType::Triangle,
+        )
+        .to_luma8();
+    let (w, h) = (grey.width() as usize, grey.height() as usize);
+    if w < 3 || h < 3 {
+        return None;
+    }
+    let p = |i: usize| f64::from(grey.as_raw()[i]);
+    let (mut sum, mut sq) = (0.0, 0.0);
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let i = y * w + x;
+            let l = p(i - 1) + p(i + 1) + p(i - w) + p(i + w) - 4.0 * p(i);
+            sum += l;
+            sq += l * l;
+        }
+    }
+    let n = ((w - 2) * (h - 2)) as f64;
+    Some(sq / n - (sum / n).powi(2))
 }
 
 #[derive(Serialize)]
@@ -611,11 +727,12 @@ mod tests {
             .collect();
         assert_eq!(hashing, [10, 20, 24]);
         assert_eq!(result.groups.len(), 2);
-        // Members follow the scan order, as in a sequential scan.
-        let order = collect_images(&root, true).0;
+        // Members come out in keeper order however the threads finished: the copies were
+        // written in name order, so oldest-then-name is name order.
         for group in &result.groups {
             let paths: Vec<&String> = group.files.iter().map(|f| &f.path).collect();
-            let expected: Vec<&String> = order.iter().filter(|p| paths.contains(p)).collect();
+            let mut expected = paths.clone();
+            expected.sort();
             assert_eq!(paths, expected);
             assert_eq!(paths.len(), 12);
         }
@@ -1220,5 +1337,102 @@ mod tests {
             .files
             .iter()
             .all(|f| !f.path.contains("._")));
+    }
+
+    fn save_pattern(path: &std::path::Path, w: u32, h: u32, blur: f32, contrast: f32) {
+        let img: image::GrayImage = image::ImageBuffer::from_fn(w, h, |x, y| {
+            let v = if (x / 4 + y / 4) % 2 == 0 {
+                64.0
+            } else {
+                192.0
+            };
+            image::Luma([(128.0 + (v - 128.0) * contrast) as u8])
+        });
+        image::imageops::blur(&img, blur).save(path).unwrap();
+    }
+
+    /// Paths in keeper order; each file is (path, size, modified, sha byte).
+    fn keeper_order(files: &[(&std::path::Path, u64, u64, u8)]) -> Vec<String> {
+        let paths: Vec<String> = files.iter().map(|f| f.0.to_str().unwrap().into()).collect();
+        let sha: HashMap<&str, [u8; 32]> = paths
+            .iter()
+            .zip(files)
+            .map(|(p, f)| (p.as_str(), [f.3; 32]))
+            .collect();
+        let mut group: Vec<DuplicateFile> = paths
+            .iter()
+            .zip(files)
+            .map(|(p, f)| DuplicateFile {
+                path: p.clone(),
+                size: f.1,
+                modified: f.2,
+            })
+            .collect();
+        keeper_first(&mut group, &sha, &AtomicBool::new(false));
+        group.into_iter().map(|f| f.path).collect()
+    }
+
+    #[test]
+    fn keeper_is_the_highest_resolution_even_when_a_copy_has_more_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("original.png");
+        let web = dir.path().join("web.png");
+        save_pattern(&original, 400, 300, 0.0, 1.0);
+        save_pattern(&web, 200, 150, 0.0, 1.0);
+        let order = keeper_order(&[(&web, 900_000, 1, 1), (&original, 100_000, 2, 2)]);
+        assert_eq!(order[0], original.to_str().unwrap());
+    }
+
+    #[test]
+    fn keeper_is_the_clearly_sharper_frame_only_at_the_same_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        let sharp = dir.path().join("sharp.png");
+        let blurred = dir.path().join("blurred.png");
+        let sharp_smaller = dir.path().join("sharp_smaller.png");
+        save_pattern(&sharp, 298, 300, 0.0, 1.0); // 0.7% fewer pixels: same resolution
+        save_pattern(&blurred, 300, 300, 3.0, 1.0);
+        save_pattern(&sharp_smaller, 290, 290, 0.0, 1.0); // 6.6% fewer: a crop, loses
+        let order = keeper_order(&[(&blurred, 900_000, 1, 1), (&sharp, 100_000, 1, 2)]);
+        assert_eq!(order[0], sharp.to_str().unwrap());
+        let order = keeper_order(&[(&blurred, 900_000, 1, 1), (&sharp_smaller, 100_000, 1, 2)]);
+        assert_eq!(order[0], blurred.to_str().unwrap());
+    }
+
+    #[test]
+    fn keeper_falls_back_to_bytes_when_sharpness_is_close() {
+        let dir = tempfile::tempdir().unwrap();
+        let crisp = dir.path().join("crisp.png");
+        let soft = dir.path().join("soft.png");
+        save_pattern(&crisp, 300, 300, 0.0, 1.0);
+        save_pattern(&soft, 300, 300, 0.0, 0.9); // ~1.23x less Laplacian variance
+        let order = keeper_order(&[(&crisp, 100_000, 1, 1), (&soft, 200_000, 1, 2)]);
+        assert_eq!(order[0], soft.to_str().unwrap());
+    }
+
+    #[test]
+    fn keeper_ties_break_on_bytes_then_oldest_then_shortest_path_without_decoding() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b, c) = (
+            dir.path().join("IMG_1.jpg"),
+            dir.path().join("IMG_1 copy.jpg"),
+            dir.path().join("IMG_1 copy 2.jpg"),
+        );
+        // Byte-identical (same digest) and not images at all: only the tie-break may run.
+        let order = keeper_order(&[(&c, 5, 10, 7), (&b, 5, 10, 7), (&a, 5, 10, 7)]);
+        assert_eq!(order, [&a, &b, &c].map(|p| p.to_str().unwrap().to_string()));
+        let order = keeper_order(&[(&a, 5, 10, 7), (&c, 5, 3, 7), (&b, 6, 10, 7)]);
+        assert_eq!(order, [&b, &c, &a].map(|p| p.to_str().unwrap().to_string()));
+    }
+
+    #[test]
+    fn order_keepers_stops_when_cancelled() {
+        let cancel = AtomicBool::new(true);
+        let group = DuplicateGroup {
+            hash: String::new(),
+            distance: 0,
+            max_distance: 0,
+            files: vec![],
+        };
+        assert!(order_keepers(vec![group], &[], &cancel).is_err());
     }
 }
