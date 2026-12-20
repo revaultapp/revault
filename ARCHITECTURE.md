@@ -57,8 +57,8 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
    from `#lib/ipc`.
 3. `src-tauri/src/commands/privacy.rs` builds `StripOptions` and runs
    `revault_core::privacy::strip_selective_batch` in `spawn_blocking`.
-4. Core validates the output folder (`paths::validate_output_dir`), reserves a
-   new non-clobbering name per file (`paths::first_available_path`), validates
+4. Core validates the output folder and reserves a new non-clobbering
+   `{stem}_stripped.{ext}` per file (`paths::output_path`), validates
    each input (`paths::validate_input_path`) and strips in parallel (rayon).
    Originals are never modified.
 5. Core returns `Vec<StripResult>`: one entry per file, with `error: Some(..)`
@@ -107,8 +107,9 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
 
 - Business logic goes in `revault-core`. Commands stay thin.
 - Every filesystem path from the frontend goes through `paths` before use.
-  Never overwrite: outputs get a fresh name or a temp file that is installed
-  at the end.
+  Never overwrite: outputs get a fresh name from `paths::output_path`, then
+  are written with `paths::write_new` (`create_new`) or through a temp file
+  that is installed at the end.
 - Frontend: Svelte 5 runes, component-scoped CSS with tokens from `app.css`,
   no Tailwind. Every user-facing string goes through i18n in all five locales.
 - No network calls beyond the updater and the user-started sidecar downloads,

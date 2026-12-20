@@ -357,10 +357,6 @@ pub(crate) fn resolve_video_output_path(
     remux_mov_to_mp4: bool,
 ) -> Result<String, String> {
     let path = Path::new(input_path);
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("Invalid filename")?;
     // MOV inputs are remuxed to MP4 only when re-encoding (compress_video) —
     // same H.264/H.265 stream, broader compatibility. WebM must be too: its
     // muxer refuses the H.264 + AAC the encode produces. Trim uses `-c copy`
@@ -375,15 +371,7 @@ pub(crate) fn resolve_video_output_path(
         Some(e) => e,
         None => "mp4",
     };
-    let dir = match output_dir {
-        Some(d) => crate::paths::validate_output_dir(d)?,
-        None => path.parent().ok_or("No parent directory")?.to_path_buf(),
-    };
-    let mut reserved = HashSet::new();
-    let output = crate::paths::first_available_path(
-        &dir.join(format!("{}{}.{}", stem, suffix, ext)),
-        &mut reserved,
-    );
+    let output = crate::paths::output_path(path, output_dir, suffix, ext, &mut HashSet::new())?;
     output
         .to_str()
         .map(|s| s.to_string())
@@ -543,33 +531,6 @@ mod tests {
             .to_string();
         assert_eq!(result, expected);
         assert_eq!(std::fs::read(&existing).unwrap(), b"existing");
-    }
-
-    #[test]
-    fn test_install_temp_output_refuses_existing_final() {
-        let dir = tempfile::tempdir().unwrap();
-        let temp = dir.path().join(".out.revault-tmp.mp4");
-        let final_path = dir.path().join("out.mp4");
-        std::fs::write(&temp, b"new").unwrap();
-        std::fs::write(&final_path, b"old").unwrap();
-
-        let err = crate::paths::install_temp_output(&temp, &final_path, "output").unwrap_err();
-        assert!(err.contains("refusing to overwrite"));
-        assert_eq!(std::fs::read(&final_path).unwrap(), b"old");
-        assert!(!temp.exists());
-    }
-
-    #[test]
-    fn test_install_temp_output_moves_without_overwriting() {
-        let dir = tempfile::tempdir().unwrap();
-        let temp = dir.path().join(".out.revault-tmp.mp4");
-        let final_path = dir.path().join("out.mp4");
-        std::fs::write(&temp, b"new").unwrap();
-
-        crate::paths::install_temp_output(&temp, &final_path, "output").unwrap();
-
-        assert_eq!(std::fs::read(&final_path).unwrap(), b"new");
-        assert!(!temp.exists());
     }
 
     #[test]

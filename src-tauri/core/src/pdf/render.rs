@@ -219,14 +219,7 @@ fn handle_request(pdfium: &Pdfium, req: &RenderRequest) -> Result<Vec<String>, c
     let (start, end) = resolve_page_range(req.opts.pages, page_count)?;
 
     let input_path = Path::new(&req.input);
-    let stem = input_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("page");
-    let dir = crate::paths::resolve_output_dir(
-        req.output_dir.as_deref(),
-        input_path.parent().unwrap_or(Path::new(".")),
-    )?;
+    let output_dir = req.output_dir.as_deref();
     let ext = ext_for(req.opts.format);
 
     let total = end - start + 1;
@@ -281,11 +274,11 @@ fn handle_request(pdfium: &Pdfium, req: &RenderRequest) -> Result<Vec<String>, c
                 }
             };
 
-            let out = crate::paths::first_available_path(
-                &dir.join(format!("{stem}_page_{n}.{ext}")),
-                &mut reserved,
-            );
-            std::fs::write(&out, &bytes).map_err(|e| format!("Failed to write page {n}: {e}"))?;
+            let suffix = format!("_page_{n}");
+            let out =
+                crate::paths::output_path(input_path, output_dir, &suffix, ext, &mut reserved)?;
+            crate::paths::write_new(&out, &bytes)
+                .map_err(|e| format!("Failed to write page {n}: {e}"))?;
             outputs.push(out);
             (req.progress)(RasterizeProgress {
                 current: (i as u32) + 1,

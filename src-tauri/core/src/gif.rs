@@ -7,10 +7,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::paths::{
-    first_available_path, install_temp_output, resolve_output_dir, temporary_output_path,
-    validate_input_path,
-};
+use crate::paths::{install_temp_output, output_path, temporary_output_path, validate_input_path};
 use crate::tools::ffmpeg::{get_ffmpeg_path, parse_time_to_secs, wait_ffmpeg};
 use crate::tools::gifski::gifski_binary_path;
 use crate::video::probe_video_stats;
@@ -76,16 +73,13 @@ impl GifOptions {
 /// `{stem}_gif.gif` in the validated `output_dir`, or next to the input when
 /// `None`; never an existing file (`first_available_path` adds `_2`, `_3`...).
 fn resolve_gif_output_path(input_path: &str, output_dir: Option<&str>) -> Result<PathBuf, String> {
-    let input = Path::new(input_path);
-    let stem = input
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("Invalid filename")?;
-    let dir = resolve_output_dir(output_dir, input.parent().ok_or("No parent directory")?)?;
-    Ok(first_available_path(
-        &dir.join(format!("{stem}_gif.gif")),
+    output_path(
+        Path::new(input_path),
+        output_dir,
+        "_gif",
+        "gif",
         &mut HashSet::new(),
-    ))
+    )
 }
 
 /// Heuristic only — for UI preview before encoding. Assumes ~50KB/frame at
@@ -304,46 +298,6 @@ mod tests {
         let out = resolve_gif_output_path(input.to_str().unwrap(), dest.path().to_str()).unwrap();
         let dest_canon = std::fs::canonicalize(dest.path()).unwrap();
         assert_eq!(out, dest_canon.join("clip_gif.gif"));
-    }
-
-    #[test]
-    fn resolve_gif_output_path_does_not_clobber_and_rejects_missing_dir() {
-        let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("clip.mp4");
-        std::fs::write(dir.path().join("clip_gif.gif"), b"old").unwrap();
-        let out = resolve_gif_output_path(input.to_str().unwrap(), None).unwrap();
-        assert_eq!(out, dir.path().join("clip_gif_2.gif"));
-
-        let missing = dir.path().join("missing");
-        let err = resolve_gif_output_path(input.to_str().unwrap(), missing.to_str()).unwrap_err();
-        assert!(err.contains("Invalid output dir"));
-    }
-
-    #[test]
-    fn install_temp_output_refuses_existing_final() {
-        let dir = tempfile::tempdir().unwrap();
-        let temp = dir.path().join(".clip.revault-tmp.gif");
-        let final_path = dir.path().join("clip.gif");
-        std::fs::write(&temp, b"new").unwrap();
-        std::fs::write(&final_path, b"old").unwrap();
-
-        let err = install_temp_output(&temp, &final_path, "GIF").unwrap_err();
-        assert!(err.contains("refusing to overwrite"));
-        assert_eq!(std::fs::read(&final_path).unwrap(), b"old");
-        assert!(!temp.exists());
-    }
-
-    #[test]
-    fn install_temp_output_moves_without_overwriting() {
-        let dir = tempfile::tempdir().unwrap();
-        let temp = dir.path().join(".clip.revault-tmp.gif");
-        let final_path = dir.path().join("clip.gif");
-        std::fs::write(&temp, b"new").unwrap();
-
-        install_temp_output(&temp, &final_path, "GIF").unwrap();
-
-        assert_eq!(std::fs::read(&final_path).unwrap(), b"new");
-        assert!(!temp.exists());
     }
 
     #[test]
