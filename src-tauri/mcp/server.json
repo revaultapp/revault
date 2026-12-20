@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.revaultapp/revault",
+  "title": "ReVault",
+  "description": "Local photo, video and PDF tools: compress, convert, dedupe, strip metadata, OCR",
+  "repository": {
+    "url": "https://github.com/revaultapp/revault",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/revaultapp/revault/releases/download/v0.1.0/revault.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

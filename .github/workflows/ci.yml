@@ -127,7 +127,7 @@ jobs:
           inspect() { npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$serve" --allow "$dir" "$@"; }
           inspect --method tools/list | jq -e '[.tools[] | select(.annotations.title and .outputSchema)] | length > 5'
           inspect --method prompts/list | jq -e '.prompts | length > 0'
-          inspect --method resources/list | jq -e '.resources'
+          inspect --method resources/list | jq -e '.resources | length == 2'
           inspect --method tools/call --tool-name scan_folder --tool-arg "folder=$dir" \
             | jq -e '.isError == false and .structuredContent.image_count == 1'
 

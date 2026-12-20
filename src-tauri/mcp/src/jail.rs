@@ -61,7 +61,7 @@ impl Jail {
 
 /// Most bytes of input one call may process (a folder given to a read-only scan counts
 /// only its own entry, not its contents).
-const MAX_CALL_BYTES: u64 = 20 << 30;
+pub(crate) const MAX_CALL_BYTES: u64 = 20 << 30;
 
 fn check_bytes(files: &[String]) -> Result<(), String> {
     let total: u64 = files
