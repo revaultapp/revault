@@ -43,9 +43,7 @@
   }
 
   function handleAddFiles(paths: string[]) {
-    const existing = new Set($files.map((f) => f.path));
-    const newPaths = paths.filter((p) => !existing.has(p) && PDF_SUPPORTED_RE.test(p));
-    addFiles(newPaths);
+    addFiles(paths.filter((p) => PDF_SUPPORTED_RE.test(p)));
   }
 
   async function startProcess() {

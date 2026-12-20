@@ -156,7 +156,7 @@ describe("video store", () => {
       height: 270,
       fps: 15,
     });
-    const { gifState, gifOutputPath, gifResult, gifError, exportGif } = await import("./video");
+    const { gifState, gifResult, gifError, exportGif } = await import("./video");
 
     const file = {
       path: "/test/video.mp4",
@@ -171,7 +171,7 @@ describe("video store", () => {
     await exportGif(file);
 
     expect(get(gifState)).toBe("done");
-    expect(get(gifOutputPath)).toBe("/test/video_gif.gif");
+    expect(get(gifResult)?.output_path).toBe("/test/video_gif.gif");
     expect(get(gifResult)?.size_bytes).toBe(4_200_000);
     expect(get(gifResult)?.fps).toBe(15);
     expect(get(gifError)).toBeNull();
@@ -227,7 +227,7 @@ describe("video store", () => {
 
   it("exportGif error path sets error state", async () => {
     mockInvoke.mockRejectedValueOnce(new Error("gifski not found"));
-    const { gifState, gifOutputPath, gifError, exportGif } = await import("./video");
+    const { gifState, gifResult, gifError, exportGif } = await import("./video");
 
     const file = {
       path: "/test/video.mp4",
@@ -242,7 +242,7 @@ describe("video store", () => {
     await exportGif(file);
 
     expect(get(gifState)).toBe("error");
-    expect(get(gifOutputPath)).toBeNull();
+    expect(get(gifResult)).toBeNull();
     expect(get(gifError)).toContain("gifski not found");
   });
 
@@ -434,7 +434,7 @@ describe("video store", () => {
       input_path: "/test/video.mp4",
       output_path: "/test/video_trimmed.mp4",
     });
-    const { trimState, trimOutputPath, trimResult, trimError, trimSettings, trimVideoFile } =
+    const { trimState, trimOutputPath, trimError, trimSettings, trimVideoFile } =
       await import("./video");
 
     trimSettings.set({ startSec: 1, endSec: 4 });
@@ -453,7 +453,6 @@ describe("video store", () => {
 
     expect(get(trimState)).toBe("done");
     expect(get(trimOutputPath)).toBe("/test/video_trimmed.mp4");
-    expect(get(trimResult)?.output_path).toBe("/test/video_trimmed.mp4");
     expect(get(trimError)).toBeNull();
     expect(mockInvoke).toHaveBeenCalledWith("trim_video", {
       input: "/test/video.mp4",

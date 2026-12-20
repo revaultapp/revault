@@ -10,7 +10,13 @@ import {
 import { onDemandDownload, type DownloadProgress } from "#lib/shared/download.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { recordResult, savings } from "#lib/shared/savings.ts";
-import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/shared/utils.ts";
+import {
+  addUniqueByPath,
+  isStringOrNull,
+  oneOf,
+  persisted,
+  persistedWithGlobalDefault,
+} from "#lib/shared/utils.ts";
 import {
   defaultOutputDir,
   defaultVideoPreset,
@@ -160,21 +166,17 @@ export const videoPreviewSummary: Readable<{
 // ── Actions ────────────────────────────────────────────────────────────────────
 
 export async function addVideoFiles(paths: string[]): Promise<void> {
-  videoFiles.update((current) => {
-    const existing = new Set(current.map((f) => f.path));
-    const newFiles: VideoFile[] = paths
-      .filter((p) => !existing.has(p))
-      .map((p) => ({
-        path: p,
-        name: p.split(/[\\/]/).pop() ?? p,
-        status: "idle" as const,
-        originalSize: 0,
-        progress: 0,
-        fps: 0,
-        speed: 0,
-      }));
-    return [...current, ...newFiles];
-  });
+  videoFiles.update((current) =>
+    addUniqueByPath(current, paths, (path, name) => ({
+      path,
+      name,
+      status: "idle" as const,
+      originalSize: 0,
+      progress: 0,
+      fps: 0,
+      speed: 0,
+    })),
+  );
 
   // Fetch real file sizes in batch and backfill
   try {
@@ -351,7 +353,6 @@ export interface GifResult {
 }
 
 export const gifState = writable<"idle" | "generating" | "done" | "error">("idle");
-export const gifOutputPath = writable<string | null>(null);
 export const gifResult = writable<GifResult | null>(null);
 export const gifError = writable<string | null>(null);
 export const gifskiAvailable = writable<boolean | null>(null);
@@ -418,7 +419,6 @@ export async function exportGif(file: VideoFile): Promise<void> {
 
   gifState.set("generating");
   gifError.set(null);
-  gifOutputPath.set(null);
   gifResult.set(null);
   gifSizeEstimate.set(null);
   gifProgress.set(0);
@@ -449,7 +449,6 @@ export async function exportGif(file: VideoFile): Promise<void> {
     gifProgress.set(100);
     gifPhase.set("complete");
     gifResult.set(result);
-    gifOutputPath.set(result.output_path);
     gifState.set("done");
     activity.add({ type: "gif", fileCount: 1, savedBytes: 0 });
     savings.incrementOps(1);
@@ -497,7 +496,6 @@ export const trimSettings = persisted<TrimSettings>(
 );
 
 export const trimState = writable<"idle" | "trimming" | "done" | "error">("idle");
-export const trimResult = writable<VideoTrimResult | null>(null);
 export const trimOutputPath = writable<string | null>(null);
 export const trimError = writable<string | null>(null);
 
@@ -506,7 +504,6 @@ export async function trimVideoFile(file: VideoFile): Promise<void> {
 
   trimState.set("trimming");
   trimError.set(null);
-  trimResult.set(null);
   trimOutputPath.set(null);
 
   try {
@@ -517,7 +514,6 @@ export async function trimVideoFile(file: VideoFile): Promise<void> {
       privacy: get(videoPrivacyMode),
       outputDir: get(resolvedVideoOutputDir),
     });
-    trimResult.set(result);
     trimOutputPath.set(result.output_path);
     trimState.set("done");
     activity.add({ type: "video", fileCount: 1, savedBytes: 0 });
