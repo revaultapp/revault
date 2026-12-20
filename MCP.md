@@ -1,9 +1,8 @@
 # Use ReVault from your AI assistant (MCP)
 
 ReVault includes a [Model Context Protocol](https://modelcontextprotocol.io) server.
-It works with any MCP-compatible assistant that can start a local (stdio) server:
-Claude Desktop, Claude Code, Cursor, VS Code and others. ChatGPT is not one of them:
-it only connects to remote servers.
+It works with any MCP-compatible assistant that can start a local (stdio) server.
+See [Who can use it](#who-can-use-it).
 
 The server is the ReVault app itself, started with `mcp`:
 
@@ -24,8 +23,8 @@ stdout; its few log lines go to stderr.
 | `optimize_images` | Compresses images, or converts them with `format` (JPEG, PNG, WebP, AVIF) | Writes new files |
 | `resize_images` | Resizes images to fit a width and height | Writes new files |
 | `strip_metadata` | Writes copies without the chosen metadata | Writes new files |
-| `pdf_optimize` | Shrinks PDFs and can strip their metadata | Writes new files |
-| `pdf_merge` | Merges PDFs into one | Writes a new file |
+| `optimize_pdfs` | Shrinks PDFs and can strip their metadata | Writes new files |
+| `merge_pdfs` | Merges PDFs into one | Writes a new file |
 | `images_to_pdf` | Makes one PDF from images | Writes a new file |
 | `review_in_revault` | Opens ReVault on the Duplicates, Privacy or Optimize screen with the files loaded | No |
 
@@ -61,17 +60,40 @@ server tells the assistant so, but no server can make an assistant immune to a
 crafted file. Be careful when the same assistant also has tools that send data out,
 such as web or email tools.
 
+## Who can use it
+
+Any assistant that starts local MCP servers over stdio. The ones below have a
+documented way to add one; the snippets follow each one's official docs.
+
+| Assistant | Works | How |
+|---|---|---|
+| Claude Desktop | Yes | [config file](#claude-desktop) |
+| Claude Code | Yes, tested | [`claude mcp add`](#claude-code) |
+| OpenAI Codex (CLI, IDE extension) | Yes, tested | [`config.toml`](#codex) |
+| ChatGPT desktop app | Per OpenAI's docs, yes: it shares Codex's MCP configuration. Not tested by us | [`config.toml`](#codex) |
+| ChatGPT on the web | No: it only uses remote MCP servers, and ReVault stays on your computer | |
+| Gemini CLI | Yes | [`settings.json`](#gemini-cli) |
+| Cursor | Yes | [`mcp.json`](#cursor) |
+| VS Code (Copilot) | Yes | [`mcp.json`](#vs-code) |
+| Zed | Yes | [`settings.json`](#zed) |
+| Others (LM Studio, Windsurf, Goose, ...) | Should work if they start stdio servers; not checked | Their `mcpServers` config, same command and args |
+
+"Tested" means a real, headless session of that client listed the tools and
+called one against a build of ReVault.
+
 ## Install
 
 Use the full path of the ReVault executable:
 
 - macOS: `/Applications/ReVault.app/Contents/MacOS/revault`
-- Windows: `revault.exe` in the folder ReVault was installed to, for example
-  `C:\Program Files\ReVault\revault.exe`
-- Linux: `revault` (on the `PATH` with the `.deb` and `.rpm` packages), or the
-  full path of the `.AppImage` file
+- Windows: `revault.exe` in the install folder:
+  `%LOCALAPPDATA%\ReVault\revault.exe` with the `-setup.exe` installer (per user),
+  `C:\Program Files\ReVault\revault.exe` with the `.msi`
+- Linux: `/usr/bin/revault` with the `.deb` or `.rpm` package, or the full path of
+  the `.AppImage` file
 
-Replace the example folders with your own. Add one `--allow` per folder.
+Replace the example folders with your own. Add one `--allow` per folder. On
+Windows, write paths in JSON with double backslashes (`"C:\\Users\\you\\Pictures"`).
 
 ### Claude Desktop
 
@@ -117,8 +139,8 @@ In `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
 
 ### VS Code
 
-In `.vscode/mcp.json`, or your user `mcp.json` (command **MCP: Open User
-Configuration**). Note the top-level key is `servers`:
+In `.vscode/mcp.json` (one workspace) or your user-profile `mcp.json`. Note the
+top-level key is `servers`:
 
 ```json
 {
@@ -132,7 +154,71 @@ Configuration**). Note the top-level key is `servers`:
 }
 ```
 
+Or from a terminal, into your user profile:
+
+```bash
+code --add-mcp '{"name":"revault","type":"stdio","command":"/Applications/ReVault.app/Contents/MacOS/revault","args":["mcp","--allow","/Users/you/Pictures"]}'
+```
+
+### Codex
+
+```bash
+codex mcp add revault -- /Applications/ReVault.app/Contents/MacOS/revault mcp --allow /Users/you/Pictures
+```
+
+This writes to `~/.codex/config.toml`, which you can also edit directly (or
+`.codex/config.toml` in a trusted project):
+
+```toml
+[mcp_servers.revault]
+command = "/Applications/ReVault.app/Contents/MacOS/revault"
+args = ["mcp", "--allow", "/Users/you/Pictures"]
+# Codex stops a tool call after 60 s by default; large batches can take longer.
+tool_timeout_sec = 600
+```
+
+The Codex CLI, its IDE extension and the ChatGPT desktop app share this file.
+
+### Gemini CLI
+
+In `~/.gemini/settings.json` (all projects) or `.gemini/settings.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "revault": {
+      "command": "/Applications/ReVault.app/Contents/MacOS/revault",
+      "args": ["mcp", "--allow", "/Users/you/Pictures"]
+    }
+  }
+}
+```
+
+Google now points Gemini CLI users to Antigravity CLI, which keeps the
+`mcpServers` key but reads `~/.gemini/config/mcp_config.json`. We have not
+checked its stdio fields.
+
+### Zed
+
+In Zed's `settings.json`:
+
+```json
+{
+  "context_servers": {
+    "revault": {
+      "command": "/Applications/ReVault.app/Contents/MacOS/revault",
+      "args": ["mcp", "--allow", "/Users/you/Pictures"],
+      "env": {}
+    }
+  }
+}
+```
+
 ## Notes
+
+- On Windows, ReVault is a windowed program, so running `revault.exe mcp` by hand
+  in a terminal prints nothing. Assistants start it with pipes, which works; CI
+  checks this on every change.
 
 - On macOS the assistant starts ReVault, so the system may ask whether the
   assistant may access Desktop, Documents or Downloads.

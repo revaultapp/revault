@@ -41,6 +41,9 @@ rayon = "1.11"
 # 2.0 pre-release because 1.x pins gtk 0.18 and would drag Tauri back to 2.12.
 tauri-plugin-wdio-webdriver = { version = "=2.0.0-next.1", optional = true }
 
+[dev-dependencies]
+tempfile = "3"
+
 [features]
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
 

@@ -146,13 +146,20 @@ fn truncate(text: Option<String>) -> Option<String> {
 }
 
 // ---------- Tool inputs ----------
+// Every field has a doc comment: it becomes the parameter's description, which is
+// how a model picks values (checked by `every_tool_and_parameter_is_described`).
 
-#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+/// Size and quality trade-off.
+// Serialize, on this and the other input enums, only lets the schema show the default.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
 enum Preset {
+    /// Smallest files; visible loss on close inspection.
     Smallest,
+    /// Good for sharing and the web.
     #[default]
     Balanced,
+    /// Close to the original; larger files.
     HighQuality,
 }
 
@@ -166,6 +173,7 @@ impl Preset {
     }
 }
 
+/// Output image format.
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 enum Format {
@@ -188,7 +196,7 @@ impl Format {
 
 #[derive(Deserialize, JsonSchema)]
 struct ScanParams {
-    /// Absolute path of a folder inside an allowed folder.
+    /// Absolute path of a folder inside an allowed folder, e.g. "/Users/ana/Pictures/Trip".
     folder: String,
     /// Include subfolders.
     #[serde(default = "yes")]
@@ -197,23 +205,26 @@ struct ScanParams {
 
 #[derive(Deserialize, JsonSchema)]
 struct OptimizeParams {
-    /// Absolute paths of images or folders (a folder means the images inside it).
+    /// Absolute paths of image files or folders; a folder means the images inside it.
+    /// At most 1000 images per call.
     paths: Vec<String>,
-    /// Include subfolders of the given folders.
+    /// For folders in `paths`: also take images in their subfolders.
     #[serde(default)]
     recursive: bool,
+    /// Size and quality trade-off.
     #[serde(default)]
     preset: Preset,
     /// Convert to this format. Omit to keep each image's format (HEIC becomes WebP).
     format: Option<Format>,
-    /// Folder for the new files. Omit to write each next to its original.
+    /// Absolute path of a folder for the new files. Omit to write each next to its original.
     output_dir: Option<String>,
     /// Remove the GPS location from the new files.
     #[serde(default = "yes")]
     strip_gps: bool,
 }
 
-#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+/// How the image meets the target size.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
 enum FitMode {
     /// Fit inside width x height, keeping the aspect ratio. Never upscales.
@@ -225,26 +236,31 @@ enum FitMode {
 
 #[derive(Deserialize, JsonSchema)]
 struct ResizeParams {
-    /// Absolute paths of images or folders (a folder means the images inside it).
+    /// Absolute paths of image files or folders; a folder means the images inside it.
+    /// At most 1000 images per call.
     paths: Vec<String>,
+    /// For folders in `paths`: also take images in their subfolders.
     #[serde(default)]
     recursive: bool,
-    /// Target width in pixels.
+    /// Target width in pixels, e.g. 2048.
     width: u32,
-    /// Target height in pixels.
+    /// Target height in pixels, e.g. 2048.
     height: u32,
+    /// How the image meets the target size.
     #[serde(default)]
     mode: FitMode,
+    /// Size and quality trade-off of the new files.
     #[serde(default)]
     preset: Preset,
-    /// Folder for the new files. Omit to write each next to its original.
+    /// Absolute path of a folder for the new files. Omit to write each next to its original.
     output_dir: Option<String>,
     /// Remove the GPS location from the new files.
     #[serde(default = "yes")]
     strip_gps: bool,
 }
 
-#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+/// What counts as a duplicate.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
 enum DupMode {
     /// Byte-identical files (SHA-256).
@@ -256,18 +272,22 @@ enum DupMode {
 
 #[derive(Deserialize, JsonSchema)]
 struct DuplicatesParams {
-    /// Absolute paths of folders to search.
+    /// Absolute paths of the folders to search together.
     folders: Vec<String>,
+    /// Also search subfolders.
     #[serde(default = "yes")]
     recursive: bool,
+    /// What counts as a duplicate.
     #[serde(default)]
     mode: DupMode,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct MetadataParams {
-    /// Absolute paths of images or folders (a folder means the images inside it).
+    /// Absolute paths of image files or folders; a folder means the images inside it.
+    /// At most 1000 images per call.
     paths: Vec<String>,
+    /// For folders in `paths`: also take images in their subfolders.
     #[serde(default)]
     recursive: bool,
     /// Also return the values (coordinates, camera, date, author). They reach the
@@ -278,8 +298,10 @@ struct MetadataParams {
 
 #[derive(Deserialize, JsonSchema)]
 struct StripParams {
-    /// Absolute paths of images or folders (a folder means the images inside it).
+    /// Absolute paths of image files or folders; a folder means the images inside it.
+    /// At most 1000 images per call.
     paths: Vec<String>,
+    /// For folders in `paths`: also take images in their subfolders.
     #[serde(default)]
     recursive: bool,
     /// Remove GPS location.
@@ -294,13 +316,13 @@ struct StripParams {
     /// Remove author, artist and copyright.
     #[serde(default = "yes")]
     author: bool,
-    /// Folder for the cleaned copies. Omit to write each next to its original.
+    /// Absolute path of a folder for the cleaned copies. Omit to write each next to its original.
     output_dir: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct PdfOptimizeParams {
-    /// Absolute paths of PDF files.
+    /// Absolute paths of PDF files. At most 1000 per call.
     paths: Vec<String>,
     /// Re-encode embedded images to shrink the file.
     #[serde(default = "yes")]
@@ -308,6 +330,7 @@ struct PdfOptimizeParams {
     /// Remove author, title, producer and XMP metadata.
     #[serde(default = "yes")]
     strip_metadata: bool,
+    /// Absolute path of a folder for the new files. Omit to write each next to its original.
     output_dir: Option<String>,
 }
 
@@ -315,32 +338,39 @@ struct PdfOptimizeParams {
 struct PdfMergeParams {
     /// Absolute paths of the PDF files, in page order.
     paths: Vec<String>,
-    /// Folder for the merged PDF. Omit to write it next to the first file.
+    /// Absolute path of a folder for the merged PDF. Omit to write it next to the first file.
     output_dir: Option<String>,
 }
 
-#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+/// Page size of the PDF.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
 enum PageSize {
     /// Each page takes its image's size.
     #[default]
     Fit,
+    /// A4 paper, image centered.
     A4,
+    /// US Letter paper, image centered.
     Letter,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct ImagesToPdfParams {
-    /// Absolute paths of images or folders, in page order.
+    /// Absolute paths of image files or folders, in page order; a folder means the
+    /// images inside it.
     paths: Vec<String>,
+    /// For folders in `paths`: also take images in their subfolders.
     #[serde(default)]
     recursive: bool,
+    /// Page size of the PDF.
     #[serde(default)]
     page_size: PageSize,
-    /// Folder for the PDF. Omit to write it next to the first image.
+    /// Absolute path of a folder for the PDF. Omit to write it next to the first image.
     output_dir: Option<String>,
 }
 
+/// The ReVault screen to open.
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 enum Screen {
@@ -354,8 +384,9 @@ enum Screen {
 
 #[derive(Deserialize, JsonSchema)]
 struct ReviewParams {
+    /// The ReVault screen to open.
     screen: Screen,
-    /// Absolute paths to load into that screen.
+    /// Absolute paths to load into that screen (folders for "dedupe", files for "optimize").
     paths: Vec<String>,
 }
 
@@ -646,7 +677,8 @@ impl ReVault {
 
 #[tool_router]
 impl ReVault {
-    /// Count the images in a folder and their total size by file type. Reads names and sizes only.
+    /// Summarize the images in a folder: how many, total size, and size by file type.
+    /// Use it first to see what a folder holds. Read-only: reads names and sizes, never contents.
     #[tool(annotations(
         title = "Scan a folder",
         read_only_hint = true,
@@ -666,8 +698,9 @@ impl ReVault {
         .await
     }
 
-    /// Compress images (JPEG, PNG, WebP, AVIF, HEIC in), or convert them with `format`.
-    /// Writes new files with a `_compressed` or `_converted` suffix; never overwrites.
+    /// Make images smaller (JPEG, PNG, WebP, AVIF; HEIC, TIFF, BMP and JPEG XL are read too),
+    /// or convert them to another format with `format`. Writes new files with a `_compressed`
+    /// or `_converted` suffix and returns the bytes saved; originals are never changed.
     #[tool(annotations(
         title = "Optimize or convert images",
         read_only_hint = false,
@@ -722,7 +755,8 @@ impl ReVault {
         .await
     }
 
-    /// Resize images to fit a width and height. Writes new files with a `_resized` suffix.
+    /// Resize images to a width and height (by default fit inside, keeping proportions, never
+    /// enlarging). Writes new files with a `_resized` suffix; originals are never changed.
     #[tool(annotations(
         title = "Resize images",
         read_only_hint = false,
@@ -775,8 +809,9 @@ impl ReVault {
         .await
     }
 
-    /// Find duplicate images in folders: identical files, or visually similar ones.
-    /// Read-only. To delete copies, hand the result to `review_in_revault`.
+    /// Find duplicate images across folders: identical files, or with mode "similar" also
+    /// resized or re-saved copies. Returns the groups and the space they waste. Read-only:
+    /// to remove copies, call `review_in_revault` so the person chooses in the app.
     #[tool(annotations(
         title = "Find duplicate images",
         read_only_hint = true,
@@ -826,8 +861,8 @@ impl ReVault {
         .await
     }
 
-    /// Report which images carry private metadata: GPS location, device, capture date, author.
-    /// Returns categories only unless `include_values` is set.
+    /// Check which images carry private metadata: GPS location, device, capture date, author.
+    /// Returns yes/no per category unless `include_values` is set. Read-only.
     #[tool(annotations(
         title = "Read private metadata",
         read_only_hint = true,
@@ -884,8 +919,8 @@ impl ReVault {
         .await
     }
 
-    /// Write copies of images without the chosen metadata (all categories by default).
-    /// Originals are untouched; copies get a `_stripped` suffix.
+    /// Write cleaned copies of images without the chosen metadata (GPS, device, dates, author;
+    /// all by default). Copies get a `_stripped` suffix; originals are never changed.
     #[tool(annotations(
         title = "Remove private metadata (copies)",
         read_only_hint = false,
@@ -927,8 +962,8 @@ impl ReVault {
         .await
     }
 
-    /// Shrink PDFs: recompress streams and embedded images, optionally strip metadata.
-    /// Writes new files; never overwrites.
+    /// Make PDFs smaller: recompress streams and embedded images, and strip document
+    /// metadata. Writes new files; originals are never changed. Not for password-protected PDFs.
     #[tool(annotations(
         title = "Optimize PDFs",
         read_only_hint = false,
@@ -936,7 +971,7 @@ impl ReVault {
         idempotent_hint = false,
         open_world_hint = false
     ))]
-    async fn pdf_optimize(
+    async fn optimize_pdfs(
         &self,
         Parameters(p): Parameters<PdfOptimizeParams>,
         ct: CancellationToken,
@@ -969,7 +1004,7 @@ impl ReVault {
         .await
     }
 
-    /// Merge PDFs into one new PDF, in the order given.
+    /// Combine several PDFs into one new PDF, pages in the order of `paths`.
     #[tool(annotations(
         title = "Merge PDFs",
         read_only_hint = false,
@@ -977,7 +1012,7 @@ impl ReVault {
         idempotent_hint = false,
         open_world_hint = false
     ))]
-    async fn pdf_merge(
+    async fn merge_pdfs(
         &self,
         Parameters(p): Parameters<PdfMergeParams>,
         ct: CancellationToken,
@@ -997,7 +1032,7 @@ impl ReVault {
         .await
     }
 
-    /// Make one PDF from images, one page per image, in the order given.
+    /// Make one new PDF from images, one page per image, in the order of `paths`.
     #[tool(annotations(
         title = "Images to PDF",
         read_only_hint = false,
@@ -1240,6 +1275,56 @@ mod tests {
     }
 
     #[test]
+    fn every_tool_and_parameter_is_described() {
+        let snake = |n: &str| {
+            n.starts_with(|c: char| c.is_ascii_lowercase())
+                && n.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        };
+        let tools = ReVault::tool_router().list_all();
+        let mut names: Vec<_> = tools.iter().map(|t| t.name.to_string()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), tools.len(), "tool names must be unique");
+        for tool in &tools {
+            let name = &tool.name;
+            assert!(snake(name), "{name} is not snake_case");
+            assert!(
+                tool.description.as_ref().is_some_and(|d| d.len() > 40),
+                "{name}: no description"
+            );
+            let title = tool.annotations.as_ref().and_then(|a| a.title.as_ref());
+            assert!(title.is_some(), "{name}: no title");
+            let properties = tool
+                .input_schema
+                .get("properties")
+                .and_then(|p| p.as_object());
+            for (param, schema) in properties.into_iter().flatten() {
+                assert!(snake(param), "{name}.{param} is not snake_case");
+                assert!(
+                    schema.get("description").is_some(),
+                    "{name}.{param}: no description"
+                );
+            }
+        }
+        for prompt in ReVault::prompt_router().list_all() {
+            assert!(
+                prompt.description.is_some(),
+                "{}: no description",
+                prompt.name
+            );
+            for arg in prompt.arguments.into_iter().flatten() {
+                assert!(
+                    arg.description.is_some(),
+                    "{}.{}: no description",
+                    prompt.name,
+                    arg.name
+                );
+            }
+        }
+    }
+
+    #[test]
     fn parse_allow_needs_folders_and_rejects_other_arguments() {
         let dir = tempfile::tempdir().unwrap();
         let ok = parse_allow(&["--allow".into(), dir.path().into()]).unwrap();
@@ -1419,7 +1504,7 @@ mod tests {
         };
         let Json(merged) = f
             .server
-            .pdf_merge(Parameters(merge), CancellationToken::new())
+            .merge_pdfs(Parameters(merge), CancellationToken::new())
             .await
             .unwrap();
         assert_eq!(merged.pages, 6);
@@ -1431,7 +1516,7 @@ mod tests {
         };
         let Json(out) = f
             .server
-            .pdf_optimize(Parameters(optimize), CancellationToken::new())
+            .optimize_pdfs(Parameters(optimize), CancellationToken::new())
             .await
             .unwrap();
         assert_eq!(out.succeeded, 1);

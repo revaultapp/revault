@@ -29,9 +29,9 @@ async fn lists_tools_and_runs_one_end_to_end() {
         [
             "find_duplicates",
             "images_to_pdf",
+            "merge_pdfs",
             "optimize_images",
-            "pdf_merge",
-            "pdf_optimize",
+            "optimize_pdfs",
             "read_metadata",
             "resize_images",
             "review_in_revault",
