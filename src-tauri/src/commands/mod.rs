@@ -12,6 +12,23 @@ pub mod scanner;
 pub mod thumbnail;
 pub mod video;
 
+use revault_core::Error;
+
+/// Runs core work on the blocking pool (it is CPU or disk bound) and turns
+/// its error, whichever family (`String`, `Box<dyn Error>`, `Error`), into
+/// the wire `Error` on that thread.
+pub(crate) async fn blocking<T, E>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> Result<T, Error>
+where
+    T: Send + 'static,
+    E: Into<Error>,
+{
+    tauri::async_runtime::spawn_blocking(move || work().map_err(Into::into))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// The asset-protocol scope starts empty (tauri.conf.json); this lets the
 /// webview's before/after preview read exactly the given files.
 pub(crate) fn allow_preview<'a>(

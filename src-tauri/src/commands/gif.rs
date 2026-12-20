@@ -16,8 +16,7 @@ pub async fn export_gif(
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let cancel_flag = ACTIVE_GIF_CANCEL.start("GIF export already running")?;
     let cancel_for_worker = cancel_flag.clone();
-    let app_for_emit = app.clone();
-    let join_result = tauri::async_runtime::spawn_blocking(move || {
+    let result = super::blocking(move || {
         gif::export_gif(
             &app_data,
             &input_path,
@@ -25,14 +24,14 @@ pub async fn export_gif(
             options,
             cancel_for_worker,
             move |progress| {
-                let _ = app_for_emit.emit("gif-export-progress", &progress);
+                let _ = app.emit("gif-export-progress", &progress);
             },
         )
     })
     .await;
 
     ACTIVE_GIF_CANCEL.finish(&cancel_flag)?;
-    join_result.map_err(|e| e.to_string())?
+    result
 }
 
 #[tauri::command]
@@ -49,21 +48,17 @@ pub fn estimate_gif_size(options: gif::GifOptions) -> Result<u64, Error> {
 #[tauri::command]
 pub async fn check_gifski(app: tauri::AppHandle) -> Result<bool, Error> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || gifski::check_gifski(&app_data))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(Error::from)
+    super::blocking(move || gifski::check_gifski(&app_data)).await
 }
 
 #[tauri::command]
 pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), Error> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    super::blocking(move || {
         gifski::download_and_install(&app_data, |downloaded, total| {
             super::emit_download_progress(&app, "gifski-download-progress", downloaded, total)
         })
     })
     .await
-    .map_err(|e| e.to_string())?
     .map(|_| ())
 }

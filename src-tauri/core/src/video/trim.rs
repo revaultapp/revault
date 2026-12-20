@@ -1,11 +1,13 @@
 use ffmpeg_sidecar::command::FfmpegCommand;
-use ffmpeg_sidecar::event::FfmpegEvent;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
-use crate::tools::ffmpeg::{get_ffmpeg_path, wait_ffmpeg};
+use crate::tools::ffmpeg::get_ffmpeg_path;
 
-use super::{probe_video_stats, resolve_video_output_path, trim_privacy_args, PrivacyMode};
+use super::{
+    probe_video_stats, resolve_video_output_path, run_ffmpeg, trim_privacy_args, PrivacyMode,
+};
 
 #[derive(Debug, Serialize)]
 pub struct VideoTrimResult {
@@ -67,7 +69,7 @@ pub fn trim_video(
     end_sec: Option<f64>,
     privacy: PrivacyMode,
     output_dir: Option<&str>,
-) -> Result<VideoTrimResult, String> {
+) -> Result<VideoTrimResult, crate::Error> {
     crate::paths::validate_input_path(input_path, false)?;
 
     let stats = probe_video_stats(input_path)
@@ -113,30 +115,17 @@ pub fn trim_video(
         .arg("make_zero")
         .output(&temp_output_str);
 
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let trim_result: Result<(), String> = (|| {
-        let mut ffmpeg_errors: Vec<String> = Vec::new();
-        for event in child.iter().map_err(|e| e.to_string())? {
-            if let FfmpegEvent::Log(level, msg) = event {
-                use ffmpeg_sidecar::event::LogLevel;
-                if matches!(level, LogLevel::Fatal | LogLevel::Error) {
-                    ffmpeg_errors.push(msg);
-                }
-            }
-        }
-        if !ffmpeg_errors.is_empty() {
-            return Err(ffmpeg_errors.join("; "));
-        }
-        Ok(())
-    })();
-    // Reap on every path, including an iter() failure, so no zombie remains.
-    let exit = wait_ffmpeg(&mut child);
-    if let Err(e) = trim_result.and(exit) {
-        let _ = std::fs::remove_file(&temp_output);
-        return Err(e);
-    }
+    // A stream copy is quick and not cancellable: no progress, never cancelled.
+    run_ffmpeg(
+        cmd,
+        input_path,
+        0.0,
+        &AtomicBool::new(false),
+        &temp_output,
+        |_| {},
+    )?;
     if !temp_output.exists() {
-        return Err("FFmpeg produced no output — trim likely failed".to_string());
+        return Err("FFmpeg produced no output — trim likely failed".into());
     }
 
     crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
@@ -249,5 +238,66 @@ mod tests {
         // start < end invariant should still be enforced.
         let end = resolve_trim_range(5.0, Some(20.0), 0.0).unwrap();
         assert_eq!(end, 20.0);
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[test]
+    fn trims_a_real_clip_and_cleans_up_a_failed_one() {
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("clip.mp4");
+        let made = std::process::Command::new(get_ffmpeg_path())
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=64x64:rate=10",
+            ])
+            .args(["-t", "2", "-c:v", "libx264", "-preset", "ultrafast"])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(made.success());
+
+        let r = trim_video(
+            input.to_str().unwrap(),
+            0.5,
+            Some(1.5),
+            PrivacyMode::Off,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            Path::new(&r.output_path),
+            dir.path().join("clip_trimmed.mp4")
+        );
+        assert!(std::fs::metadata(&r.output_path).unwrap().len() > 0);
+
+        // Not a video: ffprobe finds no duration, ffmpeg fails, nothing is left behind.
+        let bogus = dir.path().join("bogus.mp4");
+        std::fs::write(&bogus, b"not a video").unwrap();
+        assert!(trim_video(
+            bogus.to_str().unwrap(),
+            0.0,
+            Some(1.0),
+            PrivacyMode::Off,
+            None
+        )
+        .is_err());
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left.len(), 3, "{left:?}"); // clip, clip_trimmed, bogus
     }
 }

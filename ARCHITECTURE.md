@@ -37,8 +37,10 @@ src/
 **Rust boundary.** `revault-core` has no Tauri dependency, so a `tauri::` import
 in core does not compile ([pure core crate](#pure-core-crate-thin-tauri-adapters)). Code
 grouped by feature, not by layer. Commands receive arguments, run core work on a
-blocking thread (`spawn_blocking`) and return the result; anything that needs
-`tauri::` (resource paths, events, app handle) stays in the command.
+blocking thread (`commands::blocking`, or `spawn_blocking` for core calls that
+cannot fail) and return the result; anything that needs `tauri::` (resource
+paths, events, app handle) stays in the command. A string that picks an option
+arrives as a core enum (`serde(rename_all = "lowercase")`), not a `match`.
 
 **Frontend boundary.** Only `src/lib/ipc/` imports `@tauri-apps/*`;
 `ipc/boundary.test.ts` fails the test run if any other non-test source file
