@@ -25,7 +25,12 @@ impl Jail {
             return Err("no paths given".into());
         }
         check_count(list.len())?;
-        list.iter().map(|p| self.path(p)).collect()
+        let paths = list
+            .iter()
+            .map(|p| self.path(p))
+            .collect::<Result<Vec<_>, _>>()?;
+        check_bytes(&paths)?;
+        Ok(paths)
     }
 
     pub(crate) fn output_dir(&self, dir: Option<&str>) -> Result<Option<String>, String> {
@@ -49,8 +54,29 @@ impl Jail {
         if files.is_empty() {
             return Err("no images found in the given paths".into());
         }
+        check_bytes(&files)?;
         Ok(files)
     }
+}
+
+/// Most bytes of input one call may process (a folder given to a read-only scan counts
+/// only its own entry, not its contents).
+const MAX_CALL_BYTES: u64 = 20 << 30;
+
+fn check_bytes(files: &[String]) -> Result<(), String> {
+    let total: u64 = files
+        .iter()
+        .filter_map(|f| std::fs::metadata(f).ok())
+        .map(|m| m.len())
+        .sum();
+    if total > MAX_CALL_BYTES {
+        return Err(format!(
+            "{} GB of input is over the limit of {} GB per call; pass fewer files",
+            total >> 30,
+            MAX_CALL_BYTES >> 30
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn check_count(n: usize) -> Result<(), String> {

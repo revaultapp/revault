@@ -8,6 +8,7 @@
 //! (one module per tool family) and `prompts`.
 
 mod jail;
+mod plan;
 mod prompts;
 mod sanitize;
 mod server;
@@ -20,20 +21,48 @@ use rmcp::ServiceExt;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: revault mcp --allow <folder> [--allow <folder>...]";
+const USAGE: &str =
+    "usage: revault mcp --allow <folder> [--allow <folder>...] [--read-only] [--log <file>]";
+
+#[derive(Debug, Default)]
+struct Args {
+    roots: Vec<PathBuf>,
+    read_only: bool,
+    log: Option<PathBuf>,
+}
 
 /// Runs the server on stdin/stdout until the host closes it. Logs go to stderr only:
 /// stdout carries the protocol. `version` is the app's, reported to the host.
 pub fn main(args: &[OsString], version: &'static str) -> i32 {
-    let result = parse_allow(args).and_then(|roots| {
+    let result = parse_args(args).and_then(|args| {
         let app = std::env::current_exe().map_err(|e| e.to_string())?;
+        let log = args
+            .log
+            .as_ref()
+            .map(|path| {
+                // Append only: an existing log is never truncated.
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                    .map_err(|e| format!("--log {}: {e}", path.display()))
+            })
+            .transpose()?;
+        let roots = args.roots;
         let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
         eprintln!(
-            "revault mcp: serving on stdio, {} allowed folder(s)",
-            roots.len()
+            "revault mcp: serving on stdio, {} allowed folder(s){}",
+            roots.len(),
+            if args.read_only { ", read-only" } else { "" }
         );
         let served = runtime.block_on(async {
-            let server = ReVault::new(roots, Some(app), version);
+            let mut server = ReVault::new(roots, Some(app), version);
+            if args.read_only {
+                server = server.read_only();
+            }
+            if let Some(file) = log {
+                server = server.log_to(file);
+            }
             let service = server
                 .serve(rmcp::transport::stdio())
                 .await
@@ -54,20 +83,26 @@ pub fn main(args: &[OsString], version: &'static str) -> i32 {
     }
 }
 
-fn parse_allow(args: &[OsString]) -> Result<Vec<PathBuf>, String> {
-    let mut roots = Vec::new();
+fn parse_args(args: &[OsString]) -> Result<Args, String> {
+    let mut parsed = Args::default();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
-        if arg.as_os_str() != "--allow" {
-            return Err(format!("unexpected argument {arg:?}; {USAGE}"));
+        let mut value = || args.next().and_then(|v| v.to_str()).ok_or(USAGE);
+        match arg.to_str() {
+            Some("--allow") => {
+                let dir = value()?;
+                let root = paths::allowed_root(dir).map_err(|e| format!("--allow {dir}: {e}"))?;
+                parsed.roots.push(root);
+            }
+            Some("--read-only") => parsed.read_only = true,
+            Some("--log") => parsed.log = Some(PathBuf::from(value()?)),
+            _ => return Err(format!("unexpected argument {arg:?}; {USAGE}")),
         }
-        let dir = args.next().and_then(|d| d.to_str()).ok_or(USAGE)?;
-        roots.push(paths::allowed_root(dir).map_err(|e| format!("--allow {dir}: {e}"))?);
     }
-    if roots.is_empty() {
+    if parsed.roots.is_empty() {
         return Err(USAGE.into());
     }
-    Ok(roots)
+    Ok(parsed)
 }
 
 #[cfg(test)]
@@ -76,13 +111,24 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn parse_allow_needs_folders_and_rejects_other_arguments() {
+    fn parse_args_needs_folders_and_rejects_other_arguments() {
         let dir = tempfile::tempdir().unwrap();
-        let ok = parse_allow(&["--allow".into(), dir.path().into()]).unwrap();
-        assert_eq!(ok, vec![fs::canonicalize(dir.path()).unwrap()]);
-        assert!(parse_allow(&[]).is_err());
-        assert!(parse_allow(&["--allow".into()]).is_err());
-        assert!(parse_allow(&["--verbose".into()]).is_err());
-        assert!(parse_allow(&["--allow".into(), "relative".into()]).is_err());
+        let allow = || ["--allow".into(), dir.path().into()];
+        let ok = parse_args(&allow()).unwrap();
+        assert_eq!(ok.roots, vec![fs::canonicalize(dir.path()).unwrap()]);
+        assert!(!ok.read_only && ok.log.is_none());
+        let all = [
+            &allow()[..],
+            &["--read-only".into(), "--log".into(), "a.jsonl".into()],
+        ]
+        .concat();
+        let ok = parse_args(&all).unwrap();
+        assert!(ok.read_only && ok.log == Some(PathBuf::from("a.jsonl")));
+        assert!(parse_args(&[]).is_err());
+        assert!(parse_args(&["--read-only".into()]).is_err(), "no folder");
+        assert!(parse_args(&["--allow".into()]).is_err());
+        assert!(parse_args(&[&allow()[..], &["--log".into()]].concat()).is_err());
+        assert!(parse_args(&["--verbose".into()]).is_err());
+        assert!(parse_args(&["--allow".into(), "relative".into()]).is_err());
     }
 }

@@ -13,6 +13,26 @@ revault mcp --allow <folder> [--allow <folder> ...]
 It opens no window and no network port. It reads JSON-RPC on stdin and writes it on
 stdout; its few log lines go to stderr.
 
+### Options
+
+| Option | What it does |
+|---|---|
+| `--allow <folder>` | A folder the tools may read and write in. Repeat it for more folders. At least one is required |
+| `--read-only` | Only the tools that read are listed and callable: `scan_folder`, `find_duplicates`, `read_metadata`. Use it to let an assistant look before you trust it to write |
+| `--log <file>` | Appends one JSON line per tool call to `<file>`: the time, the tool, its arguments (with paths), the files it wrote, and the error if any. The file stays on your computer; ReVault never sends it anywhere. An existing log is appended to, never truncated |
+
+Every tool that writes also takes `dry_run: true`: it runs the same checks and
+returns the files it would create, with the free name it would pick, and writes
+nothing.
+
+### Limits
+
+- At most 1000 files and 20 GB of input per call.
+- One job runs at a time; up to 8 more calls wait for it. Past that a call is
+  refused with a "busy" error instead of queuing without end.
+- `find_duplicates` returns at most 200 groups and counts the rest.
+- Text read from a file's metadata is cut at 200 characters, any other string at 1024.
+
 ## What it can do
 
 | Tool | What it does | Changes files? |
@@ -72,6 +92,8 @@ Here is what the code does, and what is left to you.
 | A file name or metadata carries hidden text ("prompt injection") | Every string in a result is cleaned: control characters, bidi overrides (U+202A–202E, U+2066–2069), zero-width and other invisible characters come back as a visible `\u{…}` escape, and long strings are cut. The server's instructions say file text is data | Be careful when the same assistant also has tools that send data out (web, email) |
 | Something is deleted or overwritten | No tool deletes, moves or overwrites; new files get a free name | Deleting duplicates happens in the app, where you choose |
 | Network access | No HTTP or TLS library in the MCP crate and no download call in its code; CI fails if either appears | |
+| You want to know what the assistant did | `--log <file>` keeps a local record of every call and every file written; `dry_run: true` shows the plan first; `--read-only` removes the writing tools | Start with `--read-only`, add `--log` |
+| A flood of calls | One job at a time, at most 8 waiting, 1000 files and 20 GB per call | |
 | A local program swaps a folder for a symbolic link between the check and the write | Not fully closed: the path is checked, then opened by name a moment later. Only a program already running as you can race this | Don't allow folders that other untrusted programs write to |
 
 The official [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
@@ -248,5 +270,3 @@ In Zed's `settings.json`:
   assistant may access Desktop, Documents or Downloads.
 - Long tool calls run one at a time. `find_duplicates` reports progress and stops
   when the assistant cancels it.
-- Calls take at most 1000 files. `find_duplicates` returns at most 200 groups and
-  counts the rest; ReVault shows them all.

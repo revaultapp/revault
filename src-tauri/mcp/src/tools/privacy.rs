@@ -1,6 +1,7 @@
 //! Private metadata: read which categories an image carries, write cleaned copies.
 
 use super::{yes, BatchOutput, FileResult};
+use crate::plan::same_ext;
 use crate::server::ReVault;
 use revault_core::privacy;
 use rmcp::handler::server::wrapper::Parameters;
@@ -53,6 +54,9 @@ struct StripParams {
     author: bool,
     /// Absolute path of a folder for the cleaned copies. Omit to write each next to its original.
     output_dir: Option<String>,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -163,6 +167,12 @@ impl ReVault {
         self.job(ct, move |_| {
             let files = jail.images(&p.paths, p.recursive)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            if p.dry_run {
+                let dir = output_dir.as_deref();
+                return Ok(BatchOutput::planned(&files, |plan, f| {
+                    plan.output(f, dir, "_stripped", same_ext(f, "jpg"))
+                }));
+            }
             let options = privacy::StripOptions {
                 gps: p.gps,
                 device: p.device,
@@ -221,6 +231,7 @@ mod tests {
             datetime: true,
             author: true,
             output_dir: None,
+            dry_run: false,
         };
         let Json(out) = f
             .server
@@ -232,5 +243,34 @@ mod tests {
             .as_deref()
             .unwrap()
             .ends_with("a_stripped.png"));
+    }
+
+    #[tokio::test]
+    async fn strip_dry_run_names_what_the_real_run_writes() {
+        let f = fixture();
+        let a = f.root.join("photos/a.png");
+        std::fs::write(f.root.join("photos/a_stripped.png"), b"taken").unwrap();
+        let mut outputs = Vec::new();
+        for dry_run in [true, false] {
+            let strip = StripParams {
+                paths: vec![s(&a)],
+                recursive: false,
+                gps: true,
+                device: true,
+                datetime: true,
+                author: true,
+                output_dir: None,
+                dry_run,
+            };
+            let Json(out) = f
+                .server
+                .strip_metadata(Parameters(strip), CancellationToken::new())
+                .await
+                .unwrap();
+            outputs.push(out.results[0].output.clone().unwrap());
+            assert_eq!(std::path::Path::new(&outputs[0]).exists(), !dry_run);
+        }
+        assert!(outputs[0].ends_with("a_stripped_2.png"), "{outputs:?}");
+        assert_eq!(outputs[0], outputs[1]);
     }
 }
