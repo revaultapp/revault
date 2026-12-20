@@ -111,7 +111,7 @@ pub struct VideoProgress {
 
 pub(crate) fn probe_video_stats(path: &str) -> Result<VideoStats, String> {
     let probe_bin = ffprobe_path();
-    let output = std::process::Command::new(&probe_bin)
+    let output = crate::tools::command(&probe_bin)
         .args([
             "-v",
             "quiet",
@@ -456,7 +456,7 @@ fn check_output(path: &Path, stream: &str) -> Result<(), String> {
     if std::fs::metadata(path).map_or(0, |m| m.len()) == 0 {
         return Err("FFmpeg produced no output".into());
     }
-    let probe = std::process::Command::new(ffprobe_path())
+    let probe = crate::tools::command(ffprobe_path())
         .args(["-v", "error", "-select_streams", stream])
         .args(["-show_entries", "stream=codec_type", "-of", "csv=p=0"])
         .arg(path)

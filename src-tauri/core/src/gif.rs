@@ -160,7 +160,7 @@ pub fn export_gif(
         .ok_or_else(|| "could not access ffmpeg stdout pipe".to_string())?;
 
     // Spawn gifski BEFORE the event loop — otherwise ffmpeg deadlocks on full pipe buffer
-    let mut gifski_child = std::process::Command::new(&gifski)
+    let mut gifski_child = crate::tools::command(&gifski)
         .arg("--fps")
         .arg(opts.fps.to_string())
         .arg("--width")

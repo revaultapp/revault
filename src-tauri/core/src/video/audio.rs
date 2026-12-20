@@ -82,7 +82,7 @@ fn parse_audio_probe_from_json(json: &serde_json::Value) -> AudioProbe {
 
 fn probe_audio_stream(path: &str) -> Result<AudioProbe, String> {
     let probe_bin = ffprobe_path();
-    let output = std::process::Command::new(&probe_bin)
+    let output = crate::tools::command(&probe_bin)
         .args([
             "-v",
             "quiet",

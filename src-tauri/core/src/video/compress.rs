@@ -32,7 +32,7 @@ const ZSCALE_TONEMAP: &str = ",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p
 /// The tone-mapping step this ffmpeg can run, if any.
 fn sdr_tonemap(ffmpeg: &Path) -> Option<&'static str> {
     let help = |filter: &str| {
-        std::process::Command::new(ffmpeg)
+        crate::tools::command(ffmpeg)
             .args(["-hide_banner", "-h", &format!("filter={filter}")])
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())

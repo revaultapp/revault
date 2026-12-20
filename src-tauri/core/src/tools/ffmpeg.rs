@@ -73,7 +73,7 @@ pub(crate) fn ffprobe_path() -> PathBuf {
 
 pub fn ffmpeg_is_available() -> bool {
     let path = get_ffmpeg_path();
-    std::process::Command::new(path)
+    crate::tools::command(path)
         .arg("-version")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
