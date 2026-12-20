@@ -6,13 +6,11 @@
     videoMode,
     revealVideoOutput,
     gifState,
-    gifOutputPath,
     gifError,
     gifResult,
     gifProgress,
     gifPhase,
     trimState,
-    trimResult,
     trimOutputPath,
     trimError,
     audioState,
@@ -45,18 +43,16 @@
 {/if}
 
 <!-- GIF done state -->
-{#if $videoMode === "gif" && $gifState === "done" && $gifOutputPath}
+{#if $videoMode === "gif" && $gifState === "done" && $gifResult}
   <div class="gif-done">
     <CircleCheck size={28} color="var(--accent)" />
-    <span class="gif-done-name">{$gifOutputPath.split(/[\\/]/).pop()}</span>
-    {#if $gifResult}
-      <span class="gif-done-meta">
-        {$gifResult.duration_sec.toFixed(1)}s &middot; {$gifResult.width}×{$gifResult.height}
-        &middot; {$gifResult.fps}fps &middot; {formatBytes($gifResult.size_bytes)}
-      </span>
-    {/if}
+    <span class="gif-done-name">{$gifResult.output_path.split(/[\\/]/).pop()}</span>
+    <span class="gif-done-meta">
+      {$gifResult.duration_sec.toFixed(1)}s &middot; {$gifResult.width}×{$gifResult.height}
+      &middot; {$gifResult.fps}fps &middot; {formatBytes($gifResult.size_bytes)}
+    </span>
     <div class="gif-done-actions">
-      <button class="btn-primary-sm" onclick={() => revealVideoOutput($gifOutputPath!)}>
+      <button class="btn-primary-sm" onclick={() => revealVideoOutput($gifResult!.output_path)}>
         <FolderOpen size={14} />
         {t("video.openFolderAction")}
       </button>
@@ -64,7 +60,6 @@
         class="btn-ghost"
         onclick={() => {
           gifState.set("idle");
-          gifOutputPath.set(null);
           gifResult.set(null);
         }}
       >
@@ -94,7 +89,6 @@
         onclick={() => {
           trimState.set("idle");
           trimOutputPath.set(null);
-          trimResult.set(null);
         }}
       >
         {t("video.trimAnotherClip")}

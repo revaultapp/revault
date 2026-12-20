@@ -131,7 +131,7 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 - Chrome/sidebar: `--chrome-bg: #0b100e`, `--sidebar-bg`, `--chrome-text-*`.
 - Illustrations and the logo shield: `ui/Art.svelte` (every spot illustration) and `ui/Seal.svelte`, painted by the `--art-*` tokens.
 - Radius tokens: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`.
-- Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`, `--ease-spring`.
+- Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`.
 
 ## MCP Server
 

@@ -40,16 +40,6 @@ export const isProcessing = writable(false);
 export const outputDir = persisted<string | null>("revault-pdf-outputDir", null, isStringOrNull);
 export const stripMetadata = persisted<boolean>("revault-pdf-strip", true, isBoolean);
 export const compressStreams = persisted<boolean>("revault-pdf-compress", true, isBoolean);
-// One-time migration: this key originally shipped without the `revault-pdf-`
-// prefix its siblings use. Copy any legacy value before binding the new key.
-try {
-  const legacy = localStorage.getItem("pdf-compress-images");
-  if (legacy !== null && localStorage.getItem("revault-pdf-compress-images") === null) {
-    localStorage.setItem("revault-pdf-compress-images", legacy);
-  }
-} catch {
-  // localStorage unavailable — nothing to migrate
-}
 export const compressImages = persisted<boolean>("revault-pdf-compress-images", false, isBoolean);
 
 export const resolvedOutputDir = derived(

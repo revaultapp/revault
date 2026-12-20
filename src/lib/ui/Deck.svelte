@@ -80,8 +80,7 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .deck :global(.control-hint),
-  .deck :global(.format-hint) {
+  .deck :global(.control-hint) {
     color: var(--text-muted);
     font-size: 12px;
     line-height: 1.5;
