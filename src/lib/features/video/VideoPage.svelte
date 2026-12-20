@@ -421,7 +421,7 @@
     actionLoading={$videoMode === "trim" && $trimState === "trimming"}
     {headerText}
     dropZoneTitle={t("video.dropZoneTitle")}
-    dropZoneFormatTags={["MP4", "MOV", "AVI", "MKV", "WebM", "M4V"]}
+    dropZoneFormatTags={["MP4", "MOV", "AVI", "MKV", "WebM", "MTS", "MPG", "WMV"]}
     dropZoneAcceptedExtensions={VIDEO_EXTENSIONS_RE}
     dropZoneFilePickerName={t("video.filePickerName")}
     dropZoneFilePickerExtensions={[...VIDEO_EXTENSIONS]}

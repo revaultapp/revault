@@ -160,7 +160,7 @@ pub fn export_gif(
         .ok_or_else(|| "could not access ffmpeg stdout pipe".to_string())?;
 
     // Spawn gifski BEFORE the event loop — otherwise ffmpeg deadlocks on full pipe buffer
-    let mut gifski_child = std::process::Command::new(&gifski)
+    let mut gifski_child = crate::tools::command(&gifski)
         .arg("--fps")
         .arg(opts.fps.to_string())
         .arg("--width")
@@ -223,14 +223,11 @@ pub fn export_gif(
 
     // Wait gifski FIRST (drains last frames + writes file). Reverse order deadlocks.
     let gifski_out = gifski_child.wait_with_output();
-    let ffmpeg_exit = wait_ffmpeg(&mut child);
+    let ffmpeg_exit = wait_ffmpeg(&mut child, &ffmpeg_errors);
 
     let result = (|| {
         if let Some(e) = iter_err {
             return Err(e);
-        }
-        if !ffmpeg_errors.is_empty() {
-            return Err(format!("ffmpeg failed: {}", ffmpeg_errors.join("; ")).into());
         }
         let gifski_out = gifski_out.map_err(|e| format!("gifski wait: {}", e))?;
         if !gifski_out.status.success() {

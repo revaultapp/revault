@@ -41,6 +41,15 @@ describe("routeOpen / onOpen", () => {
     expect(get(activePage)).toBe("video");
   });
 
+  it("hands camera formats (AVCHD, MPEG, WMV, DV) to the Video page", async () => {
+    const { routeOpen, onOpen } = await import("./nav");
+    const camera = ["/a.MTS", "/b.m2ts", "/c.mpg", "/d.MPEG", "/e.wmv", "/f.dv"];
+    routeOpen({ action: "optimize", files: [...camera, "/g.mp3"], folders: [] });
+    const video = vi.fn();
+    onOpen("video", video)();
+    expect(video).toHaveBeenCalledWith({ files: camera, folders: [] });
+  });
+
   it("routes privacy and dedupe with their files and folders", async () => {
     const { activePage, routeOpen, onOpen } = await import("./nav");
     routeOpen({ action: "privacy", files: ["/a.jpg"], folders: ["/photos"] });
