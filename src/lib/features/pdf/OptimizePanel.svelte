@@ -4,7 +4,7 @@
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import RunSummary from "#lib/ui/RunSummary.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { recordResult } from "#lib/shared/savings.ts";
   import OutputFolderControl from "./OutputFolderControl.svelte";
@@ -101,12 +101,16 @@
     if (!orig || !out) return "";
     const pct = Math.round(((orig - out) / orig) * 100);
     if (pct > 0)
-      return t("pdf.sizeDeltaSmaller", { orig: formatBytes(orig), out: formatBytes(out), pct });
+      return t("pdf.sizeDeltaSmaller", {
+        orig: formatBytes(orig),
+        out: formatBytes(out),
+        pct: formatPercent(pct),
+      });
     if (pct < 0)
       return t("pdf.sizeDeltaLarger", {
         orig: formatBytes(orig),
         out: formatBytes(out),
-        pct: Math.abs(pct),
+        pct: formatPercent(-pct),
       });
     return t("pdf.sizeDeltaNoChange", { orig: formatBytes(orig), out: formatBytes(out) });
   }

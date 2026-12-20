@@ -517,7 +517,7 @@
             {gpsCount}
           </span>
         </span>
-        <ToggleSwitch bind:checked={$stripGps} label={t("privacy.stripGpsToggleLabel")} />
+        <ToggleSwitch bind:checked={$stripGps} label={t("privacy.location")} />
       </div>
       <div class="toggle-row">
         <span class="opt-name">
@@ -525,7 +525,7 @@
             {deviceCount}
           </span>
         </span>
-        <ToggleSwitch bind:checked={$stripDevice} label={t("privacy.stripDeviceToggleLabel")} />
+        <ToggleSwitch bind:checked={$stripDevice} label={t("privacy.device")} />
       </div>
       <div class="toggle-row">
         <span class="opt-name">
@@ -533,7 +533,7 @@
             {datetimeCount}
           </span>
         </span>
-        <ToggleSwitch bind:checked={$stripDatetime} label={t("privacy.stripDatetimeToggleLabel")} />
+        <ToggleSwitch bind:checked={$stripDatetime} label={t("privacy.date")} />
       </div>
       <div class="toggle-row">
         <span class="opt-name">
@@ -541,7 +541,7 @@
             {authorCount}
           </span>
         </span>
-        <ToggleSwitch bind:checked={$stripAuthor} label={t("privacy.stripAuthorToggleLabel")} />
+        <ToggleSwitch bind:checked={$stripAuthor} label={t("privacy.author")} />
       </div>
     </div>
     <span class="control-hint thumb-note">

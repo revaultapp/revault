@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { convertFileSrc } from "#lib/ipc/index.ts";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let {
@@ -76,7 +76,9 @@
   <div class="slider-card">
     <div class="slider-header">
       <span class="slider-title">{t("beforeAfterSlider.title")}</span>
-      <span class="slider-savings">{t("beforeAfterSlider.savings", { pct: savings })}</span>
+      <span class="slider-savings">
+        {t("beforeAfterSlider.savings", { pct: formatPercent(savings) })}
+      </span>
       <button class="slider-close" bind:this={closeButton} onclick={onclose}>
         {t("beforeAfterSlider.close")}
       </button>

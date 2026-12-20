@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import DuplicatesPage from "./DuplicatesPage.svelte";
-import { clearResults } from "./dedupe.ts";
+import { setMode } from "./dedupe.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -21,7 +21,7 @@ const instances: ReturnType<typeof mount>[] = [];
 afterEach(async () => {
   await Promise.all(instances.splice(0).map((instance) => unmount(instance)));
   document.body.replaceChildren();
-  clearResults();
+  setMode("exact");
   vi.mocked(invoke).mockReset();
 });
 
@@ -34,6 +34,22 @@ const group = {
     { path: "/pics/keep.jpg", size: 50, modified: 0 },
   ],
 };
+
+const found = {
+  groups: [group],
+  total_scanned: 2,
+  errors: [],
+  not_downloaded: 0,
+  skipped_libraries: 0,
+};
+
+function mountPage() {
+  const target = document.createElement("div");
+  document.body.append(target);
+  instances.push(mount(DuplicatesPage, { target }));
+  flushSync();
+  return target;
+}
 
 async function settle() {
   for (let i = 0; i < 5; i++) await tick();
@@ -76,5 +92,65 @@ describe("Duplicates", () => {
     await settle();
     expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
     expect(target.querySelector(".result h2")?.textContent).toBe("40 B back.");
+  });
+
+  it("keeps a running search, then its results, across leaving the page and coming back", async () => {
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    let finish!: (r: typeof found) => void;
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      cmd === "find_duplicates"
+        ? new Promise((resolve) => (finish = resolve))
+        : Promise.resolve([]),
+    );
+    let target = mountPage();
+    target.querySelector<HTMLButtonElement>(".intro .pick button")!.click();
+    await settle();
+    expect(target.querySelector(".scanning")).not.toBeNull();
+
+    // Navigating away unmounts the page; the search goes on without it.
+    await unmount(instances.pop()!);
+    target = mountPage();
+    expect(target.querySelector(".scanning")).not.toBeNull();
+
+    await unmount(instances.pop()!);
+    finish(found);
+    await settle();
+    target = mountPage();
+    expect(target.querySelector(".sum-title")?.textContent?.trim()).toBe("1 copy takes up 40 B");
+    expect(target.querySelector(".sum-tag")?.textContent).toContain("pics");
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks in place, never in a native dialog, before trashing one similar photo", async () => {
+    setMode("similar");
+    const confirm = vi.spyOn(window, "confirm");
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "find_duplicates") return found;
+      if (cmd === "delete_files") return [{ path: "/pics/copy.jpg", success: true }];
+      return [];
+    });
+    const target = mountPage();
+    target.querySelector<HTMLButtonElement>(".intro .pick button")!.click();
+    await settle();
+
+    target.querySelector<HTMLButtonElement>(".trash")!.click();
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalledWith("delete_files", expect.anything());
+    const ask = target.querySelector(".ask")!;
+    expect(document.activeElement?.textContent?.trim()).toBe("Move to Trash");
+
+    // Cancel leaves the photo where it is and the question goes away.
+    ask.querySelectorAll<HTMLButtonElement>("button")[1].click();
+    await settle();
+    expect(target.querySelector(".ask")).toBeNull();
+
+    target.querySelector<HTMLButtonElement>(".trash")!.click();
+    await settle();
+    target.querySelector<HTMLButtonElement>(".ask button")!.click();
+    await settle();
+    expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
+    confirm.mockRestore();
   });
 });

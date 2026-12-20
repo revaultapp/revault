@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { Shield, Download, Zap, Wifi, CircleAlert } from "@lucide/svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import Meter from "./Meter.svelte";
 
   // One-time download screen for an on-demand component (FFmpeg for Video,
@@ -116,7 +116,7 @@
           <span>
             {formatBytes(progress.downloaded)} / {formatBytes(progress.total)}
           </span>
-          <span>{Math.round(progress.percent)}%</span>
+          <span>{formatPercent(Math.round(progress.percent))}</span>
         </div>
       </div>
       {#if oncancel}

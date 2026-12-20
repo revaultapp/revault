@@ -33,6 +33,15 @@ describe("locale store", () => {
     expect(mod.t("common.savedTotal", { amount: "2 Mo" })).toBe("2 Mo économisés");
   });
 
+  it("reads right for one failure and says Privacy cleaned, not deleted", async () => {
+    const mod = await import("./locale.svelte");
+    mod.setLocale("es");
+    expect(mod.t("common.failedSuffix", { count: 1 })).toBe(" · 1 con error");
+    expect(mod.t("privacy.headerDone", { done: 6, total: 6 })).toBe("6 de 6 limpiadas");
+    mod.setLocale("fr");
+    expect(mod.t("common.failedSuffix", { count: 1 })).toBe(" · 1 en erreur");
+  });
+
   it("lets Intl-formatted Home percentages own the percent sign", async () => {
     const mod = await import("./locale.svelte");
     const percent = new Intl.NumberFormat("de", {

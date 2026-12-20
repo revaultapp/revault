@@ -52,9 +52,12 @@
 </section>
 
 <style>
+  /* Never shrinks below its content: in a short window (900 × 600) the list below scrolls
+     instead, where the card used to clip its own buttons. */
   .result {
     container: result / inline-size;
     position: relative;
+    flex-shrink: 0;
     overflow: hidden;
     border: 1px solid color-mix(in oklch, var(--accent) 30%, transparent);
     border-radius: var(--radius-xl);
