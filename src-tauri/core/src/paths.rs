@@ -141,9 +141,12 @@ pub(crate) fn resolve_output_dir(
 /// Returns `base` if it's free, otherwise the first `{stem}_{n}.{ext}`
 /// sibling that doesn't already exist on disk or in `reserved`. `reserved`
 /// lets a batch resolve every output path up front without two inputs
-/// landing on the same not-yet-written candidate.
+/// landing on the same not-yet-written candidate. Any directory entry counts as
+/// taken, a dangling symlink too: writers that `fs::write`/`fs::copy` to the
+/// returned path would follow it outside the chosen folder.
 pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>) -> PathBuf {
-    if !base.exists() && reserved.insert(base.to_path_buf()) {
+    let free = |p: &Path| p.symlink_metadata().is_err();
+    if free(base) && reserved.insert(base.to_path_buf()) {
         return base.to_path_buf();
     }
     let parent = base.parent().unwrap_or_else(|| Path::new("."));
@@ -155,7 +158,7 @@ pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>)
             Some(ext) => parent.join(format!("{stem}_{n}.{ext}")),
             None => parent.join(format!("{stem}_{n}")),
         };
-        if !candidate.exists() && reserved.insert(candidate.clone()) {
+        if free(&candidate) && reserved.insert(candidate.clone()) {
             return candidate;
         }
         n += 1;
@@ -193,6 +196,41 @@ pub(crate) fn reject_library_bundle(path: &Path) -> Result<(), String> {
         )),
         None => Ok(()),
     }
+}
+
+/// Canonicalizes a folder the user allows a caller to use (`revault mcp --allow <dir>`).
+pub fn allowed_root(dir: &str) -> Result<PathBuf, String> {
+    let canonical = confine_absolute(dir)?;
+    if !canonical.is_dir() {
+        return Err(format!("not a folder: {}", canonical.display()));
+    }
+    reject_library_bundle(&canonical)?;
+    Ok(canonical)
+}
+
+/// Canonicalizes `path` (resolving `..` and symlinks) and accepts it only inside
+/// one of `roots` (from [`allowed_root`]) and outside managed libraries. The trust
+/// boundary for callers that are not the user's own file picker (the MCP server).
+pub fn confine(path: &str, roots: &[PathBuf]) -> Result<PathBuf, String> {
+    let canonical = confine_absolute(path)?;
+    if !roots.iter().any(|root| canonical.starts_with(root)) {
+        let allowed: Vec<_> = roots.iter().map(|r| r.display().to_string()).collect();
+        return Err(format!(
+            "{} is outside the allowed folders ({})",
+            canonical.display(),
+            allowed.join(", ")
+        ));
+    }
+    reject_library_bundle(&canonical)?;
+    Ok(canonical)
+}
+
+// A relative path would resolve against whatever directory the host started us in.
+fn confine_absolute(path: &str) -> Result<PathBuf, String> {
+    if !Path::new(path).is_absolute() {
+        return Err(format!("path must be absolute: {path}"));
+    }
+    validate_input_path(path, true)
 }
 
 pub fn validated_file_size(path: &str) -> Result<u64, String> {
@@ -380,6 +418,16 @@ mod tests {
         assert_eq!(second, dir.path().join("out_2.jpg"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn first_available_path_skips_dangling_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("out.jpg");
+        std::os::unix::fs::symlink(dir.path().join("elsewhere/x"), &base).unwrap();
+        let result = first_available_path(&base, &mut HashSet::new());
+        assert_eq!(result, dir.path().join("out_2.jpg"));
+    }
+
     #[test]
     fn install_temp_output_refuses_existing_final() {
         let dir = tempfile::tempdir().unwrap();
@@ -392,6 +440,65 @@ mod tests {
         assert!(err.contains("refusing to overwrite"));
         assert_eq!(std::fs::read(&final_path).unwrap(), b"old");
         assert!(!temp.exists());
+    }
+
+    #[test]
+    fn confine_keeps_paths_inside_the_allowed_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let allowed = dir.path().join("allowed");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(allowed.join("sub")).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::write(allowed.join("sub/a.jpg"), b"x").unwrap();
+        fs::write(outside.join("secret.jpg"), b"x").unwrap();
+        let roots = [allowed_root(allowed.to_str().unwrap()).unwrap()];
+        let ok = |p: &Path| confine(p.to_str().unwrap(), &roots);
+
+        assert!(ok(&allowed.join("sub/a.jpg")).is_ok());
+        assert!(ok(&allowed).is_ok());
+        let err = ok(&outside.join("secret.jpg")).unwrap_err();
+        assert!(err.contains("outside the allowed folders"), "{err}");
+        // `..` resolves before the check.
+        assert!(ok(&allowed.join("sub/../../outside/secret.jpg")).is_err());
+        // A sibling sharing the prefix is not inside.
+        fs::create_dir(dir.path().join("allowed-evil")).unwrap();
+        assert!(ok(&dir.path().join("allowed-evil")).is_err());
+        assert!(confine("relative/a.jpg", &roots)
+            .unwrap_err()
+            .contains("absolute"));
+        assert!(confine(allowed.join("missing.jpg").to_str().unwrap(), &roots).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn confine_follows_symlinks_before_the_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let allowed = dir.path().join("allowed");
+        fs::create_dir(&allowed).unwrap();
+        fs::write(dir.path().join("secret.jpg"), b"x").unwrap();
+        std::os::unix::fs::symlink(dir.path().join("secret.jpg"), allowed.join("link.jpg"))
+            .unwrap();
+        std::os::unix::fs::symlink(dir.path(), allowed.join("up")).unwrap();
+        let roots = [allowed_root(allowed.to_str().unwrap()).unwrap()];
+
+        assert!(confine(allowed.join("link.jpg").to_str().unwrap(), &roots).is_err());
+        assert!(confine(allowed.join("up/secret.jpg").to_str().unwrap(), &roots).is_err());
+    }
+
+    #[test]
+    fn allowed_root_rejects_files_libraries_and_relative_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.jpg");
+        fs::write(&file, b"x").unwrap();
+        let lib = dir.path().join("Photos Library.photoslibrary");
+        fs::create_dir_all(lib.join("originals")).unwrap();
+
+        assert!(allowed_root(file.to_str().unwrap()).is_err());
+        assert!(allowed_root(lib.to_str().unwrap()).is_err());
+        assert!(allowed_root("relative").is_err());
+        // A library inside an allowed folder stays off limits.
+        let roots = [allowed_root(dir.path().to_str().unwrap()).unwrap()];
+        assert!(confine(lib.join("originals").to_str().unwrap(), &roots).is_err());
     }
 
     #[test]

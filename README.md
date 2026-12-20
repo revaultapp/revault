@@ -51,6 +51,7 @@ Most compressors stop at making files smaller. ReVault also finds the copies you
 - **Images:** compress JPEG (mozjpeg), PNG (oxipng), WebP and AVIF with quality presets, convert between them, and batch resize with a warning before upscaling. Reads HEIC/HEIF (on macOS, and on Windows with Microsoft's HEVC Video Extensions), JPEG XL, TIFF and BMP. Results are new files next to the originals or in a folder you choose; existing files are never overwritten.
 - **Video:** compress with three presets and a size estimate (MOV can be remuxed to MP4), trim without re-encoding, extract audio to M4A or MP3, export a clip as an animated GIF (gifski).
 - **PDF:** optimize (strip metadata, recompress streams and embedded images), merge, split out page ranges, combine images into a PDF (fit, A4 or Letter), convert Word documents (.docx) to PDF, render pages to JPG or PNG at 150 or 300 DPI, place a drawn or imported signature on a page, and make scanned PDFs searchable or copy the text out of a photo (OCR, on your machine).
+- **AI assistants (MCP):** run ReVault's image, duplicate, privacy and PDF tools from Claude, Cursor, VS Code or any other MCP-compatible assistant, limited to the folders you allow. It never deletes or overwrites: deleting duplicates opens ReVault so you decide. See [MCP.md](MCP.md).
 - **App:** a dashboard of space saved, savings by file type and recent activity; English, Spanish, French, German and Brazilian Portuguese; light, dark or system theme, a default output folder and default presets; signed in-app updates that never interrupt a running job.
 
 ## Download
@@ -79,7 +80,7 @@ Open **System Settings → Privacy & Security** and click **Open Anyway** next t
 
 ## Privacy
 
-Images, videos and PDFs are processed on your machine and never uploaded, and there is no account, analytics, crash reporting or usage ping. ReVault makes only two kinds of network request: the update check, which fetches `latest.json` from this repository's GitHub releases and verifies each update against the public key built into the app; and the one-time ffmpeg or gifski download you start from the Video page (or the text recognition models from the PDF page), from a fixed URL whose SHA-256 is pinned in the source, so a mismatch installs nothing. Neither sends file contents, file names or usage data ([why](ARCHITECTURE.md#offline-only-zero-telemetry)).
+Images, videos and PDFs are processed on your machine and never uploaded, and there is no account, analytics, crash reporting or usage ping. ReVault makes only two kinds of network request: the update check, which fetches `latest.json` from this repository's GitHub releases and verifies each update against the public key built into the app; and the one-time ffmpeg or gifski download you start from the Video page (or the text recognition models from the PDF page), from a fixed URL whose SHA-256 is pinned in the source, so a mismatch installs nothing. Neither sends file contents, file names or usage data ([why](ARCHITECTURE.md#offline-only-zero-telemetry)). The MCP server makes no network request at all; what an assistant reads from its results goes to that assistant's model provider if it is a cloud model ([MCP.md](MCP.md#privacy-what-the-assistant-sees)).
 
 ## Contributing
 

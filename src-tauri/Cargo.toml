@@ -1,7 +1,7 @@
 [workspace]
-members = ["core"]
-# Plain `cargo test` / `cargo clippy` from src-tauri/ cover both crates.
-default-members = [".", "core"]
+members = ["core", "mcp"]
+# Plain `cargo test` / `cargo clippy` from src-tauri/ cover every crate.
+default-members = [".", "core", "mcp"]
 
 [workspace.package]
 license = "MIT"
@@ -29,6 +29,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 revault-core = { path = "core" }
+revault-mcp = { path = "mcp" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

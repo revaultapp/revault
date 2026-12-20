@@ -1,0 +1,88 @@
+//! End to end through the MCP protocol: an rmcp client talks to the server over an
+//! in-memory pipe, the same JSON-RPC the stdio transport carries.
+
+use revault_mcp::ReVault;
+use rmcp::model::{CallToolRequestParams, GetPromptRequestParams};
+use rmcp::ServiceExt;
+use std::fs;
+
+#[tokio::test]
+async fn lists_tools_and_runs_one_end_to_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = revault_core::paths::allowed_root(dir.path().to_str().unwrap()).unwrap();
+    for name in ["a.png", "b.png"] {
+        image::RgbImage::from_pixel(40, 30, image::Rgb([200, 30, 30]))
+            .save(root.join(name))
+            .unwrap();
+    }
+
+    let (server_io, client_io) = tokio::io::duplex(64 * 1024);
+    let server = ReVault::new(vec![root.clone()], None, "test");
+    tokio::spawn(async move { server.serve(server_io).await.unwrap().waiting().await });
+    let client = ().serve(client_io).await.unwrap();
+
+    let tools = client.list_all_tools().await.unwrap();
+    let mut names: Vec<_> = tools.iter().map(|t| t.name.as_ref()).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "find_duplicates",
+            "images_to_pdf",
+            "optimize_images",
+            "pdf_merge",
+            "pdf_optimize",
+            "read_metadata",
+            "resize_images",
+            "review_in_revault",
+            "scan_folder",
+            "strip_metadata",
+        ]
+    );
+    for tool in &tools {
+        let hints = tool.annotations.as_ref().expect("every tool is annotated");
+        assert_eq!(hints.open_world_hint, Some(false), "{}", tool.name);
+        assert!(tool.output_schema.is_some(), "{}", tool.name);
+        let writes = hints.read_only_hint != Some(true);
+        assert!(
+            !writes || hints.destructive_hint == Some(false),
+            "{}",
+            tool.name
+        );
+    }
+
+    let args = serde_json::json!({ "folders": [root], "mode": "exact" });
+    let call = CallToolRequestParams::new("find_duplicates")
+        .with_arguments(args.as_object().unwrap().clone());
+    let result = client.call_tool(call).await.unwrap();
+    assert_ne!(result.is_error, Some(true), "{result:?}");
+    let found = result.structured_content.unwrap();
+    assert_eq!(found["group_count"], 1);
+    assert_eq!(
+        found["reclaimable_bytes"],
+        fs::metadata(root.join("a.png")).unwrap().len()
+    );
+
+    let outside = serde_json::json!({ "folder": "/" });
+    let call = CallToolRequestParams::new("scan_folder")
+        .with_arguments(outside.as_object().unwrap().clone());
+    let refused = client.call_tool(call).await.unwrap();
+    assert_eq!(refused.is_error, Some(true));
+
+    let prompts = client.list_all_prompts().await.unwrap();
+    assert_eq!(prompts.len(), 3);
+    let prompt = client
+        .get_prompt(
+            GetPromptRequestParams::new("clean_duplicates").with_arguments(
+                serde_json::json!({ "folder": root })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(prompt.messages.len(), 1);
+
+    client.cancel().await.unwrap();
+}

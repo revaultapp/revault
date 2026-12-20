@@ -73,6 +73,8 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `privacy`: EXIF/GPS/metadata reading and stripping.
 - `scanner`: folder image scanning.
 
+MCP server (`src-tauri/mcp/`, crate `revault-mcp`): `revault mcp --allow <dir>…`, stdio only, dispatched in `src/main.rs` before Tauri starts. Thin adapter over `revault_core` on rmcp, like the commands. See the MCP section below and `MCP.md`.
+
 Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, `delete`, `gif`, `ocr`, `pdf`, `privacy`, `resize`, `scanner`, `thumbnail`, `video`.
 
 ## Frontend Structure
@@ -130,14 +132,23 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 - Radius tokens: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`.
 - Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`, `--ease-spring`.
 
+## MCP Server
+
+- Same executable as the app: `main.rs` routes `revault mcp …` to `revault_mcp::main` before `revault_lib::run()`, so no window opens and single-instance never sees those args. Logs go to stderr only; stdout is the protocol.
+- rmcp is pinned to the minor (`~3.16`) with default features off: no HTTP transport (the server cannot listen) and no chrono. Bump by hand and re-check the spec.
+- Every path goes through `Jail` (`revault_core::paths::confine`, canonicalized against the `--allow` roots from `paths::allowed_root`, library guard included) before core sees it, inputs and `output_dir` alike. Never pass a raw tool argument to core.
+- v1 tools create new files only (`destructiveHint: false`) or read. Nothing deletes, moves, overwrites, downloads or asks for a password. Destructive work goes to the app through `review_in_revault` (`--action` handoff, `open::from_paths`). Adding a destructive tool is a product decision, not a refactor.
+- Tool outputs are MCP-side structs (`FileResult`, `BatchOutput`, ...), not core types: core stays free of schemars. One file job at a time (`ReVault::job`, a semaphore); a request's cancellation sets the `AtomicBool` the core's cancellable jobs poll.
+- Claims in docs: "any MCP-compatible assistant", never "any LLM"; "processed locally, what the assistant reads goes to its provider if it is a cloud model", never "nothing leaves your device".
+
 ## Testing Baseline
 
-Current test suite (verified 2026-12-19, on main with the Luz redesign and the Similar-mode dedupe fix):
+Current test suite (Rust verified 2026-12-20 with the MCP server added; frontend 2026-12-19):
 
-- Rust: 366 tests via `cd src-tauri && cargo test`, all in `revault-core`: 344 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
+- Rust: 381 tests via `cd src-tauri && cargo test`. `revault-core`: 348 unit tests (the two symlink tests in `paths` are Unix-only; the video kept-original and audio-extract privacy tests return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. `revault-mcp`: 10 unit tests (allow-list, each tool adapter, cancellation) plus 1 protocol test (`mcp/tests/client.rs`: an rmcp client lists tools and prompts and calls tools end to end over an in-memory pipe). The app crate `revault` has none.
 - Frontend: 391 Vitest tests in 50 files via `pnpm test` (verified 2026-12-19, after the Luz redesign removed the Dashboard chart components and their tests).
 - End to end: 23 WebdriverIO tests in 9 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), Word to PDF, OCR (image to text, searchable PDF), right-click open (`--action optimize` handed to the running app), smoke (sidebar navigation, PDF mode grid width); CI job `e2e` on ubuntu under `xvfb-run -a dbus-run-session`. The e2e window is hidden and never takes focus on macOS (`tauri.e2e.conf.json`), so use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`. Verified 2026-12-19.
-- Total: 757 passing unit and integration tests, plus the 23 end-to-end tests.
+- Total: 772 passing unit and integration tests, plus the 23 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 
