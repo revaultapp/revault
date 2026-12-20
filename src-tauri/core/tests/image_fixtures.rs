@@ -5,6 +5,7 @@ use revault_core::image::resize::{resize_batch, ResizeMode};
 use revault_core::privacy::{
     read_metadata, strip_gps_in_place, strip_metadata, strip_metadata_selective, StripOptions,
 };
+use revault_core::scanner::scan_folder;
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
@@ -48,15 +49,30 @@ fn contains(haystack: &[u8], needle: &str) -> bool {
 /// Exif GPS IFD tags plus any XMP / vendor GPS text or the fake coordinates.
 fn gps_leaks(path: &str) -> Vec<String> {
     let bytes = fs::read(path).unwrap();
-    let mut leaks: Vec<String> = exif::Reader::new()
+    let gps_tags = |e: exif::Exif| -> Vec<String> {
+        e.fields()
+            .filter(|f| f.tag.context() == exif::Context::Gps)
+            .map(|f| format!("exif {}", f.tag))
+            .collect()
+    };
+    let mut leaks = match exif::Reader::new()
+        .continue_on_error(true)
         .read_from_container(&mut Cursor::new(&bytes))
-        .map(|e| {
-            e.fields()
-                .filter(|f| f.tag.context() == exif::Context::Gps)
-                .map(|f| format!("exif {}", f.tag))
-                .collect()
-        })
-        .unwrap_or_default();
+    {
+        Ok(e) => gps_tags(e),
+        Err(exif::Error::NotFound(_)) => Vec::new(),
+        // A broken pointer (e.g. IFD-typed in a PNG eXIf) can hide the GPS IFD.
+        Err(exif::Error::PartialResult(p)) => {
+            let (e, errors) = p.into_inner();
+            let tags = gps_tags(e);
+            if tags.is_empty() {
+                vec![format!("unreadable exif {errors:?}")]
+            } else {
+                tags
+            }
+        }
+        Err(e) => vec![format!("unreadable exif {e}")],
+    };
     for text in ["GPSLatitude", "GPSLongitude", "26.772", "40.4462", "42.498"] {
         if contains(&bytes, text) {
             leaks.push(format!("text {text}"));
@@ -700,4 +716,51 @@ fn cmyk_jpeg_decodes_and_converts_through_its_profile() {
             );
         }
     }
+}
+
+/// Both GPS strips on every corpus photo with a location (Exif or XMP). Only
+/// `photos/`, as `sources/` keeps raw downloads (one a WebP named `.jpg`), and
+/// not `photos/edge/`, broken files with no GPS whose contract is a clean error.
+///   REVAULT_TEST_MEDIA=<corpus dir> cargo test -p revault-core --test image_fixtures -- --ignored corpus
+#[test]
+#[ignore = "needs the real-media corpus (REVAULT_TEST_MEDIA)"]
+fn corpus_gps_strip_leaves_no_location() {
+    let root = std::env::var("REVAULT_TEST_MEDIA").expect("set REVAULT_TEST_MEDIA") + "/photos";
+    let dir = tempfile::tempdir().unwrap();
+    let opts = StripOptions {
+        gps: true,
+        device: false,
+        datetime: false,
+        author: false,
+    };
+    let (mut stripped, mut failures) = (0, Vec::new());
+    for (i, img) in scan_folder(&root, true).unwrap().images.iter().enumerate() {
+        let supported = ["jpg", "jpeg", "heic", "heif", "png", "webp"];
+        if !supported.contains(&img.extension.as_str())
+            || img.relative_path.starts_with("edge")
+            || gps_leaks(&img.path).is_empty()
+        {
+            continue;
+        }
+        let in_place = dir.path().join(format!("{i}.{}", img.extension));
+        fs::copy(&img.path, &in_place).unwrap();
+        let in_place = in_place.to_string_lossy().into_owned();
+        let selective = dir.path().join(format!("{i}_selective.{}", img.extension));
+        let selective = selective.to_string_lossy().into_owned();
+        let results = [
+            strip_gps_in_place(&in_place).map(|_| in_place),
+            strip_metadata_selective(&img.path, &selective, opts).map(|_| selective),
+        ];
+        for result in results {
+            match result.map(|out| gps_leaks(&out)) {
+                Ok(leaks) if leaks.is_empty() => {}
+                Ok(leaks) => failures.push(format!("{}: {leaks:?}", img.relative_path)),
+                Err(e) => failures.push(format!("{}: {e}", img.relative_path)),
+            }
+        }
+        stripped += 1;
+    }
+    eprintln!("{stripped} corpus photos with GPS stripped by both paths");
+    assert!(stripped > 0, "no photo with GPS under {root}");
+    assert_eq!(failures, Vec::<String>::new());
 }
