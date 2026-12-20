@@ -213,8 +213,8 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
 
 fn prepare_page_image(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     match ext_lowercase(path).as_deref() {
-        // open_image applies EXIF orientation for both.
-        Some("heic" | "heif" | "jxl") => reencode_as_jpeg(open_image(path)?),
+        // open_image applies EXIF orientation for these.
+        Some("heic" | "heif" | "avif" | "jxl") => reencode_as_jpeg(open_image(path)?),
         _ => prepare_via_image_crate(path),
     }
 }

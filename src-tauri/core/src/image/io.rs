@@ -126,7 +126,9 @@ pub(crate) fn exif_orientation(path: &str) -> Orientation {
 /// never copy the Exif tag that would otherwise rotate it on display.
 pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>> {
     match ext_lowercase(path).as_deref() {
-        Some("heic") | Some("heif") => {
+        // The image crate has no AVIF decoder (`avif` is encode only); the OS one
+        // that reads HEIC reads AVIF too.
+        Some("heic") | Some("heif") | Some("avif") => {
             // Native decoders return raw pixels; orientation lives in the Exif.
             let mut img = crate::image::heic::decode_heic(path)?;
             img.apply_orientation(exif_orientation(path));
@@ -200,7 +202,7 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
     crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
-    if ext == "heic" || ext == "heif" {
+    if matches!(ext.as_str(), "heic" | "heif" | "avif") {
         let img = crate::image::budget::with_interactive_budget(|| open_image(path))?;
         return Ok((img.width(), img.height()));
     }
