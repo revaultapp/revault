@@ -70,7 +70,7 @@ pub(crate) fn download_url(target: &str) -> String {
 }
 
 pub(crate) fn gifski_installed_version(binary: &Path) -> Result<String, String> {
-    let out = std::process::Command::new(binary)
+    let out = crate::tools::command(binary)
         .arg("--version")
         .output()
         .map_err(|e| format!("Could not run gifski: {}", e))?;

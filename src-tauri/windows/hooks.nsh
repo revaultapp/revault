@@ -36,6 +36,12 @@
   WriteRegStr SHCTX "Software\Classes\.webm\OpenWithProgids" "ReVault.File" ""
   WriteRegStr SHCTX "Software\Classes\.avi\OpenWithProgids" "ReVault.File" ""
   WriteRegStr SHCTX "Software\Classes\.3gp\OpenWithProgids" "ReVault.File" ""
+  WriteRegStr SHCTX "Software\Classes\.mts\OpenWithProgids" "ReVault.File" ""
+  WriteRegStr SHCTX "Software\Classes\.m2ts\OpenWithProgids" "ReVault.File" ""
+  WriteRegStr SHCTX "Software\Classes\.mpg\OpenWithProgids" "ReVault.File" ""
+  WriteRegStr SHCTX "Software\Classes\.mpeg\OpenWithProgids" "ReVault.File" ""
+  WriteRegStr SHCTX "Software\Classes\.wmv\OpenWithProgids" "ReVault.File" ""
+  WriteRegStr SHCTX "Software\Classes\.dv\OpenWithProgids" "ReVault.File" ""
   System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
 !macroend
 
@@ -63,5 +69,11 @@
   DeleteRegValue SHCTX "Software\Classes\.webm\OpenWithProgids" "ReVault.File"
   DeleteRegValue SHCTX "Software\Classes\.avi\OpenWithProgids" "ReVault.File"
   DeleteRegValue SHCTX "Software\Classes\.3gp\OpenWithProgids" "ReVault.File"
+  DeleteRegValue SHCTX "Software\Classes\.mts\OpenWithProgids" "ReVault.File"
+  DeleteRegValue SHCTX "Software\Classes\.m2ts\OpenWithProgids" "ReVault.File"
+  DeleteRegValue SHCTX "Software\Classes\.mpg\OpenWithProgids" "ReVault.File"
+  DeleteRegValue SHCTX "Software\Classes\.mpeg\OpenWithProgids" "ReVault.File"
+  DeleteRegValue SHCTX "Software\Classes\.wmv\OpenWithProgids" "ReVault.File"
+  DeleteRegValue SHCTX "Software\Classes\.dv\OpenWithProgids" "ReVault.File"
   System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
 !macroend

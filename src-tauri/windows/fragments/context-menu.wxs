@@ -59,6 +59,12 @@
         <RegistryValue Root="HKLM" Key="Software\Classes\.webm\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.avi\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.3gp\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.mts\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.m2ts\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.mpg\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.mpeg\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.wmv\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.dv\OpenWithProgids" Name="ReVault.File" Type="string" Value="" />
       </Component>
     </DirectoryRef>
   </Fragment>

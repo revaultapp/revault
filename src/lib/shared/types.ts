@@ -20,6 +20,20 @@ export const IMAGE_EXTENSIONS = [
 
 export const IMAGE_EXTENSIONS_RE = /\.(jpe?g|png|webp|heic|heif|tiff?|bmp|avif|jxl)$/i;
 
-export const VIDEO_EXTENSIONS = ["mp4", "mov", "avi", "mkv", "webm", "m4v", "3gp"] as const;
+export const VIDEO_EXTENSIONS = [
+  "mp4",
+  "mov",
+  "avi",
+  "mkv",
+  "webm",
+  "m4v",
+  "3gp",
+  "mts",
+  "m2ts",
+  "mpg",
+  "mpeg",
+  "wmv",
+  "dv",
+] as const;
 
-export const VIDEO_EXTENSIONS_RE = /\.(mp4|mov|avi|mkv|webm|m4v|3gp)$/i;
+export const VIDEO_EXTENSIONS_RE = /\.(mp4|mov|avi|mkv|webm|m4v|3gp|mts|m2ts|mpe?g|wmv|dv)$/i;
