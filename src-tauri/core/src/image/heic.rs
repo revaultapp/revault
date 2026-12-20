@@ -2,6 +2,10 @@
 mod platform {
     use core_foundation::base::TCFType;
     use core_foundation::url::CFURL;
+    use core_graphics::base::{kCGBitmapByteOrder32Big, kCGImageAlphaNoneSkipLast};
+    use core_graphics::color_space::{kCGColorSpaceSRGB, CGColorSpace};
+    use core_graphics::context::CGContext;
+    use core_graphics::geometry::{CGPoint, CGRect, CGSize};
     use core_graphics::image::CGImage;
     use foreign_types::ForeignType;
     use std::ffi::c_void;
@@ -44,46 +48,39 @@ mod platform {
             CGImage::from_ptr(image_ref as _)
         };
 
-        let width = cg_image.width() as u32;
-        let height = cg_image.height() as u32;
-        let bytes_per_row = cg_image.bytes_per_row();
-        let bits_per_pixel = cg_image.bits_per_pixel();
-        let bytes_per_pixel = bits_per_pixel / 8;
-
-        crate::image::io::check_decode_budget(width, height)?;
-
+        let (width, height) = (cg_image.width(), cg_image.height());
+        crate::image::io::check_decode_budget(width as u32, height as u32)?;
         if width == 0 || height == 0 {
             return Err("image has zero width or height".into());
         }
-        if bytes_per_pixel == 0 {
-            return Err(
-                format!("unsupported pixel format: {bits_per_pixel} bits per pixel").into(),
-            );
+
+        // Draw into a known layout (8-bit RGBX, sRGB) instead of copying the
+        // decoder's buffer: 10-bit AVIF/HEIC and alpha-first images come out
+        // packed differently, and ColorSync converts Display P3 / Adobe RGB
+        // to the sRGB that untagged output is read as.
+        // SAFETY: reading an immutable CoreGraphics constant.
+        let srgb = CGColorSpace::create_with_name(unsafe { kCGColorSpaceSRGB })
+            .ok_or("sRGB color space unavailable")?;
+        let mut ctx = CGContext::create_bitmap_context(
+            None,
+            width,
+            height,
+            8,
+            width * 4,
+            &srgb,
+            kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big,
+        );
+        let rect = CGRect::new(
+            &CGPoint::new(0.0, 0.0),
+            &CGSize::new(width as f64, height as f64),
+        );
+        ctx.draw_image(rect, &cg_image);
+
+        let mut rgb = Vec::with_capacity(width * height * 3);
+        for [r, g, b, _] in ctx.data().as_chunks::<4>().0 {
+            rgb.extend_from_slice(&[*r, *g, *b]);
         }
-
-        let data = cg_image.data();
-        let raw = data.bytes();
-
-        let expected_len = (height as usize - 1) * bytes_per_row + width as usize * bytes_per_pixel;
-        if raw.len() < expected_len {
-            return Err("image data buffer too small for declared dimensions".into());
-        }
-
-        let mut rgb = Vec::with_capacity((width * height * 3) as usize);
-        for y in 0..height as usize {
-            let row_start = y * bytes_per_row;
-            let row = &raw[row_start..row_start + width as usize * bytes_per_pixel];
-            if bytes_per_pixel == 4 {
-                for [r, g, b, _] in row.as_chunks::<4>().0 {
-                    rgb.extend_from_slice(&[*r, *g, *b]);
-                }
-            } else if bytes_per_pixel == 3 {
-                rgb.extend_from_slice(row);
-            } else {
-                return Err(format!("unsupported pixel format: {bits_per_pixel} bpp").into());
-            }
-        }
-
+        let (width, height) = (width as u32, height as u32);
         image::RgbImage::from_raw(width, height, rgb)
             .map(image::DynamicImage::ImageRgb8)
             .ok_or_else(|| "failed to construct image from decoded pixels".into())
@@ -141,7 +138,10 @@ mod platform {
                     WICDecodeMetadataCacheOnDemand,
                 )
                 .map_err(|e| {
-                    if e.code().0 as u32 == 0xC00D5212 {
+                    if input_path.to_lowercase().ends_with(".avif") {
+                        // shortcut: not tried on Windows, so no codec-specific error code; match it once a user reports one.
+                        format!("failed to decode AVIF ({e}). Windows reads AVIF with the 'AV1 Video Extension' from Microsoft Store: ms-windows-store://pdp/?ProductId=9mvzqvxjbq9v")
+                    } else if e.code().0 as u32 == 0xC00D5212 {
                         "HEVC codec not installed. Install 'HEVC Video Extensions' from Microsoft Store: ms-windows-store://pdp/?ProductId=9nmzlz57r3t7".to_string()
                     } else {
                         format!("failed to decode HEIC: {e}")
@@ -180,7 +180,7 @@ mod platform {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod platform {
     pub fn decode(_input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
-        Err("HEIC decoding is not supported on this platform".into())
+        Err("HEIC and AVIF decoding is not supported on this platform".into())
     }
 }
 
