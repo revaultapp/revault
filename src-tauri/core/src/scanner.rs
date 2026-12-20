@@ -31,9 +31,16 @@ pub(crate) struct Skipped {
 }
 
 pub(crate) fn is_image(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_lowercase().as_str()))
+    // `._name.jpg`: the AppleDouble metadata macOS writes beside each file on FAT/exFAT drives.
+    let apple_double = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with("._"));
+    !apple_double
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_lowercase().as_str()))
 }
 
 /// A cloud placeholder whose content is not on disk: reading it (or listing it,

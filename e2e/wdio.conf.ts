@@ -15,7 +15,8 @@ export const config: WebdriverIO.Config = {
   capabilities: [{ browserName: "tauri" }],
   services: [["@wdio/tauri-service", { appBinaryPath: binary, driverProvider: "embedded" }]],
   framework: "mocha",
-  mochaOpts: { ui: "bdd", timeout: 180_000 },
+  // The customer corpus (REVAULT_TEST_MEDIA) runs batches for minutes in this debug build.
+  mochaOpts: { ui: "bdd", timeout: process.env.REVAULT_TEST_MEDIA ? 1_800_000 : 180_000 },
   reporters: ["spec"],
   logLevel: "warn",
   waitforTimeout: 20_000,

@@ -38,7 +38,7 @@ describe("privacy", () => {
   it("strips GPS into a clean copy", async () => {
     const dir = workDir();
     const input = MEDIA
-      ? copyInto(dir, path.join(MEDIA, "wikimedia-commons/jeep_gps_samsung.jpg"))
+      ? copyInto(dir, path.join(MEDIA, "photos/formats/jpeg_phone_samsung_gps.jpg"))
       : copyInto(dir, path.join(FIXTURES, "photo_gps_iptc.jpg"));
     expect((await gpsTags(input)).length).toBeGreaterThan(0);
     const before = readdirSync(dir);
