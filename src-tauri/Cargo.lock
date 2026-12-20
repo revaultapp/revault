@@ -4700,6 +4700,7 @@ dependencies = [
  "dirs",
  "fastrand",
  "image",
+ "lopdf",
  "revault-core",
  "rmcp",
  "schemars 1.2.3",

@@ -51,7 +51,15 @@ nothing.
 | `trim_video` | Cuts a video to a start and end time without re-encoding | Writes a new file |
 | `extract_audio` | Saves a video's soundtrack as .m4a or .mp3 | Writes a new file |
 | `export_gif` | Makes a GIF from up to 15 seconds of a video | Writes a new file |
-| `review_in_revault` | Opens ReVault on the Duplicates, Privacy or Optimize screen with the files loaded | No |
+| `docx_to_pdf` | Turns a Word document (.docx) into a PDF | Writes a new file |
+| `split_pdf` | Splits a PDF into one file per page | Writes new files |
+| `extract_pdf_pages` | Copies a range of pages into a new PDF | Writes a new file |
+| `organize_pdf` | Makes a new PDF with chosen pages, reordered or rotated | Writes a new file |
+| `sign_pdf` | Stamps a signature image on a page (a visual signature, not a digital certificate) | Writes a new file |
+| `pdf_to_images` | Renders PDF pages as JPEG or PNG; reports progress, can be cancelled | Writes new files |
+| `make_pdf_searchable` | Adds an invisible text layer to a scanned PDF (OCR); reports progress, can be cancelled | Writes a new file |
+| `image_to_text` | Reads the text in an image (OCR) and returns it | No |
+| `review_in_revault` | Opens ReVault on the Duplicates, Privacy, Optimize or PDF Password screen with the files loaded | No |
 
 It also offers three prompts: `prepare_photos_for_web`, `clean_duplicates` and
 `privacy_check`.
@@ -59,16 +67,22 @@ It also offers three prompts: `prepare_photos_for_web`, `clean_duplicates` and
 ## What it never does
 
 - It never deletes, moves or overwrites a file. New files get a suffix
-  (`_compressed`, `_converted`, `_resized`, `_stripped`, `_trimmed`, `_audio`, `_gif`) next to the original or in
+  (`_compressed`, `_converted`, `_resized`, `_stripped`, `_trimmed`, `_audio`, `_gif`, `_page_N`, `_organized`, `_signed`, `_searchable`, ...) next to the original or in
   the `output_dir` you name, and a free name if that one is taken.
 - To delete duplicates, the assistant calls `review_in_revault`. ReVault opens with
   the duplicate groups, and you choose what goes to the Trash.
+- It never asks for or receives a password. To add or remove a PDF password, the
+  assistant calls `review_in_revault` with `pdf_password`: ReVault opens on PDF >
+  Password with that file, and you type the password there. The MCP spec forbids
+  asking for passwords through the assistant's forms, and its only other way, a web
+  page, would need a network server, which this one never runs.
 - It never touches a path outside the `--allow` folders. Each path is resolved first,
   including `..` and symbolic links, so a link that points outside is refused.
 - It never enters photo libraries managed by another app (Photos, Lightroom,
   Capture One, Final Cut, iMovie), even inside an allowed folder.
 - It makes no network request and downloads nothing. The video tools use the FFmpeg
-  (and, for GIFs, gifski) that the ReVault app installs from its Video page; when one is
+  (and, for GIFs, gifski) that the ReVault app installs from its Video page, and the
+  OCR tools the text recognition models it installs from PDF > Text (OCR). When one is
   missing, the tool says so and asks you to install it from the app.
 
 ## Privacy: what the assistant sees

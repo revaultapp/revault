@@ -3,7 +3,6 @@
 
 use super::{message, FileOutput, Preset};
 use crate::engines;
-use crate::plan::Plan;
 use crate::server::{Progress, ReVault};
 use revault_core::{gif, video};
 use rmcp::handler::server::wrapper::Parameters;
@@ -352,18 +351,6 @@ impl ReVault {
             Ok(FileOutput::written(r.output_path, r.size_bytes, Some(note)))
         })
         .await
-    }
-}
-
-impl FileOutput {
-    /// The dry-run answer of a tool that writes one file named after its input.
-    fn planned(input: &str, dir: Option<String>, suffix: &str, ext: &str) -> Json<Self> {
-        Json(Self {
-            dry_run: true,
-            output: Plan::default().output(input, dir.as_deref(), suffix, ext),
-            output_bytes: 0,
-            note: None,
-        })
     }
 }
 

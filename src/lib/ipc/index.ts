@@ -80,7 +80,7 @@ export async function withListener<T, P>(
 
 /** Paths the OS file manager sent (right-click verbs, Open With), validated in Rust (`revault_core::open`). */
 export interface OpenRequest {
-  action: "optimize" | "privacy" | "dedupe";
+  action: "optimize" | "privacy" | "dedupe" | "password";
   files: string[];
   folders: string[];
 }

@@ -1,7 +1,7 @@
 //! PDF tools.
 
-use super::{yes, BatchOutput, FileResult};
-use crate::plan::{same_ext, Plan};
+use super::{yes, BatchOutput, FileResult, FilesOutput};
+use crate::plan::{page_count, per_page, same_ext, Plan};
 use crate::server::ReVault;
 use revault_core::pdf;
 use rmcp::handler::server::wrapper::Parameters;
@@ -65,6 +65,32 @@ struct ImagesToPdfParams {
     /// Absolute path of a folder for the PDF. Omit to write it next to the first image.
     output_dir: Option<String>,
     /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OnePdfParams {
+    /// Absolute path of the file.
+    path: String,
+    /// Absolute path of a folder for the new files. Omit to write them next to the original.
+    output_dir: Option<String>,
+    /// Write nothing; return the files a real run would create, after the same checks.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ExtractPagesParams {
+    /// Absolute path of the PDF.
+    path: String,
+    /// First page to keep, counting from 1.
+    start: u32,
+    /// Last page to keep (inclusive).
+    end: u32,
+    /// Absolute path of a folder for the new PDF. Omit to write it next to the original.
+    output_dir: Option<String>,
+    /// Write nothing; return the file a real run would create, after the same checks.
     #[serde(default)]
     dry_run: bool,
 }
@@ -213,6 +239,119 @@ impl ReVault {
         })
         .await
     }
+    /// Turn a Word document (.docx) into a PDF, on this computer. Use it to share or print a
+    /// document as PDF. Writes `<name>.pdf` (a free name if taken); the .docx is not changed.
+    #[tool(annotations(
+        title = "Word to PDF",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn docx_to_pdf(
+        &self,
+        Parameters(p): Parameters<OnePdfParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<PdfOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let input = jail.path(&p.path)?;
+            let dir = jail.output_dir(p.output_dir.as_deref())?;
+            if p.dry_run {
+                return Ok(PdfOutput::planned(&[input], dir, "", 0));
+            }
+            let r =
+                pdf::from_docx::docx_to_pdf(&input, dir.as_deref()).map_err(|e| e.to_string())?;
+            Ok(Json(PdfOutput {
+                dry_run: false,
+                output: r.output_path,
+                output_bytes: r.output_size,
+                pages: r.page_count,
+            }))
+        })
+        .await
+    }
+
+    /// Split a PDF into one new PDF per page (`<name>_page_<n>.pdf`). The original is not
+    /// changed. To keep only some pages in one file, use extract_pdf_pages.
+    #[tool(annotations(
+        title = "Split a PDF into pages",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn split_pdf(
+        &self,
+        Parameters(p): Parameters<OnePdfParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<FilesOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let input = jail.path(&p.path)?;
+            let dir = jail.output_dir(p.output_dir.as_deref())?;
+            let outputs = if p.dry_run {
+                per_page(&input, dir.as_deref(), 1..=page_count(&input)?, "pdf")
+            } else {
+                let mode = pdf::merge_split::SplitMode::EachPage;
+                pdf::merge_split::split_pdf(&input, mode, dir.as_deref())
+                    .map_err(|e| e.to_string())?
+            };
+            Ok(Json(FilesOutput {
+                dry_run: p.dry_run,
+                outputs,
+            }))
+        })
+        .await
+    }
+
+    /// Copy a range of pages of a PDF into one new PDF (`<name>_pages_<start>-<end>.pdf`).
+    /// The original is not changed. To drop, reorder or rotate pages, use organize_pdf.
+    #[tool(annotations(
+        title = "Extract PDF pages",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn extract_pdf_pages(
+        &self,
+        Parameters(p): Parameters<ExtractPagesParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<PdfOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let input = jail.path(&p.path)?;
+            let dir = jail.output_dir(p.output_dir.as_deref())?;
+            let pages = (p.end + 1).saturating_sub(p.start) as usize;
+            if p.dry_run {
+                let count = page_count(&input)?;
+                if p.start < 1 || p.end < p.start || p.end > count {
+                    return Err(format!(
+                        "page range {}-{} out of bounds (document has {count} pages)",
+                        p.start, p.end
+                    ));
+                }
+                let suffix = format!("_pages_{}-{}", p.start, p.end);
+                return Ok(PdfOutput::planned(&[input], dir, &suffix, pages));
+            }
+            let mode = pdf::merge_split::SplitMode::Range {
+                start: p.start,
+                end: p.end,
+            };
+            let output = pdf::merge_split::split_pdf(&input, mode, dir.as_deref())
+                .map_err(|e| e.to_string())?
+                .remove(0);
+            let output_bytes = std::fs::metadata(&output).map_or(0, |m| m.len());
+            Ok(Json(PdfOutput {
+                dry_run: false,
+                output,
+                output_bytes,
+                pages,
+            }))
+        })
+        .await
+    }
 }
 
 #[cfg(test)]
@@ -314,5 +453,101 @@ mod tests {
         }
         assert!(seen[0].ends_with("a_scan_2.pdf"), "{seen:?}");
         assert_eq!(seen[0], seen[1]);
+    }
+
+    /// Builds a 3-page PDF from the fixture's photos.
+    async fn three_pages(f: &crate::server::testing::Fixture) -> String {
+        let to_pdf = ImagesToPdfParams {
+            paths: vec![s(&f.root.join("photos"))],
+            recursive: false,
+            page_size: PageSize::Fit,
+            output_dir: Some(s(&f.root)),
+            dry_run: false,
+        };
+        let ct = CancellationToken::new();
+        let Json(pdf) = f
+            .server
+            .images_to_pdf(Parameters(to_pdf), ct)
+            .await
+            .unwrap();
+        pdf.output
+    }
+
+    #[tokio::test]
+    async fn split_extract_and_docx_dry_runs_match_the_real_runs() {
+        let f = fixture();
+        let input = three_pages(&f).await;
+        let stem = std::path::Path::new(&input)
+            .file_stem()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        std::fs::write(f.root.join(format!("{stem}_page_2.pdf")), b"taken").unwrap();
+        let name = |p: &str| {
+            std::path::Path::new(p)
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        let mut runs = Vec::new();
+        for dry_run in [true, false] {
+            let one = || OnePdfParams {
+                path: input.clone(),
+                output_dir: None,
+                dry_run,
+            };
+            let ct = CancellationToken::new;
+            let Json(split) = f.server.split_pdf(Parameters(one()), ct()).await.unwrap();
+            let range = ExtractPagesParams {
+                path: input.clone(),
+                start: 2,
+                end: 3,
+                output_dir: None,
+                dry_run,
+            };
+            let Json(part) = f
+                .server
+                .extract_pdf_pages(Parameters(range), ct())
+                .await
+                .unwrap();
+            assert_eq!(
+                (split.dry_run, part.dry_run, part.pages),
+                (dry_run, dry_run, 2)
+            );
+            let mut names: Vec<_> = split.outputs.iter().map(|o| name(o)).collect();
+            names.push(name(&part.output));
+            runs.push(names);
+        }
+        assert_eq!(runs[0], runs[1]);
+        assert_eq!(runs[0][1], format!("{stem}_page_2_2.pdf"));
+        assert_eq!(runs[0][3], format!("{stem}_pages_2-3.pdf"));
+
+        let docx = OnePdfParams {
+            path: s(&f.root.join("photos/a.png")),
+            output_dir: None,
+            dry_run: true,
+        };
+        std::fs::write(f.root.join("photos/a.pdf"), b"taken").unwrap();
+        let Json(plan) = f
+            .server
+            .docx_to_pdf(Parameters(docx), CancellationToken::new())
+            .await
+            .unwrap();
+        assert!(plan.output.ends_with("a_2.pdf"), "{}", plan.output);
+        let bad = ExtractPagesParams {
+            path: input,
+            start: 2,
+            end: 9,
+            output_dir: None,
+            dry_run: true,
+        };
+        let err = f
+            .server
+            .extract_pdf_pages(Parameters(bad), CancellationToken::new())
+            .await;
+        assert!(err.err().unwrap().contains("out of bounds"));
     }
 }

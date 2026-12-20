@@ -26,6 +26,9 @@
   import { ThumbCache } from "./thumbs.svelte.ts";
   import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import { onOpen } from "#lib/shared/nav.ts";
+  import { setLockFile } from "./protect.ts";
+  import { onMount } from "svelte";
 
   let showToast = $state(false);
   let toastMessage = $state("");
@@ -45,6 +48,15 @@
   ] as const);
 
   let mode = $state<(typeof modes)[number]["id"]>("optimize");
+
+  // `revault --action password <file.pdf>` (the MCP server's review_in_revault):
+  // open Password with that PDF; the person types the password here.
+  onMount(() =>
+    onOpen("pdf", ({ files }) => {
+      mode = "protect";
+      setLockFile(files[0]);
+    }),
+  );
 
   // Per-mode UI state lives here, not in the panels, so it survives switching
   // modes (each panel unmounts when another mode is selected).
