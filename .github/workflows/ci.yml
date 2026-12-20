@@ -100,6 +100,37 @@ jobs:
         working-directory: src-tauri
         run: cargo nextest run --workspace
 
+      # MCP.md promises the MCP server makes no network request. Its own dependency
+      # tree (revault-core pruned: the app's downloader lives there) must hold no HTTP or
+      # TLS stack, and its code must call no download function and open no socket.
+      # rmcp's stdio transport enables tokio's `net` feature; nothing here uses it.
+      - name: MCP server has no network code
+        working-directory: src-tauri
+        run: |
+          if cargo tree -p revault-mcp -e normal --prune revault-core --prefix none --format '{p}' \
+            | grep -Ei '^(reqwest|hyper|hyper-util|ureq|h2|h3|quinn|rustls|native-tls|openssl|curl|isahc|surf|axum|actix-web|warp|tower-http|tungstenite|tokio-tungstenite|sse-stream) '; then
+            echo "::error::network-capable dependency in revault-mcp"; exit 1
+          fi
+          if grep -rnE '\bdownload\w*\s*\(|ureq|reqwest|std::net|tokio::net|TcpStream|TcpListener|UdpSocket' mcp/src; then
+            echo "::error::network or download code in revault-mcp"; exit 1
+          fi
+
+      # The official MCP Inspector, CLI mode, headless, against the server built
+      # without the app (examples/serve.rs): what any client sees, no model in between.
+      - name: MCP Inspector (list tools, prompts, resources; call a tool)
+        working-directory: src-tauri
+        run: |
+          cargo build -q -p revault-mcp --example serve
+          serve="$(cargo metadata -q --format-version 1 --no-deps | jq -r .target_directory)/debug/examples/serve"
+          dir="$(mktemp -d)"
+          cp icons/32x32.png "$dir/a.png"
+          inspect() { npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$serve" --allow "$dir" "$@"; }
+          inspect --method tools/list | jq -e '[.tools[] | select(.annotations.title and .outputSchema)] | length > 5'
+          inspect --method prompts/list | jq -e '.prompts | length > 0'
+          inspect --method resources/list | jq -e '.resources | length == 2'
+          inspect --method tools/call --tool-name scan_folder --tool-arg "folder=$dir" \
+            | jq -e '.isError == false and .structuredContent.image_count == 1'
+
       # Real-render coverage + supply-chain canary in one step: fetching the
       # pinned pdfium archive verifies the release URL/SHA are still good on
       # every PR (instead of discovering link-rot mid-release-build), and the

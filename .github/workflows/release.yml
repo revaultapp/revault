@@ -210,3 +210,39 @@ jobs:
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
+
+  # The Claude Desktop extension (MCPB, a zip of manifest + icon) for the draft
+  # release. It holds no program: it starts the installed app with `mcp`. Also
+  # writes the MCP Registry entry with this release's hash as a build artifact.
+  # Nothing is published to the registry from here (see MCP.md, Publishing).
+  mcpb:
+    needs: release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pack revault.mcpb and fill server.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          mkdir -p pack
+          jq --arg v "$version" '.version = $v' src-tauri/mcp/mcpb/manifest.json > pack/manifest.json
+          cp src-tauri/icons/icon.png pack/icon.png
+          (cd pack && zip -X -q ../revault.mcpb manifest.json icon.png)
+          sha="$(sha256sum revault.mcpb | cut -d' ' -f1)"
+          jq --arg v "$version" --arg tag "$TAG" --arg sha "$sha" \
+            '.version = $v
+             | .packages[0].identifier = "https://github.com/revaultapp/revault/releases/download/\($tag)/revault.mcpb"
+             | .packages[0].fileSha256 = $sha' src-tauri/mcp/server.json > server.json
+
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" revault.mcpb --clobber
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcp-registry-server-json
+          path: server.json

@@ -8,6 +8,14 @@ rust-version.workspace = true
 
 [dependencies]
 revault-core = { path = "../core" }
+# Already in the tree through revault-core: the app-data folder where the app installs gifski
+# and the OCR models, found without Tauri.
+dirs = "7"
+# Same version revault-core builds: the server icon as a data: URI (no network fetch).
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+# Already in the tree through revault-core: counts PDF pages for the dry runs of split_pdf
+# and pdf_to_images, which name one file per page.
+lopdf = "0.48"
 # Official MCP Rust SDK (Apache-2.0). Pinned to the minor: the 3.x line moves with
 # the spec. Default features off: no chrono (RUSTSEC-2026-0543) and, above all, no
 # HTTP transport, so this server cannot listen on the network.
@@ -21,4 +29,6 @@ tokio-util = "0.7"
 [dev-dependencies]
 rmcp = { version = "~3.16", default-features = false, features = ["macros", "server", "client"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Already in the tree through tempfile: the random source of the `confine` property tests.
+fastrand = "2"
 tempfile = "3"

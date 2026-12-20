@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Builds a local test corpus that looks like a real customer's disk: about 400 real photos and 17
-# real videos from many phones and cameras, a family folder with real bursts, edits and copies, a
-# freelancer's PDFs and Word files, plus the traps (managed photo libraries, read-only, corrupt,
-# empty, unicode names) and the edge-case formats generated from them.
+# Builds a local test corpus that looks like a real customer's disk: about 400 real photos, 17
+# real videos and 30 camera originals (iPhone, Android, GoPro, camcorders), a family folder with
+# real bursts, edits and copies, a freelancer's PDFs and Word files, plus the traps (managed photo
+# libraries, read-only, corrupt, empty, unicode names) and the edge-case formats generated from them.
 #
 #   scripts/make-test-corpus.sh [--big] [out-dir]     (default out-dir: <repo>/test-corpus)
 #   REVAULT_TEST_MEDIA=<out-dir> pnpm e2e               (runs the specs against it)
 #
 # Real photos, videos, PDFs and Word files come only from license-clean sources (public domain, CC0,
-# CC BY, CC BY-SA; credits in SOURCES.md), each pinned by URL and SHA-256 (a mismatch aborts).
+# CC BY, CC BY-SA, Apache-2.0/MIT test data; credits in SOURCES.md), each pinned by URL and SHA-256.
 # Downloads are sequential with retries. Everything else is generated locally. No executables.
 # The output is gitignored; MANIFEST.md / manifest.json in it say what each file tests.
 # macOS only (sips, textutil, cupsfilter). Needs: brew install ffmpeg qpdf exiftool webp jpeg
@@ -93,8 +93,8 @@ fetch nasa/iss_earth_nikon_d3s.jpg 6a7e66fdf00c1e7cc2cecbbc06527c8f68eadb983d72b
 fetch nasa/ksc_sunrise_large_1280.jpg f2ca66b8a6c7e2988a5fd42cc2b15fa1b45e8a59956c115ee73cd5e436a2e272 "$N/KSC-20180621-PH_KLS01_0091/KSC-20180621-PH_KLS01_0091~large.jpg" "Public domain, NASA (KSC-20180621-PH_KLS01_0091, the site's large version)"
 fetch nasa/iss_earth_medium.jpg 9fa9235fdd2cdd78cffe7bb12349f1141dc30d2bc3aeaf31998fffa7532c63dc "$N/iss030e119777/iss030e119777~medium.jpg" "Public domain, NASA (iss030e119777, the site's medium version)"
 fetch nasa/apollo11_aldrin.jpg e34e716f1dd66040e9fd89454f3a390b11ecd9619321b963b0b7631dffe32021 "$N/as11-40-5903/as11-40-5903~orig.jpg" "Public domain, NASA (as11-40-5903)"
-fetch av1-avif/sdr_cosmos07296_yuv420.avif 54fe6bc2d3ce22f7c117d46ea86bb561f9e7973b6c90816c844c078b062ef3f0 "https://raw.githubusercontent.com/AOMediaCodec/av1-avif/main/testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp40.avif" "BSD-2-Clause, AOMediaCodec/av1-avif"
-fetch av1-avif/tomsk_with_thumbnails.avif e1635d66a6ba59c59893a0a2f17dc4fbda89183d8f2e78919bc472091a9de6e8 "https://raw.githubusercontent.com/AOMediaCodec/av1-avif/main/testFiles/Microsoft/Tomsk_with_thumbnails.avif" "BSD-2-Clause, AOMediaCodec/av1-avif"
+fetch av1-avif/fox_yuv420.avif d0ca9be129d6d06a65f7e852388c9d017b23bf5349af166634a6dacd567dd5e9 "https://raw.githubusercontent.com/AOMediaCodec/av1-avif/bf4c18d1f3971069b75e87d6ee469790589f4f09/testFiles/Link-U/fox.profile0.8bpc.yuv420.avif" "CC BY-SA 4.0, Kaede Fujisaki (Link-U samples in AOMediaCodec/av1-avif)"
+fetch av1-avif/kimono_rotate90.avif e609c14b5915c0bcfd8f041e2bc6e5df755c8a83c9ad2f95ca0b576625d730e9 "https://raw.githubusercontent.com/AOMediaCodec/av1-avif/bf4c18d1f3971069b75e87d6ee469790589f4f09/testFiles/Link-U/kimono.rotate90.avif" "CC BY-SA 4.0, Momiji Jinzamomi and Kaede Fujisaki (Link-U samples in AOMediaCodec/av1-avif)"
 fetch libheif/example.heic 7f8b363e4936c0666a25f64f3a92fda10bd8e5453be4592530b65a55dd98f3f2 "https://raw.githubusercontent.com/strukturag/libheif/master/examples/example.heic" "MIT, strukturag/libheif examples"
 fetch libheif/with-alpha-512x512.heic dac399d3bf1019baaf5f88eef8b277087d0643e735db947c42355237bb9d0221 "https://raw.githubusercontent.com/strukturag/libheif/master/tests/data/with-alpha-512x512.heic" "LGPL-3.0, strukturag/libheif test data"
 fetch libjxl/bicycles.jxl 8ef03ccccb45bdb5f3d37c9a4c392f745e3e4ad7f4ffc2cbc1e1ba68487a75a6 "https://raw.githubusercontent.com/libjxl/conformance/master/testcases/bicycles/input.jxl" "BSD-3-Clause, libjxl/conformance"
@@ -563,6 +563,48 @@ nasa_slow_motion_launch.mp4	9b3de41d874feb82f02a35e3fe0bf13267a7c03ee738a2ffc941
 nasa_long_174s_low_res.mp4	85f8ec860e3c9c4ad3d92b90413636718750463554d6da4e2cdd144a0bc18c38	https://images-assets.nasa.gov/video/jcs2023m000012_Space%20to%20Ground_462_230303/jcs2023m000012_Space%20to%20Ground_462_230303~mobile.mp4	Public domain, NASA (Space to Ground: Night Launch, March 3, 2023)	long low-res clip with narration, 320x180 15 fps, 174 s
 VIDEOS
 
+# Camera originals, never re-encoded: the containers, codecs, rotation, HDR, telemetry tracks and
+# location tags phones and cameras really write. Same columns as VIDEOS. Sources: androidx/media and
+# gopro/gpmf-parser test data (device recordings, Apache-2.0) and Flickr originals mirrored on the
+# Internet Archive (the uploader's CC licence; the file page is in the credit).
+CAM="$OUT/videos/camera"
+while IFS=$'\t' read -r name sum url credit what; do
+  fetch "camera-video/$name" "$sum" "$url" "$credit"
+  cl "$SRC/camera-video/$name" "$CAM/$name"
+  note "videos/camera/$name" "Video compress, trim, audio, GIF, privacy" "camera original: $what"
+done <<'CAMERA'
+iphone14pro_hevc_10bit_dolby_vision_hlg_gps.mov	c96e24bdfa7f3e0ef9b73b0b891805100119b9fa129e4cf10375af90846de534	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/dolbyVision-hdr.MOV	Apache-2.0, androidx/media test data (dolbyVision-hdr.MOV)	iPhone 14 Pro, HEVC Main 10 HLG with Dolby Vision, rotated 90°, Apple Keys location/make/model, mebx track, 3 frames
+iphone_se_live_photo_hevc_lpcm.mov	1c16390fb6d27c8c43aff16640e7dc7f707fa9ae3dae9db7b043697e1c621b59	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/sample_with_original_quicktime_specification.mov	Apache-2.0, androidx/media test data (sample_with_original_quicktime_specification.mov)	iPhone SE Live Photo movie: HEVC 1920x1440 rotated, LPCM audio, Live Photo keys, mebx track, 2.7 s
+iphone7plus_h264_1080p_gps.mov	ac57c71c19723922a7255a558839eb27c1e3868122faa9302006c20b68365ea8	https://archive.org/download/Flickr-35478592520/IMG_6595-35478592520.mov	CC BY 2.0, Mike Baird, Flickr (mirrored at https://archive.org/details/Flickr-35478592520)	iPhone 7 Plus, H.264 1080p + AAC, Apple Keys location, two mebx tracks, 6 s
+iphone4_h264_720p_gps.mov	116ed5d5e5a0b8a99bb1a5367f9accf843749a9a876d33808373295d364d1fc0	https://archive.org/download/Flickr-6389670147/IMG_2483-6389670147.mov	CC BY 2.0, flickr.com/photos/8057065@N04, Flickr (mirrored at https://archive.org/details/Flickr-6389670147)	iPhone 4, H.264 720p, location in both the old ©xyz atom and Apple Keys, 6 s
+iphone3gs_vga_rotated_gps.mov	e821df60d718cd026a7447522c7afa3b3cb5b5828dbbae05568e25c5dfde7eea	https://archive.org/download/Flickr-4471368259/IMG_1021-4471368259.mov	CC BY-SA 2.0, William Beutler, Flickr (mirrored at https://archive.org/details/Flickr-4471368259)	iPhone 3GS, H.264 640x480 shot upright (rotate tag), ©xyz location, 17 s
+pixel9_h264_1080p_rotated_gps.mp4	e14a13a6f2312fd3932b1d2dfeb5478442d911c37eb264d27d819b255a13738e	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/h264_1080p_30fps_10sec.mp4	Apache-2.0, androidx/media test data (h264_1080p_30fps_10sec.mp4)	Pixel 9, H.264 1080p rotated 90° (portrait), ©xyz location, mett metadata track first, 10 s
+samsung_4k_hevc_10bit_hlg_rotated.mp4	01fd1374f3a852394f501c9b460261e25e79027f4d5bd77b6a01521762270caf	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/h265_4k_bframes_emulation_prevention.mp4	Apache-2.0, androidx/media test data (h265_4k_bframes_emulation_prevention.mp4)	Samsung, HEVC Main 10 HLG 3840x2160 rotated 90°, 3.7 s
+samsung_slow_motion_240fps_hevc.mp4	11302166a84ad0e62bc5e383c37e3050d3d88aad3d7bd21b4f7b92b9d10b12ce	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/sample_sef_slow_motion_hevc.mp4	Apache-2.0, androidx/media test data (sample_sef_slow_motion_hevc.mp4)	Samsung slow motion (captured at 240 fps, SEF trailer), HEVC 1080p rotated, 12 s
+pixel_hevc_10bit_hlg_gps.mp4	67f25ba9dcb7c2935193ab995125367a4e25b0d668904291e2133a69cf2ca310	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/hlg-1080p.mp4	Apache-2.0, androidx/media test data (hlg-1080p.mp4)	Pixel, HEVC Main 10 HLG 1080p, ©xyz location, two mett tracks, 5 s
+android_hevc_10bit_hdr10_pq.mp4	84e9bae9ae5224fc208feea5264a5700469c6e13d62dba2a4daf3910578db78d	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/hdr10-720p.mp4	Apache-2.0, androidx/media test data (hdr10-720p.mp4)	Android 12, HEVC Main 10 HDR10 (PQ) 720p rotated, 4 s
+pixel_motion_photo_two_video_tracks.mp4	a81c3dd50cdaaae75171082b42591be3d42839b4caf50070f0cf6c27f2df04e7	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/pixel-motion-photo-2-hevc-tracks.mp4	Apache-2.0, androidx/media test data (pixel-motion-photo-2-hevc-tracks.mp4)	Pixel motion photo video: two HEVC video tracks (1024x768 and 2048x1536) and no audio, 2 s
+android_4k60_h264_rotated.mp4	521337fca186aeb7b8b08462452e90cf3efa515ff0215f42f63aa62d738f5cf3	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/portrait_4k60.mp4	Apache-2.0, androidx/media test data (portrait_4k60.mp4)	Android 12, H.264 3840x2160 at 60 fps rotated 90°, 0.3 s
+android_timelapse_no_audio_gps.mp4	8487c9877b1bf4742325f7e3daa903d7e353a38101ee2a874ab92451185bb00f	https://archive.org/download/Flickr-28488283255/VID_20160723_104551-28488283255.mp4	CC BY-SA 2.0, Jorge Sanz, Flickr (mirrored at https://archive.org/details/Flickr-28488283255)	Android 6 time-lapse (captured at 5 fps), H.264 1080p, no audio, ©xyz location, 5 s
+whatsapp_received.mp4	d3e2aaabb1a55f49318f8e3a9ecd7013695508925fe09a99e64e02aac985c6b6	https://archive.org/download/Flickr-37596263930/VID-20170819-WA0023-37596263930.mp4	CC BY-SA 2.0, William Grieb, Flickr (mirrored at https://archive.org/details/Flickr-37596263930)	a video received over WhatsApp: H.264 640x352 at a fractional frame rate, 24 s
+old_android_h263_amr_97s.3gp	73a2dcc64a872e57e9e99132effc39aa4dbedea44ce90ebcb1e340c210df3ce9	https://archive.org/download/Flickr-5625388217/VID_20110416_141601-5625388217.3gp	CC BY-SA 2.0, flickr.com/photos/papapep, Flickr (mirrored at https://archive.org/details/Flickr-5625388217)	2011 Android phone: 3GP H.263 352x288 + AMR-NB, zeroed location tag, 97 s
+old_phone_mpeg4_qvga.mp4	69ec02fb03f9a4e24b026a94f5e1c95a312c4d58611107bf9c957d95ae366334	https://archive.org/download/Flickr-3040975667/MOV00185-3040975667.mp4	CC BY 2.0, flickr.com/photos/r-h, Flickr (mirrored at https://archive.org/details/Flickr-3040975667)	2008 feature phone: MPEG-4 Part 2 320x240 + AAC, 23 s
+windows_phone_wmv3_vertical.wmv	809eeaa011947b8883cf8c282bc1b4f832d24706606a29fd1cf550e86fa62006	https://archive.org/download/Flickr-27717413696/VID_20160526_161145-27717413696.wmv	CC BY-SA 2.0, Matt Buck, Flickr (mirrored at https://archive.org/details/Flickr-27717413696)	Windows Media: WMV3 1080x1920 vertical + WMA, 4 s
+canon_powershot_h264_lpcm.mov	70660f8a687afed947022d7d81a432f07d71e74c5341c70077aef76a5adf5d63	https://archive.org/download/Flickr-14462069326/MVI_0216-14462069326.mov	CC BY 2.0, flickr.com/photos/rnjacobs, Flickr (mirrored at https://archive.org/details/Flickr-14462069326)	Canon PowerShot S100, H.264 1080p 23.976 fps + 16-bit PCM, Apple Keys make/model, 3 s
+nikon_coolpix_mjpeg.avi	dd88acef054a0b954eb177a148cd3b48e37b0fb3a354e1d336f422010f367df2	https://archive.org/download/Flickr-5840228580/DSCN2276-5840228580.avi	CC BY-SA 2.0, Richard Baer, Flickr (mirrored at https://archive.org/details/Flickr-5840228580)	Nikon Coolpix P50, AVI Motion JPEG 640x480 + 8-bit PCM, 5 s
+compact_camera_mpeg1.mpg	f4ed838cef4fd73f28dd72269b724aa5fb8e53d01df8e8b80073c5d6b21a3c13	https://archive.org/download/Flickr-6062344683/MOV09451-6062344683.mpg	CC BY-SA 2.0, Martin Lewison, Flickr (mirrored at https://archive.org/details/Flickr-6062344683)	compact camera MPEG-1 program stream 640x480 + MP2, 8 s
+panasonic_avchd_interlaced_pgs.mts	f96153d53135d99eee96d82a026036b7c62fb52fd6b80a3b11a02add5880e725	https://archive.org/download/Flickr-9443876805/p1010793-9443876805.mts	CC BY-SA 2.0, Graham, Flickr (mirrored at https://archive.org/details/Flickr-9443876805)	Panasonic AVCHD: MPEG-TS, interlaced H.264 1080i + AC-3 + a PGS subtitle stream (the frame holds two side-by-side views, as recorded), 7 s
+avchd_720p60_ac3.mts	270b7eaf72010f320e5f3991d1a59620f07d19a8bce09c99fd3aa0e15d0c2f08	https://archive.org/download/Flickr-4788112392/00061.MTS-4788112392.mts	CC BY 2.0, Chris Martin, Flickr (mirrored at https://archive.org/details/Flickr-4788112392)	AVCHD camcorder: MPEG-TS H.264 720p60 + AC-3, 3 s
+sony_camcorder_h264.mp4	734c3c198c9b0f305e14e999435d8c192ada3293403f6fa92bfdeccbb86aa1cf	https://archive.org/download/Flickr-9236413344/MAH07999-9236413344.mp4	CC BY-SA 2.0, flickr.com/photos/laurensdoesborgh, Flickr (mirrored at https://archive.org/details/Flickr-9236413344)	Sony camera MP4 (MAH file), H.264 720p25, audio track first, 17 s
+dvd_mpeg2_program_stream.mpg	b454ed9e494d8b1a49ed0e535c60c04854aedb845e063497beab196acb756c6a	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/ts/elephants_dream.mpg	Apache-2.0, androidx/media test data (elephants_dream.mpg; the film Elephants Dream is CC BY 2.5, Orange Open Movie Project)	DVD-style MPEG-2 program stream 720x480 + MP2 with a DVD navigation stream (animated film, not a camera), 30 s
+gopro_hero5_gpmf_gps.mp4	04e45b2f41dff195b525fa18b7ed5517e5fc2d651127d1b57d1d931de306f915	https://raw.githubusercontent.com/gopro/gpmf-parser/40a3826be167b7683a1500d68ef8faad560e7148/samples/hero5.mp4	Apache-2.0 or MIT, gopro/gpmf-parser samples (hero5.mp4)	GoPro HERO5: H.264 + AAC + timecode, GPMF telemetry and SOS data tracks, ©xyz location, 35 s
+gopro_karma_drone_gpmf.mp4	35c2c80530e0d6c5eed8dafd71852dac621db547bef6bf5ad375b91bd0e38347	https://raw.githubusercontent.com/gopro/gpmf-parser/40a3826be167b7683a1500d68ef8faad560e7148/samples/karma.mp4	Apache-2.0 or MIT, gopro/gpmf-parser samples (karma.mp4)	GoPro Karma drone flight: H.264 + AAC + timecode and GPMF telemetry tracks, 13 s
+gopro_fusion_fisheye_gpmf_gps.mp4	4f27662a0f72300c62bbe2adafc8c3ba4a5b1b7a968b89732b8dd81f209cec76	https://raw.githubusercontent.com/gopro/gpmf-parser/40a3826be167b7683a1500d68ef8faad560e7148/samples/Fusion.mp4	Apache-2.0 or MIT, gopro/gpmf-parser samples (Fusion.mp4)	GoPro Fusion 360 lens: circular fisheye 736x720, GPMF telemetry, ©xyz location, 15 s
+gopro_hero3_1080p60_timecode.mp4	812156934fa71fbd046486a8b3266880324493743f50123d9896b21979778074	https://archive.org/download/Flickr-14434242549/GOPR5425-14434242549.mp4	CC BY 2.0, The Camp of Champions, Flickr (mirrored at https://archive.org/details/Flickr-14434242549)	GoPro HERO3: H.264 1080p60 full-range + AAC + timecode track, 2 s
+uhd_8k_hevc.mp4	3f991815fb73e64572a3b7c15e328a5010f34b880dd51f3bf9f7721c61d7627f	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/mp4/8k24fps_300ms.mp4	Apache-2.0, androidx/media test data (8k24fps_300ms.mp4)	8K: HEVC 7680x4320 at 24 fps (phone clip remuxed by ffmpeg), 0.3 s
+odd_size_161x121.webm	bf946dd3feabf8fb7e190fa3b4f173b3324a30b6d5a6eaf64126136b417e80a5	https://raw.githubusercontent.com/androidx/media/0c416cb8e89c2b861da849089b7a1281276bbe00/libraries/test_data/src/test/assets/media/vp9/bear-vp9-odd-dimensions.webm	Apache-2.0, androidx/media test data (bear-vp9-odd-dimensions.webm)	odd frame size: VP9 161x121, no audio, 1 s
+CAMERA
+
 WIEN="$V/uhd_4k_vienna_night_walk.webm" # 4K handheld night walk with sound
 FALLS="$V/phone_vertical_waterfall.webm" # vertical phone clip with sound
 DOG="$V/phone_vertical_dog_swimming.webm"
@@ -612,10 +654,10 @@ note photos/formats/webp_alpha.webp "Optimize, Convert" "WebP with alpha: transp
 ff -ss 3 -i "$CAT" -t 2 -vf "fps=8,scale=480:-2" "$WORK/anim_%02d.png"
 img2webp -loop 0 -d 125 -lossy -q 70 "$WORK"/anim_*.png -o "$D/webp_animated.webp" >/dev/null 2>&1
 note photos/formats/webp_animated.webp "Optimize, Convert, Duplicates" "animated WebP (16 frames): either kept animated or the first frame is used, never an error"
-cp "$SRC/av1-avif/sdr_cosmos07296_yuv420.avif" "$D/avif_netflix_420.avif"
-note photos/formats/avif_netflix_420.avif "Optimize, Convert" "real AVIF 4:2:0: decodes and converts"
-cp "$SRC/av1-avif/tomsk_with_thumbnails.avif" "$D/avif_with_thumbnails.avif"
-note photos/formats/avif_with_thumbnails.avif "Optimize, Convert" "AVIF with thumbnail items: the primary image is used"
+cp "$SRC/av1-avif/fox_yuv420.avif" "$D/avif_fox_420.avif"
+note photos/formats/avif_fox_420.avif "Optimize, Convert" "real AVIF 4:2:0 photo: decodes and converts"
+cp "$SRC/av1-avif/kimono_rotate90.avif" "$D/avif_rotate90.avif"
+note photos/formats/avif_rotate90.avif "Optimize, Convert" "AVIF with a rotation (irot) property: comes out upright"
 sips -s format avif "$SRC/wikimedia/jeep_neardup_1280.jpg" --out "$D/avif_apple.avif" >/dev/null
 note photos/formats/avif_apple.avif "Optimize, Convert" "AVIF written by macOS ImageIO: decodes"
 cp "$SRC/libheif/example.heic" "$D/heic_libheif_example.heic"
@@ -808,7 +850,7 @@ cl "$L/screenshots/android_5_1_1_screenshot.png" "$F/Escritorio/Captura de panta
 cl "$L/screenshots/wmcommonsapp_wp.png" "$F/Escritorio/Screenshot_20240502-094110.png"
 cl "$L/documents/board1.jpg" "$F/Escritorio/pizarra reunión.jpg"
 cl "$SRC/wikimedia/altvater_1922.webp" "$F/Escaneos/abuelo futbol 1922.webp"
-cl "$SRC/av1-avif/sdr_cosmos07296_yuv420.avif" "$F/Descargas/fondo.avif"
+cl "$SRC/av1-avif/fox_yuv420.avif" "$F/Descargas/fondo.avif"
 cl "$SRC/libtiff/quad-lzw-compat.tiff" "$F/Escaneos/plano.tiff"
 ff -i "$ISS" -vf scale=1024:-2 "$F/Descargas/mapa.gif"
 # Traps: empty, truncated, wrong extension, macOS AppleDouble companions from a USB stick.
@@ -873,6 +915,25 @@ head -c 400000 "$D/h264_1080p.mp4" >"$D/corrupt_truncated.mp4"
 note videos/corrupt_truncated.mp4 "Video" "MP4 cut short (no moov): a clear error, no hang"
 : >"$D/empty_0_bytes.mov"
 note videos/empty_0_bytes.mov "Video" "0-byte video: a clear error"
+# Kinds no license-clean camera original was found for, made from the real GoPro and drone clips.
+GOPRO="$CAM/gopro_hero5_gpmf_gps.mp4"
+printf '1\n00:00:00,000 --> 00:00:02,000\nHola\n\n2\n00:00:02,000 --> 00:00:05,000\nThe second line\n' >"$WORK/subs.srt"
+ff -ss 2 -t 6 -i "$GOPRO" -i "$WORK/subs.srt" -map 0:v:0 -map 0:a:0 -map 0:a:0 -map 1 -c:v libx264 -crf 22 \
+  -c:a:0 aac -c:a:1 libopus -c:s srt -metadata:s:a:0 language=spa -metadata:s:a:1 language=eng \
+  -metadata:s:s:0 language=spa "$D/mkv_two_audio_subtitles.mkv"
+note videos/mkv_two_audio_subtitles.mkv "Video compress, trim, audio" "Matroska with two audio tracks (Spanish AAC, English Opus) and SRT subtitles: compress keeps both audio tracks, trim keeps the subtitles"
+ff -ss 2 -t 6 -i "$GOPRO" -vf "scale=720:480,setsar=8/9" -r 30000/1001 -c:v dvvideo -pix_fmt yuv411p \
+  -c:a pcm_s16le -ar 48000 -ac 2 -f dv "$D/dv_camcorder.dv"
+note videos/dv_camcorder.dv "Video compress, trim" "raw DV (MiniDV camcorder capture), 720x480 4:1:1 + PCM: compresses to MP4"
+printf '1\n00:00:00,000 --> 00:00:01,000\nF/2.8, SS 1000, ISO 100, EV 0, [latitude: 41.3870] [longitude: 2.1700] [altitude: 120.5]\n\n2\n00:00:01,000 --> 00:00:06,000\nF/2.8, SS 1000, ISO 100, EV 0, [latitude: 41.3871] [longitude: 2.1702] [altitude: 121.0]\n' >"$WORK/drone.srt"
+ff -ss 2 -t 6 -i "$CAM/gopro_karma_drone_gpmf.mp4" -i "$WORK/drone.srt" -map 0:v:0 -map 0:a:0 -map 1 -c:v libx264 -crf 22 \
+  -c:a aac -c:s mov_text -metadata location="+41.3870+002.1700/" "$D/drone_style_telemetry_subtitles.mp4"
+note videos/drone_style_telemetry_subtitles.mp4 "Video compress, privacy" "DJI-style MP4: per-second GPS telemetry in a subtitle track plus a location tag: smart privacy drops both"
+head -c 6000000 "$CAM/iphone7plus_h264_1080p_gps.mov" >"$D/corrupt_iphone_recording_cut_short.mov"
+note videos/corrupt_iphone_recording_cut_short.mov "Video" "a real iPhone recording cut off before its moov atom (battery died): a clear error, no output, no temp file"
+cp "$GOPRO" "$D/corrupt_gopro_damaged_middle.mp4"
+dd if=/dev/zero of="$D/corrupt_gopro_damaged_middle.mp4" bs=100000 seek=50 count=3 conv=notrunc 2>/dev/null
+note videos/corrupt_gopro_damaged_middle.mp4 "Video" "a real GoPro clip with 300 KB zeroed mid-file: trim, audio and GIF work; compress stops on the decoder errors (any ffmpeg error line fails the job), never hangs or leaves a partial file"
 
 echo "== audio"
 D="$OUT/audio"
@@ -982,6 +1043,11 @@ got="$(find "$L" -type f | wc -l | tr -d ' ')"
 [[ "$got" == 408 ]] || { echo "self-check: photos/library has $got photos, want 408" >&2; exit 1; }
 got="$(find "$OUT/videos/real" -type f | wc -l | tr -d ' ')"
 [[ "$got" == 17 ]] || { echo "self-check: videos/real has $got videos, want 17" >&2; exit 1; }
+got="$(find "$OUT/videos/camera" -type f | wc -l | tr -d ' ')"
+[[ "$got" == 30 ]] || { echo "self-check: videos/camera has $got videos, want 30" >&2; exit 1; }
+for f in "$OUT"/videos/camera/*_gps.*; do
+  [[ -n "$(exiftool -s -s -s -GPSLatitude "$f")" ]] || { echo "self-check: no location in $f" >&2; exit 1; }
+done
 for f in "$OUT"/photos/privacy/{gps_device_date_author.jpg,gps_iphone.heic,gps_author.png,gps.webp,gps_real_*.jpg}; do
   [[ -n "$(exiftool -s -s -s -GPSLatitude "$f")" ]] || { echo "self-check: no GPS in $f" >&2; exit 1; }
 done
@@ -1008,7 +1074,12 @@ jq -n --argjson big "$BIG" --argjson bigImages "$big_images" --argjson similarGr
     neverListed: ["Fotos.photoslibrary", "Catálogo.lrlibrary", "/._", "vacío.jpg", "descarga fallida.jpg"],
     videosListed: 0
   },
-  bigLibrary: (if $big == 1 then {folder: "big-library", images: $bigImages, exactGroups: 100} else null end)
+  bigLibrary: (if $big == 1 then {folder: "big-library", images: $bigImages, exactGroups: 100} else null end),
+  camera: {
+    folder: "videos/camera", files: 30,
+    portrait: ["pixel9_h264_1080p_rotated_gps", "samsung_4k_hevc_10bit_hlg_rotated", "iphone3gs_vga_rotated_gps",
+      "android_hevc_10bit_hdr10_pq", "iphone14pro_hevc_10bit_dolby_vision_hlg_gps"]
+  }
 }' >"$WORK/expect.json"
 (cd "$OUT" && while IFS=$'\t' read -r path feature expect; do
   if [[ -f "$path" ]]; then

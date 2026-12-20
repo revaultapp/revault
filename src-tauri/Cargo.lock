@@ -4697,7 +4697,11 @@ dependencies = [
 name = "revault-mcp"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
+ "dirs",
+ "fastrand",
  "image",
+ "lopdf",
  "revault-core",
  "rmcp",
  "schemars 1.2.3",

@@ -56,6 +56,15 @@ describe("routeOpen / onOpen", () => {
     expect(duplicates).toHaveBeenCalledWith({ files: [], folders: ["/photos"] });
   });
 
+  it("sends a password request to the PDF page", async () => {
+    const { activePage, routeOpen, onOpen } = await import("./nav");
+    routeOpen({ action: "password", files: ["/doc.pdf"], folders: [] });
+    expect(get(activePage)).toBe("pdf");
+    const pdf = vi.fn();
+    onOpen("pdf", pdf)();
+    expect(pdf).toHaveBeenCalledWith({ files: ["/doc.pdf"], folders: [] });
+  });
+
   it("merges queued requests, hands each path over once, and delivers later ones live", async () => {
     const { routeOpen, onOpen } = await import("./nav");
     // Windows launches one process per selected file: a burst of single-file requests.

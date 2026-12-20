@@ -17,6 +17,7 @@ const pendingOpens = writable<PendingOpen[]>([]);
 /**
  * Shows the page for a right-click / Open With request and queues its paths
  * there. Optimize sends images to Compress and videos to the Video page,
+ * Password sends one PDF to the PDF page's Password mode,
  * other files are dropped like an unsupported drop. Nothing starts until the
  * user presses the page's button.
  */
@@ -37,7 +38,7 @@ export function routeOpen(req: OpenRequest) {
         ]
       : [
           {
-            page: req.action === "dedupe" ? "duplicates" : "privacy",
+            page: { dedupe: "duplicates", privacy: "privacy", password: "pdf" }[req.action],
             files: req.files,
             folders: req.folders,
           },
