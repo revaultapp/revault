@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
 use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
-use crate::image::codec::{encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes};
+use crate::image::codec::{
+    embed_icc, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, into_srgb, rgb_icc_profile,
+};
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
     checked_size, open_image, write_preserving_timestamps, MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
@@ -155,18 +157,23 @@ pub(crate) fn resize_image(
     };
 
     let resized = fast_resize(&img, dst_w, dst_h)?;
+    let (new_width, new_height) = (resized.width(), resized.height());
 
     let (quality, avif_speed) = resolve_encode_params(fmt, preset);
 
+    let icc = rgb_icc_profile(input);
     let bytes = match fmt {
-        OutputFormat::Jpeg => encode_jpeg_mozjpeg(&resized, quality)?,
+        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(&resized, quality)?, icc.as_deref())?,
         OutputFormat::Png => {
             let mut buf = Cursor::new(Vec::new());
             resized.write_to(&mut buf, image::ImageFormat::Png)?;
-            buf.into_inner()
+            embed_icc(buf.into_inner(), icc.as_deref())?
         }
-        OutputFormat::Webp => encode_webp_bytes(&resized, quality)?,
-        OutputFormat::Avif => encode_avif_bytes(&resized, quality, avif_speed)?,
+        OutputFormat::Webp => embed_icc(encode_webp_bytes(&resized, quality)?, icc.as_deref())?,
+        OutputFormat::Avif => match icc {
+            Some(icc) => encode_avif_bytes(&into_srgb(resized, &icc)?, quality, avif_speed)?,
+            None => encode_avif_bytes(&resized, quality, avif_speed)?,
+        },
     };
 
     if strip_gps {
@@ -192,8 +199,8 @@ pub(crate) fn resize_image(
         output_path: output.to_string(),
         original_width: ow,
         original_height: oh,
-        new_width: resized.width(),
-        new_height: resized.height(),
+        new_width,
+        new_height,
         original_size,
         resized_size,
         error: None,
