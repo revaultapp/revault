@@ -77,11 +77,16 @@ pub(crate) fn read(server: &ReVault, uri: &str) -> Option<ReadResourceResult> {
 
 /// `file://` URI of an absolute path, percent-encoded (RFC 8089).
 pub(crate) fn file_uri(path: &str) -> String {
-    let path = path.trim_start_matches(r"\\?\").replace('\\', "/");
-    let mut uri = String::from(if path.starts_with('/') {
-        "file://"
-    } else {
-        "file:///"
+    // `\\?\UNC\host\share` (a network share) is `file://host/share`.
+    let path = match path.strip_prefix(r"\\?\UNC\") {
+        Some(unc) => format!("//{unc}"),
+        None => path.trim_start_matches(r"\\?\").to_owned(),
+    }
+    .replace('\\', "/");
+    let mut uri = String::from(match () {
+        _ if path.starts_with("//") => "file:",
+        _ if path.starts_with('/') => "file://",
+        _ => "file:///",
     });
     for b in path.bytes() {
         if b.is_ascii_alphanumeric() || b"/-._~:".contains(&b) {
@@ -102,7 +107,11 @@ pub(crate) fn links(written: &[String]) -> Vec<Resource> {
             let name = Path::new(path)
                 .file_name()
                 .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-            Resource::new(file_uri(path), sanitize::clean(&name).into_owned())
+            // Results were cleaned before this point: undo the escapes so the URI names the real file.
+            Resource::new(
+                file_uri(&sanitize::unescape(path)),
+                sanitize::clean(&name).into_owned(),
+            )
         })
         .collect()
 }
@@ -115,10 +124,16 @@ mod tests {
     fn file_uris_are_encoded_and_portable() {
         assert_eq!(file_uri("/a b/ñ#1.png"), "file:///a%20b/%C3%B1%231.png");
         assert_eq!(file_uri(r"\\?\C:\Fotos\x.jpg"), "file:///C:/Fotos/x.jpg");
+        assert_eq!(
+            file_uri(r"\\?\UNC\nas\fotos\x.jpg"),
+            "file://nas/fotos/x.jpg"
+        );
         assert_eq!(file_uri("/x\u{202E}y"), "file:///x%E2%80%AEy");
         let many: Vec<String> = (0..30).map(|i| format!("/o/{i}.png")).collect();
         assert_eq!(links(&many).len(), MAX_LINKS);
         assert_eq!(links(&many[..1])[0].name, "0.png");
+        let escaped = [crate::sanitize::clean("/o/x\u{202E}y.png").into_owned()];
+        assert_eq!(links(&escaped)[0].uri, "file:///o/x%E2%80%AEy.png");
     }
 
     #[test]

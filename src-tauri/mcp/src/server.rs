@@ -268,7 +268,12 @@ impl ServerHandler for ReVault {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
-        crate::resources::read(self, &request.uri)
+        // The engine checks start ffmpeg and gifski: off the async runtime.
+        let server = self.clone();
+        let uri = request.uri.clone();
+        tokio::task::spawn_blocking(move || crate::resources::read(&server, &uri))
+            .await
+            .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
             .map(Into::into)
             .ok_or_else(|| {
                 ErrorData::resource_not_found(sanitize::clean(&request.uri).into_owned(), None)
