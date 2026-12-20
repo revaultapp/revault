@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Art from "./Art.svelte";
+  import { formatPercent } from "#lib/shared/utils.ts";
 
   interface Props {
     targetPct: number;
@@ -36,7 +37,7 @@
   let milestone = $derived(Math.min(100, Math.floor(targetPct / 25) * 25));
   let announcement = $derived.by(() => {
     const pct = milestone;
-    return untrack(() => (indeterminate ? label : `${label} · ${pct}%`));
+    return untrack(() => (indeterminate ? label : `${label} · ${formatPercent(pct)}`));
   });
 </script>
 
@@ -52,7 +53,7 @@
     <Art kind="progress" pct={indeterminate ? 28 : displayPct} spin={indeterminate} />
   </div>
   <div class="text">
-    {#if !indeterminate}<p class="pct">{Math.round(displayPct)} %</p>{/if}
+    {#if !indeterminate}<p class="pct">{formatPercent(Math.round(displayPct))}</p>{/if}
     <p class="label">{label}</p>
     {#if sublabel}<p class="sub">{sublabel}</p>{/if}
   </div>

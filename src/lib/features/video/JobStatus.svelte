@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CircleCheck, CircleAlert, FolderOpen } from "@lucide/svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import {
     videoMode,
@@ -27,7 +27,7 @@
       <span class="gif-progress-label">
         {$gifPhase === "complete" ? t("video.finalizingLabel") : t("video.encodingGifLabel")}
       </span>
-      <span class="gif-progress-pct">{$gifProgress}%</span>
+      <span class="gif-progress-pct">{formatPercent($gifProgress)}</span>
     </div>
     <div
       class="gif-enc-track"
@@ -107,7 +107,7 @@
   <div class="gif-progress-block">
     <div class="gif-progress-header">
       <span class="gif-progress-label">{t("video.extractingAudioLabel")}</span>
-      <span class="gif-progress-pct">{$audioProgress}%</span>
+      <span class="gif-progress-pct">{formatPercent($audioProgress)}</span>
     </div>
     <div
       class="gif-enc-track"
