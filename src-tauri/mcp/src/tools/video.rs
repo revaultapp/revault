@@ -144,24 +144,21 @@ struct ExportGifParams {
     dry_run: bool,
 }
 
-/// The lowercase extension the video writers keep (core `resolve_video_output_path`).
-fn video_ext(path: &str, reencode: bool) -> String {
-    let ext = Path::new(path)
+/// The lowercase extension a stream copy keeps (core `resolve_video_output_path`); a
+/// re-encode always writes MP4.
+fn kept_ext(path: &str) -> String {
+    Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
-        .map(str::to_lowercase);
-    match ext.as_deref() {
-        Some("mov" | "webm") if reencode => "mp4".into(),
-        Some(e) => e.into(),
-        None => "mp4".into(),
-    }
+        .map_or_else(|| "mp4".into(), str::to_lowercase)
 }
 
 #[tool_router(router = video_router, vis = "pub(crate)")]
 impl ReVault {
     /// Make a video smaller (H.264/H.265 MP4) and remove its private metadata. Use it before
     /// sharing or to save space. Long: reports progress and stops when cancelled. Writes a
-    /// new `_compressed` file; if the result would be larger, the original streams are kept.
+    /// new `_compressed.mp4`; if that would be larger, the original streams are kept in their
+    /// own container instead (`_compressed.<original extension>`).
     /// Needs the video engine installed from the ReVault app.
     #[tool(annotations(
         title = "Compress a video",
@@ -182,8 +179,15 @@ impl ReVault {
             let dir = jail.output_dir(p.output_dir.as_deref())?;
             engines::require_ffmpeg()?;
             if p.dry_run {
-                let ext = video_ext(&input, true);
-                return Ok(FileOutput::planned(&input, dir, "_compressed", &ext));
+                let mut out = FileOutput::planned(&input, dir.clone(), "_compressed", "mp4");
+                let ext = kept_ext(&input);
+                if ext != "mp4" {
+                    let kept = FileOutput::planned(&input, dir, "_compressed", &ext).0.output;
+                    out.0.note = Some(format!(
+                        "if the MP4 would be larger than the original, the original streams are kept instead, as {kept}"
+                    ));
+                }
+                return Ok(out);
             }
             let preset = match p.preset {
                 Preset::Smallest => video::VideoPreset::Smallest,
@@ -228,7 +232,7 @@ impl ReVault {
             let dir = jail.output_dir(p.output_dir.as_deref())?;
             engines::require_ffmpeg()?;
             if p.dry_run {
-                let ext = video_ext(&input, false);
+                let ext = kept_ext(&input);
                 return Ok(FileOutput::planned(&input, dir, "_trimmed", &ext));
             }
             let r = video::trim::trim_video(
@@ -368,11 +372,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn video_outputs_keep_the_container_unless_reencoded() {
-        assert_eq!(video_ext("/v/clip.MOV", true), "mp4");
-        assert_eq!(video_ext("/v/clip.MOV", false), "mov");
-        assert_eq!(video_ext("/v/clip.webm", true), "mp4");
-        assert_eq!(video_ext("/v/clip.mkv", true), "mkv");
-        assert_eq!(video_ext("/v/clip", true), "mp4");
+    fn stream_copies_keep_the_lowercase_container() {
+        assert_eq!(kept_ext("/v/clip.MOV"), "mov");
+        assert_eq!(kept_ext("/v/clip.webm"), "webm");
+        assert_eq!(kept_ext("/v/clip"), "mp4");
     }
 }

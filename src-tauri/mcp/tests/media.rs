@@ -51,7 +51,9 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
     }
     let dir = tempfile::tempdir().unwrap();
     let root = revault_core::paths::allowed_root(dir.path().to_str().unwrap()).unwrap();
-    let clip = root.join("clip.mov");
+    // Lossless FFV1 in Matroska is big, so the MP4 encode is always smaller (a kept
+    // original would keep .mkv; the dry run says so in its note).
+    let clip = root.join("clip.mkv");
     let made = std::process::Command::new("ffmpeg")
         .args([
             "-v",
@@ -59,7 +61,7 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
             "-f",
             "lavfi",
             "-i",
-            "testsrc=duration=1:size=64x48:rate=10",
+            "testsrc2=duration=1:size=160x120:rate=10",
         ])
         .args([
             "-f",
@@ -67,7 +69,7 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
             "-i",
             "sine=duration=1",
             "-c:v",
-            "libx264",
+            "ffv1",
             "-c:a",
             "aac",
         ])
@@ -75,7 +77,7 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
         .status()
         .unwrap();
     assert!(made.success());
-    std::fs::write(root.join("clip_trimmed.mov"), b"taken").unwrap();
+    std::fs::write(root.join("clip_trimmed.mkv"), b"taken").unwrap();
     let client = serve(root.clone()).await;
     let mut runs = Vec::new();
     for dry_run in [true, false] {
@@ -96,6 +98,10 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
                 dry_run,
                 "{tool}: {out}"
             );
+            if dry_run && tool == "compress_video" {
+                let note = out["note"].as_str().unwrap_or_default();
+                assert!(note.contains("clip_compressed.mkv"), "{out}");
+            }
             let output = out["output"].as_str().unwrap();
             assert_eq!(Path::new(output).exists(), !dry_run, "{tool}");
             names.push(Path::new(output).file_name().unwrap().to_owned());
@@ -106,7 +112,7 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
         runs[0],
         [
             "clip_compressed.mp4",
-            "clip_trimmed_2.mov",
+            "clip_trimmed_2.mkv",
             "clip_audio.m4a"
         ]
     );
