@@ -1,7 +1,7 @@
 [workspace]
-members = ["core"]
-# Plain `cargo test` / `cargo clippy` from src-tauri/ cover both crates.
-default-members = [".", "core"]
+members = ["core", "mcp"]
+# Plain `cargo test` / `cargo clippy` from src-tauri/ cover every crate.
+default-members = [".", "core", "mcp"]
 
 [workspace.package]
 license = "MIT"
@@ -29,6 +29,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 revault-core = { path = "core" }
+revault-mcp = { path = "mcp" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
@@ -39,6 +40,9 @@ rayon = "1.11"
 # only pulled in by the `e2e` feature, so release builds never contain it.
 # 2.0 pre-release because 1.x pins gtk 0.18 and would drag Tauri back to 2.12.
 tauri-plugin-wdio-webdriver = { version = "=2.0.0-next.1", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
 
 [features]
 e2e = ["dep:tauri-plugin-wdio-webdriver"]

@@ -74,6 +74,8 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `privacy`: EXIF/GPS/metadata reading and stripping.
 - `scanner`: folder image scanning.
 
+MCP server (`src-tauri/mcp/`, crate `revault-mcp`): `revault mcp --allow <dir>…`, stdio only, dispatched in `src/main.rs` before Tauri starts. Thin adapter over `revault_core` on rmcp, like the commands. See the MCP section below and `MCP.md`.
+
 Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, `delete`, `gif`, `ocr`, `pdf`, `privacy`, `resize`, `scanner`, `thumbnail`, `video`.
 
 ## Frontend Structure
@@ -131,14 +133,25 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 - Radius tokens: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`.
 - Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`, `--ease-spring`.
 
+## MCP Server
+
+- Same executable as the app: `main.rs` routes `revault mcp …` to `revault_mcp::main` before `revault_lib::run()`, so no window opens and single-instance never sees those args. Logs go to stderr only; stdout is the protocol.
+- rmcp is pinned to the minor (`~3.16`) with default features off: no HTTP transport (the server cannot listen) and no chrono. Bump by hand and re-check the spec.
+- Every path goes through `Jail` (`revault_core::paths::confine`, canonicalized against the `--allow` roots from `paths::allowed_root`, library guard included) before core sees it, inputs and `output_dir` alike. Never pass a raw tool argument to core.
+- v1 tools create new files only (`destructiveHint: false`) or read. Nothing deletes, moves, overwrites, downloads or asks for a password. Destructive work goes to the app through `review_in_revault` (`--action` handoff, `open::from_paths`). Adding a destructive tool is a product decision, not a refactor.
+- Tool outputs are MCP-side structs (`FileResult`, `BatchOutput`, ...), not core types: core stays free of schemars. One file job at a time (`ReVault::job`, a semaphore); a request's cancellation sets the `AtomicBool` the core's cancellable jobs poll.
+- Every tool and parameter needs a doc comment (it is the description models read); `every_tool_and_parameter_is_described` enforces it. Tool names are verb_object snake_case.
+- Windows: the release exe is a GUI-subsystem program; stdio still works because hosts pass pipe handles. `tests/mcp_stdio.rs` proves it on windows-latest. Don't add `AttachConsole` or a console side binary unless that test or a real host says otherwise.
+- Claims in docs: "any MCP-compatible assistant", never "any LLM"; "processed locally, what the assistant reads goes to its provider if it is a cloud model", never "nothing leaves your device".
+
 ## Testing Baseline
 
-Current test suite (verified 2026-12-20, on main with the Luz redesign, the Similar-mode dedupe fix and the customer corpus spec):
+Current test suite (verified 2026-12-20, on main with the Luz redesign, the Similar-mode dedupe fix, the customer corpus spec and the MCP server):
 
-- Rust: 369 tests via `cd src-tauri && cargo test`, all in `revault-core`: 347 unit tests (three of them, the two video kept-original tests (MOV location, WebM rewrap) and the audio-extract privacy test, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
+- Rust: 386 tests via `cd src-tauri && cargo test`. `revault-core`: 351 unit tests (the two symlink tests in `paths` are Unix-only; the two video kept-original tests (MOV location, WebM rewrap) and the audio-extract privacy test return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. `revault-mcp`: 11 unit tests (allow-list, each tool adapter, cancellation, every tool and parameter described with snake_case names) plus 1 protocol test (`mcp/tests/client.rs`: an rmcp client lists tools and prompts and calls tools end to end over an in-memory pipe). The app crate `revault`: 1 integration test (`tests/mcp_stdio.rs`) that starts the built binary with `mcp` over pipes; on Windows it flips a copy to the GUI subsystem, as the release exe is.
 - Frontend: 391 Vitest tests in 50 files via `pnpm test`.
 - End to end: 40 WebdriverIO tests in 10 spec files (`e2e/specs/`) via `pnpm e2e`; 17 of them (`corpus.e2e.ts` and one OCR test) run only with `REVAULT_TEST_MEDIA` pointing at a corpus from `scripts/make-test-corpus.sh`, and skip otherwise. They run against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), Word to PDF, OCR (image to text, searchable PDF), right-click open (`--action optimize` handed to the running app), smoke (sidebar navigation, PDF mode grid width), and the corpus (every image format, EXIF orientations, broken files, GPS strip in JPEG/HEIC/PNG/WebP, Duplicates on a family library with managed-library traps and on 5,140 photos, 17 video files, PDF and Word on real documents); CI job `e2e` on ubuntu under `xvfb-run -a dbus-run-session`. The e2e window is hidden and never takes focus on macOS (`tauri.e2e.conf.json`), so use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`. Verified 2026-12-19.
-- Total: 760 passing unit and integration tests, plus the 40 end-to-end tests.
+- Total: 777 passing unit and integration tests, plus the 40 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 

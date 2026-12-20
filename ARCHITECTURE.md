@@ -20,6 +20,7 @@ src-tauri/                 Cargo workspace root, Tauri app crate "revault"
     src/tools/             on-demand ffmpeg, gifski and OCR model downloads
     src/privacy.rs dedupe.rs scanner.rs gif.rs paths.rs cancel.rs error.rs
     src/open.rs            right-click / Open With paths (`--action <tool> <paths>`), validated before the UI sees them
+  mcp/                     crate revault-mcp: MCP server (`revault mcp --allow <dir>`), thin adapter over core
   src/commands/            thin Tauri IPC adapters, one file per feature
   src/lib.rs               plugin setup and command registration
 src/
@@ -221,6 +222,24 @@ mix GPL/AGPL binaries into the MIT installer.
   download and again before every load. They run on tract (pure Rust)
   because ONNX Runtime ships no macOS x86_64 build and needs macOS 14+.
 
+### MCP server in the app executable, stdio only
+
+`revault mcp --allow <dir>…` runs ReVault's tools for MCP-compatible assistants
+(see `MCP.md`). It is a separate crate, `revault-mcp`, linked into the app
+binary and dispatched in `main.rs` before Tauri starts.
+
+- Same executable: no second copy of mozjpeg, ravif, lopdf and the rest in the
+  installer, and nothing new to install. A separate crate keeps rmcp and its
+  schemas out of `revault-core` and its tests free of Tauri.
+- stdio only, with rmcp's HTTP transport not compiled in: no port, so no DNS
+  rebinding or local-caller authentication to get right. The host starts and
+  stops the process.
+- Access is decided by the server, not the client: the `--allow` folders are the
+  only roots (`paths::confine`). MCP `roots` is deprecated in the 2026-07-28
+  spec and tool annotations are untrusted hints, so neither is relied on.
+- No tool deletes or overwrites. Deleting goes back to the app through the
+  `--action` handoff, where the person presses the button.
+
 ### Offline only, zero telemetry
 
 Users hand ReVault personal photos, videos and documents, often to strip
@@ -233,5 +252,7 @@ location and device data before sharing, so files never leave the machine.
   `latest.json`, verified with the embedded updater key) and the
   user-started sidecar downloads above. Neither sends file contents, names
   or usage data.
+- The MCP server makes no network request; what an assistant reads from its
+  results goes to that assistant's provider, which the docs say plainly.
 - A PR that adds any other network call, or any telemetry (even opt-in), is
   out of scope. Priorities come from issues and bug reports.
