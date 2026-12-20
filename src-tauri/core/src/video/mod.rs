@@ -354,20 +354,20 @@ pub(crate) fn resolve_video_output_path(
     input_path: &str,
     output_dir: Option<&str>,
     suffix: &str,
-    remux_mov_to_mp4: bool,
+    reencode: bool,
 ) -> Result<String, String> {
     let path = Path::new(input_path);
-    // MOV inputs are remuxed to MP4 only when re-encoding (compress_video) —
-    // same H.264/H.265 stream, broader compatibility. WebM must be too: its
-    // muxer refuses the H.264 + AAC the encode produces. Trim uses `-c copy`
-    // (no re-encode), so the container must stay the original one: copying
-    // e.g. a ProRes stream from .mov into an .mp4 muxer fails outright.
+    // A re-encode (compress_video) always writes MP4: the H.264/H.265 + AAC it
+    // produces does not fit most camera containers (the MPEG-PS of .mpg and
+    // the DV muxer refuse it, 3GP refuses HEVC) and plays everywhere as MP4.
+    // Trim uses `-c copy` (no re-encode), so the container must stay the
+    // original one: copying e.g. a ProRes stream into an .mp4 muxer fails.
     let input_ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase());
     let ext = match input_ext.as_deref() {
-        Some("mov" | "webm") if remux_mov_to_mp4 => "mp4",
+        _ if reencode => "mp4",
         Some(e) => e,
         None => "mp4",
     };
@@ -481,6 +481,15 @@ mod tests {
         let result =
             resolve_video_output_path("/home/user/clip.webm", None, "_trimmed", false).unwrap();
         assert!(result.ends_with("clip_trimmed.webm"), "{result}");
+
+        // Camera containers that cannot hold H.264/HEVC + AAC: compress writes MP4, trim keeps them.
+        for ext in ["mpg", "dv", "3gp", "avi", "mts", "mkv", "wmv"] {
+            let input = format!("/home/user/clip.{ext}");
+            let result = resolve_video_output_path(&input, None, "_compressed", true).unwrap();
+            assert!(result.ends_with("clip_compressed.mp4"), "{result}");
+            let result = resolve_video_output_path(&input, None, "_trimmed", false).unwrap();
+            assert!(result.ends_with(&format!("clip_trimmed.{ext}")), "{result}");
+        }
     }
 
     #[test]
