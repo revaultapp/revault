@@ -9,7 +9,8 @@ rust-version.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# image["avif"] enables AVIF *decoding* via open_image(); ravif is used for *encoding*
+# image["avif"] is AVIF *encoding* only (ravif). AVIF is *decoded* by the OS, like
+# HEIC (image/heic.rs): `avif-native` would need the dav1d C library on every platform.
 image = { version = "0.25", features = ["avif"] }
 oxipng = { version = "10", features = ["zopfli", "parallel"] }
 webp = "0.3"
@@ -21,6 +22,9 @@ kamadak-exif = "0.6"
 img-parts = "0.4"
 little_exif = "0.6"
 image_hasher = "3.1"
+# moxcms: ICC colour conversion (CMYK JPEG decode, sRGB for AVIF output). Same
+# version and features the image crate already builds, so it adds nothing to the build.
+moxcms = "0.8"
 sha2 = "0.11"
 tempfile = "3"
 rayon = "1.11"
