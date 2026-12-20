@@ -22,12 +22,17 @@ pub struct VideoCompressionResult {
     pub kept_original: bool,
 }
 
-pub(crate) fn build_scale_filter(max_height: Option<u32>) -> Option<String> {
+pub(crate) fn build_scale_filter(max_height: Option<u32>) -> String {
     // Note: lanczos is applied via -sws_flags in the caller, not here.
     // Embedding :flags= inside the filter chain fails on some FFmpeg builds.
     // The comma inside min() must be escaped as \, so FFmpeg's filter chain
     // parser doesn't treat it as a filter separator.
-    max_height.map(|h| format!("scale=-2:min({}\\,ih)", h))
+    // 4:2:0 encoders refuse odd sizes (a 161x121 clip fails in x264 and x265),
+    // so both sides are rounded down to even, even when nothing is scaled.
+    match max_height {
+        Some(h) => format!("scale=-2:trunc(min({}\\,ih)/2)*2", h),
+        None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".to_string(),
+    }
 }
 
 pub fn compress_video(
@@ -113,11 +118,9 @@ pub fn compress_video(
             .arg("aq-mode=3:psy-rd=1.5:psy-rdoq=2.0:rdoq-level=2:limit-sao=1:no-open-gop=1:strong-intra-smoothing=0");
     }
 
-    if let Some(filter) = build_scale_filter(preset.max_height()) {
-        // -sws_flags must come before -vf to apply to the scale filter
-        cmd.arg("-sws_flags").arg("lanczos");
-        cmd.arg("-vf").arg(filter);
-    }
+    // -sws_flags must come before -vf to apply to the scale filter
+    cmd.arg("-sws_flags").arg("lanczos");
+    cmd.arg("-vf").arg(build_scale_filter(preset.max_height()));
 
     // Stream selection and privacy args, shared by the encode and by the
     // lossless copy that replaces an encode which came out larger.
@@ -175,7 +178,17 @@ pub fn compress_video(
 
     if compressed_size >= original_size {
         let _ = std::fs::remove_file(&temp_output);
-        // A byte copy only fits when the container stays (a .webm input now ends in .mp4).
+        // The original streams keep their own container: MP4 cannot carry every
+        // camera codec (H.263, WMV3, DV), so the kept copy is never forced into it.
+        let output_path = resolve_video_output_path(input_path, output_dir, "_compressed", false)?;
+        let output_file = PathBuf::from(&output_path);
+        let temp_output =
+            crate::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
+        let temp_output_str = temp_output
+            .to_str()
+            .ok_or_else(|| "Temporary output path contains invalid UTF-8".to_string())?
+            .to_string();
+        // A byte copy only fits when the container stays (an input without extension ends in .mp4).
         let same_container = Path::new(input_path)
             .extension()
             .is_some_and(|e| output_file.extension() == Some(e));
@@ -183,7 +196,7 @@ pub fn compress_video(
             std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
         } else {
             // A byte copy would bring back the location and tags the user
-            // asked to drop (or keep the old container): copy the streams losslessly.
+            // asked to drop: copy the streams losslessly.
             let mut copy = FfmpegCommand::new_with_path(get_ffmpeg_path());
             copy.input(input_path).overwrite();
             add_privacy_args(&mut copy);
@@ -229,13 +242,57 @@ mod tests {
     fn test_build_scale_filter() {
         assert_eq!(
             build_scale_filter(Some(720)),
-            Some("scale=-2:min(720\\,ih)".to_string())
+            "scale=-2:trunc(min(720\\,ih)/2)*2"
         );
         assert_eq!(
             build_scale_filter(Some(1080)),
-            Some("scale=-2:min(1080\\,ih)".to_string())
+            "scale=-2:trunc(min(1080\\,ih)/2)*2"
         );
-        assert_eq!(build_scale_filter(None), None);
+        assert_eq!(
+            build_scale_filter(None),
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        );
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[test]
+    fn compress_video_odd_dimensions_encodes_at_even_size() {
+        let ffmpeg = get_ffmpeg_path();
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(ffmpeg.clone()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // Lossless FFV1 holds odd sizes and is big, so every preset really re-encodes.
+        let input = dir.path().join("odd.mkv");
+        let made = std::process::Command::new(ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc2=size=161x121:rate=10")
+            .args(["-t", "1", "-c:v", "ffv1"])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(made.success());
+
+        for preset in [VideoPreset::Balanced, VideoPreset::HighQuality] {
+            let result = compress_video(
+                input.to_str().unwrap(),
+                preset,
+                None,
+                PrivacyMode::Off,
+                Arc::new(AtomicBool::new(false)),
+                |_| {},
+            )
+            .unwrap_or_else(|e| panic!("{preset:?}: {e:?}"));
+            assert!(!result.kept_original, "{preset:?}");
+            let stats = super::super::probe_video_stats(&result.output_path).unwrap();
+            assert_eq!((stats.width, stats.height), (160, 120), "{preset:?}");
+        }
     }
 
     /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
@@ -300,7 +357,7 @@ mod tests {
 
     /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
     #[test]
-    fn kept_original_webm_is_rewrapped_as_a_real_mp4() {
+    fn kept_original_webm_stays_a_real_webm() {
         let ffmpeg = get_ffmpeg_path();
         let runs = |bin: PathBuf| {
             std::process::Command::new(bin)
@@ -340,13 +397,9 @@ mod tests {
         .unwrap();
 
         assert!(result.kept_original);
-        assert!(result.output_path.ends_with("tiny_compressed.mp4"));
-        // An MP4 has an ftyp box at offset 4; the WebM bytes start with the EBML magic.
+        assert!(result.output_path.ends_with("tiny_compressed.webm"));
+        // The kept copy is the original WebM (EBML magic), not an MP4 rewrap.
         let out = std::fs::read(&result.output_path).unwrap();
-        assert_eq!(
-            &out[4..8],
-            b"ftyp",
-            "WebM bytes were copied into an .mp4 name"
-        );
+        assert_eq!(&out[..4], [0x1A, 0x45, 0xDF, 0xA3]);
     }
 }
