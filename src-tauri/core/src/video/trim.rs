@@ -122,11 +122,9 @@ pub fn trim_video(
         0.0,
         &AtomicBool::new(false),
         &temp_output,
+        "v",
         |_| {},
     )?;
-    if !temp_output.exists() {
-        return Err("FFmpeg produced no output — trim likely failed".into());
-    }
 
     crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
 

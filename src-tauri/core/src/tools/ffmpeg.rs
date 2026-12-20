@@ -26,13 +26,23 @@ pub(crate) fn get_ffmpeg_path() -> PathBuf {
     ffmpeg_sidecar::paths::ffmpeg_path()
 }
 
-/// Reaps ffmpeg and turns a non-zero exit into an error: ffmpeg can fail
-/// (killed, disk full, muxer error) without logging at Error level.
-pub(crate) fn wait_ffmpeg(child: &mut ffmpeg_sidecar::child::FfmpegChild) -> Result<(), String> {
-    match child.wait() {
-        Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(format!("ffmpeg exited with {status}")),
-        Err(e) => Err(format!("ffmpeg wait failed: {e}")),
+/// Reaps ffmpeg; its exit status alone says whether the job failed. Decoders
+/// log Error lines for damaged frames they skip (a GoPro clip with a zeroed
+/// middle, WMV audio with odd timestamps) and ffmpeg still exits 0 with a good
+/// file, so `errors` (the Error/Fatal lines it logged) only explain a failure.
+/// It can also fail (killed, disk full) without logging any.
+pub(crate) fn wait_ffmpeg(
+    child: &mut ffmpeg_sidecar::child::FfmpegChild,
+    errors: &[String],
+) -> Result<(), String> {
+    let status = child
+        .wait()
+        .map_err(|e| format!("ffmpeg wait failed: {e}"))?;
+    match errors {
+        _ if status.success() => Ok(()),
+        [] => Err(format!("ffmpeg exited with {status}")),
+        // The last lines name the real cause; a damaged file can log hundreds.
+        _ => Err(errors[errors.len().saturating_sub(3)..].join("; ")),
     }
 }
 
@@ -246,9 +256,23 @@ mod tests {
     #[test]
     fn wait_ffmpeg_reports_non_zero_exit() {
         let mut failing = FfmpegCommand::new_with_path("false").spawn().unwrap();
-        assert!(wait_ffmpeg(&mut failing).unwrap_err().contains("exited"));
+        assert!(wait_ffmpeg(&mut failing, &[])
+            .unwrap_err()
+            .contains("exited"));
         let mut ok = FfmpegCommand::new_with_path("true").spawn().unwrap();
-        assert!(wait_ffmpeg(&mut ok).is_ok());
+        assert!(wait_ffmpeg(&mut ok, &[]).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wait_ffmpeg_exit_status_decides_and_logged_errors_explain() {
+        let errors: Vec<String> = ["a", "b", "c", "d"].map(String::from).into();
+        // Exit 0 with Error lines (a damaged frame skipped): success.
+        let mut ok = FfmpegCommand::new_with_path("true").spawn().unwrap();
+        assert!(wait_ffmpeg(&mut ok, &errors).is_ok());
+        // A real failure reports the last lines it logged.
+        let mut failing = FfmpegCommand::new_with_path("false").spawn().unwrap();
+        assert_eq!(wait_ffmpeg(&mut failing, &errors).unwrap_err(), "b; c; d");
     }
 
     #[test]

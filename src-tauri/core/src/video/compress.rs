@@ -169,6 +169,7 @@ pub fn compress_video(
         total_duration,
         &cancelled,
         &temp_output,
+        "v",
         progress_cb,
     )?;
 
@@ -207,6 +208,7 @@ pub fn compress_video(
                 total_duration,
                 &cancelled,
                 &temp_output,
+                "v",
                 |_| {},
             )?;
         }

@@ -240,6 +240,7 @@ pub fn extract_audio(
         total_duration,
         &cancelled,
         &temp_output,
+        "a",
         progress_cb,
     )?;
 
