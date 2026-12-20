@@ -252,6 +252,9 @@ where
             })
             .unwrap_or(0);
         let size = meta.len();
+        if size == 0 {
+            continue; // an empty file is not a photo; any two would be "identical"
+        }
 
         let sha256 = match compute_sha256(path, cancel) {
             Ok(h) => h,
@@ -1127,5 +1130,35 @@ mod tests {
         let err = find_duplicates(&[lib.to_str().unwrap().to_string()], true, ScanMode::Exact)
             .unwrap_err();
         assert!(err.to_string().contains("managed by another app"), "{err}");
+    }
+
+    #[test]
+    fn find_duplicates_ignores_empty_files_and_appledouble_companions() {
+        let dir = tempfile::tempdir().unwrap();
+        // A USB stick written by a Mac: identical ._ metadata files beside the photos.
+        fs::write(
+            dir.path().join("._IMG_1.JPG"),
+            b"\x00\x05\x16\x07 AppleDouble",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("._IMG_2.JPG"),
+            b"\x00\x05\x16\x07 AppleDouble",
+        )
+        .unwrap();
+        // Failed downloads: two 0-byte files are byte-identical but not photos.
+        fs::write(dir.path().join("broken.jpg"), b"").unwrap();
+        fs::write(dir.path().join("failed.jpg"), b"").unwrap();
+        fs::write(dir.path().join("IMG_1.JPG"), b"photo").unwrap();
+        fs::write(dir.path().join("IMG_1 copy.JPG"), b"photo").unwrap();
+
+        let root = dir.path().to_str().unwrap().to_string();
+        let result = find_duplicates(&[root], true, ScanMode::Exact).unwrap();
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].files.len(), 2);
+        assert!(result.groups[0]
+            .files
+            .iter()
+            .all(|f| !f.path.contains("._")));
     }
 }
