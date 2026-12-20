@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
   FIXTURES,
+  MEDIA,
   addFiles,
   copyInto,
   freshApp,
@@ -79,5 +80,27 @@ describe("ocr", () => {
     // The invisible text layer is what a viewer's search and copy read.
     const text = pdfText(output, 1);
     for (const s of MUST_READ) expect(text).toContain(s);
+  });
+
+  it("makes a real image-only book scan searchable", async function () {
+    if (!MEDIA) return this.skip(); // the corpus from scripts/make-test-corpus.sh
+    const dir = workDir();
+    const scan = copyInto(dir, path.join(MEDIA, "documents/pdf/scanned_image_only_1p.pdf"));
+    const before = readdirSync(dir);
+    expect(pdfText(scan, 1).trim()).toBe("");
+
+    // The previous test leaves its PDF in the panel: start fresh (the models stay installed).
+    await freshApp();
+    await goTo("PDF");
+    await $("aria/Text (OCR)").click();
+    await $(".drop .pick button").waitForExist({ timeout: 60_000 });
+    await addFiles(scan);
+    await $(".action-btn").click();
+    const output = await waitForOutput(dir, before, 120_000);
+
+    run("qpdf", ["--check", output]);
+    // Huckleberry Finn, chapter III, a 19th-century print scan.
+    const text = pdfText(output, 1);
+    for (const s of ["Miss Watson", "hooks", "widow"]) expect(text).toContain(s);
   });
 });

@@ -1,6 +1,6 @@
 use ffmpeg_sidecar::command::FfmpegCommand;
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -175,11 +175,15 @@ pub fn compress_video(
 
     if compressed_size >= original_size {
         let _ = std::fs::remove_file(&temp_output);
-        if matches!(privacy, PrivacyMode::Off) {
+        // A byte copy only fits when the container stays (a .webm input now ends in .mp4).
+        let same_container = Path::new(input_path)
+            .extension()
+            .is_some_and(|e| output_file.extension() == Some(e));
+        if matches!(privacy, PrivacyMode::Off) && same_container {
             std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
         } else {
             // A byte copy would bring back the location and tags the user
-            // asked to drop: copy the streams losslessly with the same args.
+            // asked to drop (or keep the old container): copy the streams losslessly.
             let mut copy = FfmpegCommand::new_with_path(get_ffmpeg_path());
             copy.input(input_path).overwrite();
             add_privacy_args(&mut copy);
@@ -292,5 +296,57 @@ mod tests {
         let out = std::fs::read(&result.output_path).unwrap();
         assert!(!out.windows(8).any(|w| w == b"+40.4462"), "location leaked");
         assert_eq!(result.compressed_size, out.len() as u64);
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[test]
+    fn kept_original_webm_is_rewrapped_as_a_real_mp4() {
+        let ffmpeg = get_ffmpeg_path();
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(ffmpeg.clone()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("tiny.webm");
+        // A worst-quality VP9 clip: the H.264 encode comes out larger, so the original is kept.
+        let made = std::process::Command::new(ffmpeg)
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=128x128:rate=10",
+            ])
+            .args(["-t", "1", "-c:v", "libvpx-vp9", "-crf", "63", "-b:v", "0"])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(made.success());
+
+        let result = compress_video(
+            input.to_str().unwrap(),
+            VideoPreset::Balanced,
+            None,
+            PrivacyMode::Off,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .unwrap();
+
+        assert!(result.kept_original);
+        assert!(result.output_path.ends_with("tiny_compressed.mp4"));
+        // An MP4 has an ftyp box at offset 4; the WebM bytes start with the EBML magic.
+        let out = std::fs::read(&result.output_path).unwrap();
+        assert_eq!(
+            &out[4..8],
+            b"ftyp",
+            "WebM bytes were copied into an .mp4 name"
+        );
     }
 }

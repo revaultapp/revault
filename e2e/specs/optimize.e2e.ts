@@ -22,7 +22,7 @@ describe("optimize", () => {
   it("compresses a JPEG into a smaller copy and leaves the original untouched", async function () {
     const dir = workDir();
     let input: string;
-    if (MEDIA) input = copyInto(dir, path.join(MEDIA, "wikimedia-commons/jeep_gps_samsung.jpg"));
+    if (MEDIA) input = copyInto(dir, path.join(MEDIA, "photos/formats/jpeg_phone_samsung_gps.jpg"));
     else if (hasTool("ffmpeg")) input = makeJpeg(path.join(dir, "pattern.jpg"));
     else return this.skip(); // needs ffmpeg (or REVAULT_TEST_MEDIA) to make a compressible input
     const before = readdirSync(dir);

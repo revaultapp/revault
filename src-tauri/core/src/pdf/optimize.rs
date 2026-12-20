@@ -81,8 +81,12 @@ pub fn process_pdf(
     if opts.compress_streams {
         doc.save_with_options(
             &mut buffer,
+            // Objects packed into object streams can only be found through a
+            // cross-reference stream: with an input's classic xref table the
+            // catalog became unreachable ("unable to find /Root").
             SaveOptions::builder()
                 .use_object_streams(true)
+                .use_xref_streams(true)
                 .compression_level(6)
                 .build(),
         )?;
@@ -342,6 +346,8 @@ mod tests {
         let content = b"BT /F1 12 Tf 100 700 Td (Hello World Hello World Hello World Hello World Hello World) Tj ET";
         let stream = Stream::new(dictionary! {}, content.to_vec());
         doc.add_object(stream);
+        // A classic xref table, like most PDFs older than 1.5 (scanners, macOS, qpdf).
+        doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
 
         let data = save_doc(&mut doc);
         fs::write(&input_path, &data).unwrap();
@@ -364,6 +370,17 @@ mod tests {
         assert!(result.error.is_none());
         // Output should be <= original (compression never makes it larger for this content)
         assert!(result.output_size <= original_size + 512); // allow small overhead
+                                                            // The input has a classic xref table: object streams still need an xref stream.
+        let out = fs::read(&output_path).unwrap();
+        let has = |needle: &[u8]| out.windows(needle.len()).any(|w| w == needle);
+        assert!(
+            !has(b"/ObjStm") || has(b"/XRef"),
+            "object streams without an xref stream"
+        );
+        Document::load(output_path.to_str().unwrap())
+            .unwrap()
+            .catalog()
+            .unwrap();
     }
 
     #[test]

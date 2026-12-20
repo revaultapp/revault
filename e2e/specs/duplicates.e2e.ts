@@ -21,8 +21,8 @@ describe("duplicates", () => {
     let base: string;
     let near: string;
     if (MEDIA) {
-      base = copyInto(dir, path.join(MEDIA, "wikimedia-commons/jeep_neardup_1280.jpg"));
-      near = copyInto(dir, path.join(MEDIA, "wikimedia-commons/jeep_neardup_960.jpg"));
+      base = copyInto(dir, path.join(MEDIA, "sources/wikimedia/jeep_neardup_1280.jpg"));
+      near = copyInto(dir, path.join(MEDIA, "sources/wikimedia/jeep_neardup_960.jpg"));
     } else if (hasTool("ffmpeg")) {
       near = path.join(dir, "near.jpg");
       base = makeJpeg(path.join(dir, "base.jpg"));

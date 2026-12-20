@@ -12,6 +12,7 @@ export const IMAGE_EXTENSIONS = [
   "heic",
   "heif",
   "tiff",
+  "tif",
   "bmp",
   "avif",
   "jxl",

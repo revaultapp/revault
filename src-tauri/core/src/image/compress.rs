@@ -443,6 +443,18 @@ pub(crate) fn compress_png(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
+/// A WebP whose VP8X header has the animation flag: decoding keeps only its first frame.
+fn is_animated_webp(path: &str) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 21];
+    fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head[0..4] == b"RIFF"
+        && &head[8..16] == b"WEBPVP8X"
+        && head[20] & 0x02 != 0
+}
+
 pub(crate) fn compress_webp(
     input_path: &str,
     output_path: &str,
@@ -450,6 +462,9 @@ pub(crate) fn compress_webp(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let quality = quality.clamp(0.0, 100.0);
     let original_size = checked_size(input_path)?;
+    if is_animated_webp(input_path) {
+        return Err("animated WebP is not supported: compressing it would keep only the first frame, so the original was left as is".into());
+    }
     let img = open_image(input_path)?;
     let (w, h) = (img.width(), img.height());
     let compressed = encode_webp_bytes(&img, quality)?;
@@ -780,6 +795,23 @@ mod tests {
 
         assert!(output.exists());
         assert!(result.compressed_size > 0);
+    }
+
+    #[test]
+    fn compress_webp_refuses_animated_webp_and_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("sticker.webp");
+        let output = dir.path().join("sticker_compressed.webp");
+        // RIFF/WEBP header with a VP8X chunk whose flags carry the animation bit (0x02).
+        let mut bytes = b"RIFF\x1e\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02".to_vec();
+        bytes.extend([0u8; 9]);
+        fs::write(&input, &bytes).unwrap();
+
+        let err = compress_webp(input.to_str().unwrap(), output.to_str().unwrap(), 75.0)
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("animated WebP"), "{err}");
+        assert!(!output.exists());
     }
 
     #[test]

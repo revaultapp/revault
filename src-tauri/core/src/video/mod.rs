@@ -362,7 +362,8 @@ pub(crate) fn resolve_video_output_path(
         .and_then(|s| s.to_str())
         .ok_or("Invalid filename")?;
     // MOV inputs are remuxed to MP4 only when re-encoding (compress_video) —
-    // same H.264/H.265 stream, broader compatibility. Trim uses `-c copy`
+    // same H.264/H.265 stream, broader compatibility. WebM must be too: its
+    // muxer refuses the H.264 + AAC the encode produces. Trim uses `-c copy`
     // (no re-encode), so the container must stay the original one: copying
     // e.g. a ProRes stream from .mov into an .mp4 muxer fails outright.
     let input_ext = path
@@ -370,7 +371,7 @@ pub(crate) fn resolve_video_output_path(
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase());
     let ext = match input_ext.as_deref() {
-        Some("mov") if remux_mov_to_mp4 => "mp4",
+        Some("mov" | "webm") if remux_mov_to_mp4 => "mp4",
         Some(e) => e,
         None => "mp4",
     };
@@ -484,6 +485,14 @@ mod tests {
             .to_string_lossy()
             .to_string();
         assert_eq!(result, expected);
+
+        // WebM cannot hold the H.264 + AAC encode, so it becomes MP4 too; trim keeps it.
+        let result =
+            resolve_video_output_path("/home/user/clip.webm", None, "_compressed", true).unwrap();
+        assert!(result.ends_with("clip_compressed.mp4"), "{result}");
+        let result =
+            resolve_video_output_path("/home/user/clip.webm", None, "_trimmed", false).unwrap();
+        assert!(result.ends_with("clip_trimmed.webm"), "{result}");
     }
 
     #[test]
