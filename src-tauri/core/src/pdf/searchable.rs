@@ -98,22 +98,17 @@ pub fn make_searchable(
         add_text_layer(&mut doc, page_id, font, size, &lines).map_err(|e| e.to_string())?;
     }
 
-    let input_path = Path::new(input);
-    let stem = input_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
-    let dir = crate::paths::resolve_output_dir(
+    let output = crate::paths::output_path(
+        Path::new(input),
         output_dir,
-        input_path.parent().unwrap_or(Path::new(".")),
-    )?;
-    let output = crate::paths::first_available_path(
-        &dir.join(format!("{stem}_searchable.pdf")),
+        "_searchable",
+        "pdf",
         &mut HashSet::new(),
-    );
+    )?;
     let mut buffer = Vec::new();
     doc.save_to(&mut buffer).map_err(|e| e.to_string())?;
-    std::fs::write(&output, &buffer).map_err(|e| format!("Could not write the PDF: {e}"))?;
+    crate::paths::write_new(&output, &buffer)
+        .map_err(|e| format!("Could not write the PDF: {e}"))?;
     Ok(SearchableResult {
         output_path: output.to_string_lossy().into_owned(),
         output_size: buffer.len() as u64,

@@ -1,23 +1,25 @@
 use crate::image::io::{
     check_decode_budget, checked_size, decode_limits, ext_lowercase, open_image,
 };
-use crate::paths::resolve_output_dir;
+use crate::paths::{output_path, write_new};
 use image::metadata::Orientation;
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageFormat, ImageReader};
 use lopdf::{dictionary, Document, Object, Stream};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::error::Error;
 use std::path::Path;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum PageSize {
     Fit,
     A4,
     Letter,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum PageMargin {
     None,
     Small,
@@ -301,25 +303,20 @@ pub fn images_to_pdf(
     });
     document.trailer.set("Root", catalog_id);
 
-    let first_input = Path::new(&paths[0]);
-    let first_stem = first_input
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("images");
-    let fallback_dir = first_input.parent().unwrap_or(Path::new("."));
-    let dir = resolve_output_dir(output_dir, fallback_dir)?;
-    let mut reserved = HashSet::new();
-    let output = crate::paths::first_available_path(
-        // `_scan` suffix: every output-producing op here carries a marker
-        // (_merged, _pages_N, _audio, _page_N…); a bare `photo.pdf` next to
-        // `photo.jpg` doesn't read as "ReVault made this".
-        &dir.join(format!("{first_stem}_scan.pdf")),
-        &mut reserved,
-    );
+    // `_scan` suffix: every output-producing op here carries a marker
+    // (_merged, _pages_N, _audio, _page_N…); a bare `photo.pdf` next to
+    // `photo.jpg` doesn't read as "ReVault made this".
+    let output = output_path(
+        Path::new(&paths[0]),
+        output_dir,
+        "_scan",
+        "pdf",
+        &mut HashSet::new(),
+    )?;
 
     let mut buffer = Vec::new();
     document.save_to(&mut buffer)?;
-    std::fs::write(&output, &buffer)?;
+    write_new(&output, &buffer)?;
 
     Ok(ImagesToPdfResult {
         output_path: output.to_string_lossy().into_owned(),

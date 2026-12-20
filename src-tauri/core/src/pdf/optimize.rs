@@ -1,5 +1,4 @@
 use crate::image::io::{checked_size, write_preserving_timestamps};
-use crate::paths::resolve_output_dir;
 use lopdf::{Document, Object, SaveOptions};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -106,11 +105,8 @@ fn build_output_path(
     reserved: &mut HashSet<PathBuf>,
 ) -> Result<String, String> {
     let p = Path::new(input);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("pdf");
-    let dir = resolve_output_dir(output_dir, p.parent().unwrap_or(Path::new(".")))?;
-    let output =
-        crate::paths::first_available_path(&dir.join(format!("{stem}_private.{ext}")), reserved);
+    let output = crate::paths::output_path(p, output_dir, "_private", ext, reserved)?;
     output
         .to_str()
         .map(|s| s.to_string())

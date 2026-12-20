@@ -3,7 +3,7 @@
 //! stored or put in an error message.
 use super::merge_split::MergeResult;
 use crate::image::io::checked_size;
-use crate::paths::{first_available_path, resolve_output_dir, validate_input_path};
+use crate::paths::{output_path, validate_input_path};
 use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::encryption::DecryptionError;
 use lopdf::{
@@ -12,7 +12,7 @@ use lopdf::{
 };
 use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -150,19 +150,15 @@ fn write_new(
     bytes: &[u8],
     page_count: usize,
 ) -> Result<MergeResult, Box<dyn Error>> {
-    let p = Path::new(input);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-    let dir = resolve_output_dir(output_dir, p.parent().unwrap_or(Path::new(".")))?;
-    let output = first_available_path(
-        &dir.join(format!("{stem}_{suffix}.pdf")),
+    let suffix = format!("_{suffix}");
+    let output = output_path(
+        Path::new(input),
+        output_dir,
+        &suffix,
+        "pdf",
         &mut HashSet::new(),
-    );
-    // create_new: never clobber a file that appeared after the name was picked.
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&output)?
-        .write_all(bytes)?;
+    )?;
+    crate::paths::write_new(&output, bytes)?;
     Ok(MergeResult {
         output_path: output.to_string_lossy().into_owned(),
         output_size: bytes.len() as u64,

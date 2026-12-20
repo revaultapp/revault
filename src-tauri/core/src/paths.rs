@@ -165,6 +165,42 @@ pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>)
     }
 }
 
+/// `{stem}{suffix}.{ext}` in the validated `output_dir`, or next to `input`
+/// when `None`; never an existing entry nor one already in `reserved`. Every
+/// output-producing feature names its files here. An input without a file
+/// name is an error, never a made-up name in the working directory.
+pub(crate) fn output_path(
+    input: &Path,
+    output_dir: Option<&str>,
+    suffix: &str,
+    ext: &str,
+    reserved: &mut HashSet<PathBuf>,
+) -> Result<PathBuf, String> {
+    let (Some(stem), Some(parent)) = (input.file_stem().and_then(|s| s.to_str()), input.parent())
+    else {
+        return Err(format!("invalid file name: {}", input.display()));
+    };
+    let dir = resolve_output_dir(output_dir, parent)?;
+    Ok(first_available_path(
+        &dir.join(format!("{stem}{suffix}.{ext}")),
+        reserved,
+    ))
+}
+
+/// Writes `bytes` to a `path` that must not exist yet: `create_new` closes the
+/// gap between picking a free name and writing it, so a file that appeared in
+/// between is never clobbered. A failed write removes the partial file.
+pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    file.write_all(bytes).inspect_err(|_| {
+        let _ = std::fs::remove_file(path);
+    })
+}
+
 /// Folder extensions of media libraries another app manages (Photos, iPhoto,
 /// Aperture, Lightroom, Capture One, Final Cut, iMovie). Their files belong
 /// to that app's database: trashing or rewriting one breaks the library.
@@ -416,6 +452,56 @@ mod tests {
         let second = first_available_path(&base, &mut reserved);
         assert_ne!(first, second);
         assert_eq!(second, dir.path().join("out_2.jpg"));
+    }
+
+    #[test]
+    fn output_path_names_next_to_the_input_or_in_the_output_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("clip.mov");
+        let mut reserved = HashSet::new();
+        let out = output_path(&input, None, "_gif", "gif", &mut reserved).unwrap();
+        assert_eq!(out, dir.path().join("clip_gif.gif"));
+        // Reserved names and files on disk both count as taken.
+        let again = output_path(&input, None, "_gif", "gif", &mut reserved).unwrap();
+        assert_eq!(again, dir.path().join("clip_gif_2.gif"));
+        fs::write(dir.path().join("clip.pdf"), b"old").unwrap();
+        let bare = output_path(&input, None, "", "pdf", &mut HashSet::new()).unwrap();
+        assert_eq!(bare, dir.path().join("clip_2.pdf"));
+
+        let dest = tempfile::tempdir().unwrap();
+        let dest_str = dest.path().to_str().unwrap();
+        let out = output_path(&input, Some(dest_str), "_x", "mp4", &mut HashSet::new()).unwrap();
+        assert_eq!(
+            out,
+            fs::canonicalize(dest.path()).unwrap().join("clip_x.mp4")
+        );
+    }
+
+    #[test]
+    fn output_path_rejects_a_missing_dir_and_a_nameless_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("a.jpg");
+        let missing = dir.path().join("missing");
+        let err = output_path(&input, missing.to_str(), "_x", "jpg", &mut HashSet::new());
+        assert!(err.unwrap_err().contains("Invalid output dir"));
+        for nameless in ["/", "", "/tmp/.."] {
+            let err = output_path(Path::new(nameless), None, "_x", "jpg", &mut HashSet::new());
+            assert!(
+                err.unwrap_err().contains("invalid file name"),
+                "{nameless:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn write_new_never_clobbers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.pdf");
+        write_new(&path, b"new").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        let err = write_new(&path, b"other").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"new");
     }
 
     #[cfg(unix)]

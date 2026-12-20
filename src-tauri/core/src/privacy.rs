@@ -536,14 +536,8 @@ fn build_output_path(
     reserved: &mut HashSet<PathBuf>,
 ) -> Result<String, String> {
     let p = Path::new(input);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("jpg");
-    let dir = match output_dir {
-        Some(d) => crate::paths::validate_output_dir(d)?,
-        None => p.parent().unwrap_or(Path::new(".")).to_path_buf(),
-    };
-    let output =
-        crate::paths::first_available_path(&dir.join(format!("{stem}_stripped.{ext}")), reserved);
+    let output = crate::paths::output_path(p, output_dir, "_stripped", ext, reserved)?;
     output
         .to_str()
         .map(|s| s.to_string())

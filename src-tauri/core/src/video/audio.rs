@@ -186,17 +186,7 @@ fn resolve_audio_output_path(
     ext: &str,
 ) -> Result<String, String> {
     let input = Path::new(input_path);
-    let stem = input
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("audio");
-    let dir = match output_dir {
-        Some(d) => crate::paths::validate_output_dir(d)?,
-        None => input.parent().unwrap_or(Path::new(".")).to_path_buf(),
-    };
-    let mut reserved = HashSet::new();
-    let out =
-        crate::paths::first_available_path(&dir.join(format!("{stem}_audio.{ext}")), &mut reserved);
+    let out = crate::paths::output_path(input, output_dir, "_audio", ext, &mut HashSet::new())?;
     out.to_str()
         .map(|s| s.to_string())
         .ok_or_else(|| "Output path contains invalid UTF-8".to_string())

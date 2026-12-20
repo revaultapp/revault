@@ -313,22 +313,16 @@ pub fn sign_pdf(
     let m = image_matrix(&geometry, &placement, aspect).map(|v| format!("{v:.4}"));
     draw_xobject(&mut doc, page_id, &name, &m.join(" "))?;
 
-    let input_path = Path::new(input);
-    let stem = input_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
-    let dir = crate::paths::resolve_output_dir(
+    let output = crate::paths::output_path(
+        Path::new(input),
         output_dir,
-        input_path.parent().unwrap_or(Path::new(".")),
-    )?;
-    let output = crate::paths::first_available_path(
-        &dir.join(format!("{stem}_signed.pdf")),
+        "_signed",
+        "pdf",
         &mut HashSet::new(),
-    );
+    )?;
     let mut buffer = Vec::new();
     doc.save_to(&mut buffer)?;
-    std::fs::write(&output, &buffer)?;
+    crate::paths::write_new(&output, &buffer)?;
     Ok(output.to_string_lossy().into_owned())
 }
 

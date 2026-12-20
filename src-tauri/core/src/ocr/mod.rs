@@ -372,19 +372,10 @@ pub fn image_to_text(
 /// overwriting, and returns the path written.
 pub fn save_text(input: &str, output_dir: Option<&str>, text: &str) -> Result<String, String> {
     let input_path = crate::paths::validate_input_path(input, false)?;
-    let stem = input_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("text");
-    let dir = crate::paths::resolve_output_dir(
-        output_dir,
-        input_path.parent().unwrap_or(Path::new(".")),
-    )?;
-    let out = crate::paths::first_available_path(
-        &dir.join(format!("{stem}.txt")),
-        &mut Default::default(),
-    );
-    std::fs::write(&out, text).map_err(|e| format!("Could not save the text: {e}"))?;
+    let out =
+        crate::paths::output_path(&input_path, output_dir, "", "txt", &mut Default::default())?;
+    crate::paths::write_new(&out, text.as_bytes())
+        .map_err(|e| format!("Could not save the text: {e}"))?;
     Ok(out.to_string_lossy().into_owned())
 }
 
