@@ -1,10 +1,9 @@
 //! Duplicate detection, exact and similar. Read-only: removing copies goes to the app.
 
 use super::yes;
-use crate::server::ReVault;
+use crate::server::{Progress, ReVault};
 use revault_core::dedupe;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::ProgressNotificationParam;
 use rmcp::service::RequestContext;
 use rmcp::{tool, tool_router, Json, RoleServer};
 use schemars::JsonSchema;
@@ -124,18 +123,7 @@ impl ReVault {
         Parameters(p): Parameters<DuplicatesParams>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<Json<DuplicatesOutput>, String> {
-        let (progress, mut updates) = tokio::sync::mpsc::unbounded_channel::<(usize, usize)>();
-        if let Some(token) = ctx.meta.get_progress_token() {
-            let peer = ctx.peer.clone();
-            tokio::spawn(async move {
-                while let Some((done, total)) = updates.recv().await {
-                    let update = ProgressNotificationParam::new(token.clone(), done as f64)
-                        .with_total(total as f64)
-                        .with_message("hashing images");
-                    let _ = peer.notify_progress(update).await;
-                }
-            });
-        }
+        let progress = Progress::new(&ctx, "hashing images");
         let jail = self.jail.clone();
         self.job(ctx.ct, move |cancel| {
             let folders = jail.paths(&p.folders)?;
@@ -143,18 +131,11 @@ impl ReVault {
                 DupMode::Exact => dedupe::ScanMode::Exact,
                 DupMode::Similar => dedupe::ScanMode::Similar,
             };
-            // Progress must only grow; the core repeats the last count when it moves to grouping.
-            let mut last = 0;
             let found = dedupe::find_duplicates_with_progress_and_cancel(
                 &folders,
                 p.recursive,
                 mode,
-                |done, total, _phase| {
-                    if done > last {
-                        last = done;
-                        let _ = progress.send((done, total));
-                    }
-                },
+                |done, total, _phase| progress.report(done as f64, total as f64),
                 cancel,
             )
             .map_err(|e| e.to_string())?;

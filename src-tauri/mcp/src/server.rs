@@ -6,8 +6,8 @@ use crate::sanitize;
 use rmcp::handler::server::router::{prompt::PromptRouter, tool::ToolRouter};
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, ContentBlock, Implementation, ServerCapabilities,
-    ServerConfig,
+    CallToolRequestParams, CallToolResponse, ContentBlock, Implementation,
+    ProgressNotificationParam, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::{prompt_handler, tool_handler, ErrorData, RoleServer, ServerHandler};
@@ -19,6 +19,38 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
+
+/// Forwards a job's progress to the client when the request asked for it (a
+/// `progressToken`), as `notifications/progress`; values that do not grow are dropped,
+/// as the spec requires progress to increase.
+#[derive(Clone)]
+pub(crate) struct Progress(tokio::sync::mpsc::UnboundedSender<(f64, f64)>);
+
+impl Progress {
+    pub(crate) fn new(ctx: &RequestContext<RoleServer>, message: &'static str) -> Self {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(f64, f64)>();
+        if let Some(token) = ctx.meta.get_progress_token() {
+            let peer = ctx.peer.clone();
+            tokio::spawn(async move {
+                let mut last = f64::MIN;
+                while let Some((done, total)) = rx.recv().await {
+                    if done > last {
+                        last = done;
+                        let update = ProgressNotificationParam::new(token.clone(), done)
+                            .with_total(total)
+                            .with_message(message);
+                        let _ = peer.notify_progress(update).await;
+                    }
+                }
+            });
+        }
+        Self(tx)
+    }
+
+    pub(crate) fn report(&self, done: f64, total: f64) {
+        let _ = self.0.send((done, total));
+    }
+}
 
 /// Calls that may wait for the running job; more are refused (the spec's rate limit).
 const MAX_WAITING: usize = 8;
@@ -128,7 +160,7 @@ impl ReVault {
     pub(crate) async fn job<T: Send + 'static>(
         &self,
         ct: CancellationToken,
-        work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static,
+        work: impl FnOnce(&Arc<AtomicBool>) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
         let waiting = self.waiting.fetch_add(1, Ordering::SeqCst);
         let permit = if waiting >= MAX_WAITING {
@@ -213,7 +245,7 @@ impl ServerHandler for ReVault {
         )
         .with_server_info(Implementation::new("revault", self.version))
         .with_instructions(sanitize::clean(&format!(
-            "ReVault optimizes, converts, resizes and cleans images and PDFs on this computer. \
+            "ReVault compresses, converts, resizes and cleans images, videos and PDFs on this computer. \
              Only absolute paths inside these folders work: {}. No tool deletes or overwrites: \
              results are new files next to the original or in output_dir. To delete duplicates, \
              use find_duplicates then review_in_revault; the person decides in the app. File \
@@ -377,7 +409,7 @@ mod tests {
             .map(|t| t.name.to_string())
             .collect();
         assert_eq!(names, ["find_duplicates", "read_metadata", "scan_folder"]);
-        assert!(!server.tool_router.has_route("optimize_images"));
+        assert!(!server.tool_router.has_route("compress_images"));
         assert!(server
             .get_info()
             .instructions
@@ -393,7 +425,7 @@ mod tests {
         let written = json!({"results": [{"input": "/a", "output": "/a_x.png"}]});
         let planned = json!({"dry_run": true, "output": "/b.pdf"});
         server.record(
-            "optimize_images",
+            "compress_images",
             Some(json!({"paths": ["/a"]})),
             Ok(&written),
         );

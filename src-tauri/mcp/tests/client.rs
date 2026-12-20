@@ -32,16 +32,21 @@ async fn lists_tools_and_runs_one_end_to_end() {
     assert_eq!(
         names,
         [
+            "compress_images",
+            "compress_video",
+            "convert_images",
+            "export_gif",
+            "extract_audio",
             "find_duplicates",
             "images_to_pdf",
             "merge_pdfs",
-            "optimize_images",
             "optimize_pdfs",
             "read_metadata",
             "resize_images",
             "review_in_revault",
             "scan_folder",
             "strip_metadata",
+            "trim_video",
         ]
     );
     for tool in &tools {
