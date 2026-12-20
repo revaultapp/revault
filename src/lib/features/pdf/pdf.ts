@@ -1,5 +1,11 @@
 import { writable, derived, get } from "svelte/store";
-import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
+import {
+  errorMessage,
+  invoke,
+  isCancelled,
+  revealItemInDir,
+  withListener,
+} from "#lib/ipc/index.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { savings } from "#lib/shared/savings.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
@@ -88,9 +94,7 @@ export function clearFiles() {
   isProcessing.set(false);
 }
 
-export async function revealPdfOutput(path: string): Promise<void> {
-  await invoke("reveal_pdf_output", { path });
-}
+export const revealPdfOutput = (path: string) => revealItemInDir(path);
 
 // --- Merge: N ordered PDFs -> 1 output ---
 

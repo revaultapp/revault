@@ -98,7 +98,6 @@ pub fn run() {
             commands::pdf::cancel_pdf_to_images,
             commands::pdf::pdf_page_thumbnails,
             commands::pdf::organize_pdf,
-            commands::pdf::reveal_pdf_output,
             commands::pdf::pdf_page_preview,
             commands::pdf::sign_pdf,
             commands::pdf::signature_preview,
@@ -110,7 +109,6 @@ pub fn run() {
             commands::ocr::image_to_text,
             commands::ocr::save_ocr_text,
             commands::ocr::cancel_ocr,
-            commands::video::reveal_video_output,
             commands::open::take_open_requests,
         ])
         .build(tauri::generate_context!())

@@ -2,7 +2,6 @@ use revault_core::cancel::CancelSlot;
 use revault_core::gif;
 use revault_core::tools::gifski;
 use revault_core::Error;
-use serde_json::json;
 use tauri::{Emitter, Manager};
 
 static ACTIVE_GIF_CANCEL: CancelSlot = CancelSlot::new();
@@ -59,20 +58,12 @@ pub async fn check_gifski(app: tauri::AppHandle) -> Result<bool, Error> {
 #[tauri::command]
 pub async fn download_gifski(app: tauri::AppHandle) -> Result<(), Error> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let app_for_emit = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        gifski::download_and_install(&app_data, move |done, total| {
-            let _ = app_for_emit.emit(
-                "gifski-download-progress",
-                json!({
-                    "bytes_done": done,
-                    "bytes_total": total,
-                }),
-            );
+        gifski::download_and_install(&app_data, |downloaded, total| {
+            super::emit_download_progress(&app, "gifski-download-progress", downloaded, total)
         })
     })
     .await
     .map_err(|e| e.to_string())?
     .map(|_| ())
-    .map_err(Error::from)
 }

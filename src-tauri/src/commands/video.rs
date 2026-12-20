@@ -1,7 +1,6 @@
 use revault_core::cancel::CancelSlot;
 use revault_core::Error;
 use revault_core::{tools, video};
-use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 static ACTIVE_CANCEL: CancelSlot = CancelSlot::new();
@@ -125,43 +124,14 @@ pub async fn check_ffmpeg() -> bool {
         .unwrap_or(false)
 }
 
-#[derive(Serialize, Clone)]
-struct FfmpegDownloadProgress {
-    downloaded: u64,
-    total: u64,
-    percent: f32,
-}
-
-#[tauri::command]
-pub async fn reveal_video_output(path: String) -> Result<(), Error> {
-    let path = path.clone();
-    tauri::async_runtime::spawn_blocking(move || tools::reveal_in_file_manager(&path))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(Error::from)
-}
-
 #[tauri::command]
 pub async fn download_ffmpeg(app: AppHandle) -> Result<(), Error> {
     tauri::async_runtime::spawn_blocking(move || {
-        tools::ffmpeg::download_ffmpeg(move |downloaded, total| {
-            let percent = if total > 0 {
-                (downloaded as f32 / total as f32 * 100.0).min(100.0)
-            } else {
-                0.0
-            };
-            let _ = app.emit(
-                "ffmpeg-download-progress",
-                FfmpegDownloadProgress {
-                    downloaded,
-                    total,
-                    percent,
-                },
-            );
+        tools::ffmpeg::download_ffmpeg(|downloaded, total| {
+            super::emit_download_progress(&app, "ffmpeg-download-progress", downloaded, total)
         })
     })
     .await
     .map_err(|e| e.to_string())?
     .map(|_| ())
-    .map_err(Error::from)
 }

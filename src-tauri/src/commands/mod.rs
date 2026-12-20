@@ -28,3 +28,27 @@ pub(crate) fn allow_preview<'a>(
         }
     }
 }
+
+#[derive(serde::Serialize, Clone)]
+struct DownloadProgress {
+    downloaded: u64,
+    total: u64,
+    percent: f32,
+}
+
+/// One progress payload for the FFmpeg, gifski and OCR model downloads.
+pub(crate) fn emit_download_progress(
+    app: &tauri::AppHandle,
+    event: &str,
+    downloaded: u64,
+    total: u64,
+) {
+    use tauri::Emitter;
+    let percent = (downloaded as f32 / total.max(1) as f32 * 100.0).min(100.0);
+    let progress = DownloadProgress {
+        downloaded,
+        total,
+        percent,
+    };
+    let _ = app.emit(event, progress);
+}

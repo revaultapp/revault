@@ -1,5 +1,10 @@
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use crate::tools::fetch_verified;
+
+/// The largest pinned archive (Windows essentials) is ~110 MB.
+const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 
 fn app_support_ffmpeg_path() -> Option<PathBuf> {
     let data_dir = dirs::data_dir()?;
@@ -128,19 +133,6 @@ fn ffmpeg_arm64_mac_source(binary: &str) -> Option<(&'static str, &'static str)>
     }
 }
 
-fn verify_sha256(bytes: &[u8], expected: &str, archive_path: &Path) -> Result<(), String> {
-    let hash = Sha256::digest(bytes);
-    let hex: String = hash.iter().map(|b| format!("{:02x}", b)).collect();
-    if hex != expected {
-        let _ = std::fs::remove_file(archive_path);
-        return Err(format!(
-            "FFmpeg download failed integrity check (expected {}, got {}) — file removed",
-            expected, hex
-        ));
-    }
-    Ok(())
-}
-
 fn extract_single_binary_zip(bytes: &[u8], binary_name: &str, dest: &Path) -> Result<(), String> {
     let reader = std::io::Cursor::new(bytes);
     let mut archive =
@@ -165,57 +157,35 @@ fn extract_single_binary_zip(bytes: &[u8], binary_name: &str, dest: &Path) -> Re
 
 // macOS (Intel via evermeet.cx, Apple Silicon via our self-hosted release) —
 // both ship ffmpeg/ffprobe as two separate single-binary zips, so this can't
-// reuse unpack_ffmpeg_without_extras (which expects one combined archive).
+// reuse unpack_ffmpeg (which expects one combined archive).
 // Progress resets to 0 for the second download; acceptable for a one-time
 // setup step.
 fn download_ffmpeg_macos(
     target: &str,
     dest: &Path,
-    progress_cb: impl Fn(u64, u64) + Send + 'static,
-) -> Result<PathBuf, String> {
-    use ffmpeg_sidecar::download::{
-        download_ffmpeg_package_with_progress, FfmpegDownloadProgressEvent,
-    };
-
+    mut progress_cb: impl FnMut(u64, u64),
+) -> Result<(), crate::Error> {
     let source_table = if target == "aarch64-apple-darwin" {
         ffmpeg_arm64_mac_source
     } else {
         ffmpeg_evermeet_source
     };
-
     for name in ["ffmpeg", "ffprobe"] {
         let (url, expected_hash) =
             source_table(name).ok_or_else(|| format!("No pinned FFmpeg build for '{}'", name))?;
-        let archive_path = download_ffmpeg_package_with_progress(url, dest, |event| {
-            if let FfmpegDownloadProgressEvent::Downloading {
-                total_bytes,
-                downloaded_bytes,
-            } = event
-            {
-                progress_cb(downloaded_bytes, total_bytes);
-            }
-        })
-        .map_err(|e| format!("FFmpeg download failed: {}", e))?;
-
-        let bytes = std::fs::read(&archive_path)
-            .map_err(|e| format!("Failed to read downloaded archive: {}", e))?;
-        verify_sha256(&bytes, expected_hash, &archive_path)?;
+        let bytes = fetch_verified(
+            url,
+            expected_hash,
+            MAX_DOWNLOAD_BYTES,
+            &AtomicBool::new(false),
+            &mut progress_cb,
+        )?;
         extract_single_binary_zip(&bytes, name, dest)?;
-        let _ = std::fs::remove_file(&archive_path);
     }
-
-    let path = get_ffmpeg_path();
-    if !path.exists() {
-        return Err("FFmpeg binary not found after download".into());
-    }
-    Ok(path)
+    Ok(())
 }
 
-pub fn download_ffmpeg(progress_cb: impl Fn(u64, u64) + Send + 'static) -> Result<PathBuf, String> {
-    use ffmpeg_sidecar::download::{
-        download_ffmpeg_package_with_progress, unpack_ffmpeg, FfmpegDownloadProgressEvent,
-    };
-
+pub fn download_ffmpeg(progress_cb: impl FnMut(u64, u64)) -> Result<PathBuf, crate::Error> {
     if ffmpeg_is_available() && ffprobe_path().exists() {
         return Ok(get_ffmpeg_path());
     }
@@ -229,28 +199,26 @@ pub fn download_ffmpeg(progress_cb: impl Fn(u64, u64) + Send + 'static) -> Resul
     let target = crate::tools::target_triple()?;
 
     if target == "aarch64-apple-darwin" || target == "x86_64-apple-darwin" {
-        return download_ffmpeg_macos(target, &dest, progress_cb);
+        download_ffmpeg_macos(target, &dest, progress_cb)?;
+    } else {
+        let (url, expected_hash) = ffmpeg_archive_source(target)
+            .ok_or_else(|| format!("No pinned FFmpeg build for platform {}", target))?;
+        let bytes = fetch_verified(
+            url,
+            expected_hash,
+            MAX_DOWNLOAD_BYTES,
+            &AtomicBool::new(false),
+            progress_cb,
+        )?;
+        // unpack_ffmpeg reads from a file and deletes it when done.
+        let archive_path = dest.join("ffmpeg-download.archive");
+        std::fs::write(&archive_path, &bytes)
+            .map_err(|e| format!("Failed to save the FFmpeg archive: {}", e))?;
+        ffmpeg_sidecar::download::unpack_ffmpeg(&archive_path, &dest).map_err(|e| {
+            let _ = std::fs::remove_file(&archive_path);
+            format!("FFmpeg unpack failed: {}", e)
+        })?;
     }
-
-    let (url, expected_hash) = ffmpeg_archive_source(target)
-        .ok_or_else(|| format!("No pinned FFmpeg build for platform {}", target))?;
-
-    let archive_path = download_ffmpeg_package_with_progress(url, &dest, move |event| {
-        if let FfmpegDownloadProgressEvent::Downloading {
-            total_bytes,
-            downloaded_bytes,
-        } = event
-        {
-            progress_cb(downloaded_bytes, total_bytes);
-        }
-    })
-    .map_err(|e| format!("FFmpeg download failed: {}", e))?;
-
-    let bytes = std::fs::read(&archive_path)
-        .map_err(|e| format!("Failed to read downloaded archive: {}", e))?;
-    verify_sha256(&bytes, expected_hash, &archive_path)?;
-
-    unpack_ffmpeg(&archive_path, &dest).map_err(|e| format!("FFmpeg unpack failed: {}", e))?;
 
     let path = get_ffmpeg_path();
     if !path.exists() {
@@ -281,36 +249,6 @@ mod tests {
         assert!(wait_ffmpeg(&mut failing).unwrap_err().contains("exited"));
         let mut ok = FfmpegCommand::new_with_path("true").spawn().unwrap();
         assert!(wait_ffmpeg(&mut ok).is_ok());
-    }
-
-    #[test]
-    fn verify_sha256_rejects_tampered_archive() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("fake-ffmpeg.zip");
-        std::fs::write(&path, b"not the real archive bytes").unwrap();
-
-        let err = verify_sha256(b"not the real archive bytes", &"0".repeat(64), &path).unwrap_err();
-
-        assert!(err.contains("integrity check"), "got: {}", err);
-        assert!(
-            !path.exists(),
-            "tampered archive should be deleted after a hash mismatch"
-        );
-    }
-
-    #[test]
-    fn verify_sha256_accepts_matching_hash() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("real-ffmpeg.zip");
-        let bytes = b"the real archive bytes";
-        std::fs::write(&path, bytes).unwrap();
-        let hex: String = Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{:02x}", b))
-            .collect();
-
-        assert!(verify_sha256(bytes, &hex, &path).is_ok());
-        assert!(path.exists(), "verified archive must not be deleted");
     }
 
     #[test]

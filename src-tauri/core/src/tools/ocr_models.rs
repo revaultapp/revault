@@ -3,10 +3,10 @@
 //! against a SHA-256 computed locally over the downloaded bytes.
 //! Updating a model means changing its revision, hash and size together.
 
-use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
+use super::{fetch_verified, sha256_hex};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 struct ModelFile {
     name: &'static str,
@@ -52,13 +52,6 @@ pub fn installed(models_dir: &Path) -> bool {
     })
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// Reads every model file and checks its pinned hash. A damaged file is
 /// deleted, so `installed` reports false and the UI offers the download again.
 pub(crate) fn read_verified(models_dir: &Path) -> Result<[Vec<u8>; 3], String> {
@@ -100,10 +93,9 @@ pub fn download(
             progress(done, total);
             continue;
         }
-        let bytes = fetch(f, cancelled, |n| progress(done + n, total))?;
-        if sha256_hex(&bytes) != f.sha256 {
-            return Err("The download is corrupted or was tampered with".into());
-        }
+        let bytes = fetch_verified(f.url, f.sha256, f.size, cancelled, |n, _| {
+            progress(done + n, total)
+        })?;
         let tmp = models_dir.join(format!("{}.download.tmp", f.name));
         std::fs::File::create(&tmp)
             .and_then(|mut file| file.write_all(&bytes))
@@ -115,39 +107,6 @@ pub fn download(
         done += f.size;
     }
     Ok(())
-}
-
-fn fetch(
-    f: &ModelFile,
-    cancelled: &AtomicBool,
-    mut progress: impl FnMut(u64),
-) -> Result<Vec<u8>, crate::Error> {
-    if cancelled.load(Ordering::SeqCst) {
-        return Err(crate::Error::Cancelled);
-    }
-    let resp = ureq::get(f.url)
-        .call()
-        .map_err(|e| format!("Could not download the text recognition models: {e}"))?;
-    let mut reader = resp
-        .into_body()
-        .into_with_config()
-        .limit(f.size + 1)
-        .reader();
-    let mut bytes = Vec::with_capacity(f.size as usize);
-    let mut chunk = vec![0u8; 64 * 1024];
-    loop {
-        if cancelled.load(Ordering::SeqCst) {
-            return Err(crate::Error::Cancelled);
-        }
-        let n = reader
-            .read(&mut chunk)
-            .map_err(|e| format!("Could not download the text recognition models: {e}"))?;
-        if n == 0 {
-            return Ok(bytes);
-        }
-        bytes.extend_from_slice(&chunk[..n]);
-        progress(bytes.len() as u64);
-    }
 }
 
 #[cfg(test)]

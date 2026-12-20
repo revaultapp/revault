@@ -214,6 +214,8 @@ mix GPL/AGPL binaries into the MIT installer.
 - Every archive URL is fixed and versioned, with its SHA-256 pinned in
   source and checked before extraction; a mismatch installs nothing.
   Updating a sidecar means changing URL and hash together.
+- All three (ffmpeg, gifski, OCR models) go through one fetch,
+  `tools::fetch_verified`: in memory, capped in size, hash-checked.
 - Developer path overrides (`REVAULT_GIFSKI_PATH`, `REVAULT_PDFIUM_PATH`)
   exist only in debug builds.
 - pdfium is the exception: it is loaded in-process, so it is bundled.

@@ -1,11 +1,14 @@
-use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
-use crate::tools::target_triple;
+use crate::tools::{fetch_verified, target_triple};
 
 pub(crate) const GIFSKI_VERSION: &str = "1.34.0";
 
 const GIFSKI_RELEASE_BASE: &str = "https://github.com/revaultapp/revault/releases/download";
+
+/// The pinned archives are 0.6–0.8 MB; anything far larger is not ours.
+const MAX_DOWNLOAD_BYTES: u64 = 16 * 1024 * 1024;
 
 fn gifski_filename() -> &'static str {
     if cfg!(windows) {
@@ -173,7 +176,10 @@ fn extract_zip(archive_bytes: &[u8], dest_dir: &Path) -> Result<PathBuf, String>
     binary_out.ok_or_else(|| "The download was corrupted — please try again".to_string())
 }
 
-pub fn download_and_install<F>(app_data_dir: &Path, mut emit_progress: F) -> Result<PathBuf, String>
+pub fn download_and_install<F>(
+    app_data_dir: &Path,
+    mut emit_progress: F,
+) -> Result<PathBuf, crate::Error>
 where
     F: FnMut(u64, u64),
 {
@@ -183,59 +189,21 @@ where
     std::fs::create_dir_all(&bin_dir)
         .map_err(|e| format!("Could not create the directory: {}", e))?;
 
-    let resp = ureq::get(&url)
-        .call()
-        .map_err(|e| format!("Could not download the component: {}", e))?;
-    let total: u64 = resp
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
-
-    let tmp_path = bin_dir.join(format!("{}.download.tmp", gifski_filename()));
-    let mut reader = resp.into_body().into_reader();
-    let mut buffer = Vec::with_capacity(if total > 0 { total as usize } else { 1_024_000 });
-    {
-        let mut file = std::fs::File::create(&tmp_path)
-            .map_err(|e| format!("Could not create a temporary file: {}", e))?;
-        let mut chunk = vec![0u8; 64 * 1024];
-        let mut done: u64 = 0;
-        loop {
-            let n = reader
-                .read(&mut chunk)
-                .map_err(|e| format!("Could not download the component: {}", e))?;
-            if n == 0 {
-                break;
-            }
-            use std::io::Write;
-            file.write_all(&chunk[..n])
-                .map_err(|e| format!("Could not write the download: {}", e))?;
-            buffer.extend_from_slice(&chunk[..n]);
-            done += n as u64;
-            emit_progress(done, total);
-        }
-    }
-
-    // SHA-256 archive integrity check — before extraction
-    {
-        use sha2::{Digest, Sha256};
-        let hash = Sha256::digest(&buffer);
-        let hex: String = hash.iter().map(|b| format!("{:02x}", b)).collect();
-        let expected = expected_sha256(target)
-            .ok_or_else(|| format!("No known checksum for platform {}", target))?;
-        if hex != expected {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err("The download is corrupted or was tampered with".to_string());
-        }
-    }
+    let expected = expected_sha256(target)
+        .ok_or_else(|| format!("No known checksum for platform {}", target))?;
+    let buffer = fetch_verified(
+        &url,
+        expected,
+        MAX_DOWNLOAD_BYTES,
+        &AtomicBool::new(false),
+        &mut emit_progress,
+    )?;
 
     let unverified = if target.contains("windows") {
         extract_zip(&buffer, &bin_dir)?
     } else {
         extract_tar_gz(&buffer, &bin_dir)?
     };
-    let _ = std::fs::remove_file(&tmp_path);
 
     #[cfg(unix)]
     {
@@ -247,7 +215,7 @@ where
 
     if !matches!(gifski_installed_version(&unverified), Ok(v) if v == GIFSKI_VERSION) {
         let _ = std::fs::remove_file(&unverified);
-        return Err("The installation failed".to_string());
+        return Err("The installation failed".into());
     }
 
     let final_path = bin_dir.join(gifski_filename());

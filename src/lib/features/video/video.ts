@@ -1,6 +1,13 @@
 import { writable, derived, get } from "svelte/store";
 import type { Readable } from "svelte/store";
-import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
+import {
+  errorMessage,
+  invoke,
+  isCancelled,
+  revealItemInDir,
+  withListener,
+} from "#lib/ipc/index.ts";
+import { onDemandDownload, type DownloadProgress } from "#lib/shared/download.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { recordResult, savings } from "#lib/shared/savings.ts";
 import { isStringOrNull, oneOf, persisted, persistedWithGlobalDefault } from "#lib/shared/utils.ts";
@@ -15,49 +22,12 @@ import { t } from "#lib/shared/locale.svelte.ts";
 
 // ── FFmpeg availability ───────────────────────────────────────────────────────
 
-export type FfmpegStatus = "checking" | "needs_download" | "downloading" | "ready";
-
-export interface FfmpegDownloadProgress {
-  downloaded: number;
-  total: number;
-  percent: number;
-}
-
-export const ffmpegStatus = writable<FfmpegStatus>("checking");
-export const ffmpegDownloadProgress = writable<FfmpegDownloadProgress>({
-  downloaded: 0,
-  total: 0,
-  percent: 0,
-});
-
-export async function checkFfmpeg(): Promise<void> {
-  ffmpegStatus.set("checking");
-  try {
-    const available = await invoke<boolean>("check_ffmpeg");
-    ffmpegStatus.set(available ? "ready" : "needs_download");
-  } catch {
-    ffmpegStatus.set("needs_download");
-  }
-}
-
-export async function downloadFfmpeg(): Promise<void> {
-  ffmpegStatus.set("downloading");
-  ffmpegDownloadProgress.set({ downloaded: 0, total: 0, percent: 0 });
-
-  try {
-    await withListener<void, FfmpegDownloadProgress>(
-      "ffmpeg-download-progress",
-      (p) => ffmpegDownloadProgress.set(p),
-      async () => {
-        await invoke("download_ffmpeg");
-      },
-    );
-    ffmpegStatus.set("ready");
-  } catch (err) {
-    ffmpegStatus.set("needs_download");
-    throw err;
-  }
-}
+export const {
+  status: ffmpegStatus,
+  progress: ffmpegDownloadProgress,
+  check: checkFfmpeg,
+  download: downloadFfmpeg,
+} = onDemandDownload("check_ffmpeg", "download_ffmpeg", "ffmpeg-download-progress");
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -402,9 +372,9 @@ export async function checkGifski(): Promise<void> {
 export async function downloadGifski(): Promise<void> {
   gifDownloadProgress.set({ done: 0, total: 0 });
   try {
-    await withListener<void, { bytes_done: number; bytes_total: number }>(
+    await withListener<void, DownloadProgress>(
       "gifski-download-progress",
-      (p) => gifDownloadProgress.set({ done: p.bytes_done, total: p.bytes_total }),
+      (p) => gifDownloadProgress.set({ done: p.downloaded, total: p.total }),
       async () => {
         await invoke("download_gifski");
       },
@@ -503,9 +473,7 @@ export async function cancelGifExport(): Promise<void> {
   }
 }
 
-export async function revealVideoOutput(outputPath: string): Promise<void> {
-  await invoke("reveal_video_output", { path: outputPath });
-}
+export const revealVideoOutput = (outputPath: string) => revealItemInDir(outputPath);
 
 // ── Trim ───────────────────────────────────────────────────────────────────────
 
