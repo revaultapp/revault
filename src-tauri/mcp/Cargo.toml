@@ -21,4 +21,6 @@ tokio-util = "0.7"
 [dev-dependencies]
 rmcp = { version = "~3.16", default-features = false, features = ["macros", "server", "client"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Already in the tree through tempfile: the random source of the `confine` property tests.
+fastrand = "2"
 tempfile = "3"
