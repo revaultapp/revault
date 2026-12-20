@@ -1,5 +1,5 @@
 use crate::image::io::checked_size;
-use crate::paths::resolve_output_dir;
+use crate::paths::{output_path, write_new};
 use lopdf::{dictionary, Dictionary, Document, Object};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
@@ -129,22 +129,17 @@ pub fn merge_pdfs(
     });
     document.trailer.set("Root", catalog_id);
 
-    let first_input = Path::new(&paths[0]);
-    let first_stem = first_input
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
-    let fallback_dir = first_input.parent().unwrap_or(Path::new("."));
-    let dir = resolve_output_dir(output_dir, fallback_dir)?;
-    let mut reserved = HashSet::new();
-    let output = crate::paths::first_available_path(
-        &dir.join(format!("{first_stem}_merged.pdf")),
-        &mut reserved,
-    );
+    let output = output_path(
+        Path::new(&paths[0]),
+        output_dir,
+        "_merged",
+        "pdf",
+        &mut HashSet::new(),
+    )?;
 
     let mut buffer = Vec::new();
     document.save_to(&mut buffer)?;
-    std::fs::write(&output, &buffer)?;
+    write_new(&output, &buffer)?;
     let output_size = buffer.len() as u64;
 
     Ok(MergeResult {
@@ -165,9 +160,6 @@ pub fn split_pdf(
     let page_count = doc.get_pages().len() as u32;
 
     let p = Path::new(input);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-    let fallback_dir = p.parent().unwrap_or(Path::new("."));
-    let dir = resolve_output_dir(output_dir, fallback_dir)?;
     let mut reserved = HashSet::new();
 
     match mode {
@@ -178,10 +170,8 @@ pub fn split_pdf(
                 )
                 .into());
             }
-            let output = crate::paths::first_available_path(
-                &dir.join(format!("{stem}_pages_{start}-{end}.pdf")),
-                &mut reserved,
-            );
+            let suffix = format!("_pages_{start}-{end}");
+            let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
             let mut sub = doc.clone();
             let to_delete: Vec<u32> = (1..=page_count)
                 .filter(|n| *n < start || *n > end)
@@ -192,23 +182,21 @@ pub fn split_pdf(
             sub.prune_objects();
             let mut buffer = Vec::new();
             sub.save_to(&mut buffer)?;
-            std::fs::write(&output, &buffer)?;
+            write_new(&output, &buffer)?;
             Ok(vec![output.to_string_lossy().into_owned()])
         }
         SplitMode::EachPage => {
             let mut outputs = Vec::with_capacity(page_count as usize);
             for n in 1..=page_count {
-                let output = crate::paths::first_available_path(
-                    &dir.join(format!("{stem}_page_{n}.pdf")),
-                    &mut reserved,
-                );
+                let suffix = format!("_page_{n}");
+                let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
                 let mut sub = Document::load(input)?;
                 let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
                 sub.delete_pages(&to_delete);
                 sub.prune_objects();
                 let mut buffer = Vec::new();
                 sub.save_to(&mut buffer)?;
-                std::fs::write(&output, &buffer)?;
+                write_new(&output, &buffer)?;
                 outputs.push(output.to_string_lossy().into_owned());
             }
             Ok(outputs)

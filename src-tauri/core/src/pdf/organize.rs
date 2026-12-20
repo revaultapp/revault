@@ -1,6 +1,6 @@
 use super::merge_split::inherited;
 use crate::image::io::checked_size;
-use crate::paths::resolve_output_dir;
+use crate::paths::{output_path, write_new};
 use lopdf::{Document, Object};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -86,16 +86,16 @@ pub fn organize_pdf(
     // Intermediate Pages nodes are now unreachable and go with the deleted pages.
     doc.prune_objects();
 
-    let p = Path::new(input);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-    let dir = resolve_output_dir(output_dir, p.parent().unwrap_or(Path::new(".")))?;
-    let output = crate::paths::first_available_path(
-        &dir.join(format!("{stem}_organized.pdf")),
+    let output = output_path(
+        Path::new(input),
+        output_dir,
+        "_organized",
+        "pdf",
         &mut HashSet::new(),
-    );
+    )?;
     let mut buffer = Vec::new();
     doc.save_to(&mut buffer)?;
-    std::fs::write(&output, &buffer)?;
+    write_new(&output, &buffer)?;
     Ok(output.to_string_lossy().into_owned())
 }
 

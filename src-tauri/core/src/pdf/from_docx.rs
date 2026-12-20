@@ -5,12 +5,11 @@
 //! element flood is refused instead of exhausting memory.
 
 use crate::image::io::checked_size;
-use crate::paths::{first_available_path, resolve_output_dir, validate_input_path};
+use crate::paths::{output_path, validate_input_path, write_new};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::error::Error;
-use std::io::{self, BufRead, Cursor, Read, Write};
-use std::path::Path;
+use std::io::{self, BufRead, Cursor, Read};
 
 /// Real .docx files hold tens of parts; 25,000 tiny entries is a known attack.
 const MAX_ENTRIES: usize = 10_000;
@@ -96,21 +95,8 @@ pub fn docx_to_pdf(
         .map_err(|e| format!("could not convert this Word file: {e}"))?;
     let page_count = lopdf::Document::load_mem(&pdf)?.get_pages().len();
 
-    let stem = input_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("document");
-    let dir = resolve_output_dir(output_dir, input_path.parent().unwrap_or(Path::new(".")))?;
-    let output = first_available_path(&dir.join(format!("{stem}.pdf")), &mut HashSet::new());
-    // create_new: a file that appeared after the name was picked is never clobbered.
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&output)?;
-    if let Err(e) = file.write_all(&pdf) {
-        let _ = std::fs::remove_file(&output);
-        return Err(e.into());
-    }
+    let output = output_path(&input_path, output_dir, "", "pdf", &mut HashSet::new())?;
+    write_new(&output, &pdf)?;
     Ok(DocxToPdfResult {
         output_path: output.to_string_lossy().into_owned(),
         output_size: pdf.len() as u64,
@@ -122,6 +108,8 @@ pub fn docx_to_pdf(
 mod tests {
     use super::*;
     use std::fs;
+    use std::io::Write;
+    use std::path::Path;
     use zip::write::SimpleFileOptions;
 
     const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
