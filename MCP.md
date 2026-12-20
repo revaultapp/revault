@@ -60,6 +60,30 @@ server tells the assistant so, but no server can make an assistant immune to a
 crafted file. Be careful when the same assistant also has tools that send data out,
 such as web or email tools.
 
+## Security model
+
+A local MCP server is an ordinary program running as you. The folder limit is
+enforced by ReVault's own code, not by the operating system: it is not a sandbox.
+Here is what the code does, and what is left to you.
+
+| Risk | What ReVault does | What you can do |
+|---|---|---|
+| The assistant is tricked into reaching other files | Every path, input and `output_dir`, is resolved (`..`, symbolic links) and must sit inside an `--allow` folder; photo libraries of other apps are refused. Randomized tests (`mcp/tests/confine.rs`) throw `..`, links out, loops, lookalike names and mixed separators at this check | Allow only the folders the task needs |
+| A file name or metadata carries hidden text ("prompt injection") | Every string in a result is cleaned: control characters, bidi overrides (U+202A–202E, U+2066–2069), zero-width and other invisible characters come back as a visible `\u{…}` escape, and long strings are cut. The server's instructions say file text is data | Be careful when the same assistant also has tools that send data out (web, email) |
+| Something is deleted or overwritten | No tool deletes, moves or overwrites; new files get a free name | Deleting duplicates happens in the app, where you choose |
+| Network access | No HTTP or TLS library in the MCP crate and no download call in its code; CI fails if either appears | |
+| A local program swaps a folder for a symbolic link between the check and the write | Not fully closed: the path is checked, then opened by name a moment later. Only a program already running as you can race this | Don't allow folders that other untrusted programs write to |
+
+The official [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
+runs against the server on every pull request, without a model in between. To see
+the same lists yourself:
+
+```bash
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli \
+  /Applications/ReVault.app/Contents/MacOS/revault mcp --allow /Users/you/Pictures \
+  --method tools/list
+```
+
 ## Who can use it
 
 Any assistant that starts local MCP servers over stdio. The ones below have a

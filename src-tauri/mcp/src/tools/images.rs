@@ -1,0 +1,381 @@
+//! Folder scan, compression and conversion, resize.
+
+use super::{yes, BatchOutput, FileResult, Preset};
+use crate::server::ReVault;
+use revault_core::image::{compress, resize};
+use revault_core::scanner;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::{tool, tool_router, Json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use tokio_util::sync::CancellationToken;
+
+/// Output image format.
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Format {
+    Jpeg,
+    Png,
+    Webp,
+    Avif,
+}
+
+impl Format {
+    fn core(self) -> compress::OutputFormat {
+        match self {
+            Format::Jpeg => compress::OutputFormat::Jpeg,
+            Format::Png => compress::OutputFormat::Png,
+            Format::Webp => compress::OutputFormat::Webp,
+            Format::Avif => compress::OutputFormat::Avif,
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ScanParams {
+    /// Absolute path of a folder inside an allowed folder, e.g. "/Users/ana/Pictures/Trip".
+    folder: String,
+    /// Include subfolders.
+    #[serde(default = "yes")]
+    recursive: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OptimizeParams {
+    /// Absolute paths of image files or folders; a folder means the images inside it.
+    /// At most 1000 images per call.
+    paths: Vec<String>,
+    /// For folders in `paths`: also take images in their subfolders.
+    #[serde(default)]
+    recursive: bool,
+    /// Size and quality trade-off.
+    #[serde(default)]
+    preset: Preset,
+    /// Convert to this format. Omit to keep each image's format (HEIC becomes WebP).
+    format: Option<Format>,
+    /// Absolute path of a folder for the new files. Omit to write each next to its original.
+    output_dir: Option<String>,
+    /// Remove the GPS location from the new files.
+    #[serde(default = "yes")]
+    strip_gps: bool,
+}
+
+/// How the image meets the target size.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum FitMode {
+    /// Fit inside width x height, keeping the aspect ratio. Never upscales.
+    #[default]
+    Fit,
+    /// Exactly width x height (may distort).
+    Exact,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ResizeParams {
+    /// Absolute paths of image files or folders; a folder means the images inside it.
+    /// At most 1000 images per call.
+    paths: Vec<String>,
+    /// For folders in `paths`: also take images in their subfolders.
+    #[serde(default)]
+    recursive: bool,
+    /// Target width in pixels, e.g. 2048.
+    width: u32,
+    /// Target height in pixels, e.g. 2048.
+    height: u32,
+    /// How the image meets the target size.
+    #[serde(default)]
+    mode: FitMode,
+    /// Size and quality trade-off of the new files.
+    #[serde(default)]
+    preset: Preset,
+    /// Absolute path of a folder for the new files. Omit to write each next to its original.
+    output_dir: Option<String>,
+    /// Remove the GPS location from the new files.
+    #[serde(default = "yes")]
+    strip_gps: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct TypeCount {
+    extension: String,
+    count: usize,
+    bytes: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ScanOutput {
+    folder: String,
+    image_count: usize,
+    image_bytes: u64,
+    /// Largest share first.
+    by_type: Vec<TypeCount>,
+    /// Files that are not images.
+    other_files: u32,
+    /// Cloud files not on this computer, left alone so nothing downloads.
+    not_downloaded: u32,
+    /// Photo libraries of other apps (Photos, Lightroom), never entered.
+    skipped_libraries: u32,
+}
+
+impl ScanOutput {
+    fn new(folder: String, scan: scanner::ScanResult) -> Self {
+        let mut types: BTreeMap<String, (usize, u64)> = BTreeMap::new();
+        for image in &scan.images {
+            let entry = types.entry(image.extension.clone()).or_default();
+            entry.0 += 1;
+            entry.1 += image.size;
+        }
+        let mut by_type: Vec<_> = types
+            .into_iter()
+            .map(|(extension, (count, bytes))| TypeCount {
+                extension,
+                count,
+                bytes,
+            })
+            .collect();
+        by_type.sort_by_key(|t| std::cmp::Reverse(t.bytes));
+        Self {
+            folder,
+            image_count: scan.images.len(),
+            image_bytes: scan.total_size,
+            by_type,
+            other_files: scan.skipped,
+            not_downloaded: scan.not_downloaded,
+            skipped_libraries: scan.skipped_libraries,
+        }
+    }
+}
+
+#[tool_router(router = images_router, vis = "pub(crate)")]
+impl ReVault {
+    /// Summarize the images in a folder: how many, total size, and size by file type.
+    /// Use it first to see what a folder holds. Read-only: reads names and sizes, never contents.
+    #[tool(annotations(
+        title = "Scan a folder",
+        read_only_hint = true,
+        open_world_hint = false
+    ))]
+    async fn scan_folder(
+        &self,
+        Parameters(p): Parameters<ScanParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<ScanOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let folder = jail.path(&p.folder)?;
+            let scan = scanner::scan_folder(&folder, p.recursive).map_err(|e| e.to_string())?;
+            Ok(Json(ScanOutput::new(folder, scan)))
+        })
+        .await
+    }
+
+    /// Make images smaller (JPEG, PNG, WebP, AVIF; HEIC, TIFF, BMP and JPEG XL are read too),
+    /// or convert them to another format with `format`. Writes new files with a `_compressed`
+    /// or `_converted` suffix and returns the bytes saved; originals are never changed.
+    #[tool(annotations(
+        title = "Optimize or convert images",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn optimize_images(
+        &self,
+        Parameters(p): Parameters<OptimizeParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<BatchOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let files = jail.images(&p.paths, p.recursive)?;
+            let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            let suffix = match p.format {
+                Some(_) => "_converted",
+                None => "_compressed",
+            };
+            let results = compress::compress_batch(
+                &files,
+                p.preset.core(),
+                p.format.map(Format::core),
+                output_dir.as_deref(),
+                suffix,
+                p.strip_gps,
+            );
+            Ok(BatchOutput::new(
+                results
+                    .into_iter()
+                    .map(|r| {
+                        let note = r.warning.or_else(|| {
+                            r.already_optimal.then(|| {
+                                "already optimal: the copy keeps the original bytes".into()
+                            })
+                        });
+                        FileResult {
+                            note,
+                            ..FileResult::new(
+                                r.input_path,
+                                r.output_path,
+                                r.original_size,
+                                r.compressed_size,
+                                r.error,
+                            )
+                        }
+                    })
+                    .collect(),
+            ))
+        })
+        .await
+    }
+
+    /// Resize images to a width and height (by default fit inside, keeping proportions, never
+    /// enlarging). Writes new files with a `_resized` suffix; originals are never changed.
+    #[tool(annotations(
+        title = "Resize images",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn resize_images(
+        &self,
+        Parameters(p): Parameters<ResizeParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<BatchOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let files = jail.images(&p.paths, p.recursive)?;
+            let output_dir = jail.output_dir(p.output_dir.as_deref())?;
+            let mode = match p.mode {
+                FitMode::Fit => resize::ResizeMode::Fit,
+                FitMode::Exact => resize::ResizeMode::Exact,
+            };
+            let results = resize::resize_batch(
+                &files,
+                p.width,
+                p.height,
+                mode,
+                Some(p.preset.core()),
+                output_dir.as_deref(),
+                p.strip_gps,
+                None,
+            );
+            Ok(BatchOutput::new(
+                results
+                    .into_iter()
+                    .map(|r| FileResult {
+                        note: r
+                            .error
+                            .is_none()
+                            .then(|| format!("{}x{} px", r.new_width, r.new_height)),
+                        ..FileResult::new(
+                            r.input_path,
+                            r.output_path,
+                            r.original_size,
+                            r.resized_size,
+                            r.error,
+                        )
+                    })
+                    .collect(),
+            ))
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::testing::{fixture, s};
+    use std::fs;
+    use std::path::Path;
+
+    #[tokio::test]
+    async fn scan_folder_counts_by_type() {
+        let f = fixture();
+        let params = ScanParams {
+            folder: s(&f.root),
+            recursive: true,
+        };
+        let Json(out) = f
+            .server
+            .scan_folder(Parameters(params), CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(out.image_count, 3);
+        assert_eq!(out.other_files, 1);
+        assert_eq!(out.by_type[0].extension, "png");
+        let outside = ScanParams {
+            folder: s(&f.outside),
+            recursive: true,
+        };
+        assert!(f
+            .server
+            .scan_folder(Parameters(outside), CancellationToken::new())
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn optimize_converts_into_new_files_and_refuses_outside_paths() {
+        let f = fixture();
+        let a = f.root.join("photos/a.png");
+        let params = OptimizeParams {
+            paths: vec![s(&a)],
+            recursive: false,
+            preset: Preset::Balanced,
+            format: Some(Format::Webp),
+            output_dir: None,
+            strip_gps: true,
+        };
+        let before = fs::read(&a).unwrap();
+        let Json(out) = f
+            .server
+            .optimize_images(Parameters(params), CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!((out.succeeded, out.failed), (1, 0));
+        let output = out.results[0].output.as_deref().unwrap();
+        assert!(output.ends_with("a_converted.webp"), "{output}");
+        assert_eq!(fs::read(&a).unwrap(), before, "original untouched");
+
+        let outside = OptimizeParams {
+            paths: vec![s(&f.outside.join("secret.png"))],
+            recursive: false,
+            preset: Preset::Balanced,
+            format: None,
+            output_dir: None,
+            strip_gps: true,
+        };
+        let err = f
+            .server
+            .optimize_images(Parameters(outside), CancellationToken::new())
+            .await
+            .err()
+            .unwrap();
+        assert!(err.contains("outside the allowed folders"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn resize_writes_resized_copies() {
+        let f = fixture();
+        let params = ResizeParams {
+            paths: vec![s(&f.root.join("photos"))],
+            recursive: false,
+            width: 32,
+            height: 32,
+            mode: FitMode::Fit,
+            preset: Preset::Balanced,
+            output_dir: Some(s(&f.root)),
+            strip_gps: true,
+        };
+        let Json(out) = f
+            .server
+            .resize_images(Parameters(params), CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(out.succeeded, 3);
+        assert_eq!(out.results[0].note.as_deref(), Some("32x24 px"));
+        assert!(Path::new(out.results[0].output.as_deref().unwrap()).starts_with(&f.root));
+    }
+}
