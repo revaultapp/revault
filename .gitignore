@@ -14,6 +14,9 @@ src-tauri/target/
 # bundle.resources existence check passes on a fresh checkout.
 src-tauri/resources/pdfium/
 
+# Local customer-like test corpus (scripts/make-test-corpus.sh): real media, never committed.
+/test-corpus/
+
 # Environment
 .env
 .env.*

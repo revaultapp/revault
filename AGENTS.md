@@ -29,7 +29,8 @@ pnpm check
 pnpm test
 pnpm format        # Prettier, writes
 pnpm format:check  # Prettier, CI gate
-pnpm e2e           # builds the debug app with the `e2e` feature, drives it via WebDriver; needs pdfium fetched, ffmpeg + qpdf on PATH (exiftool optional), REVAULT_TEST_MEDIA=<corpus dir> optional, REVAULT_GIFSKI_PATH=<gifski 1.34.0 binary> for the GIF spec (skipped without it)
+pnpm e2e           # builds the debug app with the `e2e` feature, drives it via WebDriver; needs pdfium fetched, ffmpeg + qpdf on PATH (exiftool optional), REVAULT_TEST_MEDIA=<corpus dir> optional (adds the corpus spec), REVAULT_GIFSKI_PATH=<gifski 1.34.0 binary> for the GIF spec (skipped without it)
+./scripts/make-test-corpus.sh [--big]   # macOS: builds test-corpus/ (gitignored), a customer-like disk: every image/video/audio/PDF/Word type, duplicates, privacy tags, managed-library and corrupt-file traps; manifest.json holds the expectations. Then REVAULT_TEST_MEDIA=$PWD/test-corpus pnpm e2e
 
 cd src-tauri && cargo test
 cd src-tauri && cargo fmt --all -- --check
@@ -132,12 +133,12 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-19, on main with the Luz redesign and the Similar-mode dedupe fix):
+Current test suite (verified 2026-12-20, on main with the Luz redesign, the Similar-mode dedupe fix and the customer corpus spec):
 
-- Rust: 366 tests via `cd src-tauri && cargo test`, all in `revault-core`: 344 unit tests (two of them, the video kept-original and audio-extract privacy tests, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
-- Frontend: 391 Vitest tests in 50 files via `pnpm test` (verified 2026-12-19, after the Luz redesign removed the Dashboard chart components and their tests).
-- End to end: 23 WebdriverIO tests in 9 spec files (`e2e/specs/`) via `pnpm e2e`, against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), Word to PDF, OCR (image to text, searchable PDF), right-click open (`--action optimize` handed to the running app), smoke (sidebar navigation, PDF mode grid width); CI job `e2e` on ubuntu under `xvfb-run -a dbus-run-session`. The e2e window is hidden and never takes focus on macOS (`tauri.e2e.conf.json`), so use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`. Verified 2026-12-19.
-- Total: 757 passing unit and integration tests, plus the 23 end-to-end tests.
+- Rust: 369 tests via `cd src-tauri && cargo test`, all in `revault-core`: 347 unit tests (three of them, the two video kept-original tests (MOV location, WebM rewrap) and the audio-extract privacy test, return early when ffmpeg/ffprobe are not installed, as in CI) plus 22 integration tests on real-export fixtures in `src-tauri/core/tests/` (14 image, 8 PDF; see `tests/fixtures/README.md`). +6 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. The app crate `revault` has none.
+- Frontend: 391 Vitest tests in 50 files via `pnpm test`.
+- End to end: 40 WebdriverIO tests in 10 spec files (`e2e/specs/`) via `pnpm e2e`; 17 of them (`corpus.e2e.ts` and one OCR test) run only with `REVAULT_TEST_MEDIA` pointing at a corpus from `scripts/make-test-corpus.sh`, and skip otherwise. They run against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), Word to PDF, OCR (image to text, searchable PDF), right-click open (`--action optimize` handed to the running app), smoke (sidebar navigation, PDF mode grid width), and the corpus (every image format, EXIF orientations, broken files, GPS strip in JPEG/HEIC/PNG/WebP, Duplicates on a family library with managed-library traps and on 5,140 photos, 17 video files, PDF and Word on real documents); CI job `e2e` on ubuntu under `xvfb-run -a dbus-run-session`. The e2e window is hidden and never takes focus on macOS (`tauri.e2e.conf.json`), so use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`. Verified 2026-12-19.
+- Total: 760 passing unit and integration tests, plus the 40 end-to-end tests.
 
 Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
 
