@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates every fixture in this folder. macOS only (ImageIO via swift).
-# Needs: ffmpeg, swift, python3, wrjpgcom (libjpeg-turbo), cwebp + webpmux (libwebp), qpdf, cargo.
+# Needs: ffmpeg (with libsvtav1), swift, python3, wrjpgcom (libjpeg-turbo), cwebp + webpmux (libwebp), qpdf, cargo.
 # All metadata is fake: TestCam / Test Author / 40.4462,-3.7083.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,6 +12,10 @@ ffmpeg -v error -y -f lavfi -i "color=c=0x3060a0:s=64x48,drawbox=x=0:y=0:w=16:h=
   -frames:v 1 "$tmp/base.png"
 ffmpeg -v error -y -f lavfi -i "color=c=0x3060a0@0.5:s=64x48,format=rgba,drawbox=x=0:y=0:w=16:h=12:color=red:t=fill" \
   -frames:v 1 -pix_fmt rgba "$tmp/alpha.png"
+
+# AVIF from a non-Apple encoder (SVT-AV1 through ffmpeg's avif muxer): the OS
+# decoder must read files it did not write. SVT_LOG=1 keeps only its errors.
+SVT_LOG=1 ffmpeg -v error -y -i "$tmp/base.png" -frames:v 1 -c:v libsvtav1 -pix_fmt yuv420p photo_svtav1.avif
 
 # CMYK JPEG as Photoshop and ImageIO write it: inverted Adobe CMYK + a CMYK ICC profile.
 sips -s format jpeg -m "/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc" "$tmp/base.png" --out cmyk_generic.jpg >/dev/null

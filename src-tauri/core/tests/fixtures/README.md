@@ -16,6 +16,7 @@ list of commands; this table says which tool wrote what.
 | `drone_xmp_gps.jpg` | Exif Make only, GPS only in XMP (attribute form, plus `drone-dji:*`) | ImageIO + inline Python |
 | `exif_xmp_text.png` | `eXIf` (Make, GPS) + `iTXt` XMP with `exif:GPS*` + `tEXt` Comment | ImageIO + inline Python (`tEXt`) |
 | `alpha_exif_xmp.webp` | lossy with alpha: VP8X + ALPH + VP8 + EXIF (raw TIFF) + XMP (same packet as the JPEG) | `cwebp`, then `webpmux -set exif/xmp` |
+| `photo_svtav1.avif` | the same 64x48 pixels as AV1 4:2:0 (no metadata) | ffmpeg 9.1 `libsvtav1` (SVT-AV1 4.3) + ffmpeg's `avif` muxer |
 | `cmyk_generic.jpg` | the same 64x48 pixels as a CMYK JPEG (Adobe APP14, inverted samples) with macOS's Generic CMYK profile embedded (55 KB of the file) | `sips -m` (ColorSync) |
 | `photo_gps.heic` | HEIC with Exif Make + GPS | ImageIO |
 | `three_pages.pdf` | 3 pages, Flate content `RV-PAGE-n-MARKER` per page, Info Author/Creator, XMP metadata stream | `cargo run -p revault-core --example make_pdf_fixture` (lopdf) |
