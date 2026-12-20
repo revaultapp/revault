@@ -300,6 +300,59 @@ describe("customer corpus", () => {
       const outputs = await waitForOutputs(job.dir, job.before, 2, 180_000);
       for (const out of outputs) expect({ out, gps: gpsTags(out) }).toEqual({ out, gps: [] });
     });
+
+    type Stream = { codec_type: string; width?: number; height?: number };
+    it("compresses camera originals to MP4, upright, without location or telemetry", async () => {
+      const { camera } = expected();
+      // The extensions the Video page accepts; .mts, .mpg and .wmv are only checked in core.
+      const job = stage(camera.folder, /\.(mp4|mov|avi|mkv|webm|m4v|3gp)$/i);
+      for (const f of job.inputs.filter((f) => /_gps\./.test(f)))
+        expect({ f, located: gpsTags(f).length > 0 }).toEqual({ f, located: true });
+      await freshApp();
+      await goTo("Video");
+      await addFiles(...job.inputs);
+      const outputs = await timed(`camera originals ${job.inputs.length} files`, async () => {
+        await $(".action-btn").click();
+        return waitForOutputs(job.dir, job.before, job.inputs.length, 1_500_000);
+      });
+      const out = (name: string) =>
+        outputs.find((f) => path.basename(f).startsWith(`${name}_compressed.`))!;
+      for (const f of outputs) {
+        const types = (probe(f).streams as Stream[]).map((s) => s.codec_type);
+        // smart privacy (the default): tags and data tracks (GPMF, mebx, mett) are gone
+        expect({ f, video: types.includes("video"), data: types.includes("data") }).toEqual({
+          f,
+          video: true,
+          data: false,
+        });
+        expect({ f, gps: gpsTags(f) }).toEqual({ f, gps: [] });
+      }
+      for (const name of camera.portrait as string[]) {
+        const { width, height } = (probe(out(name)).streams as Stream[]).find(
+          (s) => s.codec_type === "video",
+        )!;
+        expect({ name, upright: height! > width! }).toEqual({ name, upright: true });
+      }
+      // H.264 + AAC does not belong in AVI or QuickTime: those come out as MP4.
+      expect(path.extname(out("nikon_coolpix_mjpeg"))).toBe(".mp4");
+      expect(path.extname(out("iphone7plus_h264_1080p_gps"))).toBe(".mp4");
+      expect(job.inputs.map(sha256)).toEqual(job.hashes);
+    });
+
+    it("fails a recording cut short cleanly and still compresses the next file", async () => {
+      const job = stage("videos", /^(corrupt_iphone_recording_cut_short|h264)\.mov$/);
+      await freshApp();
+      await goTo("Video");
+      await addFiles(...job.inputs);
+      await $(".action-btn").click();
+      const [output] = await waitForOutputs(job.dir, job.before, 1, 180_000);
+      expect(path.basename(output)).toBe("h264_compressed.mp4");
+      // no partial output and no temp file left by the failed one
+      expect(readdirSync(job.dir).filter((f) => !job.before.includes(f))).toEqual([
+        "h264_compressed.mp4",
+      ]);
+      expect(job.inputs.map(sha256)).toEqual(job.hashes);
+    });
   });
 
   describe("documents", () => {
