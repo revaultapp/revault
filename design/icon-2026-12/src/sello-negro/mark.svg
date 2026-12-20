@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 72"><defs><linearGradient id="g" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1ff4a6"/><stop offset=".5" stop-color="#12d97d"/><stop offset="1" stop-color="#0cc574"/></linearGradient></defs>
+<path class="seal-body" fill="url(#g)" d="M19.94 5.41C32.00 1.29 32.00 1.29 44.06 5.41L51.10 7.81C60.97 11.18 60.97 11.18 60.97 22.77L60.97 37.46C60.97 53.68 60.97 53.68 42.96 65.31L42.22 65.78C32.00 72.38 32.00 72.38 21.78 65.78L21.04 65.31C3.03 53.68 3.03 53.68 3.03 37.46L3.03 22.77C3.03 11.18 3.03 11.18 12.90 7.81Z"/>
+<path class="door" fill="var(--seal-door, #0b100e)" d="M32.00 13.08L32.00 57.62L27.91 53.97C22.04 48.72 22.04 48.72 22.04 38.87L22.04 31.84C22.04 21.99 22.04 21.99 27.91 16.74Z"/>
+</svg>
