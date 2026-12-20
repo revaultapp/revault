@@ -19,6 +19,10 @@ pub(crate) struct VideoStats {
     pub height: u32,
     pub width: u32,
     pub creation_time: Option<String>,
+    /// Field-coded (AVCHD 1080i, DV): compress deinterlaces it.
+    pub interlaced: bool,
+    /// PQ or HLG transfer (HDR10, phone HDR, Dolby Vision's base layer).
+    pub hdr: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -169,6 +173,7 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         .get("bit_rate")
         .and_then(|v| v.as_str())
         .and_then(|s| s.parse::<u64>().ok());
+    let field = |key: &str| video_stream.get(key).and_then(|v| v.as_str());
     Some(VideoStats {
         duration_sec,
         size_bytes,
@@ -176,6 +181,8 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         height,
         width,
         creation_time,
+        interlaced: matches!(field("field_order"), Some("tt" | "bb" | "tb" | "bt")),
+        hdr: matches!(field("color_transfer"), Some("smpte2084" | "arib-std-b67")),
     })
 }
 
@@ -634,6 +641,8 @@ mod tests {
             width: w,
             height: h,
             creation_time: creation_time.map(|s| s.to_string()),
+            interlaced: false,
+            hdr: false,
         }
     }
 
@@ -902,6 +911,32 @@ mod tests {
             stats.creation_time.as_deref(),
             Some("2024-01-01T12:00:00.000000Z")
         );
+    }
+
+    #[test]
+    fn parse_video_stats_reads_interlacing_and_hdr() {
+        let stats = |stream: serde_json::Value| {
+            parse_video_stats_from_json(&serde_json::json!({
+                "format": { "duration": "1.0" },
+                "streams": [stream]
+            }))
+            .unwrap()
+        };
+        // AVCHD 1080i (Panasonic .mts), top field first.
+        let s = stats(serde_json::json!({ "codec_type": "video", "field_order": "tt" }));
+        assert!(s.interlaced && !s.hdr);
+        // Pixel HLG and Android HDR10 (PQ).
+        for trc in ["arib-std-b67", "smpte2084"] {
+            let s = stats(serde_json::json!({ "codec_type": "video", "color_transfer": trc }));
+            assert!(s.hdr && !s.interlaced, "{trc}");
+        }
+        // SDR progressive, and the "unknown" WMV writes.
+        for (order, trc) in [("progressive", "bt709"), ("unknown", "unknown")] {
+            let s = stats(serde_json::json!({
+                "codec_type": "video", "field_order": order, "color_transfer": trc
+            }));
+            assert!(!s.interlaced && !s.hdr, "{order} {trc}");
+        }
     }
 
     #[test]

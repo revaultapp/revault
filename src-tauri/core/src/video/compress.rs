@@ -22,17 +22,55 @@ pub struct VideoCompressionResult {
     pub kept_original: bool,
 }
 
-pub(crate) fn build_scale_filter(max_height: Option<u32>) -> String {
+/// HDR to SDR BT.709 on FFmpeg 8+ (the Apple Silicon sidecar has no zimg):
+/// options of the scale filter, swscale's perceptual tone mapping.
+const SWS_TONEMAP: &str =
+    ":out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:intent=perceptual";
+/// The same on older builds with zimg (the Linux sidecar is FFmpeg 6.0.1).
+const ZSCALE_TONEMAP: &str = ",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
+
+/// The tone-mapping step this ffmpeg can run, if any.
+fn sdr_tonemap(ffmpeg: &Path) -> Option<&'static str> {
+    let help = |filter: &str| {
+        std::process::Command::new(ffmpeg)
+            .args(["-hide_banner", "-h", &format!("filter={filter}")])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
+    };
+    if help("scale").contains("perceptual") {
+        Some(SWS_TONEMAP)
+    } else if help("zscale").starts_with("Filter zscale") {
+        Some(ZSCALE_TONEMAP)
+    } else {
+        None
+    }
+}
+
+/// `-vf` of the encode: deinterlace field-coded sources, scale, then tone-map
+/// HDR (`tonemap` from `sdr_tonemap`) when the output is 8-bit SDR.
+pub(crate) fn build_video_filter(
+    max_height: Option<u32>,
+    interlaced: bool,
+    tonemap: Option<&str>,
+) -> String {
     // Note: lanczos is applied via -sws_flags in the caller, not here.
     // Embedding :flags= inside the filter chain fails on some FFmpeg builds.
     // The comma inside min() must be escaped as \, so FFmpeg's filter chain
     // parser doesn't treat it as a filter separator.
     // 4:2:0 encoders refuse odd sizes (a 161x121 clip fails in x264 and x265),
     // so both sides are rounded down to even, even when nothing is scaled.
-    match max_height {
+    let scale = match max_height {
         Some(h) => format!("scale=-2:trunc(min({}\\,ih)/2)*2", h),
         None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".to_string(),
-    }
+    };
+    // One frame per frame (25/30p from 1080i): field rate would double the size.
+    let deinterlace = if interlaced {
+        "bwdif=mode=send_frame,"
+    } else {
+        ""
+    };
+    format!("{deinterlace}{scale}{}", tonemap.unwrap_or(""))
 }
 
 pub fn compress_video(
@@ -73,7 +111,7 @@ pub fn compress_video(
     }
 
     let ffmpeg_bin = get_ffmpeg_path();
-    let mut cmd = FfmpegCommand::new_with_path(ffmpeg_bin);
+    let mut cmd = FfmpegCommand::new_with_path(&ffmpeg_bin);
     // -fflags +genpts: reconstruct presentation timestamps for malformed inputs
     // (truncated MP4s, screen recorders that drop PTS). MUST come before -i to
     // apply as an input option. Note: this is INPUT-side; +bitexact in
@@ -118,9 +156,27 @@ pub fn compress_video(
             .arg("aq-mode=3:psy-rd=1.5:psy-rdoq=2.0:rdoq-level=2:limit-sao=1:no-open-gop=1:strong-intra-smoothing=0");
     }
 
+    // HDR (phone HLG, HDR10) in the 10-bit HEVC of High Quality stays HDR:
+    // ffmpeg carries its PQ/HLG tags and mastering data over. The 8-bit H.264
+    // presets cannot hold it, so they tone-map to SDR BT.709 and say so.
+    let tonemap = if stats.hdr && !matches!(preset, VideoPreset::HighQuality) {
+        // shortcut: an ffmpeg with neither (Homebrew's) keeps the old 8-bit
+        // HDR-tagged encode; every pinned sidecar has one of the two.
+        sdr_tonemap(&ffmpeg_bin)
+    } else {
+        None
+    };
+    if tonemap.is_some() {
+        cmd.args(["-color_primaries", "bt709", "-color_trc", "bt709"]);
+        cmd.args(["-colorspace", "bt709"]);
+    }
     // -sws_flags must come before -vf to apply to the scale filter
     cmd.arg("-sws_flags").arg("lanczos");
-    cmd.arg("-vf").arg(build_scale_filter(preset.max_height()));
+    cmd.arg("-vf").arg(build_video_filter(
+        preset.max_height(),
+        stats.interlaced,
+        tonemap,
+    ));
 
     // Stream selection and privacy args, shared by the encode and by the
     // lossless copy that replaces an encode which came out larger.
@@ -241,18 +297,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_build_scale_filter() {
+    fn test_build_video_filter() {
         assert_eq!(
-            build_scale_filter(Some(720)),
+            build_video_filter(Some(720), false, None),
             "scale=-2:trunc(min(720\\,ih)/2)*2"
         );
         assert_eq!(
-            build_scale_filter(Some(1080)),
+            build_video_filter(Some(1080), false, None),
             "scale=-2:trunc(min(1080\\,ih)/2)*2"
         );
         assert_eq!(
-            build_scale_filter(None),
+            build_video_filter(None, false, None),
             "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        );
+        // AVCHD 1080i: deinterlaced before scaling.
+        assert_eq!(
+            build_video_filter(Some(720), true, None),
+            "bwdif=mode=send_frame,scale=-2:trunc(min(720\\,ih)/2)*2"
+        );
+        // HDR on FFmpeg 8: the scale filter itself tone-maps.
+        assert_eq!(
+            build_video_filter(None, false, Some(SWS_TONEMAP)),
+            format!("scale=trunc(iw/2)*2:trunc(ih/2)*2{SWS_TONEMAP}")
+        );
+        // HDR on zimg builds: a zscale chain after the scale, ending 4:2:0.
+        let f = build_video_filter(Some(1080), true, Some(ZSCALE_TONEMAP));
+        assert!(f.starts_with("bwdif=mode=send_frame,scale=-2:"), "{f}");
+        assert!(
+            f.ends_with(",zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
+            "{f}"
         );
     }
 
@@ -295,6 +368,59 @@ mod tests {
             let stats = super::super::probe_video_stats(&result.output_path).unwrap();
             assert_eq!((stats.width, stats.height), (160, 120), "{preset:?}");
         }
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[test]
+    fn interlaced_hdr_source_is_tone_mapped_in_8_bit_and_stays_hdr_in_hevc() {
+        let ffmpeg = get_ffmpeg_path();
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(ffmpeg.clone()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // A 1080i-style HLG clip: lossless FFV1 so every preset really re-encodes.
+        let input = dir.path().join("hlg_interlaced.mkv");
+        let made = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc2=size=320x240:rate=25")
+            .args(["-t", "1", "-vf"])
+            .arg("setparams=field_mode=tff:color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc")
+            .args(["-c:v", "ffv1", "-pix_fmt", "yuv420p10le"])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let probe = |p: &str| super::super::probe_video_stats(p).unwrap();
+        let source = probe(input.to_str().unwrap());
+        assert!(source.hdr && source.interlaced);
+
+        let compress = |preset| {
+            let r = compress_video(
+                input.to_str().unwrap(),
+                preset,
+                None,
+                PrivacyMode::Off,
+                Arc::new(AtomicBool::new(false)),
+                |_| {},
+            )
+            .unwrap_or_else(|e| panic!("{preset:?}: {e:?}"));
+            assert!(!r.kept_original, "{preset:?}");
+            probe(&r.output_path)
+        };
+        // Both run the deinterlace + scale (+ tone map) chain: ffmpeg accepts it.
+        let sdr = compress(VideoPreset::Balanced);
+        // Homebrew's ffmpeg can do neither tone mapping; every pinned sidecar can one.
+        if sdr_tonemap(&ffmpeg).is_some() {
+            assert!(!sdr.hdr, "8-bit H.264 must come out SDR BT.709");
+        }
+        let hdr = compress(VideoPreset::HighQuality);
+        assert!(hdr.hdr, "10-bit HEVC keeps HLG");
     }
 
     /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
