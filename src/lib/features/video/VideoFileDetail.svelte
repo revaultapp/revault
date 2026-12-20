@@ -9,7 +9,7 @@
 </script>
 
 <script lang="ts">
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { videoPreviews } from "./video.ts";
 
@@ -18,8 +18,8 @@
   function savedPercent(file: VideoFile): string {
     if (!file.compressedSize || file.originalSize === 0) return "";
     const pct = Math.round(((file.originalSize - file.compressedSize) / file.originalSize) * 100);
-    if (pct > 0) return t("video.pctSmaller", { pct });
-    if (pct < 0) return t("video.pctLarger", { pct: Math.abs(pct) });
+    if (pct > 0) return t("video.pctSmaller", { pct: formatPercent(pct) });
+    if (pct < 0) return t("video.pctLarger", { pct: formatPercent(-pct) });
     return t("video.sameSize");
   }
 </script>
@@ -38,7 +38,7 @@
         {t("video.estimateSavings", {
           original: formatBytes(preview.preview.originalSizeBytes),
           estimated: formatBytes(preview.preview.estimatedSizeBytes),
-          pct: Math.round(preview.preview.estimatedSavingsPct),
+          pct: formatPercent(Math.round(preview.preview.estimatedSavingsPct)),
         })}
       </span>
     {/if}

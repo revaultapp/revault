@@ -1,20 +1,24 @@
 <script lang="ts">
   import { errorMessage, invoke } from "#lib/ipc/index.ts";
+  import { tick } from "svelte";
   import { scale } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { Trash2, ImageIcon } from "@lucide/svelte";
-  import { type DuplicateGroup, keeperFirst, scanError, scanMode, wastedBytes } from "./dedupe.ts";
+  import Button from "#lib/ui/Button.svelte";
+  import {
+    type DuplicateGroup,
+    deletedPaths,
+    keeperFirst,
+    scanError,
+    scanMode,
+    wastedBytes,
+  } from "./dedupe.ts";
   import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
-  interface Props {
-    groups: DuplicateGroup[];
-    // Owned by DuplicatesPage: its totals, the bulk move and the done card read it.
-    deletedPaths: Set<string>;
-  }
-  let { groups, deletedPaths = $bindable() }: Props = $props();
+  let { groups }: { groups: DuplicateGroup[] } = $props();
 
   const rm = $derived(prefersReducedMotion.current);
   let thumbnails = $state<Record<string, string>>({});
@@ -56,14 +60,32 @@
     };
   }
 
+  // A near-duplicate is not a copy: in Similar mode the trash asks first, in place, like the bulk move.
+  let confirmingPath = $state<string | null>(null);
+  let opener: HTMLButtonElement | undefined;
+  let confirmButton = $state<HTMLButtonElement>();
+
+  async function askToDelete(filePath: string, e: MouseEvent) {
+    if ($scanMode !== "similar") return deleteDuplicate(filePath);
+    opener = e.currentTarget as HTMLButtonElement;
+    confirmingPath = filePath;
+    await tick();
+    confirmButton?.focus();
+  }
+
+  function cancelDelete() {
+    confirmingPath = null;
+    opener?.focus();
+  }
+
   async function deleteDuplicate(filePath: string) {
-    if ($scanMode === "similar" && !window.confirm(t("analyze.similarFileConfirm"))) return;
+    confirmingPath = null;
     try {
       const [result] = await invoke<{ path: string; success: boolean; error?: string }[]>(
         "delete_files",
         { paths: [filePath] },
       );
-      if (result.success) deletedPaths = new Set([...deletedPaths, filePath]);
+      if (result.success) $deletedPaths = new Set([...$deletedPaths, filePath]);
       else scanError.set(result.error ?? t("analyze.failedToDeleteFile"));
     } catch (e) {
       scanError.set(errorMessage(e));
@@ -78,7 +100,7 @@
 <div class="groups">
   {#each groups as group (group.hash)}
     {@const files = keeperFirst(group)}
-    {@const live = files.filter((f) => !deletedPaths.has(f.path)).length}
+    {@const live = files.filter((f) => !$deletedPaths.has(f.path)).length}
     <section
       class="group"
       animate:flip={{ duration: rm ? 0 : 200, easing: cubicOut }}
@@ -91,13 +113,18 @@
           })}
         </span>
         <span class="g-extra">
-          {t("analyze.groupExtra", { size: formatBytes(wastedBytes(group, deletedPaths)) })}
+          {t("analyze.groupExtra", { size: formatBytes(wastedBytes(group, $deletedPaths)) })}
         </span>
       </header>
       <div class="tiles">
         {#each files as file, fi (file.path)}
-          {@const gone = deletedPaths.has(file.path)}
-          <div class="tile" class:keep={fi === 0} class:gone>
+          {@const gone = $deletedPaths.has(file.path)}
+          <div
+            class="tile"
+            class:keep={fi === 0}
+            class:gone
+            class:asking={confirmingPath === file.path}
+          >
             <div class="thumb" {@attach lazyThumb(file.path)}>
               {#if thumbnails[file.path] && thumbnails[file.path] !== "error"}
                 <img src={thumbnails[file.path]} alt="" draggable="false" />
@@ -109,7 +136,7 @@
                 <button
                   type="button"
                   class="trash"
-                  onclick={() => deleteDuplicate(file.path)}
+                  onclick={(e) => askToDelete(file.path, e)}
                   aria-label={t("analyze.moveToTrashAriaLabel")}
                   title={t("analyze.moveToTrashTitle")}
                 >
@@ -122,6 +149,24 @@
           </div>
         {/each}
       </div>
+      {#if confirmingPath && !$deletedPaths.has(confirmingPath) && files.some((f) => f.path === confirmingPath)}
+        {@const path = confirmingPath}
+        <div class="ask">
+          <p id="ask-{group.hash}">{t("analyze.similarFileConfirm")}</p>
+          <div class="ask-actions">
+            <Button
+              size="sm"
+              aria-describedby="ask-{group.hash}"
+              onclick={() => deleteDuplicate(path)}
+              bind:el={confirmButton}
+            >
+              <Trash2 size={16} />
+              {t("analyze.confirmMove")}
+            </Button>
+            <Button variant="ghost" size="sm" onclick={cancelDelete}>{t("analyze.cancel")}</Button>
+          </div>
+        </div>
+      {/if}
     </section>
   {/each}
 </div>
@@ -260,6 +305,28 @@
 
   .gone {
     opacity: 0.4;
+  }
+
+  .asking .thumb {
+    box-shadow: 0 0 0 2px var(--warning-text);
+  }
+
+  .ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .ask p {
+    flex: 1 1 200px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .ask-actions {
+    display: flex;
+    gap: 8px;
   }
 
   .name {

@@ -2,6 +2,7 @@
   import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
+  import Button from "#lib/ui/Button.svelte";
   import RunSummary from "#lib/ui/RunSummary.svelte";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
@@ -415,11 +416,12 @@
       </div>
       {#if $selectedPlatforms.length > 0}
         <div class="social-action">
-          <button class="social-export-btn" onclick={startSocialExport}>
+          <!-- Ghost, not lit: the panel's Convert stays the one primary action. -->
+          <Button variant="ghost" size="sm" class="social-export-btn" onclick={startSocialExport}>
             {$selectedPlatforms.length === 1
               ? t("convert.exportToPlatformsOne", { count: $selectedPlatforms.length })
               : t("convert.exportToPlatformsOther", { count: $selectedPlatforms.length })}
-          </button>
+          </Button>
         </div>
       {/if}
     </div>
@@ -500,30 +502,6 @@
     font-weight: 400;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-  }
-
-  .social-export-btn {
-    margin-top: 4px;
-    padding: 5px 14px;
-    font-size: 12px;
-    font-weight: 500;
-    border-radius: 8px;
-    color: var(--accent-text);
-    border: 1px solid color-mix(in oklch, var(--accent) 40%, transparent);
-    background: var(--accent-subtle);
-    width: fit-content;
-    transition:
-      background var(--duration-normal) var(--ease-out),
-      border-color var(--duration-normal) var(--ease-out);
-  }
-
-  .social-export-btn:hover {
-    background: color-mix(in oklch, var(--accent) 18%, transparent);
-    border-color: var(--accent);
-  }
-
-  .social-export-btn:active {
-    transform: scale(0.98);
   }
 
   .controls-row {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatBytes } from "#lib/shared/utils.ts";
   import Meter from "#lib/ui/Meter.svelte";
-  import { t } from "#lib/shared/locale.svelte.ts";
+  import { t, getLocale } from "#lib/shared/locale.svelte.ts";
   import { videoMode, videoFiles, gifskiAvailable, gifSizeEstimate } from "./video.ts";
 
   interface Props {
@@ -15,6 +15,11 @@
     gifBytes: number;
   }
   let { estimate, pct, bytes, gifBytes }: Props = $props();
+
+  // The locale's own spacing and sign order ("68%", "68 %"), with the sign kept small.
+  let pctParts = $derived(
+    new Intl.NumberFormat(getLocale(), { style: "percent" }).formatToParts(Math.round(pct) / 100),
+  );
 </script>
 
 {#if $videoMode === "compress" && $videoFiles.length > 0}
@@ -28,7 +33,13 @@
       <span class="estimate-label">{t("video.estimatedLabel")}</span>
       <div class="estimate-hero">
         <span class="estimate-hero-num">
-          {Math.round(pct)}<small>%</small>
+          {#each pctParts as part, i (i)}
+            {#if part.type === "percentSign"}
+              <small>{part.value}</small>
+            {:else}
+              {part.value}
+            {/if}
+          {/each}
         </span>
         <span class="estimate-hero-word">{t("video.smaller")}</span>
       </div>

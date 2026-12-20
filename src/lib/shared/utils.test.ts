@@ -3,12 +3,23 @@ import { get, writable } from "svelte/store";
 import {
   addUniqueByPath,
   formatBytes,
+  formatPercent,
   moveByPath,
   persisted,
   persistedWithGlobalDefault,
   removeByPath,
   runWithConcurrency,
 } from "./utils";
+
+describe("formatPercent", () => {
+  it("spaces and places the sign the way each locale does", () => {
+    expect(formatPercent(63, "en")).toBe("63%");
+    expect(formatPercent(63, "pt")).toBe("63%");
+    // A no-break space (narrow in some ICU builds for French): never split from its number.
+    for (const l of ["es", "de", "fr"]) expect(formatPercent(67, l)).toMatch(/^67[\u00a0\u202f]%$/);
+    expect(formatPercent(12.34, "en")).toBe("12.3%");
+  });
+});
 
 describe("formatBytes", () => {
   it("uses decimal (SI) units like Finder: 1 MB = 1,000,000 bytes", () => {

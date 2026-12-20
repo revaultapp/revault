@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CircleAlert } from "@lucide/svelte";
   import { gifDownloadProgress, gifSettings, gifskiAvailable } from "./video.ts";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   interface Props {
@@ -53,7 +53,9 @@
               total: formatBytes($gifDownloadProgress.total),
             })}
             <span class="gif-progress-pct">
-              {Math.round(($gifDownloadProgress.done / $gifDownloadProgress.total) * 100)}%
+              {formatPercent(
+                Math.round(($gifDownloadProgress.done / $gifDownloadProgress.total) * 100),
+              )}
             </span>
           {:else}
             {t("video.downloadingEllipsis")}
