@@ -7,14 +7,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { Trash2, ImageIcon } from "@lucide/svelte";
   import Button from "#lib/ui/Button.svelte";
-  import {
-    type DuplicateGroup,
-    deletedPaths,
-    keeperFirst,
-    scanError,
-    scanMode,
-    wastedBytes,
-  } from "./dedupe.ts";
+  import { type DuplicateGroup, deletedPaths, scanError, scanMode, wastedBytes } from "./dedupe.ts";
   import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
@@ -99,7 +92,7 @@
 <!-- No backdrop blur on these cards: they scroll. -->
 <div class="groups">
   {#each groups as group (group.hash)}
-    {@const files = keeperFirst(group)}
+    {@const files = group.files}
     {@const live = files.filter((f) => !$deletedPaths.has(f.path)).length}
     <section
       class="group"

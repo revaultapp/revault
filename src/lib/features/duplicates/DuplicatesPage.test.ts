@@ -29,9 +29,10 @@ const group = {
   hash: "g",
   distance: 0,
   max_distance: 0,
+  // Keeper first, as Rust sends it.
   files: [
-    { path: "/pics/copy.jpg", size: 40, modified: 0 },
     { path: "/pics/keep.jpg", size: 50, modified: 0 },
+    { path: "/pics/copy.jpg", size: 40, modified: 0 },
   ],
 };
 
