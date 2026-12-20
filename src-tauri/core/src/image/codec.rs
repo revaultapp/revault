@@ -495,7 +495,7 @@ mod tests {
         assert_eq!((w, h), (1920, 1));
 
         let gray = dir.path().join("gray.jpg");
-        image::GrayImage::from_fn(4000, 3000, |x, y| image::Luma([((x ^ y) % 256) as u8]))
+        image::GrayImage::from_fn(4000, 3000, |x, y| image::Luma([((x + y) / 32 % 256) as u8]))
             .save(&gray)
             .unwrap();
         let (out, w, h) = compress_jpeg_data(&fs::read(&gray).unwrap(), 78.0).unwrap();
