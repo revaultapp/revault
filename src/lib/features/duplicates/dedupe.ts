@@ -12,6 +12,7 @@ export interface DuplicateGroup {
   hash: string;
   distance: number;
   max_distance: number;
+  /** The file to keep comes first (chosen in Rust: resolution, then sharpness, then bytes); the rest are copies. */
   files: DuplicateFile[];
 }
 
@@ -132,24 +133,15 @@ export function clearResults() {
   deletedPaths.set(new Set());
 }
 
-/** A group's files with the one that stays (the largest) first; the rest are copies. */
-export function keeperFirst(group: DuplicateGroup): DuplicateFile[] {
-  return [...group.files].sort((a, b) => b.size - a.size);
-}
-
 /** Bytes reclaimable in a group: every copy not deleted yet. */
 export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number {
-  const [, ...copies] = keeperFirst(group);
+  const [, ...copies] = group.files;
   return copies.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
 }
 
 /** The copies a bulk move sends to the Trash: never a group's keeper, never one already gone. */
 export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): DuplicateFile[] {
-  return groups.flatMap((g) =>
-    keeperFirst(g)
-      .slice(1)
-      .filter((f) => !deleted.has(f.path)),
-  );
+  return groups.flatMap((g) => g.files.slice(1).filter((f) => !deleted.has(f.path)));
 }
 
 /** Bytes freed so far, however the copies were moved (one by one or all at once). */

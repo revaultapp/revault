@@ -60,7 +60,8 @@ impl StripResult {
 }
 
 fn dms_to_decimal(dms: &[exif::Rational], ref_tag: Option<&str>) -> Option<f64> {
-    if dms.len() < 3 {
+    // Phones write an empty GPS block as 0/0 rationals: no location, not NaN.
+    if dms.len() < 3 || dms.iter().any(|r| r.denom == 0) {
         return None;
     }
     let deg = dms[0].to_f64();
@@ -198,12 +199,35 @@ fn extract_technical(exif: &exif::Exif) -> Option<String> {
     }
 }
 
+fn is_gps(field: &exif::Field) -> bool {
+    field.tag.context() == exif::Context::Gps
+}
+
+/// Exif read past broken IFD links (some Samsung phones end the GPS IFD with a
+/// stray next-IFD offset), but only when the GPS IFD was still reached: a
+/// broken pointer (e.g. IFD-typed, as in some PNG eXIf) may hide it.
+fn read_exif(path: &str) -> Result<exif::Exif, exif::Error> {
+    let file = fs::File::open(path)?;
+    match Reader::new()
+        .continue_on_error(true)
+        .read_from_container(&mut BufReader::new(file))
+    {
+        Err(exif::Error::PartialResult(partial)) => {
+            let (exif, errors) = partial.into_inner();
+            match errors.into_iter().next() {
+                Some(e) if !exif.fields().any(is_gps) => Err(e),
+                _ => Ok(exif),
+            }
+        }
+        result => result,
+    }
+}
+
 pub fn read_metadata(path: &str) -> Result<MetadataResult, Box<dyn Error>> {
     crate::paths::validate_input_path(path, false).map_err(|e| -> Box<dyn Error> { e.into() })?;
     checked_size(path)?;
 
-    let file = fs::File::open(path)?;
-    let exif = match Reader::new().read_from_container(&mut BufReader::new(&file)) {
+    let exif = match read_exif(path) {
         Ok(e) => Some(e),
         // Any other error means Exif may be there but unreadable; reporting
         // "no metadata" would be a false all-clear, so surface it instead.
@@ -681,6 +705,10 @@ pub fn strip_metadata_selective(
         let _ = fs::remove_file(output);
         return Err(format!("failed to write metadata: {e}").into());
     }
+    if opts.gps && may_have_gps(output) {
+        let _ = fs::remove_file(output);
+        return Err("GPS could not be verified as removed".into());
+    }
 
     crate::image::io::set_mtime(output, mtime)?;
     let stripped_size = fs::metadata(output)?.len();
@@ -707,15 +735,12 @@ pub fn strip_selective_batch(
         .collect()
 }
 
-fn has_gps(path: &str) -> bool {
-    fs::File::open(path)
-        .ok()
-        .and_then(|f| {
-            Reader::new()
-                .read_from_container(&mut BufReader::new(f))
-                .ok()
-        })
-        .is_some_and(|exif| exif.fields().any(|f| f.tag.context() == exif::Context::Gps))
+/// True when the Exif has GPS or is there but cannot be read.
+fn may_have_gps(path: &str) -> bool {
+    match read_exif(path) {
+        Ok(exif) => exif.fields().any(is_gps),
+        Err(e) => !matches!(e, exif::Error::NotFound(_)),
+    }
 }
 
 /// Strip only GPS metadata from a file in-place (used by compression flow).
@@ -739,12 +764,20 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
                 .write_to_file(file_path)
                 .map_err(|e| format!("failed to write metadata: {e}"))?;
         }
-        // little_exif also errors when there is no Exif at all; only GPS it
-        // cannot reach is a leak the caller must report.
-        Err(e) if has_gps(path) => {
-            return Err(format!("GPS found but could not be removed: {e}").into())
+        // little_exif also errors when there is no Exif at all.
+        Err(_) if !may_have_gps(path) => {}
+        // little_exif rejects some real Exif outright (ExifVersion as ASCII from
+        // a Samsung S20, IFD-typed pointers in a PNG eXIf), so drop it all, as
+        // strip_metadata_selective does.
+        // shortcut: such files lose every Exif tag but Orientation, not just GPS;
+        // upgrade to a raw GPS-IFD remover if users miss the rest.
+        Err(e) => {
+            strip_metadata(path, path)
+                .map_err(|e2| format!("GPS found but could not be removed: {e}; {e2}"))?;
         }
-        Err(_) => {}
+    }
+    if may_have_gps(path) {
+        return Err("GPS could not be verified as removed".into());
     }
 
     crate::image::io::set_mtime(path, mtime)?;
@@ -986,16 +1019,89 @@ mod tests {
         // Thumbnail data @74: minimal valid JPEG (SOI+EOI)
         tiff.extend([0xFF, 0xD8, 0xFF, 0xD9]);
         assert_eq!(tiff.len(), 78);
+        jpeg_with_exif(&tiff)
+    }
 
-        let mut app1 = Vec::new();
-        app1.extend(*b"Exif\0\0");
-        app1.extend(&tiff);
-
+    fn jpeg_with_exif(tiff: &[u8]) -> Vec<u8> {
         let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
-        jpeg.extend(((app1.len() + 2) as u16).to_be_bytes());
-        jpeg.extend(&app1);
+        jpeg.extend(((tiff.len() + 8) as u16).to_be_bytes());
+        jpeg.extend(*b"Exif\0\0");
+        jpeg.extend(tiff);
         jpeg.extend([0xFF, 0xD9]);
         jpeg
+    }
+
+    /// Little-endian IFD: entries of (tag, type, count, value or offset).
+    fn ifd(entries: &[(u16, u16, u32, u32)], next: u32) -> Vec<u8> {
+        let mut out = (entries.len() as u16).to_le_bytes().to_vec();
+        for &(tag, typ, count, value) in entries {
+            out.extend(tag.to_le_bytes());
+            out.extend(typ.to_le_bytes());
+            out.extend(count.to_le_bytes());
+            out.extend(value.to_le_bytes());
+        }
+        out.extend(next.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn strip_gps_in_place_handles_exif_little_exif_rejects() {
+        // Shape of a real Samsung Galaxy S20 export: ExifVersion stored as
+        // ASCII "0220\0" instead of UNDEFINED[4], which little_exif refuses.
+        let mut tiff = b"II\x2a\0\x08\0\0\0".to_vec();
+        tiff.extend(ifd(&[(0x8769, 4, 1, 38), (0x8825, 4, 1, 62)], 0)); // IFD0 @8
+        tiff.extend(ifd(&[(0x9000, 2, 5, 56)], 0)); // Exif IFD @38
+        tiff.extend(b"0220\0\0"); // @56, padded to @62
+        tiff.extend(ifd(&[(0x0001, 2, 2, u32::from_le_bytes(*b"N\0\0\0"))], 0)); // GPS IFD @62
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s20.jpg");
+        fs::write(&path, jpeg_with_exif(&tiff)).unwrap();
+        let path = path.to_str().unwrap();
+        assert!(Metadata::new_from_path(Path::new(path)).is_err());
+        assert!(may_have_gps(path));
+
+        strip_gps_in_place(path).unwrap();
+
+        assert!(!may_have_gps(path));
+    }
+
+    #[test]
+    fn empty_gps_block_is_read_and_stripped_not_reported_as_location() {
+        // Shape of a real Samsung export: a GPS IFD holding 0/0 coordinates
+        // with a stray next-IFD link, which strict kamadak-exif rejects.
+        let mut tiff = b"II\x2a\0\x08\0\0\0".to_vec();
+        tiff.extend(ifd(&[(0x8825, 4, 1, 26)], 0)); // IFD0 @8
+        tiff.extend(ifd(&[(0x0002, 5, 3, 44)], 1)); // GPS IFD @26, bogus next
+        tiff.extend([0; 24]); // GPSLatitude @44: 0/0, 0/0, 0/0
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("empty_gps.jpg");
+        fs::write(&path, jpeg_with_exif(&tiff)).unwrap();
+        let path = path.to_str().unwrap();
+
+        assert!(read_metadata(path).unwrap().gps.is_none());
+        assert!(may_have_gps(path));
+        strip_gps_in_place(path).unwrap();
+        assert!(!may_have_gps(path));
+    }
+
+    #[test]
+    fn strip_gps_in_place_clears_gps_behind_an_ifd_typed_pointer() {
+        // Shape of a real PNG eXIf: GPSInfo typed IFD (13), not LONG. Neither
+        // library follows it, so it used to pass as GPS-free and stay put.
+        let mut tiff = b"II\x2a\0\x08\0\0\0".to_vec();
+        tiff.extend(ifd(&[(0x8825, 13, 1, 26)], 0)); // IFD0 @8
+        tiff.extend(ifd(&[(0x0001, 2, 2, u32::from_le_bytes(*b"N\0\0\0"))], 0)); // GPS IFD @26
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ifd_typed.png");
+        let png = with_exif(encode(image::ImageFormat::Png), tiff).unwrap();
+        fs::write(&path, png).unwrap();
+        let path = path.to_str().unwrap();
+        assert!(read_metadata(path).is_err(), "unread GPS reported as clean");
+
+        strip_gps_in_place(path).unwrap();
+
+        assert!(!may_have_gps(path));
+        assert!(find(&fs::read(path).unwrap(), b"eXIf").is_none());
     }
 
     #[test]
