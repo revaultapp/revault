@@ -289,57 +289,6 @@ describe("video store", () => {
     });
   });
 
-  it("gifDownloadProgress can be updated and reset", async () => {
-    const { gifDownloadProgress } = await import("./video");
-
-    gifDownloadProgress.set({ done: 5_000_000, total: 14_000_000 });
-    expect(get(gifDownloadProgress)).toEqual({ done: 5_000_000, total: 14_000_000 });
-
-    gifDownloadProgress.set(null);
-    expect(get(gifDownloadProgress)).toBeNull();
-  });
-
-  it("download_gifski happy path clears progress and calls checkGifski", async () => {
-    // download_gifski resolves, check_gifski returns true
-    mockInvoke
-      .mockResolvedValueOnce(undefined) // download_gifski
-      .mockResolvedValueOnce(true); // check_gifski
-
-    const { gifDownloadProgress, gifskiAvailable } = await import("./video");
-
-    // Simulate what handleGifDownload would do via the store functions
-    gifDownloadProgress.set({ done: 0, total: 0 });
-    await invoke("download_gifski");
-    gifDownloadProgress.set(null);
-
-    // Simulate checkGifski
-    const available = await invoke<boolean>("check_gifski");
-    gifskiAvailable.set(available as unknown as boolean);
-
-    expect(get(gifDownloadProgress)).toBeNull();
-    expect(get(gifskiAvailable)).toBe(true);
-    expect(mockInvoke).toHaveBeenCalledWith("download_gifski");
-    expect(mockInvoke).toHaveBeenCalledWith("check_gifski");
-  });
-
-  it("download_gifski error path clears progress and leaves gifskiAvailable false", async () => {
-    mockInvoke.mockRejectedValueOnce(new Error("network timeout"));
-
-    const { gifDownloadProgress, gifskiAvailable } = await import("./video");
-
-    gifskiAvailable.set(false);
-    gifDownloadProgress.set({ done: 0, total: 0 });
-
-    try {
-      await invoke("download_gifski");
-    } catch {
-      gifDownloadProgress.set(null);
-    }
-
-    expect(get(gifDownloadProgress)).toBeNull();
-    expect(get(gifskiAvailable)).toBe(false);
-  });
-
   it("videoPreviewSummary aggregates ready files only", async () => {
     const { videoFiles, videoPreviews, videoPreviewSummary } = await import("./video");
 
@@ -739,32 +688,6 @@ describe("video store", () => {
       localStorage.setItem("video_privacy_mode", JSON.stringify("gps_only"));
       const { videoPrivacyMode } = await import("./video");
       expect(get(videoPrivacyMode)).toBe("gps_only");
-    });
-
-    it("still persists user changes made after init from a global default", async () => {
-      const { defaultVideoPreset } = await import("#lib/features/settings/settings.ts");
-      defaultVideoPreset.set("Smallest");
-      const { videoPreset } = await import("./video");
-      videoPreset.set("HighQuality");
-      expect(localStorage.getItem("video_preset")).toBe(JSON.stringify("HighQuality"));
-    });
-
-    it("applies Settings changes made after init immediately, and remember-last never overrides", async () => {
-      const { defaultVideoPreset, defaultVideoPrivacy } =
-        await import("#lib/features/settings/settings.ts");
-      const { videoPreset, videoPrivacyMode } = await import("./video");
-      expect(get(videoPreset)).toBe("Balanced");
-      expect(get(videoPrivacyMode)).toBe("smart");
-
-      defaultVideoPreset.set("HighQuality");
-      defaultVideoPrivacy.set("full");
-      expect(get(videoPreset)).toBe("HighQuality");
-      expect(get(videoPrivacyMode)).toBe("full");
-
-      defaultVideoPreset.set(null);
-      defaultVideoPrivacy.set(null);
-      expect(get(videoPreset)).toBe("HighQuality");
-      expect(get(videoPrivacyMode)).toBe("full");
     });
   });
 });

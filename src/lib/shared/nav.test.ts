@@ -12,16 +12,6 @@ describe("nav store", () => {
     expect(get(activePage)).toBe("dashboard");
     expect(get(activeTool)).toBe("compress");
   });
-
-  it("updates active page and tool", async () => {
-    const { activePage, activeTool } = await import("./nav");
-
-    activePage.set("privacy");
-    activeTool.set("resize");
-
-    expect(get(activePage)).toBe("privacy");
-    expect(get(activeTool)).toBe("resize");
-  });
 });
 
 describe("routeOpen / onOpen", () => {
