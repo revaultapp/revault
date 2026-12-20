@@ -126,7 +126,9 @@ pub(crate) fn exif_orientation(path: &str) -> Orientation {
 /// never copy the Exif tag that would otherwise rotate it on display.
 pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>> {
     match ext_lowercase(path).as_deref() {
-        Some("heic") | Some("heif") => {
+        // The image crate has no AVIF decoder (`avif` is encode only); the OS one
+        // that reads HEIC reads AVIF too.
+        Some("heic") | Some("heif") | Some("avif") => {
             // Native decoders return raw pixels; orientation lives in the Exif.
             let mut img = crate::image::heic::decode_heic(path)?;
             img.apply_orientation(exif_orientation(path));
@@ -138,12 +140,22 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let file = fs::File::open(path)?;
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
+            let is_jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
             let mut decoder = reader.into_decoder()?;
             // from_decoder does not enforce max_alloc, so check the header here.
             let (w, h) = decoder.dimensions();
             check_decode_budget(w, h)?;
             let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-            let mut img = DynamicImage::from_decoder(decoder)?;
+            // The image crate reports CMYK JPEGs as RGB (it converts them, ignoring
+            // the profile), so a CMYK ICC profile is the sign to look for.
+            let cmyk_icc = is_jpeg
+                .then(|| decoder.icc_profile().ok().flatten())
+                .flatten()
+                .filter(|icc| icc.get(16..20) == Some(b"CMYK"));
+            let mut img = match cmyk_icc {
+                Some(icc) => crate::image::codec::decode_cmyk_jpeg(path, &icc)?,
+                None => DynamicImage::from_decoder(decoder)?,
+            };
             img.apply_orientation(orientation);
             Ok(img)
         }
@@ -200,7 +212,7 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
     crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let ext = ext_lowercase(path).unwrap_or_default();
-    if ext == "heic" || ext == "heif" {
+    if matches!(ext.as_str(), "heic" | "heif" | "avif") {
         let img = crate::image::budget::with_interactive_budget(|| open_image(path))?;
         return Ok((img.width(), img.height()));
     }

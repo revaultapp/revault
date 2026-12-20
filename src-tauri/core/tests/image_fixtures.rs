@@ -32,9 +32,9 @@ fn fixture(name: &str) -> String {
     format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
-/// HEIC decoding is native (ImageIO/WIC); only macOS runners are sure to have it.
+/// HEIC and AVIF decoding is native (ImageIO/WIC); only macOS runners are sure to have it.
 fn decodable(name: &str) -> bool {
-    !name.ends_with(".heic") || cfg!(target_os = "macos")
+    !(name.ends_with(".heic") || name.ends_with(".avif")) || cfg!(target_os = "macos")
 }
 
 fn contains(haystack: &[u8], needle: &str) -> bool {
@@ -632,5 +632,72 @@ fn resize_output_extension_matches_encoded_bytes() {
             "{}",
             r.input_path
         );
+    }
+}
+
+#[test]
+fn avif_from_another_encoder_decodes_and_converts() {
+    const AVIF: &str = "photo_svtav1.avif";
+    if !decodable(AVIF) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut outputs = vec![fixture(AVIF)];
+    // None keeps AVIF (Optimize). ravif writes 10-bit AVIF, which ImageIO hands
+    // back packed in 32 bits: reading that buffer as RGBA8 scrambled colours.
+    for fmt in [Some(OutputFormat::Jpeg), Some(OutputFormat::Png), None] {
+        let r = compress_batch(
+            &[fixture(AVIF)],
+            QualityPreset::HighQuality,
+            fmt,
+            Some(dir.path().to_str().unwrap()),
+            "_c",
+            false,
+        )
+        .remove(0);
+        assert_eq!(r.error, None, "{}", r.output_path);
+        outputs.push(r.output_path);
+    }
+    for path in outputs {
+        let img = open_image(&path).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), (64, 48), "{path}");
+        assert!(is_red(&img, 0.1, 0.1), "{path}: red block lost");
+        // Blue 0x3060a0 elsewhere: a channel-order slip would turn it orange.
+        let p = img.get_pixel(48, 36);
+        assert!(p[2] > p[0] + 80, "{path}: {p:?} is not the blue background");
+    }
+}
+
+#[test]
+fn cmyk_jpeg_decodes_and_converts_through_its_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture("cmyk_generic.jpg");
+    let converted = compress_batch(
+        std::slice::from_ref(&input),
+        QualityPreset::HighQuality,
+        Some(OutputFormat::Png),
+        Some(dir.path().to_str().unwrap()),
+        "_c",
+        false,
+    )
+    .remove(0);
+    assert_eq!(converted.error, None);
+    // The CMYK profile cannot describe RGB output: it must not be copied.
+    let png = fs::read(&converted.output_path).unwrap();
+    assert!(!contains(&png, "iCCP"), "CMYK profile copied into the PNG");
+
+    // Reference: ColorSync's own sRGB conversion of the fixture (`sips -m`
+    // sRGB Profile), background and red block. The image crate's profile-blind
+    // CMYK conversion gave (35, 101, 242) for the background.
+    for path in [input, converted.output_path] {
+        let img = open_image(&path).unwrap().to_rgb8();
+        for ((x, y), want) in [((48, 36), [48, 94, 151]), ((4, 4), [220, 74, 48])] {
+            let got = img.get_pixel(x, y).0;
+            let off = got.iter().zip(want).map(|(g, w)| g.abs_diff(w)).max();
+            assert!(
+                off <= Some(3),
+                "{path} ({x}, {y}) is {got:?}, ColorSync gives {want:?}"
+            );
+        }
     }
 }

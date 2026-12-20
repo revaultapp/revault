@@ -1,12 +1,14 @@
 use image_hasher::{HashAlg, HasherConfig, ImageHash};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use crate::image::budget::par_map;
 use crate::scanner::{is_image, is_online_only, Skipped};
 
 const HASH_SIZE: u32 = 16;
@@ -62,10 +64,6 @@ fn check_cancelled(cancel: &AtomicBool) -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
-fn is_cancelled_error(err: &(dyn std::error::Error + 'static)) -> bool {
-    err.to_string().contains(CANCELLED_ERROR)
-}
-
 fn compute_sha256(path: &str, cancel: &AtomicBool) -> Result<[u8; 32], Box<dyn std::error::Error>> {
     let mut file = fs::File::open(path)?;
     let mut hasher = Sha256::new();
@@ -93,6 +91,64 @@ fn compute_perceptual_hash(path: &str) -> Result<ImageHash, Box<dyn std::error::
             .to_hasher();
         Ok(hasher.hash_image(&img))
     })
+}
+
+/// One pHash per distinct SHA-256: byte-identical copies are decoded once.
+type PhashCache = Mutex<HashMap<[u8; 32], Arc<OnceLock<Option<ImageHash>>>>>;
+
+/// `Ok(None)`: skipped (empty file, or the scan was cancelled; the caller checks).
+fn hash_file(
+    path: String,
+    similar: bool,
+    cancel: &AtomicBool,
+    phashes: &PhashCache,
+) -> Result<Option<FileData>, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
+    let meta = fs::metadata(&path).map_err(|e| format!("{path}: metadata: {e}"))?;
+    let modified = meta
+        .modified()
+        .map(|t| {
+            t.duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+        })
+        .unwrap_or(0);
+    let size = meta.len();
+    if size == 0 {
+        return Ok(None); // an empty file is not a photo; any two would be "identical"
+    }
+    let sha256 = compute_sha256(&path, cancel).map_err(|e| format!("{path}: {e}"))?;
+    let perceptual_hash = if similar {
+        let cell = Arc::clone(
+            phashes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(sha256)
+                .or_default(),
+        );
+        // A copy hashed by another thread waits here instead of decoding again.
+        cell.get_or_init(|| {
+            compute_perceptual_hash(&path)
+                .inspect_err(|e| {
+                    eprintln!(
+                        "perceptual hash failed for {path}, excluding from Similar matching: {e}"
+                    )
+                })
+                .ok()
+        })
+        .clone()
+    } else {
+        None
+    };
+    Ok(Some(FileData {
+        path,
+        size,
+        modified,
+        sha256,
+        perceptual_hash,
+    }))
 }
 
 fn collect_images_recursive(
@@ -221,11 +277,11 @@ pub fn find_duplicates_with_progress_and_cancel<F>(
     paths: &[String],
     recursive: bool,
     mode: ScanMode,
-    mut on_progress: F,
+    on_progress: F,
     cancel: &AtomicBool,
 ) -> Result<FindDuplicatesResult, Box<dyn std::error::Error>>
 where
-    F: FnMut(usize, usize, &str),
+    F: FnMut(usize, usize, &str) + Send,
 {
     let mut skipped = Skipped::default();
     let (image_paths, mut collect_errors) =
@@ -233,67 +289,32 @@ where
     let total = image_paths.len();
     let total_scanned = image_paths.len();
 
-    let mut files_data: Vec<FileData> = Vec::with_capacity(image_paths.len());
-    for (idx, path) in image_paths.iter().enumerate() {
-        check_cancelled(cancel)?;
-        let meta = match fs::metadata(path) {
-            Ok(m) => m,
-            Err(e) => {
-                collect_errors.push(format!("{}: metadata: {}", path, e));
-                continue;
-            }
-        };
-        let modified = meta
-            .modified()
-            .map(|t| {
-                t.duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs()
-            })
-            .unwrap_or(0);
-        let size = meta.len();
-        if size == 0 {
-            continue; // an empty file is not a photo; any two would be "identical"
+    // Hash in parallel, in input order, so groups come out the same as a sequential scan.
+    let similar = matches!(mode, ScanMode::Similar);
+    let phashes = PhashCache::default();
+    let progress = Mutex::new((0usize, on_progress));
+    let hashed = par_map(image_paths, |path| {
+        let result = hash_file(path, similar, cancel, &phashes);
+        let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+        progress.0 += 1;
+        let done = progress.0;
+        if done.is_multiple_of(10) || done == total {
+            (progress.1)(done, total, "hashing");
         }
-
-        let sha256 = match compute_sha256(path, cancel) {
-            Ok(h) => h,
-            Err(e) => {
-                if is_cancelled_error(e.as_ref()) {
-                    return Err(e);
-                }
-                collect_errors.push(format!("{}: {}", path, e));
-                continue;
-            }
-        };
-
-        let perceptual_hash = if matches!(mode, ScanMode::Similar) {
-            check_cancelled(cancel)?;
-            match compute_perceptual_hash(path) {
-                Ok(hash) => Some(hash),
-                Err(e) => {
-                    eprintln!(
-                        "perceptual hash failed for {path}, excluding from Similar matching: {e}"
-                    );
-                    None
-                }
-            }
-        } else {
-            None
-        };
-
-        files_data.push(FileData {
-            path: path.clone(),
-            size,
-            modified,
-            sha256,
-            perceptual_hash,
-        });
-        let progress = idx + 1;
-        if progress % 10 == 0 || progress == total {
-            on_progress(progress, total, "hashing");
+        result
+    });
+    check_cancelled(cancel)?;
+    let mut on_progress = progress
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+        .1;
+    let mut files_data: Vec<FileData> = Vec::with_capacity(total);
+    for result in hashed {
+        match result {
+            Ok(Some(fd)) => files_data.push(fd),
+            Ok(None) => {}
+            Err(e) => collect_errors.push(e),
         }
-        check_cancelled(cancel)?;
     }
 
     // Stage 1: Exact match by SHA256. Exact mode stops here so the label means
@@ -559,6 +580,45 @@ mod tests {
 
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("cancelled"));
+    }
+
+    #[test]
+    fn parallel_scan_reports_growing_progress_and_keeps_input_order() {
+        let dir = tempfile::tempdir().unwrap();
+        // More files than worker threads: two photos with 12 byte-identical copies each.
+        for (name, invert) in [("a", false), ("b", true)] {
+            let first = dir.path().join(format!("{name}00.jpg"));
+            save_gradient_jpeg(&first, 90, invert);
+            for i in 1..12 {
+                fs::copy(&first, dir.path().join(format!("{name}{i:02}.jpg"))).unwrap();
+            }
+        }
+        let root = vec![dir.path().to_str().unwrap().to_string()];
+        let mut seen = Vec::new();
+        let result = find_duplicates_with_progress_and_cancel(
+            &root,
+            true,
+            ScanMode::Similar,
+            |done, total, phase| seen.push((done, total, phase.to_string())),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        let hashing: Vec<usize> = seen
+            .iter()
+            .filter(|(_, _, p)| p == "hashing")
+            .map(|(d, _, _)| *d)
+            .collect();
+        assert_eq!(hashing, [10, 20, 24]);
+        assert_eq!(result.groups.len(), 2);
+        // Members follow the scan order, as in a sequential scan.
+        let order = collect_images(&root, true).0;
+        for group in &result.groups {
+            let paths: Vec<&String> = group.files.iter().map(|f| &f.path).collect();
+            let expected: Vec<&String> = order.iter().filter(|p| paths.contains(p)).collect();
+            assert_eq!(paths, expected);
+            assert_eq!(paths.len(), 12);
+        }
     }
 
     #[test]
