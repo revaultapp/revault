@@ -52,7 +52,7 @@ struct ScanParams {
 }
 
 #[derive(Deserialize, JsonSchema)]
-struct OptimizeParams {
+struct CompressParams {
     /// Absolute paths of image files or folders; a folder means the images inside it.
     /// At most 1000 images per call.
     paths: Vec<String>,
@@ -62,8 +62,6 @@ struct OptimizeParams {
     /// Size and quality trade-off.
     #[serde(default)]
     preset: Preset,
-    /// Convert to this format. Omit to keep each image's format (HEIC becomes WebP).
-    format: Option<Format>,
     /// Absolute path of a folder for the new files. Omit to write each next to its original.
     output_dir: Option<String>,
     /// Remove the GPS location from the new files.
@@ -72,6 +70,14 @@ struct OptimizeParams {
     /// Write nothing; return the files a real run would create, after the same checks.
     #[serde(default)]
     dry_run: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ConvertParams {
+    /// The format of the new files.
+    format: Format,
+    #[serde(flatten)]
+    rest: CompressParams,
 }
 
 /// How the image meets the target size.
@@ -164,63 +170,32 @@ impl ScanOutput {
     }
 }
 
-#[tool_router(router = images_router, vis = "pub(crate)")]
 impl ReVault {
-    /// Summarize the images in a folder: how many, total size, and size by file type.
-    /// Use it first to see what a folder holds. Read-only: reads names and sizes, never contents.
-    #[tool(annotations(
-        title = "Scan a folder",
-        read_only_hint = true,
-        open_world_hint = false
-    ))]
-    async fn scan_folder(
+    async fn encode(
         &self,
-        Parameters(p): Parameters<ScanParams>,
-        ct: CancellationToken,
-    ) -> Result<Json<ScanOutput>, String> {
-        let jail = self.jail.clone();
-        self.job(ct, move |_| {
-            let folder = jail.path(&p.folder)?;
-            let scan = scanner::scan_folder(&folder, p.recursive).map_err(|e| e.to_string())?;
-            Ok(Json(ScanOutput::new(folder, scan)))
-        })
-        .await
-    }
-
-    /// Make images smaller (JPEG, PNG, WebP, AVIF; HEIC, TIFF, BMP and JPEG XL are read too),
-    /// or convert them to another format with `format`. Writes new files with a `_compressed`
-    /// or `_converted` suffix and returns the bytes saved; originals are never changed.
-    #[tool(annotations(
-        title = "Optimize or convert images",
-        read_only_hint = false,
-        destructive_hint = false,
-        idempotent_hint = false,
-        open_world_hint = false
-    ))]
-    async fn optimize_images(
-        &self,
-        Parameters(p): Parameters<OptimizeParams>,
+        p: CompressParams,
+        format: Option<Format>,
         ct: CancellationToken,
     ) -> Result<Json<BatchOutput>, String> {
         let jail = self.jail.clone();
         self.job(ct, move |_| {
             let files = jail.images(&p.paths, p.recursive)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
-            let suffix = match p.format {
+            let suffix = match format {
                 Some(_) => "_converted",
                 None => "_compressed",
             };
             if p.dry_run {
                 let dir = output_dir.as_deref();
                 return Ok(BatchOutput::planned(&files, |plan, f| {
-                    let ext = p.format.map_or_else(|| image_ext(f), Format::ext);
+                    let ext = format.map_or_else(|| image_ext(f), Format::ext);
                     plan.output(f, dir, suffix, ext)
                 }));
             }
             let results = compress::compress_batch(
                 &files,
                 p.preset.core(),
-                p.format.map(Format::core),
+                format.map(Format::core),
                 output_dir.as_deref(),
                 suffix,
                 p.strip_gps,
@@ -249,6 +224,66 @@ impl ReVault {
             ))
         })
         .await
+    }
+}
+
+#[tool_router(router = images_router, vis = "pub(crate)")]
+impl ReVault {
+    /// Summarize the images in a folder: how many, total size, and size by file type.
+    /// Use it first to see what a folder holds. Read-only: reads names and sizes, never contents.
+    #[tool(annotations(
+        title = "Scan a folder",
+        read_only_hint = true,
+        open_world_hint = false
+    ))]
+    async fn scan_folder(
+        &self,
+        Parameters(p): Parameters<ScanParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<ScanOutput>, String> {
+        let jail = self.jail.clone();
+        self.job(ct, move |_| {
+            let folder = jail.path(&p.folder)?;
+            let scan = scanner::scan_folder(&folder, p.recursive).map_err(|e| e.to_string())?;
+            Ok(Json(ScanOutput::new(folder, scan)))
+        })
+        .await
+    }
+
+    /// Make images smaller in their own format (JPEG, PNG, WebP, AVIF; HEIC becomes WebP).
+    /// Use it to save space or before sharing. Writes new files with a `_compressed` suffix
+    /// and returns the bytes saved per file; originals are never changed.
+    #[tool(annotations(
+        title = "Compress images",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn compress_images(
+        &self,
+        Parameters(p): Parameters<CompressParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<BatchOutput>, String> {
+        self.encode(p, None, ct).await
+    }
+
+    /// Convert images to JPEG, PNG, WebP or AVIF (HEIC, TIFF, BMP and JPEG XL are read too).
+    /// Use it when a site or app needs a given format. Writes new files with a `_converted`
+    /// suffix; originals are never changed.
+    #[tool(annotations(
+        title = "Convert images",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn convert_images(
+        &self,
+        Parameters(p): Parameters<ConvertParams>,
+        ct: CancellationToken,
+    ) -> Result<Json<BatchOutput>, String> {
+        self.encode(p.rest, Some(p.format), ct).await
     }
 
     /// Resize images to a width and height (by default fit inside, keeping proportions, never
@@ -346,22 +381,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn optimize_converts_into_new_files_and_refuses_outside_paths() {
+    async fn convert_writes_new_files_and_compress_refuses_outside_paths() {
         let f = fixture();
         let a = f.root.join("photos/a.png");
-        let params = OptimizeParams {
-            paths: vec![s(&a)],
-            recursive: false,
-            preset: Preset::Balanced,
-            format: Some(Format::Webp),
-            output_dir: None,
-            strip_gps: true,
-            dry_run: false,
+        let params = ConvertParams {
+            format: Format::Webp,
+            rest: CompressParams {
+                paths: vec![s(&a)],
+                recursive: false,
+                preset: Preset::Balanced,
+                output_dir: None,
+                strip_gps: true,
+                dry_run: false,
+            },
         };
         let before = fs::read(&a).unwrap();
         let Json(out) = f
             .server
-            .optimize_images(Parameters(params), CancellationToken::new())
+            .convert_images(Parameters(params), CancellationToken::new())
             .await
             .unwrap();
         assert_eq!((out.succeeded, out.failed), (1, 0));
@@ -369,18 +406,17 @@ mod tests {
         assert!(output.ends_with("a_converted.webp"), "{output}");
         assert_eq!(fs::read(&a).unwrap(), before, "original untouched");
 
-        let outside = OptimizeParams {
+        let outside = CompressParams {
             paths: vec![s(&f.outside.join("secret.png"))],
             recursive: false,
             preset: Preset::Balanced,
-            format: None,
             output_dir: None,
             strip_gps: true,
             dry_run: false,
         };
         let err = f
             .server
-            .optimize_images(Parameters(outside), CancellationToken::new())
+            .compress_images(Parameters(outside), CancellationToken::new())
             .await
             .err()
             .unwrap();
@@ -425,11 +461,10 @@ mod tests {
         };
         for dry_run in [true, false] {
             let before = files();
-            let compress = OptimizeParams {
+            let compress = CompressParams {
                 paths: vec![s(&photos.join("a.png")), s(&photos.join("b.png"))],
                 recursive: false,
                 preset: Preset::Balanced,
-                format: None,
                 output_dir: None,
                 strip_gps: false,
                 dry_run,
@@ -448,7 +483,7 @@ mod tests {
             let ct = CancellationToken::new;
             let Json(c) = f
                 .server
-                .optimize_images(Parameters(compress), ct())
+                .compress_images(Parameters(compress), ct())
                 .await
                 .unwrap();
             let Json(r) = f

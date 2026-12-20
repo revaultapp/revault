@@ -7,6 +7,7 @@
 //! `jail` (the allowed folders), `sanitize` (what the assistant may read), `tools/`
 //! (one module per tool family) and `prompts`.
 
+mod engines;
 mod jail;
 mod plan;
 mod prompts;

@@ -26,7 +26,7 @@ impl ReVault {
             format!(
                 "Prepare the photos in {} for the web with the ReVault tools. First call scan_folder \
                  and tell me what is there. Then call resize_images (fit inside 2048x2048) and \
-                 optimize_images on the resized files with format \"webp\" and strip_gps true. \
+                 convert_images on the resized files with format \"webp\" and strip_gps true. \
                  Keep the originals. Finish with the new file locations and the space saved.",
                 a.folder
             ),

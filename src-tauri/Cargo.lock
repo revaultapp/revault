@@ -4697,6 +4697,7 @@ dependencies = [
 name = "revault-mcp"
 version = "0.0.0"
 dependencies = [
+ "dirs",
  "fastrand",
  "image",
  "revault-core",

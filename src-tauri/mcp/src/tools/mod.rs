@@ -8,6 +8,7 @@ mod images;
 mod pdf;
 mod privacy;
 mod review;
+mod video;
 
 use crate::plan::Plan;
 use crate::server::ReVault;
@@ -24,10 +25,19 @@ pub(crate) fn router() -> ToolRouter<ReVault> {
         + ReVault::privacy_router()
         + ReVault::pdf_router()
         + ReVault::review_router()
+        + ReVault::video_router()
 }
 
 fn yes() -> bool {
     true
+}
+
+/// The message of a cancellable core job's error.
+fn message(e: revault_core::Error) -> String {
+    match e {
+        revault_core::Error::Cancelled => "cancelled".into(),
+        revault_core::Error::Failed(m) => m,
+    }
 }
 
 /// Size and quality trade-off.
@@ -133,6 +143,30 @@ impl BatchOutput {
             failed: 0,
             saved_bytes: 0,
             results,
+        })
+    }
+}
+
+/// The result of a tool that writes one file.
+#[derive(Serialize, JsonSchema)]
+struct FileOutput {
+    /// True when nothing was written: `output` is the file a real run would create.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    dry_run: bool,
+    /// The new file.
+    output: String,
+    output_bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+}
+
+impl FileOutput {
+    fn written(output: String, output_bytes: u64, note: Option<String>) -> Json<Self> {
+        Json(Self {
+            dry_run: false,
+            output,
+            output_bytes,
+            note,
         })
     }
 }

@@ -40,12 +40,17 @@ nothing.
 | `scan_folder` | Counts the images in a folder and their size by type | No |
 | `find_duplicates` | Finds identical (`exact`) or visually similar (`similar`) images | No |
 | `read_metadata` | Says which images reveal location, device, date or author | No |
-| `optimize_images` | Compresses images, or converts them with `format` (JPEG, PNG, WebP, AVIF) | Writes new files |
+| `compress_images` | Makes images smaller in their own format | Writes new files |
+| `convert_images` | Converts images to JPEG, PNG, WebP or AVIF | Writes new files |
 | `resize_images` | Resizes images to fit a width and height | Writes new files |
 | `strip_metadata` | Writes copies without the chosen metadata | Writes new files |
 | `optimize_pdfs` | Shrinks PDFs and can strip their metadata | Writes new files |
 | `merge_pdfs` | Merges PDFs into one | Writes a new file |
 | `images_to_pdf` | Makes one PDF from images | Writes a new file |
+| `compress_video` | Makes a video smaller and removes its private metadata; reports progress, can be cancelled | Writes a new file |
+| `trim_video` | Cuts a video to a start and end time without re-encoding | Writes a new file |
+| `extract_audio` | Saves a video's soundtrack as .m4a or .mp3 | Writes a new file |
+| `export_gif` | Makes a GIF from up to 15 seconds of a video | Writes a new file |
 | `review_in_revault` | Opens ReVault on the Duplicates, Privacy or Optimize screen with the files loaded | No |
 
 It also offers three prompts: `prepare_photos_for_web`, `clean_duplicates` and
@@ -54,7 +59,7 @@ It also offers three prompts: `prepare_photos_for_web`, `clean_duplicates` and
 ## What it never does
 
 - It never deletes, moves or overwrites a file. New files get a suffix
-  (`_compressed`, `_converted`, `_resized`, `_stripped`) next to the original or in
+  (`_compressed`, `_converted`, `_resized`, `_stripped`, `_trimmed`, `_audio`, `_gif`) next to the original or in
   the `output_dir` you name, and a free name if that one is taken.
 - To delete duplicates, the assistant calls `review_in_revault`. ReVault opens with
   the duplicate groups, and you choose what goes to the Trash.
@@ -62,8 +67,9 @@ It also offers three prompts: `prepare_photos_for_web`, `clean_duplicates` and
   including `..` and symbolic links, so a link that points outside is refused.
 - It never enters photo libraries managed by another app (Photos, Lightroom,
   Capture One, Final Cut, iMovie), even inside an allowed folder.
-- It makes no network request and downloads nothing. Video, OCR and the other tools
-  that need a downloaded engine are not offered here yet.
+- It makes no network request and downloads nothing. The video tools use the FFmpeg
+  (and, for GIFs, gifski) that the ReVault app installs from its Video page; when one is
+  missing, the tool says so and asks you to install it from the app.
 
 ## Privacy: what the assistant sees
 
