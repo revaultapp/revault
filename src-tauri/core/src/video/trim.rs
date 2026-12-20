@@ -107,6 +107,20 @@ pub fn trim_video(
     for arg in &privacy_args {
         cmd.arg(arg);
     }
+    match output_file.extension().and_then(|e| e.to_str()) {
+        // AVCHD .mts is BDAV (192-byte packets), the only MPEG-TS flavour that
+        // carries the camera's PGS subtitles: as plain TS they turned into a
+        // bin_data stream. ffmpeg picks this mode by itself only for .m2ts.
+        Some("mts") => {
+            cmd.arg("-mpegts_m2ts_mode").arg("1");
+        }
+        // Compact cameras write the MPEG-1/2 sequence header only once, at the
+        // start: a cut without it has no decodable video. Repeat it.
+        Some("mpg" | "mpeg") => {
+            cmd.arg("-bsf:v").arg("dump_extra=freq=keyframe");
+        }
+        _ => {}
+    }
     // Normalizes the output's first timestamp to zero. Without this, a
     // copy-trim that lands mid-GOP can leave a non-zero starting PTS,
     // which some players render as a black flash / AV desync at the
