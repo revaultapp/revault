@@ -1,0 +1,77 @@
+name: Translation fix
+description: A wrong, unnatural or too long text in ReVault's interface
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping ReVault read well in your language. One issue can list several texts; repeat the three text fields for each one.
+        Want a new language? Ask in [Discussions › Ideas](https://github.com/revaultapp/revault/discussions/categories/ideas).
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - Spanish (es)
+        - French (fr)
+        - German (de)
+        - Portuguese, Brazil (pt-BR)
+        - English (en)
+    validations:
+      required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: Where the text appears
+      description: Page and part of the screen.
+      placeholder: "Privacy page, button under the file list"
+    validations:
+      required: true
+
+  - type: textarea
+    id: current
+    attributes:
+      label: Current text
+      description: Copy it exactly as ReVault shows it.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed text
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reason
+    attributes:
+      label: What is wrong with it
+      multiple: true
+      options:
+        - It is wrong (mistranslation or typo)
+        - It sounds unnatural
+        - It is too long (cut off or wraps badly)
+        - It is unclear
+    validations:
+      required: true
+
+  - type: dropdown
+    id: native
+    attributes:
+      label: Are you a native speaker of this language?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Optional, but it shows the context and how much room the text has.

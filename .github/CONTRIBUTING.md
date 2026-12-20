@@ -1,8 +1,32 @@
 # Contributing to ReVault
 
-Thanks for helping. Bug reports, fixes and translations are all welcome. For a new feature, open an issue first so we can agree on scope before you write code.
+Thanks for helping. ReVault is **open source, but not open contribution**: anyone can read, build, fork and use the code under the MIT license, but pull requests are open to collaborators only. One maintainer writes every change, with AI coding agents, and reviews it before it ships.
 
-## Development Setup
+Why: it keeps the quality even, keeps answers fast, and means nobody spends an evening on a pull request that then sits unreviewed. SQLite, Lua, tldraw, PocketBase and OpenAI Codex work the same way. What helps most is a precise report, and that is what the rest of this page is about.
+
+## How you can help
+
+- **Report a bug** with the [bug form](https://github.com/revaultapp/revault/issues/new?template=bug_report.yml). Exact steps and a sample file that triggers it are what get a bug fixed in the next batch.
+- **Fix a translation** with the [translation form](https://github.com/revaultapp/revault/issues/new?template=translation.yml). ReVault ships in English, Spanish, French, German and Brazilian Portuguese; native speakers are especially welcome.
+- **Suggest an idea or ask a question** in [Discussions](https://github.com/revaultapp/revault/discussions). Upvote the ideas you want: votes decide what gets built next.
+- **Show code.** If you already found the fix, push it to a branch on your fork and link it in the issue. It is read, and the fix is written in the main repository with credit to you.
+
+Security problems never go in a public issue: see [SECURITY.md](SECURITY.md).
+
+## What happens after you open an issue
+
+1. **An AI assistant (Claude) triages it within minutes.** It only reads: it adds labels, checks for missing details and duplicates, and posts one comment that says it is automated. It cannot change code or close issues.
+2. **If details are missing**, the issue is labelled `needs-info`. Reply to keep it open; without a reply it closes after 14 days, and you can reopen it with the details at any time.
+3. **The maintainer reviews it** and labels it `approved` when it will be fixed. Bugs come before everything else.
+4. **Fixes ship in batches.** The fix closes your issue when it is merged and goes out with the next release.
+
+## Credit
+
+Every reporter whose issue led to a fix or translation in a release is thanked by GitHub handle in that release's notes.
+
+## Build from source
+
+You do not need this to report a bug, but it is how you test a fix on your fork.
 
 ### Prerequisites
 - [Rust](https://rustup.rs/) 1.94 or newer (latest stable recommended; `rust-toolchain.toml` selects stable)
@@ -35,7 +59,7 @@ cd src-tauri && cargo test
 
 ### Checks
 
-CI runs these; run them before opening a PR:
+CI runs these on every change:
 
 ```bash
 pnpm format:check   # Prettier (fix with `pnpm format`)
@@ -51,7 +75,7 @@ cargo test
 
 Rust coverage: `cargo cov` (HTML report) or `cargo cov-summary` from `src-tauri/`, after `cargo install cargo-llvm-cov`.
 
-## Project Structure
+### Project structure
 
 - `src/` — Frontend (Svelte 5 + TypeScript). `src/lib/ipc/` is the only code that talks to Tauri; features live in `src/lib/features/<feature>/`, shared components in `src/lib/ui/`. Import with `#lib/<path>.<ext>`.
 - `src-tauri/src/commands/` — Tauri IPC commands (thin layer, app crate `revault`)
@@ -59,7 +83,7 @@ Rust coverage: `cargo cov` (HTML report) or `cargo cov-summary` from `src-tauri/
 
 See [ARCHITECTURE.md](../ARCHITECTURE.md) for the full layout and the key decisions behind it.
 
-## Guidelines
+### Guidelines for code
 
 - All code, comments, commits, and docs in **English**
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`fix(privacy): ...`, `feat(video): ...`, `docs: ...`)

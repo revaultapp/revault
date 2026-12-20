@@ -1,0 +1,45 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem, not only the solution: it is how ideas get built. Search first and upvote an existing idea instead of posting a copy; votes decide what comes next.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What you use today instead
+      description: Another app, a script, a manual step, or nothing.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often you hit it
+      options:
+        - Every day
+        - Every week
+        - Every month
+        - Rarely
+    validations:
+      required: true
+
+  - type: textarea
+    id: who
+    attributes:
+      label: Who else has this problem
+      description: For example photographers, people cleaning a family photo library, designers, teams sharing PDFs.
+
+  - type: textarea
+    id: mockup
+    attributes:
+      label: Sketch or mockup
+      description: Optional. A drawing or screenshot of how you imagine it.

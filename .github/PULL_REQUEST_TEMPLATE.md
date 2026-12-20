@@ -1,15 +1,18 @@
-## Type of Change
+<!--
+For the maintainer and his agents. Outside pull requests are not accepted: open an issue and link your fork's branch there (see .github/CONTRIBUTING.md).
+Title: a conventional commit (checked by CI), e.g. `fix(privacy): strip GPS from HEIC`. It becomes the squash commit on main.
+Label: bug, translation or enhancement, so the release notes sort it.
+-->
 
-- [ ] Bug fix (non-breaking change fixing an issue)
-- [ ] New feature (non-breaking change adding functionality)
-- [ ] Breaking change (fix or feature causing existing functionality to change)
-- [ ] Refactoring (code cleanup with no functional change)
-- [ ] Documentation
-- [ ] Chore (dependency updates, config, CI/CD)
+## What and why
 
-## Description
+<!-- What changed and why. Name the root cause for a fix. -->
 
-<!-- Explain what changed and why. Be specific about the "why" — it helps reviewers understand intent. -->
+Fixes #<!-- issue number; one "Fixes #n" line per issue so it closes on merge. Reporter: @handle (thanked in the release notes) -->
+
+## How it was verified
+
+<!-- The test that failed before and passes now, the commands run, and anything checked by hand. -->
 
 ## Security & Architecture Checklist
 
