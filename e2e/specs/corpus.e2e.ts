@@ -227,11 +227,26 @@ describe("customer corpus", () => {
       expect(guarded.map(sha256)).toEqual(hashes);
     });
 
-    it("adds the near duplicates and the burst in Similar mode", async () => {
+    it("groups the labelled real look-alikes in Similar mode, and only those", async () => {
+      const want = expected().duplicates;
       const shown = await timed("duplicates similar, free-up-space", () =>
-        scanInUi(library(), "Similar photos"),
+        scanInUi(library(), "Similar photos", 900_000),
       );
-      expect(shown.groups).toBe(expected().duplicates.similarGroups);
+      expect(shown.groups).toBe(want.similarGroups);
+
+      // Each labelled pair (a burst, an edit, a crop, a WhatsApp copy...) lands in one group, or
+      // in none, exactly as manifest.json records for today's matcher.
+      const result = await findDuplicates(library(), "similar");
+      const groupOf = new Map<string, number>();
+      result.groups.forEach((g, i) =>
+        g.files.forEach((f) => groupOf.set(f.path.normalize("NFC"), i)),
+      );
+      type Pair = { name: string; files: string[]; grouped: boolean };
+      for (const set of want.sets as Pair[]) {
+        const [a, b] = set.files.map((f) => groupOf.get(path.join(library(), f).normalize("NFC")));
+        const together = a !== undefined && a === b;
+        expect({ set: set.name, together }).toEqual({ set: set.name, together: set.grouped });
+      }
     });
 
     it("scans the 5,000-photo library and finds exactly the planted copies", async function () {
