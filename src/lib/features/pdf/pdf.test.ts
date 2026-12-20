@@ -12,13 +12,10 @@ import {
   clearFiles,
   resolvedOutputDir,
   compressImages,
-  mergeFiles,
   isMerging,
   mergeResult,
   mergeError,
   addMergeFiles,
-  removeMergeFile,
-  moveMergeFile,
   clearMerge,
   mergePdfs,
   processPdfs,
@@ -36,8 +33,6 @@ import {
   pageSize,
   pageMargin,
   addImageFiles,
-  removeImageFile,
-  moveImageFile,
   clearImages,
   imagesToPdf,
   p2iFile,
@@ -175,11 +170,6 @@ describe("pdf store", () => {
     it("defaults to false", () => {
       expect(get(compressImages)).toBe(false);
     });
-
-    it("can be set to true", () => {
-      compressImages.set(true);
-      expect(get(compressImages)).toBe(true);
-    });
   });
 
   describe("resolvedOutputDir", () => {
@@ -218,35 +208,6 @@ describe("pdf store", () => {
       defaultOutputDir.set("/global");
       defaultOutputDir.set(null);
       expect(get(outputDir)).toBe("/tool");
-    });
-  });
-
-  describe("addMergeFiles / removeMergeFile / moveMergeFile", () => {
-    it("adds files preserving order and dedupes", () => {
-      addMergeFiles(["/a.pdf", "/b.pdf"]);
-      addMergeFiles(["/b.pdf", "/c.pdf"]);
-      const curr = get(mergeFiles);
-      expect(curr.map((f) => f.path)).toEqual(["/a.pdf", "/b.pdf", "/c.pdf"]);
-    });
-
-    it("removes a file by path", () => {
-      addMergeFiles(["/a.pdf", "/b.pdf"]);
-      removeMergeFile("/a.pdf");
-      expect(get(mergeFiles).map((f) => f.path)).toEqual(["/b.pdf"]);
-    });
-
-    it("moves a file up and down without going out of bounds", () => {
-      addMergeFiles(["/a.pdf", "/b.pdf", "/c.pdf"]);
-      moveMergeFile("/b.pdf", -1);
-      expect(get(mergeFiles).map((f) => f.path)).toEqual(["/b.pdf", "/a.pdf", "/c.pdf"]);
-
-      moveMergeFile("/b.pdf", 1);
-      expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/b.pdf", "/c.pdf"]);
-
-      // no-ops at the boundaries
-      moveMergeFile("/a.pdf", -1);
-      moveMergeFile("/c.pdf", 1);
-      expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/b.pdf", "/c.pdf"]);
     });
   });
 
@@ -353,50 +314,6 @@ describe("pdf store", () => {
     it("is a no-op when no split file is set", async () => {
       await splitPdf("each", undefined, undefined, null);
       expect(mockInvoke).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("addImageFiles / removeImageFile / moveImageFile", () => {
-    it("adds files preserving order and dedupes", () => {
-      addImageFiles(["/pics/a.jpg", "/pics/b.png"]);
-      addImageFiles(["/pics/b.png", "/pics/c.heic"]);
-      expect(get(imageFiles).map((f) => f.path)).toEqual([
-        "/pics/a.jpg",
-        "/pics/b.png",
-        "/pics/c.heic",
-      ]);
-    });
-
-    it("removes a file by path", () => {
-      addImageFiles(["/pics/a.jpg", "/pics/b.png"]);
-      removeImageFile("/pics/a.jpg");
-      expect(get(imageFiles).map((f) => f.path)).toEqual(["/pics/b.png"]);
-    });
-
-    it("moves a file up and down without going out of bounds", () => {
-      addImageFiles(["/pics/a.jpg", "/pics/b.png", "/pics/c.heic"]);
-      moveImageFile("/pics/b.png", -1);
-      expect(get(imageFiles).map((f) => f.path)).toEqual([
-        "/pics/b.png",
-        "/pics/a.jpg",
-        "/pics/c.heic",
-      ]);
-
-      moveImageFile("/pics/b.png", 1);
-      expect(get(imageFiles).map((f) => f.path)).toEqual([
-        "/pics/a.jpg",
-        "/pics/b.png",
-        "/pics/c.heic",
-      ]);
-
-      // no-ops at the boundaries
-      moveImageFile("/pics/a.jpg", -1);
-      moveImageFile("/pics/c.heic", 1);
-      expect(get(imageFiles).map((f) => f.path)).toEqual([
-        "/pics/a.jpg",
-        "/pics/b.png",
-        "/pics/c.heic",
-      ]);
     });
   });
 

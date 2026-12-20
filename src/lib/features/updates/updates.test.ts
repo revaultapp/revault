@@ -163,38 +163,6 @@ describe("updates store", () => {
     expect(localStorage.getItem("revault_update_deferral")).toBeNull();
   });
 
-  it("treats a later prerelease as newer", async () => {
-    const { store } = setup({ version: "1.0.0-beta.1" });
-    await store.checkForUpdates();
-    store.defer();
-    store.setAdapter({
-      check: async () => ({ version: "1.0.0-beta.2+build.9" }),
-      download: async () => {},
-      restart: async () => {},
-    });
-
-    await store.checkForUpdates();
-
-    expect(get(store.canShowDialog)).toBe(true);
-    expect(localStorage.getItem("revault_update_deferral")).toBeNull();
-  });
-
-  it("treats a stable release as newer than its prerelease", async () => {
-    const { store } = setup({ version: "1.0.0-rc.1" });
-    await store.checkForUpdates();
-    store.defer();
-    store.setAdapter({
-      check: async () => ({ version: "1.0.0" }),
-      download: async () => {},
-      restart: async () => {},
-    });
-
-    await store.checkForUpdates();
-
-    expect(get(store.canShowDialog)).toBe(true);
-    expect(localStorage.getItem("revault_update_deferral")).toBeNull();
-  });
-
   it("only allows the dialog when an update is available and processing is idle", async () => {
     localStorage.clear();
     const { store, isProcessing } = setup();

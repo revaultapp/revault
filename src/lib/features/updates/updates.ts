@@ -109,53 +109,6 @@ function saveDeferral(deferral: DeferredUpdate): void {
   }
 }
 
-interface SemVer {
-  core: number[];
-  prerelease: string[] | null;
-}
-
-function parseSemVer(version: string): SemVer | null {
-  const match =
-    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
-      version,
-    );
-  if (!match) return null;
-  return {
-    core: [Number(match[1]), Number(match[2]), Number(match[3])],
-    prerelease: match[4]?.split(".") ?? null,
-  };
-}
-
-function isNewerVersion(next: string, current: string): boolean {
-  const nextVersion = parseSemVer(next);
-  const currentVersion = parseSemVer(current);
-  if (!nextVersion || !currentVersion) return false;
-
-  for (let index = 0; index < nextVersion.core.length; index += 1) {
-    const difference = nextVersion.core[index] - currentVersion.core[index];
-    if (difference !== 0) return difference > 0;
-  }
-  if (nextVersion.prerelease === null) return currentVersion.prerelease !== null;
-  if (currentVersion.prerelease === null) return false;
-  for (
-    let index = 0;
-    index < Math.max(nextVersion.prerelease.length, currentVersion.prerelease.length);
-    index += 1
-  ) {
-    const nextPart = nextVersion.prerelease[index];
-    const currentPart = currentVersion.prerelease[index];
-    if (nextPart === undefined) return false;
-    if (currentPart === undefined) return true;
-    if (nextPart === currentPart) continue;
-    const nextNumber = /^\d+$/.test(nextPart);
-    const currentNumber = /^\d+$/.test(currentPart);
-    if (nextNumber && currentNumber) return Number(nextPart) > Number(currentPart);
-    if (nextNumber !== currentNumber) return !nextNumber;
-    return nextPart > currentPart;
-  }
-  return false;
-}
-
 function isDeferred(version: string, now: () => number): boolean {
   const deferred = readDeferral();
   return deferred?.version === version && now() - deferred.timestamp < DEFERRAL_DURATION;
@@ -212,10 +165,8 @@ export function createUpdateStore({
         .then((update) => {
           pendingUpdate.set(update);
           if (update) {
-            const deferred = readDeferral();
-            if (deferred && isNewerVersion(update.version, deferred.version)) {
-              clearDeferral();
-            }
+            // A deferral covers one exact version; any other version drops it.
+            if (readDeferral()?.version !== update.version) clearDeferral();
             status.set("available");
           } else {
             status.set("upToDate");
