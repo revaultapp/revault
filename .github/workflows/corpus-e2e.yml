@@ -1,0 +1,143 @@
+name: Corpus e2e
+
+# The e2e suite on the customer corpus (scripts/make-test-corpus.sh): ~400 real photos, 47 real
+# videos, PDFs and Word files, a 5,140-photo library and the traps of a real disk. The corpus
+# script needs macOS (sips, textutil, cupsfilter), so this runs on a macOS runner, never on a
+# developer's screen. Slow (about half an hour), so pull requests run it only when the corpus,
+# the specs or this file change.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/corpus-e2e.yml
+      - scripts/make-test-corpus.sh
+      - e2e/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install CLI tools
+        # The corpus script's tools, plus poppler for the specs' pdftotext.
+        run: brew install ffmpeg qpdf poppler exiftool webp jpeg jq
+
+      - name: Verify CLI tools
+        run: |
+          for t in ffmpeg ffprobe qpdf pdftotext exiftool cwebp img2webp jpegtran sips textutil cupsfilter jq; do
+            command -v "$t" || { echo "::error::missing $t"; exit 1; }
+          done
+          df -h "$GITHUB_WORKSPACE"
+
+      # The pinned downloads (~1.2 GB from Wikimedia, NASA, GitHub and the Internet Archive),
+      # keyed on the script's SHA-256 pins: only a new or changed download misses. A partial hit
+      # still helps, since the script re-downloads only what is missing or wrong.
+      - name: Corpus download key
+        id: pins
+        run: echo "key=corpus-sources-$(grep -oE '\b[0-9a-f]{64}\b' scripts/make-test-corpus.sh | sort | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore corpus downloads
+        id: sources
+        uses: actions/cache/restore@v6
+        with:
+          path: test-corpus/sources
+          key: ${{ steps.pins.outputs.key }}
+          restore-keys: corpus-sources-
+
+      - name: Build the corpus
+        run: scripts/make-test-corpus.sh --big
+
+      # Saved right away, not at the end of the job, so a failing spec still keeps the downloads.
+      - name: Save corpus downloads
+        if: steps.sources.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: test-corpus/sources
+          key: ${{ steps.pins.outputs.key }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: e2e
+
+      - name: Install frontend dependencies
+        run: pnpm install
+
+      - name: Fetch pdfium
+        run: ./scripts/fetch-pdfium.sh mac-arm64
+
+      # GIFSKI_VERSION and the aarch64-apple-darwin hash in core/src/tools/gifski.rs.
+      - name: Fetch gifski
+        run: |
+          cd "$RUNNER_TEMP"
+          ARCHIVE=gifski-1.34.0-aarch64-apple-darwin.tar.gz
+          curl -fsSL -o "$ARCHIVE" "https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/$ARCHIVE"
+          test "$(shasum -a 256 "$ARCHIVE" | cut -d' ' -f1)" = 16c16058302d117df0751f59ef24570d59c518f3a587488b11ccd78df756092e
+          tar -xzf "$ARCHIVE"
+          echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/gifski-1.34.0-aarch64-apple-darwin/gifski" >> "$GITHUB_ENV"
+
+      - name: Build the e2e app
+        run: pnpm e2e:build
+
+      - name: Cache OCR models
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Application Support/com.revault.desktop.e2e/models
+          key: ocr-models-${{ runner.os }}-${{ hashFiles('src-tauri/core/src/tools/ocr_models.rs') }}
+
+      # Every spec, so the corpus branches of the other specs run too. REVAULT_E2E_LOG_DIR makes
+      # wdio.conf.ts keep the app's own stderr, which is what a failing job needs to be read.
+      - name: Run e2e specs on the corpus
+        env:
+          REVAULT_TEST_MEDIA: ${{ github.workspace }}/test-corpus
+          REVAULT_E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
+        run: |
+          mkdir -p "$REVAULT_E2E_LOG_DIR"
+          set -o pipefail
+          pnpm exec wdio run e2e/wdio.conf.ts 2>&1 | tee "$REVAULT_E2E_LOG_DIR/wdio.log"
+
+      - name: Failing assertions
+        if: failure()
+        run: |
+          {
+            echo '### Failing tests'
+            echo '```'
+            grep -E '✖|Error:|Expected|Received' "$RUNNER_TEMP/e2e-logs/wdio.log" | head -200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload e2e logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-e2e-logs
+          path: ${{ runner.temp }}/e2e-logs
+          retention-days: 14
