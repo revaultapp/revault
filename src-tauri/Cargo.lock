@@ -4685,6 +4685,7 @@ dependencies = [
  "sha2",
  "tar",
  "tempfile",
+ "tract-linalg",
  "tract-onnx",
  "trash",
  "ureq",
@@ -6453,6 +6454,7 @@ dependencies = [
  "minijinja",
  "num-traits",
  "pastey 0.2.3",
+ "rayon",
  "tract-data",
  "walkdir 3.1.1",
 ]
