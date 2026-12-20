@@ -55,7 +55,7 @@
 
   <!-- On Windows/Linux this row is the sidebar's part of the title bar. -->
   <div class="logo-row" data-tauri-drag-region="deep">
-    <img class="logo-icon" src="/logo-mark.png" alt="" />
+    <span class="logo-icon"><Seal size={20} /></span>
     <span class="logo-text">ReVault</span>
   </div>
 
@@ -117,7 +117,9 @@
   }
 
   .logo-icon {
+    display: grid;
     flex-shrink: 0;
+    place-items: center;
     width: 28px;
     height: 28px;
   }

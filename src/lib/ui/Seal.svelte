@@ -1,5 +1,6 @@
 <script lang="ts">
   // The logo's shield: "door" is the mark itself (the vault door ajar), "check" marks finished, clean work.
+  // Same drawing as the app icon (design/icon-2026-12): smooth corners, the slit's straight edge on the axis.
   let {
     size = 32,
     variant = "door",
@@ -18,12 +19,12 @@
 >
   <path
     class="seal-body"
-    d="M32 3C38.5 7 47 9 56 9.6c3.3.2 5 2.4 5 5.4V33c0 18-12.5 29.5-27.4 36a3.2 3.2 0 0 1-3.2 0C15.5 62.5 3 51 3 33V15c0-3 1.7-5.2 5-5.4C17 9 25.5 7 32 3Z"
+    d="M19.94 5.41C32 1.29 32 1.29 44.06 5.41l7.04 2.4c9.87 3.37 9.87 3.37 9.87 14.96v14.69c0 16.22 0 16.22-18.01 27.85l-.74.47c-10.22 6.6-10.22 6.6-20.44 0l-.74-.47C3.03 53.68 3.03 53.68 3.03 37.46V22.77c0-11.59 0-11.59 9.87-14.96Z"
   />
   {#if variant === "door"}
     <path
       class="door"
-      d="M19.6 22.4 29 14.7c.9-.7 1.5-.4 1.5.7v41.3c0 1.1-.6 1.4-1.5.7l-9.4-7.4c-.4-.3-.6-.8-.6-1.3V23.7c0-.5.2-1 .6-1.3Z"
+      d="M32 13.08v44.54l-4.09-3.65c-5.87-5.25-5.87-5.25-5.87-15.1v-7.03c0-9.85 0-9.85 5.87-15.1Z"
     />
   {:else}
     <path class="check" d="m20.5 37.5 8 8 15.5-17" />
