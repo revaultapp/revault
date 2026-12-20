@@ -4674,6 +4674,7 @@ dependencies = [
  "little_exif",
  "lopdf",
  "memmap2",
+ "moxcms",
  "mozjpeg",
  "oxipng",
  "pdfium-render",

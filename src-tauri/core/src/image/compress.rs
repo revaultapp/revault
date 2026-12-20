@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::image::budget::{par_map, weigh, with_decode_budget, AVIF_WEIGHT};
 use crate::image::codec::{
-    decode_input_rgb, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
+    decode_input_rgb, embed_icc, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
+    into_srgb, rgb_icc_profile,
 };
 use crate::image::io::{
     check_decode_budget, checked_size, ext_lowercase, open_image, read_file_mmap_or_default,
@@ -379,7 +380,10 @@ pub(crate) fn compress_jpeg(
     let quality = quality.clamp(0.0, 100.0);
     let original_size = checked_size(input_path)?;
     let (width, height, pixels) = decode_input_rgb(input_path)?;
-    let compressed = encode_jpeg_bytes(width, height, &pixels, quality)?;
+    let compressed = embed_icc(
+        encode_jpeg_bytes(width, height, &pixels, quality)?,
+        rgb_icc_profile(input_path).as_deref(),
+    )?;
     let warning = gather_warnings(
         input_path,
         output_path,
@@ -420,6 +424,7 @@ pub(crate) fn compress_png(
         let data = oxipng::optimize_from_memory(&png_data, &opts)?;
         (data, w, h)
     } else {
+        // oxipng above keeps the iCCP chunk; this re-encode must add it back.
         // Non-PNG input (JPEG, HEIC, etc.) converted to PNG: use standard zlib
         // compression instead of Fast. Fast zlib produces 15-25% larger files with
         // no benefit. Full Zopfli is skipped here as it is too slow on large images.
@@ -429,7 +434,8 @@ pub(crate) fn compress_png(
         let mut buf = Cursor::new(Vec::with_capacity((w * h * 4) as usize));
         PngEncoder::new_with_quality(&mut buf, CompressionType::Default, FilterType::Sub)
             .write_image(rgba.as_raw(), w, h, image::ExtendedColorType::Rgba8)?;
-        (buf.into_inner(), w, h)
+        let icc = rgb_icc_profile(input_path);
+        (embed_icc(buf.into_inner(), icc.as_deref())?, w, h)
     };
 
     let warning = gather_warnings(
@@ -467,7 +473,10 @@ pub(crate) fn compress_webp(
     }
     let img = open_image(input_path)?;
     let (w, h) = (img.width(), img.height());
-    let compressed = encode_webp_bytes(&img, quality)?;
+    let compressed = embed_icc(
+        encode_webp_bytes(&img, quality)?,
+        rgb_icc_profile(input_path).as_deref(),
+    )?;
     let warning = gather_warnings(
         input_path,
         output_path,
@@ -487,7 +496,10 @@ pub(crate) fn compress_avif(
     let quality = preset.avif_quality();
     let original_size = checked_size(input_path)?;
     weigh(AVIF_WEIGHT);
-    let img = open_image(input_path)?;
+    let mut img = open_image(input_path)?;
+    if let Some(icc) = rgb_icc_profile(input_path) {
+        img = into_srgb(img, &icc)?;
+    }
     let (w, h) = (img.width(), img.height());
     let compressed = encode_avif_bytes(&img, quality, preset.avif_speed())?;
     let warning = gather_warnings(
@@ -728,6 +740,84 @@ mod tests {
         let out = fs::read(&results[0].output_path).unwrap();
         assert!(!out.windows(11).any(|w| w == b"GPSLatitude"));
         image::load_from_memory(&out).unwrap();
+    }
+
+    #[test]
+    fn optimize_convert_and_resize_keep_the_colour_profile() {
+        use image::ImageDecoder;
+        let icc_of = |path: &str| {
+            image::ImageReader::open(path)
+                .unwrap()
+                .with_guessed_format()
+                .unwrap()
+                .into_decoder()
+                .unwrap()
+                .icc_profile()
+                .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let out_dir = dir.path().to_str().unwrap();
+        let icc = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        // A Display P3 JPEG, as an iPhone writes, and a PNG with the same profile.
+        let jpg = dir.path().join("p3.jpg").to_str().unwrap().to_string();
+        let png = dir.path().join("p3.png").to_str().unwrap().to_string();
+        create_test_jpeg(&jpg, 64, 48, 95.0);
+        create_test_png(&png, 64, 48);
+        for path in [&jpg, &png] {
+            fs::write(
+                path,
+                embed_icc(fs::read(path).unwrap(), Some(&icc)).unwrap(),
+            )
+            .unwrap();
+        }
+        let inputs = [jpg, png];
+
+        for (i, fmt) in [OutputFormat::Jpeg, OutputFormat::Png, OutputFormat::Webp]
+            .into_iter()
+            .enumerate()
+        {
+            // strip_gps rewrites the output's metadata: the profile must survive it too.
+            for strip_gps in [false, true] {
+                let suffix = format!("_{i}{}", strip_gps as u8);
+                let fmt = Some(fmt);
+                for r in compress_batch(
+                    &inputs,
+                    QualityPreset::Balanced,
+                    fmt,
+                    Some(out_dir),
+                    &suffix,
+                    strip_gps,
+                ) {
+                    assert_eq!(r.error, None, "{}", r.input_path);
+                    assert!(open_image(&r.output_path).is_ok(), "{}", r.output_path);
+                    assert_eq!(
+                        icc_of(&r.output_path).as_ref(),
+                        Some(&icc),
+                        "{}",
+                        r.output_path
+                    );
+                }
+            }
+        }
+        let resized = crate::image::resize::resize_batch(
+            &inputs,
+            32,
+            32,
+            crate::image::resize::ResizeMode::Fit,
+            None,
+            Some(out_dir),
+            false,
+            None,
+        );
+        for r in resized {
+            assert_eq!(r.error, None, "{}", r.input_path);
+            assert_eq!(
+                icc_of(&r.output_path).as_ref(),
+                Some(&icc),
+                "{}",
+                r.output_path
+            );
+        }
     }
 
     #[test]

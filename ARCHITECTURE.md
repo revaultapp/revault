@@ -12,7 +12,7 @@ The reasons behind the layout are in [Key decisions](#key-decisions).
 ```
 src-tauri/                 Cargo workspace root, Tauri app crate "revault"
   core/                    crate revault-core: all business logic, no Tauri dependency
-    src/image/             compress, codecs, resize, decode (HEIC, JXL), thumbnails
+    src/image/             compress, codecs, resize, decode (HEIC, AVIF, JXL), thumbnails
     src/video/             compress, trim, audio extract
     src/pdf/               optimize, merge/split, images to PDF, Word to PDF, organize, sign,
                            protect/unlock, render (pdfium), searchable (OCR text layer)
