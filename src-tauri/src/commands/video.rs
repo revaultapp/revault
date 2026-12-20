@@ -20,7 +20,7 @@ pub async fn compress_video(
     let cancel_flag = ACTIVE_CANCEL.start("video compression already running")?;
     let cancel_for_worker = cancel_flag.clone();
 
-    let join_result = tauri::async_runtime::spawn_blocking(move || {
+    let result = super::blocking(move || {
         video::compress::compress_video(
             &input,
             preset,
@@ -35,7 +35,7 @@ pub async fn compress_video(
     .await;
 
     ACTIVE_CANCEL.finish(&cancel_flag)?;
-    join_result.map_err(|e| e.to_string())?
+    result
 }
 
 #[tauri::command]
@@ -47,10 +47,7 @@ pub async fn preview_video_compression(
     // change the output size materially.
     _privacy: video::PrivacyMode,
 ) -> Result<video::VideoCompressionPreview, Error> {
-    tauri::async_runtime::spawn_blocking(move || video::preview_video_compression(&input, preset))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(Error::from)
+    super::blocking(move || video::preview_video_compression(&input, preset)).await
 }
 
 #[tauri::command]
@@ -61,12 +58,10 @@ pub async fn trim_video(
     privacy: video::PrivacyMode,
     output_dir: Option<String>,
 ) -> Result<video::trim::VideoTrimResult, Error> {
-    tauri::async_runtime::spawn_blocking(move || {
+    super::blocking(move || {
         video::trim::trim_video(&input, start_sec, end_sec, privacy, output_dir.as_deref())
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(Error::from)
 }
 
 #[tauri::command]
@@ -74,19 +69,14 @@ pub async fn extract_audio(
     app: AppHandle,
     input: String,
     output_dir: Option<String>,
-    format: String,
+    format: video::audio::AudioExtractFormat,
     bitrate_kbps: u32,
     privacy: video::PrivacyMode,
 ) -> Result<video::audio::AudioExtractResult, Error> {
-    let format = match format.as_str() {
-        "auto" => video::audio::AudioExtractFormat::Auto,
-        "mp3" => video::audio::AudioExtractFormat::Mp3,
-        other => return Err(format!("unknown audio format: {other}").into()),
-    };
     let cancel_flag = AUDIO_CANCEL.start("audio extraction already running")?;
     let cancel_for_worker = cancel_flag.clone();
 
-    let join_result = tauri::async_runtime::spawn_blocking(move || {
+    let result = super::blocking(move || {
         video::audio::extract_audio(
             &input,
             output_dir.as_deref(),
@@ -104,7 +94,7 @@ pub async fn extract_audio(
     .await;
 
     AUDIO_CANCEL.finish(&cancel_flag)?;
-    join_result.map_err(|e| e.to_string())?
+    result
 }
 
 #[tauri::command]
@@ -126,12 +116,11 @@ pub async fn check_ffmpeg() -> bool {
 
 #[tauri::command]
 pub async fn download_ffmpeg(app: AppHandle) -> Result<(), Error> {
-    tauri::async_runtime::spawn_blocking(move || {
+    super::blocking(move || {
         tools::ffmpeg::download_ffmpeg(|downloaded, total| {
             super::emit_download_progress(&app, "ffmpeg-download-progress", downloaded, total)
         })
     })
     .await
-    .map_err(|e| e.to_string())?
     .map(|_| ())
 }

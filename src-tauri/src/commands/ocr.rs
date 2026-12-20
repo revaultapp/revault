@@ -25,14 +25,14 @@ pub async fn download_ocr_models(app: AppHandle) -> Result<(), Error> {
     let dir = models_dir(&app)?;
     let flag = OCR_CANCEL.start("Text recognition is already running")?;
     let worker_flag = flag.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let result = super::blocking(move || {
         ocr_models::download(&dir, &worker_flag, |downloaded, total| {
             super::emit_download_progress(&app, "ocr-download-progress", downloaded, total)
         })
     })
     .await;
     OCR_CANCEL.finish(&flag)?;
-    result.map_err(|e| e.to_string())?
+    result
 }
 
 #[tauri::command]
@@ -45,7 +45,7 @@ pub async fn make_pdf_searchable(
     let models = models_dir(&app)?;
     let flag = OCR_CANCEL.start("Text recognition is already running")?;
     let worker_flag = flag.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let result = super::blocking(move || {
         pdf::searchable::make_searchable(
             &lib_dir,
             &models,
@@ -59,7 +59,7 @@ pub async fn make_pdf_searchable(
     })
     .await;
     OCR_CANCEL.finish(&flag)?;
-    result.map_err(|e| e.to_string())?
+    result
 }
 
 #[tauri::command]
@@ -67,12 +67,9 @@ pub async fn image_to_text(app: AppHandle, input: String) -> Result<String, Erro
     let models = models_dir(&app)?;
     let flag = OCR_CANCEL.start("Text recognition is already running")?;
     let worker_flag = flag.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        ocr::image_to_text(&models, &input, &worker_flag)
-    })
-    .await;
+    let result = super::blocking(move || ocr::image_to_text(&models, &input, &worker_flag)).await;
     OCR_CANCEL.finish(&flag)?;
-    result.map_err(|e| e.to_string())?
+    result
 }
 
 #[tauri::command]
@@ -81,12 +78,7 @@ pub async fn save_ocr_text(
     output_dir: Option<String>,
     text: String,
 ) -> Result<String, Error> {
-    tauri::async_runtime::spawn_blocking(move || {
-        ocr::save_text(&input, output_dir.as_deref(), &text)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(Error::from)
+    super::blocking(move || ocr::save_text(&input, output_dir.as_deref(), &text)).await
 }
 
 #[tauri::command]
