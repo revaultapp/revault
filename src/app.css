@@ -133,7 +133,8 @@
   --art-ring: rgba(16, 216, 122, 0.5);
   --art-track: rgba(10, 40, 30, 0.08);
   --art-spark: #ffffff;
-  --seal-door: #f2fff8;
+  /* The shield's slit is a dark opening, the same drawing as the app icon, in both themes. */
+  --seal-door: var(--chrome-bg);
   /* Inicio's hero figure: plain ink in daylight, lit from within in the dark. */
   --hero-ink: var(--text-primary);
   --hero-fill: none;
@@ -219,7 +220,6 @@
   --art-badge-ink: #d6fbe8;
   --art-track: rgba(255, 255, 255, 0.07);
   --art-spark: #c8ffe2;
-  --seal-door: #e8fff3;
   --hero-ink: transparent;
   --hero-fill: linear-gradient(180deg, #ffffff 35%, #9df3c8);
 }
