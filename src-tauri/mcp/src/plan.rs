@@ -44,6 +44,25 @@ pub(crate) fn image_ext(path: &str) -> &'static str {
     }
 }
 
+/// Pages in a PDF, for the dry runs of tools that write one file per page.
+pub(crate) fn page_count(pdf: &str) -> Result<u32, String> {
+    let doc = lopdf::Document::load(pdf).map_err(|e| format!("could not read the PDF: {e}"))?;
+    Ok(doc.get_pages().len() as u32)
+}
+
+/// One file per page, `<stem>_page_<n>.<ext>`, as split and render name them.
+pub(crate) fn per_page(
+    input: &str,
+    dir: Option<&str>,
+    pages: std::ops::RangeInclusive<u32>,
+    ext: &str,
+) -> Vec<String> {
+    let mut plan = Plan::default();
+    pages
+        .map(|n| plan.output(input, dir, &format!("_page_{n}"), ext))
+        .collect()
+}
+
 /// The input's own extension, or `fallback`.
 pub(crate) fn same_ext<'a>(path: &'a str, fallback: &'a str) -> &'a str {
     Path::new(path)

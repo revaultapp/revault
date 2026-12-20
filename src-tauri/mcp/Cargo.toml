@@ -11,6 +11,9 @@ revault-core = { path = "../core" }
 # Already in the tree through revault-core: the app-data folder where the app installs gifski
 # and the OCR models, found without Tauri.
 dirs = "7"
+# Already in the tree through revault-core: counts PDF pages for the dry runs of split_pdf
+# and pdf_to_images, which name one file per page.
+lopdf = "0.48"
 # Official MCP Rust SDK (Apache-2.0). Pinned to the minor: the 3.x line moves with
 # the spec. Default features off: no chrono (RUSTSEC-2026-0543) and, above all, no
 # HTTP transport, so this server cannot listen on the network.

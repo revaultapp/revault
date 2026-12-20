@@ -1,4 +1,4 @@
-//! Video tools through the protocol (their handlers take the request context, for progress
+//! Video and PDF page tools through the protocol (their handlers take the request context, for progress
 //! and cancellation). Each dry run must name exactly the file the real run then writes.
 
 use revault_mcp::ReVault;
@@ -111,5 +111,23 @@ async fn video_dry_runs_name_what_the_real_runs_write() {
         ]
     );
     assert_eq!(runs[0], runs[1]);
+    client.cancel().await.unwrap();
+}
+
+/// The PDF page tools find pdfium in the app bundle; next to a test binary there is none,
+/// and the error says what is missing instead of failing later. Skipped when a dev build
+/// points REVAULT_PDFIUM_PATH at a real library.
+#[tokio::test]
+async fn pdf_page_tools_say_when_the_bundled_engine_is_missing() {
+    if std::env::var_os("REVAULT_PDFIUM_PATH").is_some() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = revault_core::paths::allowed_root(dir.path().to_str().unwrap()).unwrap();
+    std::fs::write(root.join("doc.pdf"), b"%PDF-1.4").unwrap();
+    let client = serve(root.clone()).await;
+    let args = json!({ "path": root.join("doc.pdf"), "dry_run": true });
+    let err = call(&client, "pdf_to_images", args).await.unwrap_err();
+    assert!(err.contains("pdfium"), "{err}");
     client.cancel().await.unwrap();
 }

@@ -1,5 +1,5 @@
 //! Paths handed to ReVault by the OS file manager: right-click verbs
-//! (`revault --action <optimize|privacy|dedupe> <paths…>`), "Open With" and
+//! (`revault --action <optimize|privacy|dedupe|password> <paths…>`), "Open With" and
 //! Finder Services. They are untrusted input, so every path is validated here
 //! before the frontend sees it; nothing starts a job, the user still presses
 //! the button.
@@ -19,6 +19,9 @@ pub enum OpenAction {
     Optimize,
     Privacy,
     Dedupe,
+    /// PDF > Password, with one PDF loaded: the person types the password in the app
+    /// (`review_in_revault` from the MCP server, which never sees a password).
+    Password,
 }
 
 impl OpenAction {
@@ -27,6 +30,7 @@ impl OpenAction {
             "optimize" => Some(Self::Optimize),
             "privacy" => Some(Self::Privacy),
             "dedupe" => Some(Self::Dedupe),
+            "password" => Some(Self::Password),
             _ => None,
         }
     }
@@ -60,7 +64,8 @@ pub fn from_args(args: &[String], cwd: &Path) -> Option<OpenRequest> {
 
 /// Validates `paths` through [`validate_input_path`], drops duplicates and
 /// keeps at most [`MAX_OPEN_PATHS`]. Optimize takes files, Dedupe takes
-/// folders, Privacy takes both (folders are scanned like a dropped folder).
+/// folders, Privacy takes both (folders are scanned like a dropped folder),
+/// Password takes the first PDF.
 pub fn from_paths(
     action: OpenAction,
     paths: impl IntoIterator<Item = PathBuf>,
@@ -68,7 +73,12 @@ pub fn from_paths(
     let mut seen = HashSet::new();
     let (mut files, mut folders) = (Vec::new(), Vec::new());
     for path in paths {
-        if files.len() + folders.len() >= MAX_OPEN_PATHS {
+        let limit = if action == OpenAction::Password {
+            1
+        } else {
+            MAX_OPEN_PATHS
+        };
+        if files.len() + folders.len() >= limit {
             break;
         }
         let Some(text) = path.to_str() else { continue };
@@ -82,6 +92,13 @@ pub fn from_paths(
         match (action, canonical.is_dir()) {
             (OpenAction::Dedupe | OpenAction::Privacy, true) => folders.push(text.to_string()),
             (OpenAction::Optimize | OpenAction::Privacy, false) => files.push(text.to_string()),
+            (OpenAction::Password, false)
+                if canonical
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf")) =>
+            {
+                files.push(text.to_string())
+            }
             _ => {}
         }
     }
@@ -161,6 +178,25 @@ mod tests {
         assert_eq!((privacy.files, privacy.folders), (vec![file], vec![sub]));
         assert_eq!(
             from_paths(OpenAction::Dedupe, [dir.path().join("a.jpg")]),
+            None
+        );
+    }
+
+    #[test]
+    fn password_takes_only_the_first_pdf() {
+        let (dir, file, sub) = fixture();
+        let (a, b) = (dir.path().join("a.PDF"), dir.path().join("b.pdf"));
+        fs::write(&a, b"%PDF").unwrap();
+        fs::write(&b, b"%PDF").unwrap();
+        let paths = [PathBuf::from(&file), PathBuf::from(&sub), a.clone(), b];
+        let req = from_paths(OpenAction::Password, paths).unwrap();
+        assert_eq!(
+            (req.files, req.folders),
+            (vec![a.to_str().unwrap().to_owned()], vec![])
+        );
+        assert_eq!(OpenAction::parse("password"), Some(OpenAction::Password));
+        assert_eq!(
+            from_paths(OpenAction::Password, [PathBuf::from(&file)]),
             None
         );
     }

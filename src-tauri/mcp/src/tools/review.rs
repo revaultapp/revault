@@ -20,6 +20,9 @@ enum Screen {
     Privacy,
     /// Optimize: compress or convert. Takes files.
     Optimize,
+    /// PDF Password: add or remove a password. Takes one PDF; the person types the password
+    /// in the app, so it never passes through the assistant.
+    PdfPassword,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -44,8 +47,9 @@ struct ReviewOutput {
 #[tool_router(router = review_router, vis = "pub(crate)")]
 impl ReVault {
     /// Open the ReVault app on a screen with these files loaded, for anything that needs the
-    /// person's own decision, like moving duplicates to the Trash. Starts nothing and deletes
-    /// nothing: the person reviews and presses the button in the app.
+    /// person's own decision or a secret: moving duplicates to the Trash, or adding or
+    /// removing a PDF password. Starts nothing and deletes nothing: the person reviews,
+    /// types any password and presses the button in the app.
     #[tool(annotations(
         title = "Review in ReVault",
         read_only_hint = false,
@@ -66,9 +70,11 @@ impl ReVault {
                 Screen::Dedupe => open::OpenAction::Dedupe,
                 Screen::Privacy => open::OpenAction::Privacy,
                 Screen::Optimize => open::OpenAction::Optimize,
+                Screen::PdfPassword => open::OpenAction::Password,
             };
             let request = open::from_paths(action, paths.into_iter().map(PathBuf::from)).ok_or(
-                "none of these paths fit that screen (dedupe takes folders, optimize takes files)",
+                "none of these paths fit that screen (dedupe takes folders, optimize takes files, \
+                 pdf_password takes a PDF)",
             )?;
             let name = serde_json::to_value(request.action)
                 .ok()

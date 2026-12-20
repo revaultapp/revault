@@ -6,6 +6,7 @@
 mod duplicates;
 mod images;
 mod pdf;
+mod pdf_pages;
 mod privacy;
 mod review;
 mod video;
@@ -24,6 +25,7 @@ pub(crate) fn router() -> ToolRouter<ReVault> {
         + ReVault::duplicates_router()
         + ReVault::privacy_router()
         + ReVault::pdf_router()
+        + ReVault::pdf_pages_router()
         + ReVault::review_router()
         + ReVault::video_router()
 }
@@ -161,6 +163,16 @@ struct FileOutput {
 }
 
 impl FileOutput {
+    /// The dry-run answer of a tool that writes one file named after its input.
+    fn planned(input: &str, dir: Option<String>, suffix: &str, ext: &str) -> Json<Self> {
+        Json(Self {
+            dry_run: true,
+            output: Plan::default().output(input, dir.as_deref(), suffix, ext),
+            output_bytes: 0,
+            note: None,
+        })
+    }
+
     fn written(output: String, output_bytes: u64, note: Option<String>) -> Json<Self> {
         Json(Self {
             dry_run: false,
@@ -169,4 +181,14 @@ impl FileOutput {
             note,
         })
     }
+}
+
+/// The result of a tool that writes several files (one per page).
+#[derive(Serialize, JsonSchema)]
+struct FilesOutput {
+    /// True when nothing was written: `outputs` are the files a real run would create.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    dry_run: bool,
+    /// The new files, in page order.
+    outputs: Vec<String>,
 }

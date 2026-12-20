@@ -408,7 +408,15 @@ mod tests {
             .into_iter()
             .map(|t| t.name.to_string())
             .collect();
-        assert_eq!(names, ["find_duplicates", "read_metadata", "scan_folder"]);
+        assert_eq!(
+            names,
+            [
+                "find_duplicates",
+                "image_to_text",
+                "read_metadata",
+                "scan_folder"
+            ]
+        );
         assert!(!server.tool_router.has_route("compress_images"));
         assert!(server
             .get_info()
