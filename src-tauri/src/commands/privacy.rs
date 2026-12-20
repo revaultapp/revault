@@ -3,12 +3,7 @@ use revault_core::Error;
 
 #[tauri::command]
 pub async fn read_metadata(path: String) -> Result<privacy::MetadataResult, Error> {
-    tauri::async_runtime::spawn_blocking(move || {
-        privacy::read_metadata(&path).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(Error::from)
+    super::blocking(move || privacy::read_metadata(&path)).await
 }
 
 #[tauri::command]
