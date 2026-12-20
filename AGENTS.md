@@ -130,6 +130,7 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 - Contrast: `src/contrast.test.ts` checks every text token on the page and on glass composited over the aurora's brightest points, in both themes.
 - Chrome/sidebar: `--chrome-bg: #0b100e`, `--sidebar-bg`, `--chrome-text-*`.
 - Illustrations and the logo shield: `ui/Art.svelte` (every spot illustration) and `ui/Seal.svelte`, painted by the `--art-*` tokens.
+- App icon: `src-tauri/icons/*` (including the macOS 26 `AppIcon.icon` in `bundle.icon`), `static/favicon.png` and the README banner are generated from the SVG masters in `design/icon-2026-12/` (README there); regenerate them, don't edit the PNGs. `Seal.svelte` draws the same shield paths.
 - Radius tokens: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`.
 - Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`.
 
