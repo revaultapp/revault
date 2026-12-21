@@ -123,9 +123,9 @@ export async function scanInUi(
   };
 }
 
-// shortcut: AVIF input and old-style LZW TIFF do not decode yet ("The image format Avif is not
-// supported", "invalid code in LZW stream"); add them back here once the decoders handle them.
-export const IMAGES = /^(?!avif_|tiff_lzw).*\.(jpe?g|png|webp|heic|heif|tiff?|bmp|jxl)$/i;
+// shortcut: old-style LZW TIFF (libtiff's quad-lzw-compat) does not decode yet ("invalid code in
+// LZW stream"); add it back here once the decoder handles it.
+export const IMAGES = /^(?!tiff_lzw).*\.(jpe?g|png|webp|avif|heic|heif|tiff?|bmp|jxl)$/i;
 
 /** How a photo displays: its pixel size, turned for EXIF orientations 5 to 8. */
 export function shownSize(file: string) {
