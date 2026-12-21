@@ -329,7 +329,7 @@ mod tests {
         );
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn compress_video_odd_dimensions_encodes_at_even_size() {
         let ffmpeg = get_ffmpeg_path();
@@ -370,7 +370,7 @@ mod tests {
         }
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn interlaced_hdr_source_is_tone_mapped_in_8_bit_and_stays_hdr_in_hevc() {
         let ffmpeg = get_ffmpeg_path();
@@ -423,7 +423,7 @@ mod tests {
         assert!(hdr.hdr, "10-bit HEVC keeps HLG");
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn kept_original_still_drops_location_when_privacy_is_on() {
         let tools_run = |bin: PathBuf| {
@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(result.compressed_size, out.len() as u64);
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn kept_original_webm_stays_a_real_webm() {
         let ffmpeg = get_ffmpeg_path();
