@@ -3,12 +3,12 @@ name: Corpus e2e
 # The e2e suite on the customer corpus (scripts/make-test-corpus.sh): ~400 real photos, 47 real
 # videos, PDFs and Word files, a 5,140-photo library and the traps of a real disk. The corpus
 # script needs macOS (sips, textutil, cupsfilter), so this runs on a macOS runner, never on a
-# developer's screen. Slow (about half an hour), so pull requests run it only when the corpus,
-# the specs or this file change.
+# developer's screen. Slow (about an hour of a macOS runner, and those are few), so it runs on
+# main once a night, and on pull requests only when the corpus, the specs or this file change.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "17 2 * * *"
   pull_request:
     branches: [main]
     paths:
