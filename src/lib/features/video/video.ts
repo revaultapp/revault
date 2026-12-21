@@ -58,7 +58,7 @@ export type VideoPreviewState =
   | { status: "ready"; preview: VideoCompressionPreview; cacheKey: string }
   | { status: "error"; message: string };
 
-export type VideoFileStatus = "idle" | "compressing" | "done" | "error" | "cancelled";
+export type VideoFileStatus = "idle" | "compressing" | "done" | "error";
 
 export interface VideoFile {
   path: string;
@@ -274,26 +274,40 @@ export async function compressVideoFile(
     // kept original (or no gain) adds 0 saved bytes (savings.add ignores <= 0).
     recordResult("vid", 1, result.original_size, result.compressed_size);
   } catch (err) {
-    const cancelled = isCancelled(err);
+    if (isCancelled(err)) {
+      videoFiles.update((all) =>
+        all.map((f) => (f.path === file.path ? { ...f, status: "idle" as const, progress: 0 } : f)),
+      );
+      return;
+    }
     let msg = errorMessage(err);
     if (msg.includes("os error 2") || msg.includes("No such file")) {
       msg = t("video.fileNotFound", { path: file.path });
     }
     videoFiles.update((all) =>
-      all.map((f) =>
-        f.path === file.path
-          ? {
-              ...f,
-              status: cancelled ? ("cancelled" as const) : ("error" as const),
-              error: cancelled ? undefined : msg,
-            }
-          : f,
-      ),
+      all.map((f) => (f.path === file.path ? { ...f, status: "error" as const, error: msg } : f)),
     );
   }
 }
 
+// Stops the batch even when the cancel lands between two files, where the backend has no job to stop.
+let cancelRequested = false;
+
+export async function compressPendingVideos(): Promise<void> {
+  cancelRequested = false;
+  isCompressing.set(true);
+  try {
+    for (const file of get(videoFiles).filter((f) => f.status === "idle")) {
+      if (cancelRequested) break;
+      await compressVideoFile(file, get(videoPreset), get(resolvedVideoOutputDir));
+    }
+  } finally {
+    isCompressing.set(false);
+  }
+}
+
 export async function cancelCompression(): Promise<void> {
+  cancelRequested = true;
   try {
     await invoke("cancel_video_compress");
   } catch {

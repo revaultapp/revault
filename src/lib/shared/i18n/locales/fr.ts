@@ -409,7 +409,6 @@ export const fr: Dictionary = {
     sameSize: "Taille identique",
     compressionFailedFallback: "Échec de la compression",
     fileNotFound: "Fichier introuvable : {path}",
-    cancelledLabel: "Annulé",
     revealAriaLabel: "Afficher dans le gestionnaire de fichiers",
     removeFileAriaLabel: "Retirer de la liste",
     calculatingSavings: "Calcul des économies…",
