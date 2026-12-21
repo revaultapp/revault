@@ -33,9 +33,7 @@ pub fn protect_pdf(
         return Err("This PDF is already password-protected — unlock it first".into());
     }
     if is_incomplete(&mut doc) {
-        return Err(
-            "This PDF is damaged and can't be read completely — nothing was written".into(),
-        );
+        return Err("This file is not a valid PDF or is corrupted".into());
     }
 
     // 32 bytes of file key, 16 for the owner password, 16 for a missing /ID.
@@ -322,7 +320,7 @@ mod tests {
         std::fs::write(&input, raw).unwrap();
 
         let err = protect_pdf(&input, PW, None).unwrap_err();
-        assert!(err.to_string().contains("damaged"), "{err}");
+        assert!(err.to_string().contains("corrupted"), "{err}");
         assert!(!dir.path().join("modern_protected.pdf").exists());
     }
 
@@ -351,7 +349,7 @@ mod tests {
             std::fs::write(&input, raw).unwrap();
             let out = dir.path().join("doc_protected.pdf");
             let result = protect_pdf(&input, PW, None).map_err(|e| e.to_string());
-            let damaged = result.is_err_and(|e| e.contains("damaged"));
+            let damaged = result.is_err_and(|e| e.contains("corrupted"));
             assert_eq!(
                 (damaged, out.exists()),
                 (refused, !refused),
