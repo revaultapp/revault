@@ -26,10 +26,10 @@ pub fn protect_pdf(
     }
     validate_input_path(input, false)?;
     checked_size(input)?;
-    let mut doc = Document::load(input)?;
+    let mut doc = super::load(input)?;
     // was_encrypted: lopdf decrypts an empty-user-password file on load.
-    if doc.was_encrypted() || doc.is_encrypted() {
-        return Err("This PDF is already password-protected — unlock it first".into());
+    if doc.was_encrypted() {
+        return Err(super::PASSWORD_PROTECTED.into());
     }
 
     // 32 bytes of file key, 16 for the owner password, 16 for a missing /ID.
@@ -100,6 +100,7 @@ pub fn unlock_pdf(
     if !doc.was_encrypted() {
         return Err("This PDF is not password-protected".into());
     }
+    super::require_whole(&mut doc)?;
     // lopdf only logs an object it fails to decrypt and keeps its ciphertext,
     // which for a Flate stream no longer inflates.
     if !doc
@@ -256,7 +257,7 @@ mod tests {
         assert!(err.to_string().contains("characters"), "{err}");
         let protected = protect_pdf(&input, PW, None).unwrap();
         let err = protect_pdf(&protected.output_path, PW, None).unwrap_err();
-        assert!(err.to_string().contains("already password-protected"));
+        assert!(err.to_string().contains("password-protected"));
     }
 
     #[test]

@@ -101,7 +101,7 @@ fn map_pdfium_load_err(e: PdfiumError) -> String {
     if msg.contains("Password") {
         "This PDF is password-protected — unlock it before converting".to_string()
     } else if msg.contains("Format") || msg.contains("File") {
-        "This file is not a valid PDF or is corrupted".to_string()
+        super::DAMAGED.to_string()
     } else {
         format!("Cannot open PDF: {msg}")
     }
