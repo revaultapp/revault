@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Faster image, PDF and OCR work**: AVIF encodes 1.4-10x faster at the same size (within 3%) and quality; PNG optimization is 20-30x faster on Balanced and High quality (libdeflate, 0.3-4% larger), while Smallest keeps the slow Zopfli pass; thumbnails decode JPEGs at reduced size (1.3-1.7x faster, a third of the memory); PDF Optimize resizes large images 1.6x faster with a third less memory; OCR finds text on a page about 3x faster. On Windows, JPEG encode is now 1.5x and decode 2x faster (SIMD was off there)
 
+### Fixed
+- **Location left in trimmed camcorder videos**: AVCHD cameras (.mts) write the GPS position, date and camera model inside the video stream itself, where Trim's lossless copy kept them even with a privacy mode on. Every privacy mode except Off now erases that block, in Trim and when Compress keeps the original streams; picture, sound and quality do not change
+
 ## [0.1.0] - 2026-12-18
 
 First public release.

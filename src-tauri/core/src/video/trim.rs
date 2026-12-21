@@ -95,7 +95,7 @@ pub fn trim_video(
     // -crf 20 -c:a aac`) — deliberately not implemented here; this is the
     // fast/lossless path only, matching what's needed today. Privacy args
     // are container-level (metadata/stream selection), so the copy stays
-    // lossless in every mode.
+    // lossless in every mode; `avchd` then erases what the stream itself holds.
     cmd.arg("-ss")
         .arg(ss)
         .input(input_path)
@@ -139,6 +139,10 @@ pub fn trim_video(
         "v",
         |_| {},
     )?;
+    if privacy != PrivacyMode::Off {
+        // GpsOnly too: the camera's location, date and model share one block, so all of it goes.
+        super::avchd::erase_camera_data(&temp_output)?;
+    }
 
     crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
 
@@ -252,16 +256,21 @@ mod tests {
         assert_eq!(end, 20.0);
     }
 
+    fn ffmpeg_and_ffprobe_run() -> bool {
+        [get_ffmpeg_path(), crate::tools::ffmpeg::ffprobe_path()]
+            .iter()
+            .all(|bin| {
+                std::process::Command::new(bin)
+                    .arg("-version")
+                    .output()
+                    .is_ok_and(|o| o.status.success())
+            })
+    }
+
     /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
     #[test]
     fn trims_a_real_clip_and_cleans_up_a_failed_one() {
-        let runs = |bin: PathBuf| {
-            std::process::Command::new(bin)
-                .arg("-version")
-                .output()
-                .is_ok_and(|o| o.status.success())
-        };
-        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+        if !ffmpeg_and_ffprobe_run() {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -311,5 +320,63 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(left.len(), 3, "{left:?}"); // clip, clip_trimmed, bogus
+    }
+
+    /// An AVCHD-like clip with a made-up location in the camera's MDPM message.
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[test]
+    fn trim_erases_the_location_inside_an_avchd_stream() {
+        let ffmpeg = |args: &[&str]| {
+            std::process::Command::new(get_ffmpeg_path())
+                .args(["-v", "error"])
+                .args(args)
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !ffmpeg_and_ffprobe_run() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("clip.mts");
+        let input = input.to_str().unwrap();
+        assert!(ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=128x96:rate=25",
+            "-t",
+            "2",
+            "-c:v",
+            "libx264",
+            "-g",
+            "10",
+            "-flags",
+            "+ilme+ildct",
+            "-bsf:v",
+            "h264_metadata=sei_user_data=17ee8c60-f84d-11d9-8cd6-0800200c9a66+MDPM+40.4462-003.7083",
+            "-mpegts_m2ts_mode",
+            "1",
+            input,
+        ]));
+
+        // The bare H.264 stream, free of the packet headers that could split the text.
+        let trimmed_stream = |privacy| {
+            let r = trim_video(input, 0.0, Some(1.0), privacy, None).unwrap();
+            let stream = format!("{}.h264", r.output_path);
+            assert!(ffmpeg(&["-i", &r.output_path, "-c", "copy", &stream]));
+            std::fs::read(stream).unwrap()
+        };
+        let located = |s: &[u8]| s.windows(8).filter(|w| w == b"+40.4462").count();
+
+        let off = trimmed_stream(PrivacyMode::Off);
+        assert!(located(&off) > 0);
+        for privacy in [PrivacyMode::GpsOnly, PrivacyMode::Smart, PrivacyMode::Full] {
+            let out = trimmed_stream(privacy);
+            assert_eq!(located(&out), 0, "{privacy:?} leaked the location");
+            // Only the messages changed: same stream, byte for byte elsewhere.
+            assert_eq!(out.len(), off.len());
+            let changed = out.iter().zip(&off).filter(|(a, b)| a != b).count();
+            assert!(changed <= located(&off) * 24, "{changed} bytes changed");
+        }
     }
 }

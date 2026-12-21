@@ -267,6 +267,9 @@ pub fn compress_video(
                 "v",
                 |_| {},
             )?;
+            if privacy != PrivacyMode::Off {
+                super::avchd::erase_camera_data(&temp_output)?;
+            }
         }
         let kept_size = std::fs::metadata(&temp_output)
             .map_err(|e| format!("FFmpeg produced no output — copy likely failed: {}", e))?
@@ -458,14 +461,15 @@ mod tests {
                 "ultrafast",
             ])
             .args(["-metadata", "location=+40.4462-003.7083/"])
+            // ...and the one an AVCHD camera writes inside the H.264 stream.
+            .args(["-bsf:v", "h264_metadata=sei_user_data=17ee8c60-f84d-11d9-8cd6-0800200c9a66+MDPM+41.3874+002.1686"])
             .arg(&input)
             .status()
             .unwrap();
         assert!(made.success());
-        assert!(std::fs::read(&input)
-            .unwrap()
-            .windows(8)
-            .any(|w| w == b"+40.4462"));
+        let has = |file: &[u8], text: &[u8]| file.windows(text.len()).any(|w| w == text);
+        let original = std::fs::read(&input).unwrap();
+        assert!(has(&original, b"+40.4462") && has(&original, b"+41.3874"));
 
         let result = compress_video(
             input.to_str().unwrap(),
@@ -479,7 +483,8 @@ mod tests {
 
         assert!(result.kept_original);
         let out = std::fs::read(&result.output_path).unwrap();
-        assert!(!out.windows(8).any(|w| w == b"+40.4462"), "location leaked");
+        assert!(!has(&out, b"+40.4462"), "location leaked");
+        assert!(!has(&out, b"+41.3874"), "location in the stream leaked");
         assert_eq!(result.compressed_size, out.len() as u64);
     }
 

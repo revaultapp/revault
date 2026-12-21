@@ -1,4 +1,5 @@
 pub mod audio;
+mod avchd;
 pub mod compress;
 pub mod trim;
 
