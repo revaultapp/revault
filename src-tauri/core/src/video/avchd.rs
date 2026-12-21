@@ -2,18 +2,86 @@
 //! H.264 stream, in an SEI user-data message called MDPM. A stream copy keeps
 //! it, and ffmpeg can only drop whole SEI units (`filter_units`), which also
 //! drops the recovery points these files use as keyframes. So the message is
-//! overwritten in place: same size, nothing else in the file changes.
+//! rewritten in place: same size, nothing else in the file changes.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+use ffmpeg_sidecar::command::FfmpegCommand;
+
+use super::{run_ffmpeg, PrivacyMode};
+use crate::tools::ffmpeg::get_ffmpeg_path;
 
 /// The message's UUID, then its name.
 const MDPM: [u8; 20] = *b"\x17\xee\x8c\x60\xf8\x4d\x11\xd9\x8c\xd6\x08\x00\x20\x0c\x9a\x66MDPM";
 
 /// Read size: a multiple of both MPEG-TS packet sizes.
 const CHUNK: usize = 188 * 192 * 32;
+
+/// Containers ffmpeg writes with every message in one piece, or in the MPEG-TS
+/// packets `erase` follows.
+const IN_PLACE: [&str; 10] = [
+    "mp4", "mov", "m4v", "3gp", "avi", "mkv", "webm", "mts", "m2ts", "ts",
+];
+
+/// MPEG program streams: a pack header can fall inside a message, so the
+/// erasing happens in an MPEG-TS copy of the same streams.
+const VIA_TS: [&str; 2] = ["mpg", "mpeg"];
+
+fn extension(path: &Path) -> &str {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("")
+}
+
+/// Whether a stream copy to `output` can be delivered in this privacy mode:
+/// not when it is H.264 in a container that cuts messages up, like WMV.
+pub(super) fn can_copy(output: &Path, h264: bool, privacy: PrivacyMode) -> bool {
+    let ext = extension(output);
+    privacy == PrivacyMode::Off || !h264 || IN_PLACE.contains(&ext) || VIA_TS.contains(&ext)
+}
+
+/// Runs `cmd`, a stream copy that only lacks its output path, into `output` and
+/// removes from the camera's own messages what the privacy mode promises.
+pub(super) fn stream_copy(
+    mut cmd: FfmpegCommand,
+    input_path: &str,
+    output: &Path,
+    h264: bool,
+    privacy: PrivacyMode,
+    cancelled: &AtomicBool,
+) -> Result<(), crate::Error> {
+    if !can_copy(output, h264, privacy) {
+        return Err(format!(
+            "A .{} file can hide a location in its H.264 video that cannot be removed without \
+             re-encoding. Compress the video instead, or turn video privacy off",
+            extension(output)
+        )
+        .into());
+    }
+    let run = |cmd, to: &Path| run_ffmpeg(cmd, input_path, 0.0, cancelled, to, "v", |_| {});
+    if privacy == PrivacyMode::Off || !h264 {
+        cmd.arg(output);
+        return run(cmd, output);
+    }
+    if !VIA_TS.contains(&extension(output)) {
+        cmd.arg(output);
+        run(cmd, output)?;
+        return Ok(erase_camera_data(output, privacy)?);
+    }
+    let ts = output.with_extension("ts");
+    cmd.arg(&ts);
+    run(cmd, &ts)?;
+    erase_camera_data(&ts, privacy)?;
+    let mut back = FfmpegCommand::new_with_path(get_ffmpeg_path());
+    // `-map 0`: a stream MPEG-TS could not carry fails here instead of vanishing.
+    back.arg("-i").arg(&ts).args(["-map", "0", "-c", "copy"]);
+    back.arg(output);
+    let result = run(back, output);
+    let _ = std::fs::remove_file(&ts);
+    result
+}
 
 /// Finds MDPM messages in one elementary stream, fed byte by byte.
 #[derive(Default)]
@@ -26,27 +94,34 @@ struct Scanner {
     /// Message bytes still to come, not counting escape bytes.
     left: usize,
     zeros: usize,
-    escapes: usize,
-    /// File offsets of the message found so far.
-    block: Vec<u64>,
+    /// The message found so far, after its name: file offsets and bytes.
+    offsets: Vec<u64>,
+    bytes: Vec<u8>,
 }
 
 impl Scanner {
-    fn push(&mut self, byte: u8, offset: u64, patches: &mut Vec<(u64, u8)>) {
-        if self.left > 0 || !self.block.is_empty() {
+    fn push(
+        &mut self,
+        byte: u8,
+        offset: u64,
+        privacy: PrivacyMode,
+        patches: &mut Vec<(u64, u8)>,
+    ) -> std::io::Result<()> {
+        if self.left > 0 || !self.bytes.is_empty() {
             // H.264 puts an extra 3 after two zeros; the SEI size does not count it.
             let escape = self.zeros >= 2 && byte == 3;
             if escape || self.left > 0 {
-                self.block.push(offset);
-                self.zeros = if byte == 0 { self.zeros + 1 } else { 0 };
-                if escape {
-                    self.escapes += 1;
-                } else {
-                    self.left -= 1;
+                if self.zeros >= 2 && byte == 1 {
+                    // A start code: the message is cut short and what follows is not its own.
+                    return Err(std::io::Error::other("the camera data is damaged"));
                 }
-                return;
+                self.offsets.push(offset);
+                self.bytes.push(byte);
+                self.zeros = if byte == 0 { self.zeros + 1 } else { 0 };
+                self.left -= usize::from(!escape);
+                return Ok(());
             }
-            self.flush(patches);
+            self.flush(privacy, patches);
         }
         if byte == MDPM[self.matched] {
             if self.matched == 0 {
@@ -63,19 +138,18 @@ impl Scanner {
         self.recent = self.recent << 8 | u64::from(byte);
         if self.matched == MDPM.len() {
             self.matched = 0;
-            self.left = sei_size(self.header)
-                .unwrap_or(0)
-                .saturating_sub(MDPM.len());
+            let size = sei_size(self.header)
+                .ok_or_else(|| std::io::Error::other("the camera data is damaged"))?;
+            self.left = size.saturating_sub(MDPM.len());
         }
+        Ok(())
     }
 
-    /// Overwrites the message with 1s. It keeps as many escape bytes as it had,
-    /// so the decoder still reads the same size.
-    fn flush(&mut self, patches: &mut Vec<(u64, u8)>) {
-        let fill = [0, 0, 3].repeat(self.escapes);
-        let fill = fill.into_iter().chain(std::iter::repeat(1));
-        patches.extend(self.block.drain(..).zip(fill));
-        (self.left, self.zeros, self.escapes) = (0, 0, 0);
+    fn flush(&mut self, privacy: PrivacyMode, patches: &mut Vec<(u64, u8)>) {
+        let new = rewrite(&self.bytes, privacy);
+        patches.extend(self.offsets.drain(..).zip(new));
+        self.bytes.clear();
+        (self.left, self.zeros) = (0, 0);
     }
 }
 
@@ -93,6 +167,86 @@ fn sei_size(header: u64) -> Option<usize> {
     }
 }
 
+/// The message after its name with only the entries `privacy` keeps, padded so
+/// it has the same size both as stored and as the decoder reads it.
+fn rewrite(raw: &[u8], privacy: PrivacyMode) -> Vec<u8> {
+    let message = unescape(raw);
+    [kept_entries(&message, privacy), Vec::new()]
+        .iter()
+        .find_map(|kept| {
+            let mut body = vec![kept.len() as u8];
+            body.extend(kept.iter().copied().flatten());
+            let padding = message.len().checked_sub(body.len())?;
+            // Zeros bring escape bytes: add as many as it takes to have the old number.
+            (0..=padding).find_map(|zeros| {
+                let mut body = body.clone();
+                body.resize(body.len() + zeros, 0);
+                body.resize(message.len(), 0xFF);
+                Some(escape(&body)).filter(|new| new.len() == raw.len())
+            })
+        })
+        .unwrap_or_else(|| vec![0xFF; raw.len()])
+}
+
+/// The entries of an MDPM message (a count, then a tag and 4 bytes each, in tag
+/// order) that `privacy` promises to keep. It names what stays, so a location in
+/// a tag nobody documented goes too. A list that does not add up keeps nothing.
+///
+/// Tags from ExifTool's MDPM table (lib/Image/ExifTool/H264.pm): 0x18-0x19
+/// DateTimeOriginal, 0xE0 MakeModel, 0xE4-0xE6 Model, which only Sony (make
+/// 0x0108) is known to write.
+fn kept_entries(message: &[u8], privacy: PrivacyMode) -> Vec<&[u8; 5]> {
+    let Some((&count, rest)) = message.split_first() else {
+        return Vec::new();
+    };
+    let Some(list) = rest.get(..usize::from(count) * 5) else {
+        return Vec::new();
+    };
+    let entries = list.as_chunks::<5>().0;
+    if !entries.is_sorted_by(|a, b| a[0] < b[0]) {
+        return Vec::new();
+    }
+    let sony = entries.iter().any(|e| e.starts_with(&[0xE0, 0x01, 0x08]));
+    let keep = |tag| match tag {
+        0x18 | 0x19 => matches!(privacy, PrivacyMode::GpsOnly | PrivacyMode::Smart),
+        0xE0 => privacy == PrivacyMode::GpsOnly,
+        0xE4..=0xE6 => privacy == PrivacyMode::GpsOnly && sony,
+        _ => false,
+    };
+    entries.iter().filter(|e| keep(e[0])).collect()
+}
+
+/// Takes out the 3 that H.264 inserts after two zeros.
+fn unescape(raw: &[u8]) -> Vec<u8> {
+    let (mut out, mut zeros) = (Vec::new(), 0);
+    for &byte in raw {
+        if zeros >= 2 && byte == 3 {
+            zeros = 0;
+            continue;
+        }
+        zeros = if byte == 0 { zeros + 1 } else { 0 };
+        out.push(byte);
+    }
+    out
+}
+
+/// Puts it back where H.264 needs it, the end included.
+fn escape(message: &[u8]) -> Vec<u8> {
+    let (mut out, mut zeros) = (Vec::new(), 0);
+    for &byte in message {
+        if zeros == 2 && byte <= 3 {
+            out.push(3);
+            zeros = 0;
+        }
+        zeros = if byte == 0 { zeros + 1 } else { 0 };
+        out.push(byte);
+    }
+    if zeros == 2 {
+        out.push(3);
+    }
+    out
+}
+
 /// Packet size and sync-byte position of an MPEG-TS file: 188-byte packets, or
 /// the 192-byte ones of AVCHD. `None` for any other container.
 fn ts_layout(start: &[u8]) -> Option<(usize, usize)> {
@@ -101,21 +255,20 @@ fn ts_layout(start: &[u8]) -> Option<(usize, usize)> {
     })
 }
 
-/// Erases every MDPM message of a finished stream copy, or deletes the file
+/// Rewrites every MDPM message of a finished stream copy, or deletes the file
 /// when that fails, so it can never be delivered with the location inside.
-pub(super) fn erase_camera_data(path: &Path) -> Result<(), String> {
-    erase(path).map_err(|e| {
+fn erase_camera_data(path: &Path, privacy: PrivacyMode) -> Result<(), String> {
+    erase(path, privacy).map_err(|e| {
         let _ = std::fs::remove_file(path);
-        format!("Cannot remove the camera data from the video: {e}")
+        format!("Cannot remove the location from the video: {e}. Compress the video instead")
     })
 }
 
-fn erase(path: &Path) -> std::io::Result<()> {
+fn erase(path: &Path, privacy: PrivacyMode) -> std::io::Result<()> {
     let mut file = OpenOptions::new().read(true).write(true).open(path)?;
     let mut patches = Vec::new();
     // One scanner per MPEG-TS stream (PID): a message can span several packets.
-    // shortcut: every other container is read as one piece, which MP4, MOV, MKV
-    // and AVI are; H.264 in an MPEG program stream (.mpg) would need its own split.
+    // Every other container in IN_PLACE is read as one stream.
     let mut scanners: HashMap<u16, Scanner> = HashMap::new();
     let mut chunk = Vec::new();
     let mut offset = 0u64;
@@ -144,7 +297,7 @@ fn erase(path: &Path) -> std::io::Result<()> {
             };
             let scanner = scanners.entry(pid).or_default();
             for (i, &byte) in packet.iter().enumerate().skip(start) {
-                scanner.push(byte, packet_at + i as u64, &mut patches);
+                scanner.push(byte, packet_at + i as u64, privacy, &mut patches)?;
             }
         }
         // Written chunk by chunk, so a long recording does not pile up in memory.
@@ -152,7 +305,7 @@ fn erase(path: &Path) -> std::io::Result<()> {
         file.seek(SeekFrom::Start(offset))?;
     }
     for scanner in scanners.values_mut() {
-        scanner.flush(&mut patches);
+        scanner.flush(privacy, &mut patches);
     }
     write_patches(&mut file, &mut patches)
 }
@@ -183,69 +336,126 @@ fn write_patches(file: &mut File, patches: &mut Vec<(u64, u8)>) -> std::io::Resu
 mod tests {
     use super::*;
 
-    /// The location as the camera writes it: tag 0xB2, 40 degrees; the zeros
-    /// make H.264 insert an escape byte.
-    const GPS: [u8; 10] = [0xB2, 0, 40, 0, 1, 0xB6, 0, 0, 0, 1];
+    const DATE: [u8; 10] = [0x18, 0x12, 0x20, 0x13, 0x07, 0x19, 0x18, 0x01, 0x33, 0x35];
+    const SONY: [u8; 5] = [0xE0, 0x01, 0x08, 0x30, 0x01];
+    const MODEL: [u8; 5] = *b"\xE4HDR-";
+    /// 40 degrees, then 0 minutes: the zeros make H.264 insert an escape byte.
+    const GPS: [u8; 10] = [0xB2, 0, 40, 0, 1, 0xB3, 0, 0, 0, 1];
+    /// A tag ExifTool does not know, which could hold anything.
+    const UNKNOWN: [u8; 5] = *b"\xCF40.4";
 
-    /// One SEI unit: an MDPM message ending in GPS, then a recovery point.
-    fn sei_unit() -> Vec<u8> {
-        let mut unit = vec![0, 0, 1, 6, 5, (MDPM.len() + 1 + GPS.len()) as u8];
+    fn message(entries: &[&[u8]]) -> Vec<u8> {
+        let list = entries.concat();
+        [vec![(list.len() / 5) as u8], list].concat()
+    }
+
+    /// One SEI unit: an MDPM message, then a recovery point.
+    fn sei_unit(message: &[u8]) -> Vec<u8> {
+        let mut unit = vec![0, 0, 1, 6, 5, (MDPM.len() + message.len()) as u8];
         unit.extend(MDPM);
-        unit.extend([2, 0xB2, 0, 40, 0, 1, 0xB6, 0, 0, 3, 0, 1]);
-        unit.extend([6, 1, 0xC4, 0x80]);
+        unit.extend(escape(message));
+        unit.extend([1, 1, 0xC4, 0x80]);
         unit
     }
 
-    fn erased(bytes: &[u8]) -> Vec<u8> {
+    fn erased(bytes: &[u8], privacy: PrivacyMode) -> Result<Vec<u8>, String> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("clip");
         std::fs::write(&path, bytes).unwrap();
-        erase_camera_data(&path).unwrap();
-        std::fs::read(&path).unwrap()
+        erase_camera_data(&path, privacy).inspect_err(|_| assert!(!path.exists()))?;
+        Ok(std::fs::read(&path).unwrap())
     }
 
-    fn unescape(unit: &[u8]) -> Vec<u8> {
-        let (mut out, mut zeros) = (Vec::new(), 0);
-        for &b in unit {
-            if zeros >= 2 && b == 3 {
-                zeros = 0;
-                continue;
-            }
-            zeros = if b == 0 { zeros + 1 } else { 0 };
-            out.push(b);
-        }
-        out
-    }
-
-    fn assert_only_the_message_changed(before: &[u8], after: &[u8]) {
-        assert_eq!(before.len(), after.len());
-        // Escapes apart, the message keeps its size and the rest its bytes.
-        let (before, after) = (unescape(&before[3..]), unescape(&after[3..]));
-        let message = 3 + MDPM.len();
-        let end = message + 1 + GPS.len();
-        assert_eq!(before[..message], after[..message]);
+    /// The unit keeps its size and everything around the message, whose entries
+    /// are now `kept`.
+    fn assert_holds(unit: &[u8], after: &[u8], kept: &[&[u8]]) {
+        assert_eq!(unit.len(), after.len());
+        let (before, after) = (unescape(&unit[3..]), unescape(&after[3..]));
+        let (start, end) = (3 + MDPM.len(), before.len() - 4);
+        assert_eq!(before[..start], after[..start]);
         assert_eq!(before[end..], after[end..]);
-        assert!(after[message..end].iter().all(|b| *b <= 1), "{after:x?}");
+        let kept = message(kept);
+        let padding = after[start..end].strip_prefix(&kept[..]).unwrap();
+        assert!(padding.iter().all(|b| [0, 0xFF].contains(b)), "{after:x?}");
     }
 
     #[test]
-    fn erase_blanks_the_message_and_keeps_the_next_one() {
-        let unit = sei_unit();
-        // At the start, then across two reads with another message after it.
+    fn only_h264_in_a_container_that_cuts_it_is_refused() {
+        let can = |name: &str, h264, privacy| can_copy(Path::new(name), h264, privacy);
+        assert!(!can("a.wmv", true, PrivacyMode::GpsOnly));
+        assert!(can("a.wmv", true, PrivacyMode::Off));
+        assert!(can("a.wmv", false, PrivacyMode::Full));
+        assert!(can("a.mpg", true, PrivacyMode::Full));
+        assert!(can("a.mts", true, PrivacyMode::Full));
+    }
+
+    #[test]
+    fn each_mode_keeps_only_what_it_promises() {
+        let all = message(&[&DATE, &GPS, &UNKNOWN, &SONY, &MODEL]);
+        let unit = sei_unit(&all);
+        for (privacy, kept) in [
+            (PrivacyMode::GpsOnly, &[&DATE[..], &SONY, &MODEL][..]),
+            (PrivacyMode::Smart, &[&DATE[..]]),
+            (PrivacyMode::Full, &[]),
+        ] {
+            assert_holds(&unit, &erased(&unit, privacy).unwrap(), kept);
+        }
+
+        // Only Sony is known to write its model there.
+        let panasonic = [0xE0, 0x01, 0x03, 0x08, 0x12];
+        let unit = sei_unit(&message(&[&GPS, &panasonic, &MODEL]));
+        let out = erased(&unit, PrivacyMode::GpsOnly).unwrap();
+        assert_holds(&unit, &out, &[&panasonic]);
+    }
+
+    #[test]
+    fn a_list_that_does_not_add_up_is_blanked() {
+        let mut too_many = message(&[&DATE, &GPS]);
+        too_many[0] = 5;
+        for broken in [too_many, message(&[&GPS, &DATE])] {
+            let unit = sei_unit(&broken);
+            let out = erased(&unit, PrivacyMode::GpsOnly).unwrap();
+            assert_holds(&unit, &out, &[]);
+        }
+    }
+
+    #[test]
+    fn rewrite_keeps_both_sizes_whatever_the_zeros() {
+        // Every pattern of zeros in two entries and at the end of the message.
+        for bits in 0..1u32 << 11 {
+            let byte = |i: u32| if bits >> i & 1 == 1 { 0 } else { 2 };
+            let mut all = vec![2, 0x18];
+            all.extend((0..4).map(byte));
+            all.push(0xB2);
+            all.extend((4..11).map(byte));
+            let raw = escape(&all);
+            let out = rewrite(&raw, PrivacyMode::Smart);
+            assert_eq!(out.len(), raw.len(), "{raw:x?}");
+            let read = unescape(&out);
+            assert_eq!(read.len(), all.len(), "{raw:x?} {out:x?}");
+            assert_eq!((read[0], &read[1..6]), (1, &all[1..6]));
+            assert!(read[6..].iter().all(|b| [0, 0xFF].contains(b)));
+        }
+    }
+
+    #[test]
+    fn erase_finds_a_message_split_between_reads() {
+        let unit = sei_unit(&message(&[&DATE, &GPS]));
+        // Another message right after it.
         for padding in [0, CHUNK - 35] {
             let file = [vec![9; padding], unit.clone(), unit.clone()].concat();
-            let out = erased(&file);
+            let out = erased(&file, PrivacyMode::Smart).unwrap();
             assert_eq!(out[..padding], file[..padding]);
             let (first, second) = out[padding..].split_at(unit.len());
-            assert_only_the_message_changed(&unit, first);
-            assert_only_the_message_changed(&unit, second);
+            assert_holds(&unit, first, &[&DATE]);
+            assert_holds(&unit, second, &[&DATE]);
         }
     }
 
     #[test]
     fn erase_follows_a_message_split_between_ts_packets() {
-        let unit = sei_unit();
-        for (prefix, split) in [(0, 12), (4, 30), (4, 35)] {
+        let unit = sei_unit(&message(&[&DATE, &GPS]));
+        for (prefix, split) in [(0, 12), (4, 30), (4, 42)] {
             // Two video packets padded with an adaptation field, another
             // stream's packet between them.
             let packet = |pid: u8, data: &[u8]| {
@@ -257,21 +467,28 @@ mod tests {
             };
             let (head, tail) = unit.split_at(split);
             let file = [packet(1, head), packet(2, &[9; 50]), packet(1, tail)].concat();
-            let out = erased(&file);
+            let out = erased(&file, PrivacyMode::Smart).unwrap();
 
             let size = prefix + 188;
             let video = [&out[size - head.len()..size], &out[3 * size - tail.len()..]].concat();
-            assert_only_the_message_changed(&unit, &video);
+            assert_holds(&unit, &video, &[&DATE]);
             assert_eq!(out[size..2 * size], file[size..2 * size]);
         }
     }
 
     #[test]
+    fn a_message_cut_by_the_next_unit_fails_and_leaves_no_file() {
+        let unit = sei_unit(&message(&[&DATE, &GPS]));
+        let cut = [&unit[..40], &unit[..]].concat();
+        assert!(erased(&cut, PrivacyMode::Full).is_err());
+    }
+
+    #[test]
     fn erase_leaves_other_user_data_alone() {
         // Same shape, another UUID (x264's settings, a phone's own SEI).
-        let mut unit = sei_unit();
+        let mut unit = sei_unit(&message(&[&DATE, &GPS]));
         unit[6] = 0x18;
-        assert_eq!(erased(&unit), unit);
+        assert_eq!(erased(&unit, PrivacyMode::Full).unwrap(), unit);
     }
 
     #[test]

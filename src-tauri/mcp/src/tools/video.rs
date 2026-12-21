@@ -20,7 +20,7 @@ enum Privacy {
     /// recording date. The app's default.
     #[default]
     Smart,
-    /// Remove only the location (in a trimmed AVCHD camcorder clip, the date and model stored with it too).
+    /// Remove only the location.
     GpsOnly,
     /// Remove everything, the recording date too.
     Full,

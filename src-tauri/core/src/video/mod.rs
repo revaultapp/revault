@@ -24,6 +24,8 @@ pub(crate) struct VideoStats {
     pub interlaced: bool,
     /// PQ or HLG transfer (HDR10, phone HDR, Dolby Vision's base layer).
     pub hdr: bool,
+    /// Has an H.264 stream, where AVCHD cameras hide the location (`avchd`).
+    pub h264: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -184,6 +186,9 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         creation_time,
         interlaced: matches!(field("field_order"), Some("tt" | "bb" | "tb" | "bt")),
         hdr: matches!(field("color_transfer"), Some("smpte2084" | "arib-std-b67")),
+        h264: streams
+            .iter()
+            .any(|s| s.get("codec_name").and_then(|v| v.as_str()) == Some("h264")),
     })
 }
 
@@ -644,6 +649,7 @@ mod tests {
             creation_time: creation_time.map(|s| s.to_string()),
             interlaced: false,
             hdr: false,
+            h264: false,
         }
     }
 
