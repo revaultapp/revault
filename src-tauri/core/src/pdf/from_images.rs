@@ -1,5 +1,6 @@
 use crate::image::io::{
-    check_decode_budget, checked_size, decode_limits, ext_lowercase, open_image,
+    check_decode_budget, checked_size, decode_limits, ext_lowercase, flatten_alpha_over_white,
+    open_image,
 };
 use crate::paths::{output_path, write_new};
 use image::metadata::Orientation;
@@ -119,22 +120,6 @@ struct PdfPageImage {
     color_space: &'static str,
     /// true → `bytes` are JPEG (DCTDecode); false → raw RGB, flate-compressed on embed.
     is_jpeg: bool,
-}
-
-fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
-    if !img.color().has_alpha() {
-        return img.into_rgb8();
-    }
-    let rgba = img.into_rgba8();
-    let (w, h) = rgba.dimensions();
-    let mut out = image::RgbImage::new(w, h);
-    for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
-        let a = src[3] as u32;
-        for c in 0..3 {
-            dst[c] = ((src[c] as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
-        }
-    }
-    out
 }
 
 fn reencode_as_jpeg(img: DynamicImage) -> Result<PdfPageImage, Box<dyn Error>> {

@@ -364,7 +364,7 @@ pub fn image_to_text(
     let engine = Engine::load(models_dir)?;
     let lines = crate::image::budget::with_decode_budget(|| {
         let img = crate::image::io::open_image(input).map_err(|e| e.to_string())?;
-        engine.recognize(&img.to_rgb8(), cancelled)
+        engine.recognize(&crate::image::io::flatten_alpha_over_white(img), cancelled)
     })?;
     if lines.is_empty() {
         return Err("No text was found in this image".into());

@@ -1,6 +1,6 @@
 //! Regression tests on real-world-shaped image exports (see fixtures/README.md).
 use revault_core::image::compress::{compress_batch, OutputFormat, QualityPreset};
-use revault_core::image::io::open_image;
+use revault_core::image::io::{generate_thumbnail, open_image};
 use revault_core::image::resize::{resize_batch, ResizeMode};
 use revault_core::privacy::{
     read_metadata, strip_gps_in_place, strip_metadata, strip_metadata_selective, StripOptions,
@@ -681,6 +681,68 @@ fn avif_from_another_encoder_decodes_and_converts() {
         // Blue 0x3060a0 elsewhere: a channel-order slip would turn it orange.
         let p = img.get_pixel(48, 36);
         assert!(p[2] > p[0] + 80, "{path}: {p:?} is not the blue background");
+    }
+}
+
+/// JPEG has no alpha: convert, resize and thumbnails blend it over white instead of
+/// dropping it, which left clear areas black and hard edges.
+#[test]
+fn transparent_images_become_jpeg_over_white() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    // Left to right: clear, half-transparent orange, opaque orange.
+    let bands = image::RgbaImage::from_fn(96, 32, |x, _| {
+        image::Rgba([200, 100, 50, [0, 128, 255][x as usize / 32]])
+    });
+    let (png, tif) = (at("bands.png"), at("bands.tif"));
+    bands.save(&png).unwrap();
+    bands.save(&tif).unwrap();
+    let to = |input: &str, fmt| {
+        let r = compress_batch(
+            &[input.to_string()],
+            QualityPreset::HighQuality,
+            Some(fmt),
+            None,
+            "_c",
+            false,
+        )
+        .remove(0);
+        assert_eq!(r.error, None, "{input}");
+        r.output_path
+    };
+    let mut inputs = vec![png.clone()];
+    if decodable("bands.avif") {
+        inputs.push(to(&png, OutputFormat::Avif));
+    }
+    let mut jpegs = Vec::new();
+    for input in &inputs {
+        jpegs.push(std::fs::read(to(input, OutputFormat::Jpeg)).unwrap());
+        let url = generate_thumbnail(input, 96).unwrap();
+        let b64 = url.strip_prefix("data:image/jpeg;base64,").unwrap();
+        jpegs.push(
+            base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap(),
+        );
+    }
+    // Resize writes JPEG for a TIFF.
+    let r = resize_batch(&[tif], 48, 16, ResizeMode::Fit, None, None, false, None).remove(0);
+    assert_eq!(r.error, None);
+    jpegs.push(std::fs::read(&r.output_path).unwrap());
+
+    for (n, jpeg) in jpegs.iter().enumerate() {
+        let img = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg)
+            .unwrap()
+            .to_rgb8();
+        for (band, want) in [[255, 255, 255], [227, 177, 152], [200, 100, 50]]
+            .into_iter()
+            .enumerate()
+        {
+            let got = img.get_pixel(img.width() * (band as u32 * 2 + 1) / 6, img.height() / 2);
+            let off = got.0.iter().zip(want).map(|(g, w)| g.abs_diff(w)).max();
+            assert!(off <= Some(10), "jpeg {n} band {band}: {got:?}");
+        }
     }
 }
 
