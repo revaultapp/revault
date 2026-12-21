@@ -189,7 +189,10 @@ describe("customer corpus", () => {
 
   describe("video", () => {
     it("compresses every container into a playable video, vertical stays vertical", async () => {
-      const job = stage("videos", /^(?!corrupt|empty).*\.(mp4|mov|avi|mkv|webm|m4v|3gp)$/);
+      const job = stage(
+        "videos",
+        /^(?!corrupt|empty).*\.(mp4|mov|avi|mkv|webm|m4v|3gp|mts|m2ts|mpe?g|wmv|dv)$/,
+      );
       await freshApp();
       await goTo("Video");
       await addFiles(...job.inputs);
@@ -222,8 +225,9 @@ describe("customer corpus", () => {
 
     it("compresses camera originals to MP4, upright, without location or telemetry", async () => {
       const { camera } = expected();
-      // The extensions the Video page accepts; .mts, .mpg and .wmv are only checked in core.
-      const job = stage(camera.folder, /\.(mp4|mov|avi|mkv|webm|m4v|3gp)$/i);
+      // The Video page takes every camera container: AVCHD .mts, .mpg, .wmv included.
+      const job = stage(camera.folder, /\.(mp4|mov|avi|mkv|webm|m4v|3gp|mts|m2ts|mpe?g|wmv|dv)$/i);
+      expect(job.inputs.length).toBe(camera.files);
       for (const f of job.inputs.filter((f) => /_gps\./.test(f)))
         expect({ f, located: gpsTags(f).length > 0 }).toEqual({ f, located: true });
       await freshApp();
@@ -251,9 +255,15 @@ describe("customer corpus", () => {
         )!;
         expect({ name, upright: height! > width! }).toEqual({ name, upright: true });
       }
-      // H.264 + AAC does not belong in AVI or QuickTime: those come out as MP4.
-      expect(path.extname(out("nikon_coolpix_mjpeg"))).toBe(".mp4");
-      expect(path.extname(out("iphone7plus_h264_1080p_gps"))).toBe(".mp4");
+      // H.264 + AAC does not belong in AVI, QuickTime, MPEG-PS, AVCHD or ASF: those come out as MP4.
+      for (const name of [
+        "nikon_coolpix_mjpeg",
+        "iphone7plus_h264_1080p_gps",
+        "compact_camera_mpeg1",
+        "avchd_720p60_ac3",
+        "windows_phone_wmv3_vertical",
+      ])
+        expect({ name, ext: path.extname(out(name)) }).toEqual({ name, ext: ".mp4" });
       expect(job.inputs.map(sha256)).toEqual(job.hashes);
     });
 

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16201c"/><stop offset="1" stop-color="#050807"/></linearGradient><linearGradient id="g" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1ff4a6"/><stop offset=".5" stop-color="#12d97d"/><stop offset="1" stop-color="#0cc574"/></linearGradient></defs>
+<rect x="1" y="1" width="30" height="30" rx="7" fill="url(#f)"/>
+<path fill="url(#g)" fill-rule="evenodd" d="M12.67 6.94C16.00 5.80 16.00 5.80 19.33 6.94L21.27 7.60C24.00 8.54 24.00 8.54 24.00 11.74L24.00 15.79C24.00 20.27 24.00 20.27 19.03 23.48L18.82 23.61C16.00 25.44 16.00 25.44 13.18 23.61L12.97 23.48C8.00 20.27 8.00 20.27 8.00 15.79L8.00 11.74C8.00 8.54 8.00 8.54 10.73 7.60ZM16.00 9.00L16.00 21.50L14.44 20.39C13.00 19.38 13.00 19.38 13.00 17.18L13.00 13.32C13.00 11.13 13.00 11.13 14.44 10.11Z"/>
+<rect x="1.5" y="1.5" width="29" height="29" rx="6.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+</svg>

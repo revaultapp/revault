@@ -1,42 +1,69 @@
-name: Bug Report
-description: Report a bug or unexpected behavior
+name: Bug report
+description: Something in ReVault does not work as it should
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A report with exact steps and a sample file is usually fixed in the next batch; a vague one waits for questions.
+        Ideas and questions go to [Discussions](https://github.com/revaultapp/revault/discussions). Security problems: [report them privately](https://github.com/revaultapp/revault/security/advisories/new), never here.
+
+  - type: input
+    id: version
+    attributes:
+      label: ReVault version
+      description: Shown at the bottom of Settings. Format `0.2.0`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+
   - type: dropdown
     id: os
     attributes:
-      label: Operating System
+      label: Operating system
       options:
-        - macOS
+        - macOS (Apple Silicon)
+        - macOS (Intel)
         - Windows
-        - Linux (Ubuntu/Debian)
-        - Linux (Fedora/RHEL)
-        - Linux (Arch)
-        - Linux (Other)
+        - Linux
     validations:
       required: true
 
   - type: input
     id: os-version
     attributes:
-      label: OS Version
-      placeholder: "e.g. macOS 15.2, Windows 11 23H2, Ubuntu 24.04"
+      label: OS version
+      description: For Linux, add the distribution and how you installed ReVault (.deb, .rpm, AppImage).
+      placeholder: "macOS 26.1, Windows 11 24H2, Ubuntu 24.04 (.deb)"
     validations:
       required: true
 
-  - type: input
-    id: app-version
+  - type: dropdown
+    id: area
     attributes:
-      label: ReVault Version
-      placeholder: "e.g. 0.1.0"
-    validations:
-      required: true
-
-  - type: textarea
-    id: description
-    attributes:
-      label: What happened?
-      placeholder: A clear description of the bug.
+      label: Where in the app
+      options:
+        - Home (folder scan)
+        - Optimize › Compress
+        - Optimize › Convert
+        - Optimize › Resize
+        - Duplicates
+        - Privacy
+        - Video › Compress
+        - Video › Trim
+        - Video › Audio
+        - Video › GIF
+        - PDF › Optimize
+        - PDF › Merge / Split
+        - PDF › Images to PDF / PDF to images
+        - PDF › Word to PDF
+        - PDF › Organize / Sign / Password
+        - OCR (Text from a PDF or image)
+        - Settings
+        - Right-click "Open with ReVault"
+        - MCP server (AI assistants)
+        - Install / Update
+        - Other
     validations:
       required: true
 
@@ -44,26 +71,72 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
+      description: Every click and setting, in order, starting from opening the app.
       placeholder: |
-        1. Open the app
-        2. Go to '...'
-        3. Click on '...'
-        4. See error
+        1. Open Optimize › Compress
+        2. Set quality to "Balanced", output folder "Same as original"
+        3. Drop the attached photo
+        4. Click "Optimize"
     validations:
       required: true
 
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
-      placeholder: What did you expect to happen?
+      label: What you expected
     validations:
       required: true
 
   - type: textarea
-    id: screenshots
+    id: actual
     attributes:
-      label: Screenshots
-      placeholder: If applicable, add screenshots to help explain your problem.
+      label: What happened instead
     validations:
-      required: false
+      required: true
+
+  - type: textarea
+    id: input-files
+    attributes:
+      label: Input file(s)
+      description: Format, size, and where the file came from (camera or phone model, app that exported it). If you can, attach a sample that triggers the bug; zip it if GitHub refuses the file type.
+      placeholder: "HEIC, 3.2 MB, iPhone 16 Pro camera. Sample attached."
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: Copy the exact text of any error ReVault showed. Write "none" if there was no message.
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Always
+        - Sometimes
+        - Once
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Logs, screenshots or anything else
+      description: Optional. Screenshots and screen recordings help a lot with UI bugs.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true
+        - label: I am on the latest version of ReVault, or I said above why not.
+          required: true
+        - label: My attachments contain no personal data I do not want public (check photo location and faces).
+          required: true

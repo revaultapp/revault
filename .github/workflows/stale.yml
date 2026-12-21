@@ -1,0 +1,33 @@
+name: Close unanswered needs-info issues
+
+# Only issues labelled needs-info go stale: a reminder after 10 quiet days, closed 4 days later.
+# Nothing else is ever marked stale or closed, and pull requests are left alone.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  stale:
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          only-issue-labels: needs-info
+          days-before-issue-stale: 10
+          days-before-issue-close: 4
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          stale-issue-label: stale
+          close-issue-reason: not_planned
+          stale-issue-message: >
+            This issue is still waiting for the details asked for above. If they do not arrive in the
+            next 4 days it will be closed. Any reply keeps it open.
+          close-issue-message: >
+            Closing because the details needed to work on this did not arrive. Thanks for reporting it.
+            Reply with them at any time, or open a new issue, and it will be looked at again.

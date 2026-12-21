@@ -19,6 +19,10 @@ pub(crate) struct VideoStats {
     pub height: u32,
     pub width: u32,
     pub creation_time: Option<String>,
+    /// Field-coded (AVCHD 1080i, DV): compress deinterlaces it.
+    pub interlaced: bool,
+    /// PQ or HLG transfer (HDR10, phone HDR, Dolby Vision's base layer).
+    pub hdr: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -107,7 +111,7 @@ pub struct VideoProgress {
 
 pub(crate) fn probe_video_stats(path: &str) -> Result<VideoStats, String> {
     let probe_bin = ffprobe_path();
-    let output = std::process::Command::new(&probe_bin)
+    let output = crate::tools::command(&probe_bin)
         .args([
             "-v",
             "quiet",
@@ -169,6 +173,7 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         .get("bit_rate")
         .and_then(|v| v.as_str())
         .and_then(|s| s.parse::<u64>().ok());
+    let field = |key: &str| video_stream.get(key).and_then(|v| v.as_str());
     Some(VideoStats {
         duration_sec,
         size_bytes,
@@ -176,6 +181,8 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         height,
         width,
         creation_time,
+        interlaced: matches!(field("field_order"), Some("tt" | "bb" | "tb" | "bt")),
+        hdr: matches!(field("color_transfer"), Some("smpte2084" | "arib-std-b67")),
     })
 }
 
@@ -378,20 +385,23 @@ pub(crate) fn resolve_video_output_path(
         .ok_or("Invalid path".to_string())
 }
 
-/// Drives a spawned compress / audio-extract ffmpeg job to the end: reports
-/// progress, fails on Error/Fatal log lines, kills the job on cancel, deletes
-/// `temp_output` on any failure, and always reaps the child.
+/// Drives a spawned compress / trim / audio-extract ffmpeg job to the end:
+/// reports progress, kills the job on cancel, fails on a non-zero exit (the
+/// logged Error lines become the message) or on an output without a `stream`
+/// ("v" or "a") stream, deletes `temp_output` on any failure, and always
+/// reaps the child.
 fn run_ffmpeg(
     mut cmd: FfmpegCommand,
     input_path: &str,
     total_duration: f64,
     cancelled: &AtomicBool,
     temp_output: &Path,
+    stream: &str,
     progress_cb: impl Fn(VideoProgress),
 ) -> Result<(), crate::Error> {
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
 
-    let encode_result: Result<(), crate::Error> = (|| {
+    let encode_result: Result<Vec<String>, crate::Error> = (|| {
         let mut ffmpeg_errors: Vec<String> = Vec::new();
         for event in child.iter().map_err(|e| e.to_string())? {
             match event {
@@ -424,18 +434,37 @@ fn run_ffmpeg(
                 return Err(crate::Error::Cancelled);
             }
         }
-        if !ffmpeg_errors.is_empty() {
-            return Err(ffmpeg_errors.join("; ").into());
-        }
-        Ok(())
+        Ok(ffmpeg_errors)
     })();
     // Always reap the child — success, error, or cancel-kill — to avoid
     // zombie ffmpeg processes (the PR #71 bug class).
-    let exit = wait_ffmpeg(&mut child);
+    let exit = wait_ffmpeg(&mut child, encode_result.as_deref().unwrap_or_default());
 
-    if let Err(e) = encode_result.and(exit.map_err(crate::Error::from)) {
+    let result = encode_result
+        .and(exit.map_err(crate::Error::from))
+        .and_then(|()| check_output(temp_output, stream).map_err(crate::Error::from));
+    if let Err(e) = result {
         let _ = std::fs::remove_file(temp_output);
         return Err(e);
+    }
+    Ok(())
+}
+
+/// A finished job's output exists, is not empty and holds a `stream` ("v" or
+/// "a") stream: ffmpeg exiting 0 is not proof it wrote what the job is for.
+fn check_output(path: &Path, stream: &str) -> Result<(), String> {
+    if std::fs::metadata(path).map_or(0, |m| m.len()) == 0 {
+        return Err("FFmpeg produced no output".into());
+    }
+    let probe = crate::tools::command(ffprobe_path())
+        .args(["-v", "error", "-select_streams", stream])
+        .args(["-show_entries", "stream=codec_type", "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+        .map_err(|e| format!("ffprobe failed: {e}"))?;
+    if !probe.status.success() || probe.stdout.trim_ascii().is_empty() {
+        let kind = if stream == "a" { "audio" } else { "video" };
+        return Err(format!("FFmpeg produced a file with no {kind}"));
     }
     Ok(())
 }
@@ -612,6 +641,8 @@ mod tests {
             width: w,
             height: h,
             creation_time: creation_time.map(|s| s.to_string()),
+            interlaced: false,
+            hdr: false,
         }
     }
 
@@ -883,6 +914,32 @@ mod tests {
     }
 
     #[test]
+    fn parse_video_stats_reads_interlacing_and_hdr() {
+        let stats = |stream: serde_json::Value| {
+            parse_video_stats_from_json(&serde_json::json!({
+                "format": { "duration": "1.0" },
+                "streams": [stream]
+            }))
+            .unwrap()
+        };
+        // AVCHD 1080i (Panasonic .mts), top field first.
+        let s = stats(serde_json::json!({ "codec_type": "video", "field_order": "tt" }));
+        assert!(s.interlaced && !s.hdr);
+        // Pixel HLG and Android HDR10 (PQ).
+        for trc in ["arib-std-b67", "smpte2084"] {
+            let s = stats(serde_json::json!({ "codec_type": "video", "color_transfer": trc }));
+            assert!(s.hdr && !s.interlaced, "{trc}");
+        }
+        // SDR progressive, and the "unknown" WMV writes.
+        for (order, trc) in [("progressive", "bt709"), ("unknown", "unknown")] {
+            let s = stats(serde_json::json!({
+                "codec_type": "video", "field_order": order, "color_transfer": trc
+            }));
+            assert!(!s.interlaced && !s.hdr, "{order} {trc}");
+        }
+    }
+
+    #[test]
     fn test_parse_video_stats_missing_optional_fields() {
         // No creation_time, no bitrate — should still parse.
         let json: serde_json::Value = serde_json::from_str(
@@ -908,12 +965,42 @@ mod tests {
         let temp = dir.path().join("partial.mp4");
         std::fs::write(&temp, b"partial").unwrap();
         let cmd = FfmpegCommand::new_with_path("false");
-        let err =
-            run_ffmpeg(cmd, "in.mp4", 0.0, &AtomicBool::new(false), &temp, |_| {}).unwrap_err();
+        let err = run_ffmpeg(
+            cmd,
+            "in.mp4",
+            0.0,
+            &AtomicBool::new(false),
+            &temp,
+            "v",
+            |_| {},
+        )
+        .unwrap_err();
         assert!(
             matches!(&err, crate::Error::Failed(m) if m.contains("exited")),
             "got: {err:?}"
         );
         assert!(!temp.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_ffmpeg_exit_zero_without_output_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("out.mp4");
+        let cmd = FfmpegCommand::new_with_path("true");
+        let err = run_ffmpeg(
+            cmd,
+            "in.mp4",
+            0.0,
+            &AtomicBool::new(false),
+            &temp,
+            "v",
+            |_| {},
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&err, crate::Error::Failed(m) if m.contains("no output")),
+            "got: {err:?}"
+        );
     }
 }

@@ -84,7 +84,7 @@ Images, videos and PDFs are processed on your machine and never uploaded, and th
 
 ## Contributing
 
-Bug reports, fixes and translations are welcome. To build from source, follow [CONTRIBUTING.md](.github/CONTRIBUTING.md), which also lists the checks CI runs; [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is laid out.
+ReVault is open source, but not open to outside code: the maintainer and his AI agents write every change. You help most with a [bug report](https://github.com/revaultapp/revault/issues/new?template=bug_report.yml), a [translation fix](https://github.com/revaultapp/revault/issues/new?template=translation.yml) or an idea in [Discussions](https://github.com/revaultapp/revault/discussions), and reporters are thanked in the release notes. [CONTRIBUTING.md](.github/CONTRIBUTING.md) explains why and what happens next, and how to build from source; [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is laid out.
 
 ## Security
 

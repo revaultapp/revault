@@ -34,7 +34,13 @@
           "mkv",
           "webm",
           "avi",
-          "3gp"
+          "3gp",
+          "mts",
+          "m2ts",
+          "mpg",
+          "mpeg",
+          "wmv",
+          "dv"
         ],
         "name": "Video",
         "role": "Viewer",
@@ -42,7 +48,11 @@
         "contentTypes": [
           "public.3gpp",
           "org.webmproject.webm",
-          "org.matroska.mkv"
+          "org.matroska.mkv",
+          "public.avchd-mpeg-2-transport-stream",
+          "public.mpeg",
+          "com.microsoft.windows-media-wmv",
+          "public.dv-movie"
         ]
       }
     ]

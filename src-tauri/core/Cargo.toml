@@ -43,12 +43,19 @@ getrandom = "0.4"
 # tract-onnx: pure-Rust ONNX inference for the on-demand PP-OCRv6 models (ocr/).
 # Chosen over ONNX Runtime, which ships no macOS x86_64 build and needs macOS 14+.
 tract-onnx = { version = "0.23", default-features = false }
+# multithread-mm: lets text detection run its matrix products on the rayon pool
+# (3.5x faster per page); without it tract runs single-threaded.
+tract-linalg = { version = "0.23", default-features = false, features = ["multithread-mm"] }
 # jubarte-render: Word (.docx) → PDF layout engine (Apache-2.0). Pinned exactly:
 # young crate, one main author; the default `embedded-fonts` feature compiles in
 # Carlito + Liberation (OFL-1.1), metric-compatible stand-ins for Calibri,
 # Arial, Times New Roman and Courier New, so output does not depend on the
 # fonts installed on the machine.
 jubarte-render = "=0.21.0"
+# mozjpeg: default features build its SIMD code with nasm on x86_64 (the Windows
+# runners ship it); without nasm the build warns and falls back to plain C, which
+# encodes 1.5x and decodes 2x slower.
+mozjpeg = "0.10"
 # pdfium-render: PDF rasterization via the bundled pdfium dylib (fetched by
 # scripts/fetch-pdfium.sh, shipped as a Tauri resource). default-features =
 # false deliberately drops `thread_safe` — its Send+Sync impl is unsound
@@ -58,12 +65,7 @@ jubarte-render = "=0.21.0"
 # <0.9.7: 0.9.7 segfaults in the real-render test against the pinned chromium/7947 binary.
 pdfium-render = { version = ">=0.9.3, <0.9.7", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
 
-# mozjpeg: enable SIMD (nasm_simd) on macOS/Linux; skip on Windows where nasm is unavailable
-[target.'cfg(not(target_os = "windows"))'.dependencies]
-mozjpeg = { version = "0.10" }
-
 [target.'cfg(target_os = "windows")'.dependencies]
-mozjpeg = { version = "0.10", default-features = false }
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

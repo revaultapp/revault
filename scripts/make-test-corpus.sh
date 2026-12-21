@@ -940,7 +940,7 @@ head -c 6000000 "$CAM/iphone7plus_h264_1080p_gps.mov" >"$D/corrupt_iphone_record
 note videos/corrupt_iphone_recording_cut_short.mov "Video" "a real iPhone recording cut off before its moov atom (battery died): a clear error, no output, no temp file"
 cp "$GOPRO" "$D/corrupt_gopro_damaged_middle.mp4"
 dd if=/dev/zero of="$D/corrupt_gopro_damaged_middle.mp4" bs=100000 seek=50 count=3 conv=notrunc 2>/dev/null
-note videos/corrupt_gopro_damaged_middle.mp4 "Video" "a real GoPro clip with 300 KB zeroed mid-file: trim, audio and GIF work; compress stops on the decoder errors (any ffmpeg error line fails the job), never hangs or leaves a partial file"
+note videos/corrupt_gopro_damaged_middle.mp4 "Video" "a real GoPro clip with 300 KB zeroed mid-file: compress, trim, audio and GIF skip the damaged frames and finish (only a non-zero ffmpeg exit fails a job), never hang or leave a partial file"
 
 echo "== audio"
 D="$OUT/audio"
