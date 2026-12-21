@@ -2,6 +2,7 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder};
 use img_parts::ImageICC;
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
+use std::borrow::Cow;
 use std::io::Cursor;
 
 use crate::image::io::{
@@ -242,7 +243,13 @@ pub(crate) fn encode_webp_bytes(
     img: &image::DynamicImage,
     quality: f32,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let encoder = webp::Encoder::from_image(img)?;
+    // The webp crate reads 8-bit RGB and RGBA only: gray and 16-bit sources are converted.
+    let img = match img {
+        DynamicImage::ImageRgb8(_) | DynamicImage::ImageRgba8(_) => Cow::Borrowed(img),
+        _ if img.color().has_alpha() => Cow::Owned(img.to_rgba8().into()),
+        _ => Cow::Owned(img.to_rgb8().into()),
+    };
+    let encoder = webp::Encoder::from_image(&img)?;
     // webp::WebPConfig::new() returns Result<Self, ()> — libwebp's WebPInitConfig gives no
     // detail beyond pass/fail (it fails on header/lib ABI version mismatch), so there's no
     // payload to surface beyond naming the likely cause.
@@ -449,6 +456,28 @@ mod tests {
             assert!(decode_jpeg_scaled(path, 16).is_none(), "{path}");
         }
         assert!(crate::image::io::open_image(cmyk).is_ok());
+    }
+
+    #[test]
+    fn encode_webp_bytes_takes_gray_and_16_bit_sources_and_keeps_alpha() {
+        let half = image::RgbaImage::from_pixel(8, 8, image::Rgba([200, 200, 200, 128]));
+        let src = DynamicImage::ImageRgba8(half);
+        for img in [
+            DynamicImage::ImageLuma8(src.to_luma8()),
+            DynamicImage::ImageLumaA8(src.to_luma_alpha8()),
+            DynamicImage::ImageLuma16(src.to_luma16()),
+            DynamicImage::ImageLumaA16(src.to_luma_alpha16()),
+            DynamicImage::ImageRgb16(src.to_rgb16()),
+            DynamicImage::ImageRgba16(src.to_rgba16()),
+        ] {
+            let kind = img.color();
+            let webp = encode_webp_bytes(&img, 85.0).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            let out = image::load_from_memory(&webp).unwrap();
+            assert_eq!(out.color().has_alpha(), kind.has_alpha(), "{kind:?}");
+            let [r, _, _, a] = out.to_rgba8().get_pixel(4, 4).0;
+            assert!(r.abs_diff(200) <= 3, "{kind:?}: {r}");
+            assert_eq!(a, if kind.has_alpha() { 128 } else { 255 }, "{kind:?}");
+        }
     }
 
     #[test]
