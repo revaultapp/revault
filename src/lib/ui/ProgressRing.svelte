@@ -67,8 +67,6 @@
     align-items: center;
     justify-content: center;
     gap: 20px;
-    height: 100%;
-    min-height: 320px;
   }
 
   .dial {
