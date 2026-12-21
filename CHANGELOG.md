@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **PDF tools no longer write a broken file from a damaged or password-protected PDF**: Optimize and Merge reported success for these and wrote a PDF nothing could open, or a merge without their pages. Every PDF tool now stops on that file with a clear message ("not a valid PDF or is corrupted", or "password-protected — unlock it first") and writes nothing; the rest of an Optimize batch still runs.
+- **PDF tools no longer write a broken file from a damaged or password-protected PDF**: Optimize and Merge reported success for these and wrote a PDF nothing could open, or one without the pages or pictures they could not read. The PDF tools, Unlock and PDF to images included, now check that every object the document uses could be read, stop on the file if not ("not a valid PDF or is corrupted", or "password-protected — unlock it first") and write nothing; the rest of an Optimize batch still runs.
 
 ## [0.1.0] - 2026-12-18
 

@@ -94,21 +94,16 @@ pub fn unlock_pdf(
             lopdf::Error::Decryption(_) | lopdf::Error::UnsupportedSecurityHandler(_) => {
                 "This PDF uses an encryption method ReVault can't remove".into()
             }
-            e => e.into(),
+            e => super::load_error(e).into(),
         }
     })?;
+    super::require_whole(&mut doc)?;
     if !doc.was_encrypted() {
         return Err("This PDF is not password-protected".into());
     }
-    super::require_whole(&mut doc)?;
     // lopdf only logs an object it fails to decrypt and keeps its ciphertext,
     // which for a Flate stream no longer inflates.
-    if !doc
-        .objects
-        .values()
-        .filter_map(|o| o.as_stream().ok())
-        .all(inflates)
-    {
+    if !streams_inflate(&doc) {
         return Err("This PDF could not be decrypted correctly — nothing was written".into());
     }
     let mut buffer = Vec::new();
@@ -130,6 +125,11 @@ fn without_xref(objects: &BTreeMap<ObjectId, Object>) -> Vec<(&ObjectId, &Object
         .iter()
         .filter(|(_, o)| o.type_name().ok() != Some(b"XRef".as_slice()))
         .collect()
+}
+
+pub(super) fn streams_inflate(doc: &Document) -> bool {
+    let mut streams = doc.objects.values().filter_map(|o| o.as_stream().ok());
+    streams.all(inflates)
 }
 
 fn inflates(stream: &Stream) -> bool {
