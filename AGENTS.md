@@ -8,7 +8,7 @@ Core positioning: open source, local-only processing, cross-platform desktop, no
 
 ## How Work Is Done
 
-Mandatory for every session and agent in this repo. On the maintainer's machine, hooks block an agent launch or a `gh pr create` that breaks rules 1 and 2. The `revault-*` agents and skills named here live in the maintainer's `.claude/`, which is not in git; `ponytail` is a Claude Code plugin.
+Mandatory for every session and agent in this repo. On the maintainer's machine, a hook lets a general-purpose agent start only on Opus with a brief that names both ponytail skills, keeps `revault-*` agents on Opus, and allows `gh pr create` only from a subagent on Opus at high effort or more that has used both skills and left the changed files formatted. The rest, the worktree and the project skill included, is on whoever does the work. The `revault-*` agents and skills named here live in the maintainer's `.claude/`, which is not in git; `ponytail` is a Claude Code plugin.
 
 1. Every change is made by an agent on Opus at high effort, in its own worktree (`revault-implementer`). Independent changes run in parallel; two agents never edit the same file at once. The main session plans, coordinates and answers questions.
 2. The agent loads `ponytail:ponytail` before writing and runs `ponytail:ponytail-review` on its own diff before the pull request, plus the one project skill that fits: `revault-test-patterns` or `revault-security-check`.
