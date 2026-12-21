@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::tools::ffmpeg::{ffprobe_path, get_ffmpeg_path};
 
-use super::{privacy_tag_args, probe_video_stats, PrivacyMode, VideoProgress};
+use super::{privacy_tag_args, probe_video_stats, PrivacyMode, VideoProgress, VideoStats};
 
 // ---------- Audio extraction ----------
 
@@ -111,7 +111,7 @@ fn probe_audio_stream(path: &str) -> Result<AudioProbe, String> {
 fn audio_extract_plan(
     probe: &AudioProbe,
     opts: AudioExtractOptions,
-    creation_time: Option<&str>,
+    stats: &VideoStats,
 ) -> Result<(&'static str, bool, Vec<String>), String> {
     if !probe.has_audio {
         return Err("This file has no audio track".to_string());
@@ -172,7 +172,7 @@ fn audio_extract_plan(
 
     // Container tags (title/artist, but also the location) follow the Video
     // page's privacy mode, as in compress and trim; ffmpeg copies them by default.
-    args.extend(privacy_tag_args(opts.privacy, creation_time));
+    args.extend(privacy_tag_args(opts.privacy, stats, ext));
 
     Ok((ext, lossless, args))
 }
@@ -205,8 +205,7 @@ pub fn extract_audio(
     let stats = probe_video_stats(input_path)
         .map_err(|e| format!("Cannot read media metadata for '{}': {}", input_path, e))?;
     let probe = probe_audio_stream(input_path)?;
-    let (ext, was_lossless_copy, plan_args) =
-        audio_extract_plan(&probe, opts, stats.creation_time.as_deref())?;
+    let (ext, was_lossless_copy, plan_args) = audio_extract_plan(&probe, opts, &stats)?;
 
     let output_path = resolve_audio_output_path(input_path, output_dir, ext)?;
     let output_file = PathBuf::from(&output_path);
@@ -280,6 +279,13 @@ mod tests {
         }
     }
 
+    fn untagged_plan(
+        probe: &AudioProbe,
+        opts: AudioExtractOptions,
+    ) -> Result<(&'static str, bool, Vec<String>), String> {
+        audio_extract_plan(probe, opts, &VideoStats::default())
+    }
+
     #[test]
     fn parse_audio_probe_finds_aac_track() {
         let probe = probe_from(serde_json::json!([
@@ -320,7 +326,7 @@ mod tests {
             { "index": 0, "codec_type": "audio", "codec_name": "aac" }
         ]));
         let (ext, lossless, args) =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Auto, 192), None).unwrap();
+            untagged_plan(&probe, opts(AudioExtractFormat::Auto, 192)).unwrap();
         let joined = args.join(" ");
         assert_eq!(ext, "m4a");
         assert!(lossless);
@@ -336,7 +342,7 @@ mod tests {
             { "index": 0, "codec_type": "audio", "codec_name": "opus" }
         ]));
         let (ext, lossless, args) =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Auto, 192), None).unwrap();
+            untagged_plan(&probe, opts(AudioExtractFormat::Auto, 192)).unwrap();
         let joined = args.join(" ");
         assert_eq!(ext, "mp3");
         assert!(!lossless);
@@ -350,7 +356,7 @@ mod tests {
             { "index": 0, "codec_type": "audio", "codec_name": "aac" }
         ]));
         let (ext, lossless, args) =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Mp3, 320), None).unwrap();
+            untagged_plan(&probe, opts(AudioExtractFormat::Mp3, 320)).unwrap();
         assert_eq!(ext, "mp3");
         assert!(!lossless);
         assert!(args.join(" ").contains("-b:a 320k"));
@@ -361,7 +367,7 @@ mod tests {
         let probe = probe_from(serde_json::json!([
             { "index": 0, "codec_type": "audio", "codec_name": "mp3" }
         ]));
-        let err = audio_extract_plan(&probe, opts(AudioExtractFormat::Mp3, 32), None).unwrap_err();
+        let err = untagged_plan(&probe, opts(AudioExtractFormat::Mp3, 32)).unwrap_err();
         assert!(err.contains("out of range"), "got: {}", err);
     }
 
@@ -370,8 +376,7 @@ mod tests {
         let probe = probe_from(serde_json::json!([
             { "index": 0, "codec_type": "video", "codec_name": "h264" }
         ]));
-        let err =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Auto, 192), None).unwrap_err();
+        let err = untagged_plan(&probe, opts(AudioExtractFormat::Auto, 192)).unwrap_err();
         assert!(err.contains("no audio track"), "got: {}", err);
     }
 
@@ -382,8 +387,7 @@ mod tests {
             { "index": 1, "codec_type": "video", "codec_name": "mjpeg",
               "disposition": { "attached_pic": 1 } }
         ]));
-        let (_, _, args) =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Mp3, 192), None).unwrap();
+        let (_, _, args) = untagged_plan(&probe, opts(AudioExtractFormat::Mp3, 192)).unwrap();
         let joined = args.join(" ");
         assert!(joined.contains("-map 0:1"));
         assert!(joined.contains("-c:v copy"));
@@ -398,8 +402,7 @@ mod tests {
             { "index": 1, "codec_type": "video", "codec_name": "png",
               "disposition": { "attached_pic": 1 } }
         ]));
-        let (ext, _, args) =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Auto, 192), None).unwrap();
+        let (ext, _, args) = untagged_plan(&probe, opts(AudioExtractFormat::Auto, 192)).unwrap();
         assert_eq!(ext, "m4a");
         assert!(args.join(" ").contains("-disposition:v:0 attached_pic"));
     }
@@ -411,8 +414,7 @@ mod tests {
             { "index": 1, "codec_type": "video", "codec_name": "hevc",
               "disposition": { "attached_pic": 1 } }
         ]));
-        let (_, _, args) =
-            audio_extract_plan(&probe, opts(AudioExtractFormat::Auto, 192), None).unwrap();
+        let (_, _, args) = untagged_plan(&probe, opts(AudioExtractFormat::Auto, 192)).unwrap();
         let joined = args.join(" ");
         assert!(joined.contains("-vn"));
         assert!(!joined.contains("-c:v copy"));
@@ -428,13 +430,17 @@ mod tests {
                 privacy,
                 ..opts(AudioExtractFormat::Auto, 192)
             };
-            audio_extract_plan(&probe, opts, Some("2024-03-15T10:30:00Z"))
+            let stats = VideoStats {
+                creation_time: Some("2024-03-15T10:30:00Z".into()),
+                ..Default::default()
+            };
+            audio_extract_plan(&probe, opts, &stats)
                 .unwrap()
                 .2
                 .join(" ")
         };
         assert!(!plan(PrivacyMode::Off).contains("-metadata"));
-        assert!(plan(PrivacyMode::GpsOnly).contains("com.apple.quicktime.location.ISO6709="));
+        assert!(plan(PrivacyMode::GpsOnly).contains("-map_metadata:g -1"));
         assert!(plan(PrivacyMode::Smart).contains("-map_metadata -1"));
         assert!(plan(PrivacyMode::Smart).contains("creation_time=2024-03-15T10:30:00Z"));
         assert!(!plan(PrivacyMode::Full).contains("creation_time="));

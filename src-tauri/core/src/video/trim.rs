@@ -85,7 +85,8 @@ pub fn trim_video(
         .to_string();
 
     let (ss, duration) = trim_time_args(start_sec, end);
-    let privacy_args = trim_privacy_args(privacy, stats.creation_time.as_deref());
+    let ext = output_file.extension().and_then(|e| e.to_str());
+    let privacy_args = trim_privacy_args(privacy, &stats, ext.unwrap_or_default());
     let ffmpeg_bin = get_ffmpeg_path();
     let mut cmd = FfmpegCommand::new_with_path(ffmpeg_bin);
     // Fast/lossless trim: `-c copy` repackages the existing stream without
@@ -107,7 +108,7 @@ pub fn trim_video(
     for arg in &privacy_args {
         cmd.arg(arg);
     }
-    match output_file.extension().and_then(|e| e.to_str()) {
+    match ext {
         // AVCHD .mts is BDAV (192-byte packets), the only MPEG-TS flavour that
         // carries the camera's PGS subtitles: as plain TS they turned into a
         // bin_data stream. ffmpeg picks this mode by itself only for .m2ts.
