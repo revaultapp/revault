@@ -598,12 +598,28 @@ pub struct DeleteResult {
     pub error: Option<String>,
 }
 
+/// The only call into the `trash` crate. It never deletes for good: where the OS has no
+/// Trash for the file, the file stays and the error is returned.
+fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+    #[cfg(target_os = "macos")]
+    {
+        // The default drives Finder over AppleScript, which blocks on the Automation prompt.
+        // NSFileManager needs no permission, but Finder may not offer "Put Back" for the file.
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        let mut ctx = trash::TrashContext::new();
+        ctx.set_delete_method(DeleteMethod::NsFileManager);
+        ctx.delete(path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    trash::delete(path)
+}
+
 fn delete_one(path: String) -> DeleteResult {
     // Defense in depth: scans never list library files, but the IPC takes any path.
     let checked = crate::paths::validate_input_path(&path, false)
         .and_then(|c| crate::paths::reject_library_bundle(&c).map(|()| c));
     match checked {
-        Ok(canonical) => match trash::delete(&canonical) {
+        Ok(canonical) => match move_to_trash(&canonical) {
             Ok(()) => DeleteResult {
                 path,
                 success: true,
@@ -1251,20 +1267,51 @@ mod tests {
 
     #[test]
     fn delete_nonexistent_path_returns_error() {
-        let result = trash::delete("/nonexistent/path/to/file.txt");
-        assert!(result.is_err());
+        let result = delete_one("/nonexistent/path/to/file.txt".to_string());
+        assert!(!result.success);
+        assert!(result.error.is_some());
     }
 
     #[test]
-    fn delete_existing_path_works() {
-        let temp_dir = tempfile::TempDir::new().unwrap();
-        let temp_file = temp_dir.path().join("test.txt");
-        std::fs::File::create(&temp_file).unwrap();
+    fn delete_one_moves_the_file_to_the_trash() {
+        let dir = tempfile::Builder::new()
+            .prefix("revault-trash-test-")
+            .tempdir()
+            .unwrap();
+        // The folder's random name, so the file can be told apart in the Trash.
+        let name = dir.path().file_name().unwrap();
+        let file = dir.path().join(name);
+        fs::write(&file, b"trash me").unwrap();
 
-        // trash::delete uses AppleScript on macOS which may fail without GUI session
-        // (error: "not authorized to send Apple events to Finder"). This is expected
-        // in CI/headless environments. We just verify it doesn't panic.
-        let _ = trash::delete(&temp_file);
+        let result = delete_one(file.to_str().unwrap().to_string());
+        assert!(result.success, "{:?}", result.error);
+        assert!(!file.exists());
+
+        // Cleans up, and proves the file was moved, not deleted. A terminal without Full Disk
+        // Access may be denied here; only a missing file is a failure.
+        #[cfg(target_os = "macos")]
+        {
+            let trashed = dirs::home_dir().unwrap().join(".Trash").join(name);
+            let missing =
+                fs::remove_file(trashed).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+            assert!(!missing, "the file is not in the Trash");
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn delete_one_keeps_the_file_when_the_trash_refuses_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("photo.jpg");
+        fs::write(&file, b"photo").unwrap();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o555)).unwrap();
+
+        let result = delete_one(file.to_str().unwrap().to_string());
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!result.success);
+        assert!(result.error.is_some());
+        assert!(file.exists());
     }
 
     #[test]
