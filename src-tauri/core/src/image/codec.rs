@@ -209,7 +209,7 @@ pub(crate) fn encode_jpeg_bytes(
     pixels: &[u8],
     quality: f32,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    encode_jpeg_bytes_inner(width, height, pixels, quality, true)
+    encode_jpeg_bytes_inner(width, height, pixels, quality, mozjpeg::ColorSpace::JCS_RGB)
 }
 
 fn encode_jpeg_bytes_inner(
@@ -217,20 +217,18 @@ fn encode_jpeg_bytes_inner(
     height: usize,
     pixels: &[u8],
     quality: f32,
-    progressive: bool,
+    color: mozjpeg::ColorSpace,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     // mozjpeg's C code can panic on invalid state — catch_unwind is required.
     // pixels is an immutable borrow valid for the closure's lifetime.
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut cinfo = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
+        let mut cinfo = mozjpeg::Compress::new(color);
         cinfo.set_size(width, height);
         cinfo.set_quality(quality);
         cinfo.set_optimize_coding(true);
         cinfo.set_use_scans_in_trellis(true);
-        if progressive {
-            cinfo.set_progressive_mode();
-            cinfo.set_optimize_scans(true);
-        }
+        cinfo.set_progressive_mode();
+        cinfo.set_optimize_scans(true);
         let mut cinfo = cinfo.start_compress(Vec::new())?;
         cinfo.write_scanlines(pixels)?;
         Ok::<_, Box<dyn std::error::Error>>(cinfo.finish()?)
@@ -339,44 +337,14 @@ pub(crate) fn compress_jpeg_data(
     };
 
     let (w, h) = (img.width(), img.height());
-    let pixels = if gray {
-        img.into_luma8().into_raw()
+    let (pixels, color) = if gray {
+        let pixels = img.into_luma8().into_raw();
+        (pixels, mozjpeg::ColorSpace::JCS_GRAYSCALE)
     } else {
-        img.into_rgb8().into_raw()
+        let pixels = img.into_rgb8().into_raw();
+        (pixels, mozjpeg::ColorSpace::JCS_RGB)
     };
-
-    // Use mozjpeg on non-Windows, image crate on Windows
-    #[cfg(not(target_os = "windows"))]
-    let encoded = {
-        use std::panic::catch_unwind;
-        catch_unwind(|| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-            let mut comp = mozjpeg::Compress::new(if gray {
-                mozjpeg::ColorSpace::JCS_GRAYSCALE
-            } else {
-                mozjpeg::ColorSpace::JCS_RGB
-            });
-            comp.set_size(w as usize, h as usize);
-            comp.set_quality(quality);
-            comp.set_optimize_coding(true);
-            let mut comp = comp.start_compress(Vec::new())?;
-            comp.write_scanlines(&pixels)?;
-            Ok(comp.finish()?)
-        })
-        .map_err(|payload| format!("mozjpeg panicked: {}", panic_message(&payload)))??
-    };
-
-    #[cfg(target_os = "windows")]
-    let encoded = {
-        use image::codecs::jpeg::JpegEncoder;
-        let color = if gray {
-            image::ExtendedColorType::L8
-        } else {
-            image::ExtendedColorType::Rgb8
-        };
-        let mut buf = Vec::new();
-        JpegEncoder::new_with_quality(&mut buf, quality as u8).encode(&pixels, w, h, color)?;
-        buf
-    };
+    let encoded = encode_jpeg_bytes_inner(w as usize, h as usize, &pixels, quality, color)?;
 
     if encoded.len() < data.len() {
         Ok((encoded, w, h))
