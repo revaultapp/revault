@@ -279,7 +279,8 @@ describe("video store", () => {
 
     mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
     await compressVideoFile(file, "Balanced", null);
-    expect(get(videoFiles)[0]).toMatchObject({ status: "cancelled", error: undefined });
+    expect(get(videoFiles)[0].status).toBe("idle");
+    expect(get(videoFiles)[0].error).toBeUndefined();
 
     mockInvoke.mockRejectedValueOnce({ kind: "failed", message: "encoder cancelled the GOP" });
     await compressVideoFile(file, "Balanced", null);
@@ -287,6 +288,29 @@ describe("video store", () => {
       status: "error",
       error: "encoder cancelled the GOP",
     });
+  });
+
+  it("a cancel that arrives as a file finishes still stops the batch", async () => {
+    const { videoFiles, compressPendingVideos, cancelCompression } = await import("./video");
+    const file = { status: "idle" as const, originalSize: 100, progress: 0, fps: 0, speed: 0 };
+    videoFiles.set([
+      { ...file, path: "/a.mp4", name: "a.mp4" },
+      { ...file, path: "/b.mp4", name: "b.mp4" },
+    ]);
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd !== "compress_video") return;
+      await cancelCompression();
+      return {
+        input_path: "/a.mp4",
+        output_path: "/a_compressed.mp4",
+        original_size: 100,
+        compressed_size: 40,
+      };
+    });
+
+    await compressPendingVideos();
+
+    expect(get(videoFiles).map((f) => f.status)).toEqual(["done", "idle"]);
   });
 
   it("videoPreviewSummary aggregates ready files only", async () => {
