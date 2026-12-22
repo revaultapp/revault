@@ -45,6 +45,8 @@ struct DupFile {
 struct DupGroup {
     /// 0 for identical files; higher means less alike.
     distance: u32,
+    /// The file ReVault keeps comes first (best resolution, then sharpness, then size); the
+    /// rest are its copies.
     files: Vec<DupFile>,
 }
 
@@ -52,7 +54,7 @@ struct DupGroup {
 struct DuplicatesOutput {
     files_scanned: usize,
     group_count: usize,
-    /// Bytes freed by keeping the largest file of each group.
+    /// Bytes freed by keeping only the first file of each group, over all groups.
     reclaimable_bytes: u64,
     /// At most 200 groups; `group_count` has the total.
     groups: Vec<DupGroup>,
@@ -67,10 +69,8 @@ impl DuplicatesOutput {
         let reclaimable_bytes = r
             .groups
             .iter()
-            .map(|g| {
-                let sizes = g.files.iter().map(|f| f.size);
-                sizes.clone().sum::<u64>() - sizes.max().unwrap_or(0)
-            })
+            .flat_map(|g| g.files.iter().skip(1)) // keeper first
+            .map(|f| f.size)
             .sum();
         let next_step = if r.groups.is_empty() {
             "No duplicates found.".into()
@@ -111,8 +111,9 @@ impl DuplicatesOutput {
 #[tool_router(router = duplicates_router, vis = "pub(crate)")]
 impl ReVault {
     /// Find duplicate images across folders: identical files, or with mode "similar" also
-    /// resized or re-saved copies. Returns the groups and the space they waste. Read-only:
-    /// to remove copies, call `review_in_revault` so the person chooses in the app.
+    /// resized or re-saved copies. Returns the groups, each with the file to keep first, and
+    /// the space the other copies take. Read-only: to remove copies, call `review_in_revault`
+    /// so the person chooses in the app.
     #[tool(annotations(
         title = "Find duplicate images",
         read_only_hint = true,
@@ -171,5 +172,38 @@ mod tests {
         let out = DuplicatesOutput::new(found);
         assert_eq!((out.group_count, out.reclaimable_bytes), (1, 20));
         assert!(out.next_step.contains("review_in_revault"));
+    }
+
+    #[test]
+    fn reclaimable_bytes_leave_out_the_keeper_even_when_a_copy_is_larger() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = |name: &str, w: u32, h: u32| {
+            let path = dir.path().join(name);
+            image::GrayImage::from_fn(w, h, |x, y| {
+                image::Luma([(((x * 8 / w) ^ (y * 8 / h)) * 36) as u8])
+            })
+            .save(&path)
+            .unwrap();
+            path
+        };
+        save("original.png", 400, 300);
+        let web = save("web.png", 200, 150);
+        // Padding after the PNG's end: fewer pixels, yet more bytes than the original.
+        let padded = [std::fs::read(&web).unwrap(), vec![0; 100_000]].concat();
+        std::fs::write(&web, &padded).unwrap();
+
+        let found = dedupe::find_duplicates_with_progress_and_cancel(
+            &[dir.path().to_str().unwrap().into()],
+            false,
+            dedupe::ScanMode::Similar,
+            |_, _, _| {},
+            &false.into(),
+        )
+        .unwrap();
+        let out = DuplicatesOutput::new(found);
+        assert_eq!(out.group_count, 1);
+        let kept = &out.groups[0].files[0];
+        assert!(kept.path.ends_with("original.png"), "{}", kept.path);
+        assert_eq!(out.reclaimable_bytes, padded.len() as u64);
     }
 }

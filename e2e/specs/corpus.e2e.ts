@@ -1,115 +1,42 @@
 // The customer corpus from scripts/make-test-corpus.sh: every format, the traps of a real disk,
 // and the expectations in its manifest.json. Runs only when REVAULT_TEST_MEDIA points at one.
-import { $, $$, browser, expect } from "@wdio/globals";
+import { $, expect } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import {
-  MEDIA,
   addFiles,
   chooseMode,
-  copyInto,
   freshApp,
   goTo,
-  hasTool,
   pdfText,
-  pick,
   run,
   sha256,
   waitForOutput,
   waitForOutputs,
-  workDir,
 } from "../helpers.ts";
-
-const corpus = (...p: string[]) => path.join(MEDIA ?? "", ...p);
-const expected = () => JSON.parse(readFileSync(corpus("manifest.json"), "utf8")).expect;
-// --warning-exit-0: lopdf-written files trip a harmless trailer /Size warning (exit 3).
-const pages = (pdf: string, ...extra: string[]) =>
-  Number(run("qpdf", ["--warning-exit-0", ...extra, "--show-npages", pdf]).trim());
-/** exiftool's numeric reading of `tags`; `-a -G1` keeps every metadata block apart. */
-const exif = (file: string, ...tags: string[]) =>
-  JSON.parse(run("exiftool", ["-json", "-n", "-a", "-G1", ...tags.map((t) => `-${t}`), file]))[0];
-const gpsTags = (file: string) =>
-  Object.keys(exif(file, "gps*", "GPSCoordinates")).filter((k) => k !== "SourceFile");
-
-type Job = { dir: string; inputs: string[]; hashes: string[]; before: string[] };
-/** Copies the files of a corpus folder matching `re` into a fresh work folder. */
-function stage(folder: string, re: RegExp): Job {
-  const dir = workDir();
-  const inputs = readdirSync(corpus(folder))
-    .filter((f) => re.test(f))
-    .map((f) => copyInto(dir, corpus(folder, f)));
-  return { dir, inputs, hashes: inputs.map(sha256), before: readdirSync(dir) };
-}
-/** The job's new files, sorted. */
-const fresh = (job: Job) =>
-  readdirSync(job.dir)
-    .filter((f) => !job.before.includes(f) && !f.includes(".revault-tmp-"))
-    .sort()
-    .map((f) => path.join(job.dir, f));
-
-async function timed<T>(label: string, work: () => Promise<T>): Promise<T> {
-  const start = Date.now();
-  const out = await work();
-  console.log(`[corpus timing] ${label}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
-  return out;
-}
-
-/** Runs an image batch and waits for its "N of M <verb>" header: results land all at once. */
-async function runBatch(verb: string) {
-  await $(".action-btn").click();
-  const done = new RegExp(`\\d+ of \\d+ ${verb}`);
-  await browser.waitUntil(async () => done.test(await $("main").getText()), {
-    timeout: 1_500_000,
-    interval: 1000,
-    timeoutMsg: `the batch never finished (${verb})`,
-  });
-}
-const failedRows = async () => Promise.all(await $$(".file-row.failed").map((r) => r.getText()));
-
-type Dupes = { groups: { files: { path: string }[] }[]; skipped_libraries: number };
-/** The scan result itself, for the paths the collapsed group list does not show. */
-const findDuplicates = (folder: string, mode: "exact" | "similar") =>
-  browser.execute(
-    (p, m) =>
-      (
-        window as unknown as {
-          __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
-        }
-      ).__TAURI_INTERNALS__.invoke("find_duplicates", { paths: [p], recursive: true, mode: m }),
-    folder,
-    mode,
-  ) as unknown as Promise<Dupes>;
-
-/** Scans `folder` from the Duplicates page; returns the groups shown and the summary text. */
-async function scanInUi(
-  folder: string,
-  mode: "Exact copies" | "Similar photos",
-  timeout = 120_000,
-) {
-  await freshApp();
-  await goTo("Duplicates");
-  await $(`button*=${mode}`).click();
-  await pick([folder]); // one step: choosing the folder starts the search
-  await $(".intro .pick button").click();
-  await $(".sum-title").waitForExist({ timeout });
-  return {
-    groups: (await $$(".group")).length,
-    summary: await $(".summary").getText(),
-  };
-}
-
-// shortcut: AVIF input and old-style LZW TIFF do not decode yet ("The image format Avif is not
-// supported", "invalid code in LZW stream"); add them back here once the decoders handle them.
-const IMAGES = /^(?!avif_|tiff_lzw).*\.(jpe?g|png|webp|heic|heif|tiff?|bmp|jxl)$/i;
+import {
+  IMAGES,
+  type Stream,
+  corpus,
+  corpusReady,
+  exif,
+  expected,
+  failedRows,
+  findDuplicates,
+  fresh,
+  gpsTags,
+  pages,
+  probe,
+  runBatch,
+  scanInUi,
+  stage,
+  timed,
+} from "../corpus.ts";
 
 describe("customer corpus", () => {
   before(async function () {
-    const flags: Record<string, string> = { exiftool: "-ver", qpdf: "--version", pdftotext: "-v" };
-    if (!MEDIA || !existsSync(corpus("manifest.json"))) return this.skip(); // no corpus
-    const tools = ["exiftool", "qpdf", "pdftotext", "ffprobe"];
-    if (!tools.every((t) => hasTool(t, flags[t]))) return this.skip(); // the checks need these
-    await freshApp();
+    await corpusReady(this);
   });
 
   describe("photos", () => {
@@ -261,14 +188,6 @@ describe("customer corpus", () => {
   });
 
   describe("video", () => {
-    const probe = (file: string) =>
-      JSON.parse(
-        run("ffprobe", [
-          ...["-v", "error", "-of", "json", "-show_entries"],
-          ...["format=duration:stream=codec_type,width,height", file],
-        ]),
-      );
-
     it("compresses every container into a playable video, vertical stays vertical", async () => {
       const job = stage(
         "videos",
@@ -304,7 +223,6 @@ describe("customer corpus", () => {
       for (const out of outputs) expect({ out, gps: gpsTags(out) }).toEqual({ out, gps: [] });
     });
 
-    type Stream = { codec_type: string; width?: number; height?: number };
     it("compresses camera originals to MP4, upright, without location or telemetry", async () => {
       const { camera } = expected();
       // The Video page takes every camera container: AVCHD .mts, .mpg, .wmv included.

@@ -1,7 +1,7 @@
 use super::merge_split::inherited;
 use crate::image::io::checked_size;
 use crate::paths::{output_path, write_new};
-use lopdf::{Document, Object};
+use lopdf::Object;
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::error::Error;
@@ -26,7 +26,7 @@ pub fn organize_pdf(
 ) -> Result<String, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
     checked_size(input)?;
-    let mut doc = Document::load(input)?;
+    let mut doc = super::load(input)?;
     let page_ids = doc.get_pages();
     let page_count = page_ids.len() as u32;
 
@@ -102,7 +102,7 @@ pub fn organize_pdf(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lopdf::{dictionary, Stream};
+    use lopdf::{dictionary, Document, Stream};
     use std::fs;
 
     fn edit(page: u32, rotate: i64) -> PageEdit {

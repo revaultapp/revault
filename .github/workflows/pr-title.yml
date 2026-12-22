@@ -5,11 +5,14 @@ name: PR title
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
+  # Required check, so the merge queue waits for it: skipped there (it passed on the PR), which counts as a pass.
+  merge_group:
 
 permissions: {}
 
 jobs:
   pr-title:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - name: Title is a conventional commit
