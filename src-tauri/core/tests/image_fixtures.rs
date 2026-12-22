@@ -137,6 +137,14 @@ fn fixtures_carry_the_metadata_the_tests_rely_on() {
     ] {
         assert!(exif.get_field(tag, exif::In::PRIMARY).is_some(), "{tag}");
     }
+    // Without all four, the selective strip test compares nothing with nothing.
+    for name in ["photo_gps.heic", "exif_xmp_text.png", "alpha_exif_xmp.webp"] {
+        let m = read_metadata(&fixture(name)).unwrap();
+        assert!(
+            m.gps.is_some() && m.device.is_some() && m.datetime.is_some() && m.author.is_some(),
+            "{name}: {m:?}"
+        );
+    }
 }
 
 #[test]
