@@ -63,14 +63,21 @@ fetch() {
   if [[ -f "$dest" ]] && [[ "$(shasum -a 256 "$dest" | cut -d' ' -f1)" == "$2" ]]; then return; fi
   mkdir -p "$(dirname "$dest")"
   echo "download $1"
-  # Wikimedia answers 429 when pushed: retry with a pause, and wait a moment between files.
-  curl -fsSL -g --proto =https --proto-redir =https --max-filesize 60000000 --retry 6 --retry-delay 10 \
-    --retry-all-errors -A "ReVault-test-corpus/1.0 (https://github.com/revaultapp/revault)" -o "$dest.part" "$3"
-  sleep 1
-  sum="$(shasum -a 256 "$dest.part" | cut -d' ' -f1)"
+  # Wikimedia answers 429 when pushed: retry with a pause, and wait a moment between files. A
+  # transfer cut mid-file can leave a wrong or missing .part even when curl exits 0, so a bad
+  # result is downloaded again from scratch; three bad ones in a row mean the file really changed.
+  local try
+  for try in 1 2 3; do
+    rm -f "$dest.part"
+    curl -fsSL -g --proto =https --proto-redir =https --max-filesize 60000000 --retry 6 --retry-delay 10 \
+      --retry-all-errors -A "ReVault-test-corpus/1.0 (https://github.com/revaultapp/revault)" -o "$dest.part" "$3" || true
+    sleep "$try"
+    sum="$(shasum -a 256 "$dest.part" 2>/dev/null | cut -d' ' -f1)"
+    [[ "$sum" == "$2" ]] && break
+    echo "SHA-256 mismatch for $1 (try $try): got ${sum:-no file}, want $2" >&2
+  done
   if [[ "$sum" != "$2" ]]; then
     rm -f "$dest.part"
-    echo "SHA-256 mismatch for $1: got $sum, want $2" >&2
     exit 1
   fi
   chmod 644 "$dest.part"

@@ -45,7 +45,7 @@
     addVideoFiles,
     clearVideoFiles,
     resetVideoFilesToIdle,
-    compressVideoFile,
+    compressPendingVideos,
     cancelCompression,
     checkFfmpeg,
     videoMode,
@@ -123,6 +123,17 @@
   // ── Trim validity ───────────────────────────────────────────────────────────
   let trimValid = $derived($trimSettings.endSec >= $trimSettings.startSec + 0.1);
 
+  // Follows the job, not the mode: the mode switch stays usable while a job runs.
+  let runningJob = $derived(
+    $isCompressing
+      ? { cancel: cancelCompression, cancelLabel: t("video.compressCancel") }
+      : $gifState === "generating"
+        ? { cancel: cancelGifExport, cancelLabel: t("video.gifExportCancel") }
+        : $audioState === "extracting"
+          ? { cancel: cancelAudioExtract, cancelLabel: t("video.audioExtractCancel") }
+          : null,
+  );
+
   // ── Progress & header ───────────────────────────────────────────────────────
   let targetPct = $derived(
     $videoFiles.length === 0
@@ -199,23 +210,9 @@
     await extractAudioFile(file);
   }
 
-  async function startCompression() {
-    const pending = $videoFiles.filter((f) => f.status === "idle");
-    isCompressing.set(true);
-    try {
-      for (const file of pending) {
-        await compressVideoFile(file, $videoPreset, $resolvedVideoOutputDir);
-        const updated = $videoFiles.find((f) => f.path === file.path);
-        if (updated?.status === "cancelled") break;
-      }
-    } finally {
-      isCompressing.set(false);
-    }
-  }
-
   async function compressMore() {
     resetVideoFilesToIdle();
-    await startCompression();
+    await compressPendingVideos();
   }
 
   async function browseOutputDir() {
@@ -370,7 +367,9 @@
 {:else}
   <ToolShell
     files={$videoFiles}
-    isProcessing={$isCompressing || $gifState === "generating" || $audioState === "extracting"}
+    isProcessing={runningJob !== null}
+    oncancel={runningJob?.cancel}
+    cancelLabel={runningJob?.cancelLabel}
     {targetPct}
     progressLabel={t("common.progressLabel", {
       done: $videoSummary.done + $videoSummary.failed,
@@ -387,37 +386,25 @@
     actionLabel={$videoMode === "gif"
       ? !$gifskiAvailable
         ? ""
-        : $gifState === "generating"
-          ? t("video.gifExportCancel")
-          : t("video.gifExportAction")
+        : t("video.gifExportAction")
       : $videoMode === "trim"
         ? trimValid
           ? t("video.trimAction")
           : ""
         : $videoMode === "audio"
-          ? $audioState === "extracting"
-            ? t("video.audioExtractCancel")
-            : t("video.audioExtractAction")
-          : $isCompressing
-            ? t("video.compressCancel")
-            : $videoSummary.pending === 0 && $videoFiles.length > 0
-              ? t("video.compressMoreAction")
-              : t("video.compressAction")}
+          ? t("video.audioExtractAction")
+          : $videoSummary.pending === 0 && $videoFiles.length > 0
+            ? t("video.compressMoreAction")
+            : t("video.compressAction")}
     onaction={$videoMode === "gif"
-      ? $gifState === "generating"
-        ? cancelGifExport
-        : startGifExport
+      ? startGifExport
       : $videoMode === "trim"
         ? startTrim
         : $videoMode === "audio"
-          ? $audioState === "extracting"
-            ? cancelAudioExtract
-            : startAudioExtract
-          : $isCompressing
-            ? cancelCompression
-            : $videoSummary.pending === 0 && $videoFiles.length > 0
-              ? compressMore
-              : startCompression}
+          ? startAudioExtract
+          : $videoSummary.pending === 0 && $videoFiles.length > 0
+            ? compressMore
+            : compressPendingVideos}
     actionLoading={$videoMode === "trim" && $trimState === "trimming"}
     {headerText}
     dropZoneTitle={t("video.dropZoneTitle")}

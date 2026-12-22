@@ -58,5 +58,6 @@ files and the space saved.
 **Clean before sharing.** `read_metadata` (categories only) → tell the person what is
 exposed → if they agree, `strip_metadata` → share the `_stripped` copies.
 
-**Free space.** `find_duplicates` (`exact`, then offer `similar`) → summarize groups and
-`reclaimable_bytes` → `review_in_revault` with screen `dedupe`.
+**Free space.** `find_duplicates` (`exact`, then offer `similar`) → summarize groups (the
+first file of each is the one ReVault keeps) and `reclaimable_bytes` →
+`review_in_revault` with screen `dedupe`.
