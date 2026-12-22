@@ -171,7 +171,11 @@ fn sei_size(header: u64) -> Option<usize> {
 /// it has the same size both as stored and as the decoder reads it.
 fn rewrite(raw: &[u8], privacy: PrivacyMode) -> Vec<u8> {
     let message = unescape(raw);
-    [kept_entries(&message, privacy), Vec::new()]
+    let kept = kept_entries(&message, privacy);
+    if 1 + kept.len() * 5 == message.len() {
+        return raw.to_vec(); // Nothing to take out.
+    }
+    [kept, Vec::new()]
         .iter()
         .find_map(|kept| {
             let mut body = vec![kept.len() as u8];
@@ -406,6 +410,20 @@ mod tests {
         let unit = sei_unit(&message(&[&GPS, &panasonic, &MODEL]));
         let out = erased(&unit, PrivacyMode::GpsOnly).unwrap();
         assert_holds(&unit, &out, &[&panasonic]);
+    }
+
+    #[test]
+    fn a_date_that_ends_in_zeros_survives_when_nothing_else_is_there() {
+        // Recorded on the hour: the message ends in two zeros and, before the
+        // byte that ends the unit, H.264 needs no escape after them.
+        let on_the_hour = [0x18, 0x12, 0x20, 0x13, 0x07, 0x19, 0x18, 0x01, 0, 0];
+        let list = message(&[&on_the_hour]);
+        let mut unit = vec![0, 0, 1, 6, 5, (MDPM.len() + list.len()) as u8];
+        unit.extend(MDPM);
+        unit.extend(list);
+        unit.push(0x80);
+        assert_eq!(erased(&unit, PrivacyMode::Smart).unwrap(), unit);
+        assert_ne!(erased(&unit, PrivacyMode::Full).unwrap(), unit);
     }
 
     #[test]
