@@ -47,8 +47,8 @@ jobs:
 
       # The pinned downloads (~1.3 GB from Wikimedia, NASA, GitHub and the Internet Archive),
       # keyed on the script's SHA-256 pins: only a new or changed download misses. A partial hit
-      # still helps, since the script re-downloads only what is missing or wrong. The repo's Rust
-      # caches already pass GitHub's 10 GB limit, so this one is often evicted (LRU) between runs:
+      # still helps, since the script re-downloads only what is missing or wrong. Main's Rust
+      # caches take ~9 of GitHub's 10 GB, so this one is often evicted (LRU) between runs:
       # a miss costs ~15 min of downloads, never a failure.
       - name: Corpus download key
         id: pins
@@ -88,9 +88,10 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
-          key: e2e
-          # A failing spec must not cost the next run a cold 15-minute build.
-          cache-on-failure: true
+          # Reads the cache ci.yml's `e2e-platform` job saves on main (its key is `e2e` plus the job
+          # id) and saves none: a second copy would only push others out of the 10 GB.
+          shared-key: e2e-e2e-platform
+          save-if: false
 
       - name: Install frontend dependencies
         run: pnpm install

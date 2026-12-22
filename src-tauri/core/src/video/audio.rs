@@ -442,7 +442,7 @@ mod tests {
         assert!(!plan(PrivacyMode::Full).contains("-map 0 "));
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early). MP3
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them). MP3
     /// because its ID3 muxer writes every container tag, location included.
     #[test]
     fn extracted_mp3_has_location_only_when_privacy_is_off() {

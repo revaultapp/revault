@@ -257,7 +257,7 @@ mod tests {
             })
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn trims_a_real_clip_and_cleans_up_a_failed_one() {
         if !ffmpeg_and_ffprobe_run() {
@@ -314,7 +314,7 @@ mod tests {
 
     /// An AVCHD-like clip whose MDPM messages hold a date and, in a tag nobody
     /// documents, a made-up location. In .mpg the pack headers cut some of them.
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn trim_removes_the_location_inside_an_avchd_stream() {
         if !ffmpeg_and_ffprobe_run() {
