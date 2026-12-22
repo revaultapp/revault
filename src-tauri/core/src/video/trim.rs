@@ -338,11 +338,11 @@ mod tests {
             "-i",
             "testsrc2=size=128x96:rate=25",
             "-t",
-            "12",
+            "24",
             "-c:v",
             "libx264",
             "-g",
-            "1",
+            "2",
             "-flags",
             "+ilme+ildct",
             "-bsf:v",
@@ -360,7 +360,8 @@ mod tests {
             ffmpeg(&["-i", &source, "-c", "copy", &input]);
             // The bare H.264 stream, free of the headers that can cut a message.
             let trimmed_stream = |privacy| {
-                let r = trim_video(&input, 0.0, Some(10.0), privacy, None)?;
+                // Not from 0: a .mpg cut later can start on a frame without a timestamp.
+                let r = trim_video(&input, 1.0, Some(21.0), privacy, None)?;
                 let stream = format!("{}.h264", r.output_path);
                 ffmpeg(&["-i", &r.output_path, "-c", "copy", &stream]);
                 Ok::<_, crate::Error>(std::fs::read(stream).unwrap())

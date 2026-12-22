@@ -13,23 +13,18 @@ use std::sync::atomic::AtomicBool;
 use ffmpeg_sidecar::command::FfmpegCommand;
 
 use super::{run_ffmpeg, PrivacyMode};
-use crate::tools::ffmpeg::get_ffmpeg_path;
 
 /// The message's UUID, then its name.
 const MDPM: [u8; 20] = *b"\x17\xee\x8c\x60\xf8\x4d\x11\xd9\x8c\xd6\x08\x00\x20\x0c\x9a\x66MDPM";
 
-/// Read size: a multiple of both MPEG-TS packet sizes.
+/// Read size: a multiple of both MPEG-TS packet sizes, larger than any MPEG-PS packet.
 const CHUNK: usize = 188 * 192 * 32;
 
 /// Containers ffmpeg writes with every message in one piece, or in the MPEG-TS
-/// packets `erase` follows.
-const IN_PLACE: [&str; 10] = [
-    "mp4", "mov", "m4v", "3gp", "avi", "mkv", "webm", "mts", "m2ts", "ts",
+/// or MPEG-PS packets `erase` follows.
+const FOLLOWED: [&str; 12] = [
+    "mp4", "mov", "m4v", "3gp", "avi", "mkv", "webm", "mts", "m2ts", "ts", "mpg", "mpeg",
 ];
-
-/// MPEG program streams: a pack header can fall inside a message, so the
-/// erasing happens in an MPEG-TS copy of the same streams.
-const VIA_TS: [&str; 2] = ["mpg", "mpeg"];
 
 fn extension(path: &Path) -> &str {
     path.extension().and_then(|e| e.to_str()).unwrap_or("")
@@ -38,8 +33,7 @@ fn extension(path: &Path) -> &str {
 /// Whether a stream copy to `output` can be delivered in this privacy mode:
 /// not when it is H.264 in a container that cuts messages up, like WMV.
 pub(super) fn can_copy(output: &Path, h264: bool, privacy: PrivacyMode) -> bool {
-    let ext = extension(output);
-    privacy == PrivacyMode::Off || !h264 || IN_PLACE.contains(&ext) || VIA_TS.contains(&ext)
+    privacy == PrivacyMode::Off || !h264 || FOLLOWED.contains(&extension(output))
 }
 
 /// Runs `cmd`, a stream copy that only lacks its output path, into `output` and
@@ -60,27 +54,12 @@ pub(super) fn stream_copy(
         )
         .into());
     }
-    let run = |cmd, to: &Path| run_ffmpeg(cmd, input_path, 0.0, cancelled, to, "v", |_| {});
-    if privacy == PrivacyMode::Off || !h264 {
-        cmd.arg(output);
-        return run(cmd, output);
+    cmd.arg(output);
+    run_ffmpeg(cmd, input_path, 0.0, cancelled, output, "v", |_| {})?;
+    if privacy != PrivacyMode::Off && h264 {
+        erase_camera_data(output, privacy)?;
     }
-    if !VIA_TS.contains(&extension(output)) {
-        cmd.arg(output);
-        run(cmd, output)?;
-        return Ok(erase_camera_data(output, privacy)?);
-    }
-    let ts = output.with_extension("ts");
-    cmd.arg(&ts);
-    run(cmd, &ts)?;
-    erase_camera_data(&ts, privacy)?;
-    let mut back = FfmpegCommand::new_with_path(get_ffmpeg_path());
-    // `-map 0`: a stream MPEG-TS could not carry fails here instead of vanishing.
-    back.arg("-i").arg(&ts).args(["-map", "0", "-c", "copy"]);
-    back.arg(output);
-    let result = run(back, output);
-    let _ = std::fs::remove_file(&ts);
-    result
+    Ok(())
 }
 
 /// Finds MDPM messages in one elementary stream, fed byte by byte.
@@ -251,12 +230,47 @@ fn escape(message: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Packet size and sync-byte position of an MPEG-TS file: 188-byte packets, or
-/// the 192-byte ones of AVCHD. `None` for any other container.
-fn ts_layout(start: &[u8]) -> Option<(usize, usize)> {
-    [(188, 0), (192, 4)].into_iter().find(|&(size, sync)| {
-        start.get(sync) == Some(&0x47) && start.get(sync + size) == Some(&0x47)
-    })
+/// How the file splits its streams.
+#[derive(Clone, Copy)]
+enum Layout {
+    /// MPEG-TS: packet size and sync-byte position, 188-byte packets or the
+    /// 192-byte ones of AVCHD.
+    Ts(usize, usize),
+    /// MPEG-PS as ffmpeg writes .mpg: MPEG-1 packets that state their length.
+    Ps,
+    /// Every other container in FOLLOWED: read as one stream.
+    Whole,
+}
+
+impl Layout {
+    fn of(start: &[u8]) -> Self {
+        let sync = |at: usize| start.get(at) == Some(&0x47);
+        match [(188, 0), (192, 4)]
+            .into_iter()
+            .find(|&(size, at)| sync(at) && sync(at + size))
+        {
+            Some((size, at)) => Self::Ts(size, at),
+            None if start.starts_with(&[0, 0, 1, 0xBA]) => Self::Ps,
+            None => Self::Whole,
+        }
+    }
+
+    /// Length of the packet `data` starts with and, if it carries stream data,
+    /// its stream id and where that data starts. `None`: cut short, or not a packet.
+    fn packet(self, data: &[u8]) -> Option<(usize, Option<(u16, usize)>)> {
+        match self {
+            Self::Whole => Some((data.len(), Some((0, 0)))),
+            Self::Ts(size, sync) => {
+                let packet = &data[..size.min(data.len())];
+                let payload = packet.get(sync..).and_then(ts_payload);
+                Some((
+                    packet.len(),
+                    payload.map(|(pid, start)| (pid, sync + start)),
+                ))
+            }
+            Self::Ps => ps_packet(data),
+        }
+    }
 }
 
 /// Rewrites every MDPM message of a finished stream copy, or deletes the file
@@ -271,12 +285,11 @@ fn erase_camera_data(path: &Path, privacy: PrivacyMode) -> Result<(), String> {
 fn erase(path: &Path, privacy: PrivacyMode) -> std::io::Result<()> {
     let mut file = OpenOptions::new().read(true).write(true).open(path)?;
     let mut patches = Vec::new();
-    // One scanner per MPEG-TS stream (PID): a message can span several packets.
-    // Every other container in IN_PLACE is read as one stream.
+    // One scanner per stream: a message can span several packets.
     let mut scanners: HashMap<u16, Scanner> = HashMap::new();
     let mut chunk = Vec::new();
     let mut offset = 0u64;
-    let mut layout = None;
+    let mut layout = Layout::Whole;
     loop {
         chunk.clear();
         Read::by_ref(&mut file)
@@ -286,23 +299,22 @@ fn erase(path: &Path, privacy: PrivacyMode) -> std::io::Result<()> {
             break;
         }
         if offset == 0 {
-            layout = ts_layout(&chunk);
+            layout = Layout::of(&chunk);
         }
-        let (size, sync) = layout.unwrap_or((chunk.len(), 0));
-        for packet in chunk.chunks(size) {
-            let packet_at = offset;
-            offset += packet.len() as u64;
-            let (pid, start) = match layout {
-                None => (0, 0),
-                Some(_) => match packet.get(sync..).and_then(ts_payload) {
-                    Some((pid, start)) => (pid, sync + start),
-                    None => continue,
-                },
-            };
-            let scanner = scanners.entry(pid).or_default();
-            for (i, &byte) in packet.iter().enumerate().skip(start) {
-                scanner.push(byte, packet_at + i as u64, privacy, &mut patches)?;
+        let mut rest = &chunk[..];
+        while let Some((size, payload)) = layout.packet(rest).filter(|_| !rest.is_empty()) {
+            if let Some((stream, start)) = payload {
+                let scanner = scanners.entry(stream).or_default();
+                for (i, &byte) in rest[..size].iter().enumerate().skip(start) {
+                    scanner.push(byte, offset + i as u64, privacy, &mut patches)?;
+                }
             }
+            rest = &rest[size..];
+            offset += size as u64;
+        }
+        // A packet cut by the end of the chunk is read again whole, from `offset`.
+        if rest.len() == chunk.len() {
+            return Err(std::io::Error::other("its packets cannot be followed"));
         }
         // Written chunk by chunk, so a long recording does not pile up in memory.
         write_patches(&mut file, &mut patches)?;
@@ -325,6 +337,34 @@ fn ts_payload(packet: &[u8]) -> Option<(u16, usize)> {
         _ => return None,
     };
     Some((u16::from_be_bytes([hi & 0x1F, lo]), start))
+}
+
+/// `Layout::packet` for MPEG-PS. Anything but MPEG-1 headers is refused.
+fn ps_packet(data: &[u8]) -> Option<(usize, Option<(u16, usize)>)> {
+    let &[0, 0, 1, id, ..] = data else {
+        return None;
+    };
+    let size = match id {
+        0xB9 => 4, // end of the file
+        0xBA if data.get(4)? >> 4 == 2 => 12,
+        0xBB.. => 6 + usize::from(u16::from_be_bytes([*data.get(4)?, *data.get(5)?])),
+        _ => return None,
+    };
+    let packet = data.get(..size)?;
+    if !(0xE0..=0xEF).contains(&id) {
+        return Some((size, None)); // not video
+    }
+    let mut start = 6 + packet[6..].iter().take_while(|&&b| b == 0xFF).count();
+    if packet.get(start)? >> 6 == 1 {
+        start += 2; // decoder buffer size
+    }
+    start += match packet.get(start)? >> 4 {
+        2 => 5,  // one timestamp
+        3 => 10, // two
+        0 => 1,
+        _ => return None,
+    };
+    Some((size, Some((u16::from(id), start))))
 }
 
 fn write_patches(file: &mut File, patches: &mut Vec<(u64, u8)>) -> std::io::Result<()> {
@@ -491,6 +531,38 @@ mod tests {
             let video = [&out[size - head.len()..size], &out[3 * size - tail.len()..]].concat();
             assert_holds(&unit, &video, &[&DATE]);
             assert_eq!(out[size..2 * size], file[size..2 * size]);
+        }
+    }
+
+    #[test]
+    fn erase_follows_a_message_split_between_mpg_packets() {
+        let unit = sei_unit(&message(&[&DATE, &GPS]));
+        let pack = [0, 0, 1, 0xBA, 0x21, 0, 1, 0, 1, 0x80, 0, 1];
+        let packet = |id: u8, header: &[u8], data: &[u8]| {
+            let size = (header.len() + data.len()) as u16;
+            [&[0, 0, 1, id], &size.to_be_bytes()[..], header, data].concat()
+        };
+        // The two headers ffmpeg writes: with timestamps, and stuffing with none.
+        let (stamped, bare) = ([0x31; 10], [0xFF, 0xFF, 0x0F]);
+        // Enough audio to also cut a packet at the end of a read.
+        let audio = [&pack[..], &packet(0xC0, &[0x0F], &[9; 2000])].concat();
+        for split in 4..unit.len() {
+            let (head, tail) = unit.split_at(split);
+            let first = [&pack[..], &packet(0xE2, &stamped, head)].concat();
+            let second = [&pack[..], &packet(0xE2, &bare, tail)].concat();
+            let gap = audio.repeat(CHUNK / audio.len() + 1);
+            let end = [0, 0, 1, 0xB9];
+            let file = [&first[..], &gap, &second, &end].concat();
+            let out = erased(&file, PrivacyMode::Smart).unwrap();
+
+            assert_eq!(file.len(), out.len());
+            let (a, b) = (first.len(), first.len() + gap.len() + second.len());
+            let video = [&out[a - head.len()..a], &out[b - tail.len()..b]].concat();
+            assert_holds(&unit, &video, &[&DATE]);
+            assert!(out[a..b - tail.len()] == file[a..b - tail.len()]);
+
+            // A packet that ends early cannot be followed: no file is delivered.
+            assert!(erased(&file[..b - 1], PrivacyMode::Smart).is_err());
         }
     }
 

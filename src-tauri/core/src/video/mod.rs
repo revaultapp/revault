@@ -994,8 +994,8 @@ mod tests {
         }
     }
 
-    /// iPhone-style clips through every tool and mode. Needs ffmpeg + ffprobe
-    /// (absent in CI, where it returns early).
+    /// iPhone-style clips through every tool and mode. Needs ffmpeg + ffprobe,
+    /// else it returns early (in CI only the `quality` job has them).
     #[test]
     fn every_tool_keeps_the_tags_its_privacy_mode_promises() {
         let runs = |bin: std::path::PathBuf| {
