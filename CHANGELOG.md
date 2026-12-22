@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Faster image, PDF and OCR work**: AVIF encodes 1.4-10x faster at the same size (within 3%) and quality; PNG optimization is 20-30x faster on Balanced and High quality (libdeflate, 0.3-4% larger), while Smallest keeps the slow Zopfli pass; thumbnails decode JPEGs at reduced size (1.3-1.7x faster, a third of the memory); PDF Optimize resizes large images 1.6x faster with a third less memory; OCR finds text on a page about 3x faster. On Windows, JPEG encode is now 1.5x and decode 2x faster (SIMD was off there)
 
+### Fixed
+- **Cancel in the last phase of a GIF export**: pressing Cancel while the GIF file was being finished did nothing and the file was saved anyway; now the export stops and leaves no file
+
 ## [0.1.0] - 2026-12-18
 
 First public release.

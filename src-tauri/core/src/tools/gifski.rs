@@ -225,12 +225,12 @@ where
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    // Serialize env-var tests to avoid races.
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    // Serialize env-var tests to avoid races; the export tests in `gif.rs` take it too.
+    pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn gifski_path_env_var_hit() {
