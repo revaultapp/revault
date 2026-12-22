@@ -157,6 +157,10 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     let mut reader = ImageReader::new(std::io::BufReader::new(file)).with_guessed_format()?;
     reader.limits(decode_limits());
     let format = reader.format();
+    // open_image knows which BMP alpha channels are real.
+    if format == Some(ImageFormat::Bmp) {
+        return Ok(raw_rgb_page(open_image(path)?));
+    }
     let mut decoder = reader.into_decoder()?;
     let (w, h) = decoder.dimensions();
     check_decode_budget(w, h)?;
@@ -189,9 +193,7 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     // Lossless sources stay lossless (raw RGB + Flate) so screenshots and
     // text stay crisp; photo formats re-encode as JPEG.
     match format {
-        Some(ImageFormat::Png | ImageFormat::Bmp | ImageFormat::Tiff | ImageFormat::Gif) => {
-            Ok(raw_rgb_page(img))
-        }
+        Some(ImageFormat::Png | ImageFormat::Tiff | ImageFormat::Gif) => Ok(raw_rgb_page(img)),
         _ => reencode_as_jpeg(img),
     }
 }
