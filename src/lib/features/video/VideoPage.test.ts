@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import { get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import VideoPage from "./VideoPage.svelte";
 import { ffmpegStatus, videoFiles, videoMode, type VideoFile, type VideoMode } from "./video.ts";
@@ -18,6 +19,7 @@ Element.prototype.getAnimations ??= () => [];
 const instances: ReturnType<typeof mount>[] = [];
 /** Rejects the job in flight the way the backend does when its cancel command arrives. */
 let stopJob = () => {};
+let failJob = () => {};
 
 const file = (name: string): VideoFile => ({
   path: `/${name}`,
@@ -36,6 +38,15 @@ const cancelButton = () =>
   [...document.querySelectorAll<HTMLButtonElement>(".progress-wrap button")].find(
     (b) => b.textContent?.trim() === "Cancel",
   );
+
+/** Sends a backend event to the page's latest listener for it. */
+function emit(event: string, payload: object) {
+  const handler = vi.mocked(listen).mock.calls.findLast(([name]) => name === event)![1];
+  handler({ event, id: 0, payload });
+  flushSync();
+}
+
+const ring = () => document.querySelector('[role="progressbar"]')!;
 
 async function start(mode: VideoMode, ...names: string[]) {
   videoMode.set(mode);
@@ -63,7 +74,10 @@ beforeEach(() => {
           kept_original: false,
         };
       if (["compress_video", "extract_audio", "export_gif"].includes(cmd))
-        return new Promise((_, reject) => (stopJob = () => reject({ kind: "cancelled" })));
+        return new Promise((_, reject) => {
+          stopJob = () => reject({ kind: "cancelled" });
+          failJob = () => reject({ kind: "failed", message: "broken" });
+        });
       if (cmd.startsWith("cancel_")) stopJob();
     }) as never);
 });
@@ -117,5 +131,55 @@ describe("VideoPage cancel", () => {
 
     expect(get(videoFiles).map((f) => f.status)).toEqual(["done", "idle", "idle"]);
     expect(calls("compress_video")).toBe(2);
+  });
+});
+
+describe("VideoPage progress", () => {
+  it("shows the percentage of a running GIF", async () => {
+    await start("gif", "a.mp4");
+    await vi.waitFor(() => expect(calls("export_gif")).toBe(1));
+    expect(ring().hasAttribute("aria-valuenow")).toBe(false);
+
+    emit("gif-export-progress", { percent: 40, phase: "encoding" });
+    expect(ring().getAttribute("aria-valuenow")).toBe("40");
+    expect(ring().getAttribute("aria-label")).toBe("Encoding GIF…");
+
+    emit("gif-export-progress", { percent: 100, phase: "complete" });
+    expect(ring().getAttribute("aria-label")).toBe("Finalizing…");
+  });
+
+  it("shows the percentage of a running audio extract", async () => {
+    await start("audio", "a.mp4");
+    await vi.waitFor(() => expect(calls("extract_audio")).toBe(1));
+    expect(ring().hasAttribute("aria-valuenow")).toBe(false);
+
+    emit("audio-extract-progress", { input_path: "/a.mp4", percent: 40 });
+    expect(ring().getAttribute("aria-valuenow")).toBe("40");
+    expect(ring().getAttribute("aria-label")).toBe("Extracting audio…");
+  });
+
+  it("averages a compress batch, counting the running video's own progress", async () => {
+    await start("compress", "done.mp4", "b.mp4");
+    await vi.waitFor(() => expect(calls("compress_video")).toBe(2));
+
+    emit("video-compress-progress", { input_path: "/b.mp4", percent: 50, fps: 0, speed: 0 });
+    expect(ring().getAttribute("aria-valuenow")).toBe("75");
+    expect(ring().getAttribute("aria-label")).toBe("1 of 2 files");
+  });
+
+  it("shows no percentage before a single video reports progress", async () => {
+    await start("compress", "a.mp4");
+    await vi.waitFor(() => expect(calls("compress_video")).toBe(1));
+    expect(ring().hasAttribute("aria-valuenow")).toBe(false);
+  });
+
+  it("counts a failed video as finished, wherever it stopped", async () => {
+    await start("compress", "a.mp4", "b.mp4");
+    await vi.waitFor(() => expect(calls("compress_video")).toBe(1));
+    emit("video-compress-progress", { input_path: "/a.mp4", percent: 30, fps: 0, speed: 0 });
+    failJob();
+    await vi.waitFor(() => expect(calls("compress_video")).toBe(2));
+    flushSync();
+    expect(ring().getAttribute("aria-valuenow")).toBe("50");
   });
 });
