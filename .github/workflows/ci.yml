@@ -252,7 +252,9 @@ jobs:
             gifski-bin: gifski-1.34.0-x86_64-pc-windows-msvc/gifski.exe
             app-data: ~/AppData/Roaming/com.revault.desktop.e2e
 
-    runs-on: ${{ matrix.platform }}
+    # Workaround: macos-latest jobs die waiting for a runner (github.com/orgs/community/discussions/211885).
+    # Undo when they start again. The matrix value stays: the required check is named after it.
+    runs-on: ${{ matrix.platform == 'macos-latest' && 'macos-15' || matrix.platform }}
     timeout-minutes: 45
     defaults:
       run:
@@ -335,7 +337,7 @@ jobs:
       matrix:
         platform: [macos-latest, windows-latest]
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.platform == 'macos-latest' && 'macos-15' || matrix.platform }} # why: the `e2e-platform` job
 
     steps:
       - uses: actions/checkout@v7
