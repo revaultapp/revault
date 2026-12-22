@@ -46,10 +46,11 @@ pub(crate) fn require_whole(doc: &mut Document) -> Result<(), String> {
     if pages.is_empty()
         || pages.values().any(|id| doc.get_dictionary(*id).is_err())
         || used.iter().any(|id| unread(doc, *id, rebuilt))
-        // Cut off right before its encryption dictionary, a locked file looks
-        // like a plain one, but its ciphertext does not inflate.
+        // Ciphertext does not inflate. lopdf keeps it for an object it fails to
+        // decrypt, and takes a locked file cut off right before its encryption
+        // dictionary for a plain one.
         // shortcut: misses a file without Flate streams, check for more if one shows up.
-        || rebuilt && !protect::streams_inflate(doc)
+        || (rebuilt || doc.was_encrypted()) && !protect::streams_inflate(doc)
     {
         return Err(DAMAGED.into());
     }

@@ -101,11 +101,6 @@ pub fn unlock_pdf(
     if !doc.was_encrypted() {
         return Err("This PDF is not password-protected".into());
     }
-    // lopdf only logs an object it fails to decrypt and keeps its ciphertext,
-    // which for a Flate stream no longer inflates.
-    if !streams_inflate(&doc) {
-        return Err("This PDF could not be decrypted correctly — nothing was written".into());
-    }
     let mut buffer = Vec::new();
     // A full save never re-encrypts: lopdf only reuses the loaded encryption
     // for incremental saves.
@@ -316,6 +311,44 @@ mod tests {
         let out = unlock_pdf(path.to_str().unwrap(), PW, None).unwrap();
         let doc = Document::load(&out.output_path).unwrap();
         assert_eq!(without_xref(&doc.objects), without_xref(&original));
+    }
+
+    // lopdf opens a restriction-only PDF by itself, and keeps the ciphertext
+    // of what it fails to decrypt; saved without /Encrypt, that is lost.
+    #[test]
+    fn no_tool_saves_leftover_ciphertext_as_plain_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut doc = Document::load(write_doc(dir.path())).unwrap();
+        let mut content = Stream::new(dictionary! {}, b"0 0 50 50 re f\n".repeat(20));
+        content.compress().unwrap();
+        let content_id = doc.get_page_contents(doc.get_pages()[&1])[0];
+        doc.objects.insert(content_id, content.into());
+        let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
+        let state = EncryptionState::try_from(EncryptionVersion::V5 {
+            encrypt_metadata: true,
+            crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), filter)]),
+            file_encryption_key: &[7; 32],
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let path = dir.path().join("restricted.pdf");
+        doc.save(&path).unwrap();
+        let input = path.to_str().unwrap();
+        crate::pdf::load(input).unwrap();
+
+        let stream = doc.get_object_mut(content_id).unwrap();
+        let stream = stream.as_stream_mut().unwrap();
+        let mut cut = stream.content.clone();
+        cut.pop();
+        stream.set_content(cut);
+        doc.save(&path).unwrap();
+        assert_eq!(crate::pdf::load(input).unwrap_err(), crate::pdf::DAMAGED);
+        assert!(unlock_pdf(input, "", None).is_err());
     }
 
     #[test]
