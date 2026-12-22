@@ -51,6 +51,8 @@
     videoMode,
     gifSettings,
     gifState,
+    gifProgress,
+    gifPhase,
     gifskiAvailable,
     gifDownloadProgress,
     gifSizeEstimate,
@@ -64,6 +66,7 @@
     trimVideoFile,
     audioSettings,
     audioState,
+    audioProgress,
     extractAudioFile,
     cancelAudioExtract,
     type PrivacyMode,
@@ -123,24 +126,43 @@
   // ── Trim validity ───────────────────────────────────────────────────────────
   let trimValid = $derived($trimSettings.endSec >= $trimSettings.startSec + 0.1);
 
+  // A failed file keeps the progress it stopped at, but it is finished: count it whole.
+  let batchPct = $derived(
+    $videoFiles.reduce((sum, f) => sum + (f.status === "error" ? 100 : f.progress), 0) /
+      ($videoFiles.length || 1),
+  );
+
   // Follows the job, not the mode: the mode switch stays usable while a job runs.
   let runningJob = $derived(
     $isCompressing
-      ? { cancel: cancelCompression, cancelLabel: t("video.compressCancel") }
+      ? {
+          cancel: cancelCompression,
+          cancelLabel: t("video.compressCancel"),
+          pct: batchPct,
+          label: t("common.progressLabel", {
+            done: $videoSummary.done + $videoSummary.failed,
+            total: $videoFiles.length,
+          }),
+        }
       : $gifState === "generating"
-        ? { cancel: cancelGifExport, cancelLabel: t("video.gifExportCancel") }
+        ? {
+            cancel: cancelGifExport,
+            cancelLabel: t("video.gifExportCancel"),
+            pct: $gifProgress,
+            label:
+              $gifPhase === "complete" ? t("video.finalizingLabel") : t("video.encodingGifLabel"),
+          }
         : $audioState === "extracting"
-          ? { cancel: cancelAudioExtract, cancelLabel: t("video.audioExtractCancel") }
+          ? {
+              cancel: cancelAudioExtract,
+              cancelLabel: t("video.audioExtractCancel"),
+              pct: $audioProgress,
+              label: t("video.extractingAudioLabel"),
+            }
           : null,
   );
 
-  // ── Progress & header ───────────────────────────────────────────────────────
-  let targetPct = $derived(
-    $videoFiles.length === 0
-      ? 0
-      : (($videoSummary.done + $videoSummary.failed) / $videoFiles.length) * 100,
-  );
-
+  // ── Header ──────────────────────────────────────────────────────────────────
   let headerText = $derived(
     $videoSummary.done > 0 || $videoSummary.failed > 0
       ? t("video.headerDone", { done: $videoSummary.done, total: $videoFiles.length }) +
@@ -370,11 +392,8 @@
     isProcessing={runningJob !== null}
     oncancel={runningJob?.cancel}
     cancelLabel={runningJob?.cancelLabel}
-    {targetPct}
-    progressLabel={t("common.progressLabel", {
-      done: $videoSummary.done + $videoSummary.failed,
-      total: $videoFiles.length,
-    })}
+    targetPct={runningJob?.pct ?? 0}
+    progressLabel={runningJob?.label ?? ""}
     progressSublabel={$videoSummary.savedBytes > 0
       ? t("common.savedTotal", { amount: formatBytes($videoSummary.savedBytes) })
       : undefined}
