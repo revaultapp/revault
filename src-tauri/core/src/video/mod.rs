@@ -158,7 +158,14 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         let tags = entry.get("tags").and_then(|t| t.as_object());
         tags.into_iter()
             .flatten()
-            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+            .filter_map(|(k, v)| {
+                let mut value = v.as_str()?;
+                // ffprobe 9 lists the date in the header and in `Keys` as "date;date".
+                if k == "creation_time" {
+                    value = value.split(';').next()?;
+                }
+                Some((k.clone(), value.to_string()))
+            })
             .collect()
     };
     let names_in = |list: &str| -> Vec<String> {
@@ -276,15 +283,19 @@ const GPS_ONLY_KEEPS: [&str; 35] = [
     "network",
 ];
 
-/// The same for the tags of each stream. Rotation is not a tag, and Matroska's
-/// statistics (DURATION, BPS) are rewritten or no longer true after a cut.
-const GPS_ONLY_STREAM_KEEPS: [&str; 6] = [
+/// The same for the tags of each stream. The last three tell a player how to
+/// show the picture. Matroska's statistics (DURATION, BPS) are left out: they
+/// are rewritten, or no longer true after a cut.
+const GPS_ONLY_STREAM_KEEPS: [&str; 9] = [
     "language",
     "title",
     "handler_name",
     "creation_time",
     "timecode",
     "encoder",
+    "rotate",
+    "stereo_mode",
+    "alpha_mode",
 ];
 
 /// Drops every stream and chapter tag GpsOnly does not list. Which source
@@ -337,11 +348,11 @@ fn privacy_tag_args(privacy: PrivacyMode, stats: &VideoStats, ext: &str) -> Vec<
             let mut keys_atom = false;
             for (key, value) in &stats.tags {
                 let name = tag_name(key);
-                if needs_keys_atom(&name, ext) {
-                    keys_atom = true;
-                    if name != *key {
-                        args.extend(["-metadata".into(), format!("{name}={value}")]);
-                    }
+                let in_keys = needs_keys_atom(&name, ext);
+                keys_atom |= in_keys;
+                // Written over the raw copy: Matroska's spelling, a date read twice.
+                if in_keys && name != *key || key == "creation_time" {
+                    args.extend(["-metadata".into(), format!("{name}={value}")]);
                 }
             }
             if keys_atom {
@@ -853,13 +864,12 @@ mod tests {
     #[test]
     fn privacy_off_maps_every_tag_and_the_date() {
         let keys = "-map_metadata 0 -movflags +use_metadata_tags";
-        assert_eq!(tag_args(PrivacyMode::Off, "mp4", &IPHONE), keys);
-        assert_eq!(tag_args(PrivacyMode::Off, "mov", &IPHONE), keys);
+        let dated = "-map_metadata 0 -metadata creation_time=2017-07-11T00:23:07.000000Z";
+        let dated_keys = format!("{dated} -movflags +use_metadata_tags");
+        assert_eq!(tag_args(PrivacyMode::Off, "mp4", &IPHONE), dated_keys);
+        assert_eq!(tag_args(PrivacyMode::Off, "mov", &IPHONE), dated_keys);
         // No Keys atom in the other containers, nor when it would only hide the title.
-        assert_eq!(
-            tag_args(PrivacyMode::Off, "mkv", &IPHONE),
-            "-map_metadata 0"
-        );
+        assert_eq!(tag_args(PrivacyMode::Off, "mkv", &IPHONE), dated);
         let titled = [("title", "Holiday"), ("make", "Apple")];
         assert_eq!(
             tag_args(PrivacyMode::Off, "mp4", &titled[..1]),
@@ -916,7 +926,7 @@ mod tests {
             privacy_tag_args(PrivacyMode::GpsOnly, &stats, "mkv").join(" ")
         };
         assert_eq!(
-            args(&["language", "title"], &["title"]),
+            args(&["language", "title", "alpha_mode", "rotate"], &["title"]),
             "-map_metadata:g -1"
         );
         assert_eq!(
@@ -943,6 +953,26 @@ mod tests {
         assert_eq!(stats.stream_tags, ["gpslatitude"]);
         assert_eq!(stats.chapter_tags, ["location"]);
         assert_eq!(tag_name("com.Vendor.Key"), "com.Vendor.Key");
+    }
+
+    /// ffprobe 9 joins the header's date and the one in the `Keys` atom, so a second
+    /// job on our own output read two dates, which no muxer or `sanitize_iso8601` takes.
+    #[test]
+    fn a_date_stored_twice_is_read_and_written_once() {
+        let stats = parse_video_stats_from_json(&serde_json::json!({
+            "format": { "tags": {
+                "creation_time": "2017-07-11T00:23:07.000000Z;2017-07-11T00:23:07.000000Z"
+            } },
+            "streams": [{ "codec_type": "video" }]
+        }))
+        .unwrap();
+        for privacy in [PrivacyMode::Off, PrivacyMode::GpsOnly, PrivacyMode::Smart] {
+            let args = privacy_tag_args(privacy, &stats, "mp4");
+            assert!(
+                args.contains(&"creation_time=2017-07-11T00:23:07.000000Z".to_string()),
+                "{privacy:?} {args:?}"
+            );
+        }
     }
 
     #[test]
