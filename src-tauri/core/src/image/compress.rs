@@ -113,7 +113,7 @@ pub fn preview_batch(
 
     let mut sample_results = Vec::with_capacity(sample.len());
     for path in &sample {
-        let fmt = format.unwrap_or_else(|| detect_format(path));
+        let fmt = format.unwrap_or_else(|| detect_format(path, false));
         let output = match resolve_output_path(path, &fmt, Some(&temp_path), "_preview") {
             Ok(o) => o,
             Err(e) => {
@@ -214,24 +214,25 @@ impl OutputFormat {
     }
 }
 
-/// The format Optimize and Resize write when none is chosen.
-pub fn detect_format(path: &str) -> OutputFormat {
+/// The format written when none is chosen. `resized`: Resize asks, whose output always fits
+/// in a WebP (MAX_IMAGE_DIMENSION); Optimize keeps the size of the input, which may not.
+pub fn detect_format(path: &str, resized: bool) -> OutputFormat {
     match ext_lowercase(path).as_deref() {
         Some("png") => OutputFormat::Png,
         Some("webp") => OutputFormat::Webp,
         Some("avif") => OutputFormat::Avif,
         Some("heic") | Some("heif") => OutputFormat::Webp,
-        // BMP stays JPEG: some programs declare an alpha channel there and never fill it in,
-        // and only a full decode can tell (see open_image).
-        Some("tif") | Some("tiff") | Some("jxl") if needs_webp(path).unwrap_or(false) => {
+        // BMP stays JPEG: transparent ones are rare, and many declare an alpha channel they
+        // never fill in.
+        Some("tif") | Some("tiff") | Some("jxl") if needs_webp(path, resized).unwrap_or(false) => {
             OutputFormat::Webp
         }
         _ => OutputFormat::Jpeg,
     }
 }
 
-/// Whether a TIFF or JXL declares an alpha channel and fits in a WebP. Reads only the header.
-fn needs_webp(path: &str) -> Result<bool, Box<dyn std::error::Error>> {
+/// Whether a TIFF or JXL declares an alpha channel that a WebP can keep. Reads only the header.
+fn needs_webp(path: &str, resized: bool) -> Result<bool, Box<dyn std::error::Error>> {
     const WEBP_MAX_SIDE: u32 = 16383;
     let input = crate::paths::validate_input_path(path, false)?;
     let file = BufReader::new(fs::File::open(input)?);
@@ -245,7 +246,7 @@ fn needs_webp(path: &str) -> Result<bool, Box<dyn std::error::Error>> {
         )
     };
     let (width, height) = decoder.dimensions();
-    Ok(decoder.color_type().has_alpha() && width.max(height) <= WEBP_MAX_SIDE)
+    Ok(decoder.color_type().has_alpha() && (resized || width.max(height) <= WEBP_MAX_SIDE))
 }
 
 fn same_format(input_path: &str, output_path: &str) -> bool {
@@ -602,7 +603,7 @@ fn resolve_batch_output_paths(
     paths
         .iter()
         .map(|path| {
-            let fmt = format.unwrap_or_else(|| detect_format(path));
+            let fmt = format.unwrap_or_else(|| detect_format(path, false));
             resolve_output_path_reserved(path, &fmt, output_dir, suffix, &mut reserved)
                 .map(|output| (fmt, output))
         })
@@ -1074,13 +1075,14 @@ mod tests {
 
     #[test]
     fn detect_format_from_extension() {
-        assert!(matches!(detect_format("photo.jpg"), OutputFormat::Jpeg));
-        assert!(matches!(detect_format("photo.png"), OutputFormat::Png));
-        assert!(matches!(detect_format("photo.webp"), OutputFormat::Webp));
-        assert!(matches!(detect_format("photo.avif"), OutputFormat::Avif));
-        assert!(matches!(detect_format("photo.heic"), OutputFormat::Webp));
-        assert!(matches!(detect_format("photo.heif"), OutputFormat::Webp));
-        assert!(matches!(detect_format("photo.unknown"), OutputFormat::Jpeg));
+        let detect = |path| detect_format(path, false);
+        assert!(matches!(detect("photo.jpg"), OutputFormat::Jpeg));
+        assert!(matches!(detect("photo.png"), OutputFormat::Png));
+        assert!(matches!(detect("photo.webp"), OutputFormat::Webp));
+        assert!(matches!(detect("photo.avif"), OutputFormat::Avif));
+        assert!(matches!(detect("photo.heic"), OutputFormat::Webp));
+        assert!(matches!(detect("photo.heif"), OutputFormat::Webp));
+        assert!(matches!(detect("photo.unknown"), OutputFormat::Jpeg));
     }
 
     #[test]

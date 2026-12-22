@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Transparent pictures on JPEG get a white background**: JPEG cannot store transparency, and clear areas used to come out black (or show colours hidden under them) with hard edges. Optimize, Convert, Resize and thumbnails now blend them over white, as Images to PDF already did
 
 ### Fixed
-- Optimize and Resize keep the transparency of a TIFF or JPEG XL picture: it is saved as WebP, as HEIC already is, instead of a JPEG that cannot hold it. Without transparency, or wider or taller than WebP allows (16,383 pixels), it is still saved as JPEG
+- Optimize and Resize keep the transparency of a TIFF or JPEG XL picture: it is saved as WebP, as HEIC already is, instead of a JPEG that cannot hold it. Without transparency it is still saved as JPEG, and so is one that Optimize would write wider or taller than WebP allows (16,383 pixels)
 - WebP output from grayscale and 16-bit images no longer fails with "Unimplemented"
 - A BMP that declares transparency but never fills it in is read as a normal picture; Images to PDF turned it into a blank white page
 - Transparency in HEIC and AVIF pictures is kept in PNG, WebP and AVIF output (macOS; on Windows only when Microsoft's HEIF extension hands the transparency over)

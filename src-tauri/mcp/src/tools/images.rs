@@ -179,7 +179,7 @@ impl ReVault {
                 let dir = output_dir.as_deref();
                 return Ok(BatchOutput::planned(&files, |plan, f| {
                     let ext = format
-                        .map_or_else(|| compress::detect_format(f), Format::core)
+                        .map_or_else(|| compress::detect_format(f, false), Format::core)
                         .ext();
                     plan.output(f, dir, suffix, ext)
                 }));
@@ -299,7 +299,7 @@ impl ReVault {
             if p.dry_run {
                 let dir = output_dir.as_deref();
                 return Ok(BatchOutput::planned(&files, |plan, f| {
-                    plan.output(f, dir, "_resized", compress::detect_format(f).ext())
+                    plan.output(f, dir, "_resized", compress::detect_format(f, true).ext())
                 }));
             }
             let mode = match p.mode {
@@ -447,9 +447,9 @@ mod tests {
         let photos = f.root.join("photos");
         fs::write(photos.join("a_compressed.png"), b"taken").unwrap();
         fs::write(photos.join("b_resized.png"), b"taken").unwrap();
-        // Transparent, so WebP: the file's header decides, not its extension.
-        let logo = image::RgbaImage::new(32, 32);
-        logo.save(photos.join("logo.tiff")).unwrap();
+        // Transparent, so WebP, except at full size: one side is over WebP's limit.
+        let wide = photos.join("wide.tiff");
+        image::RgbaImage::new(16384, 1).save(&wide).unwrap();
         let files = || fs::read_dir(&photos).unwrap().count();
         let outputs = |out: BatchOutput| -> Vec<_> {
             out.results.into_iter().map(|r| r.output.unwrap()).collect()
@@ -457,7 +457,7 @@ mod tests {
         for dry_run in [true, false] {
             let before = files();
             let compress = CompressParams {
-                paths: vec![s(&photos.join("a.png")), s(&photos.join("b.png"))],
+                paths: vec![s(&photos.join("a.png")), s(&photos.join("b.png")), s(&wide)],
                 recursive: false,
                 preset: Preset::Balanced,
                 output_dir: None,
@@ -465,7 +465,7 @@ mod tests {
                 dry_run,
             };
             let resize = ResizeParams {
-                paths: vec![s(&photos.join("b.png")), s(&photos.join("logo.tiff"))],
+                paths: vec![s(&photos.join("b.png")), s(&wide)],
                 recursive: false,
                 width: 16,
                 height: 16,
@@ -497,11 +497,12 @@ mod tests {
                 [
                     "a_compressed_2.png",
                     "b_compressed.png",
+                    "wide_compressed.jpg",
                     "b_resized_2.png",
-                    "logo_resized.webp"
+                    "wide_resized.webp"
                 ]
             );
-            assert_eq!(files() - before, if dry_run { 0 } else { 4 });
+            assert_eq!(files() - before, if dry_run { 0 } else { 5 });
         }
     }
 }

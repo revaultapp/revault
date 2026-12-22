@@ -128,7 +128,7 @@ pub(crate) fn resize_image(
     crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
-    let fmt = detect_format(input);
+    let fmt = detect_format(input, true);
     if matches!(fmt, OutputFormat::Avif) {
         weigh(AVIF_WEIGHT);
     }
@@ -270,7 +270,7 @@ fn build_output_path(
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
     // Must match the encoder resize_image picks, not the input's extension.
-    let ext = detect_format(path).ext();
+    let ext = detect_format(path, true).ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
@@ -547,6 +547,20 @@ mod tests {
             let alpha = |x| out.get_pixel(x, 7).0[3];
             assert_eq!((alpha(3), alpha(16)), (0, 255), "{ext}");
         }
+    }
+
+    /// Wider than a WebP can be, but the output is not.
+    #[test]
+    fn resize_keeps_the_transparency_of_a_very_wide_tiff() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("panorama.tiff");
+        image::RgbaImage::new(16384, 1).save(&input).unwrap();
+        let paths = [input.to_str().unwrap().to_string()];
+        let r = resize_batch(&paths, 2000, 2000, ResizeMode::Fit, None, None, false, None);
+        assert_eq!(r[0].error, None);
+        assert!(r[0].output_path.ends_with(".webp"), "{}", r[0].output_path);
+        let out = open_image(&r[0].output_path).unwrap().to_rgba8();
+        assert_eq!((out.width(), out.get_pixel(1000, 0).0[3]), (2000, 0));
     }
 
     #[test]
