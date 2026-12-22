@@ -186,7 +186,7 @@ pub(crate) fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>
     Ok(size)
 }
 
-/// Plain RGB for whatever has no alpha (JPEG, PDF pages, OCR): into_rgb8 alone would drop
+/// Plain RGB for whatever has no alpha (JPEG, PDF pages): into_rgb8 alone would drop
 /// the alpha and show the colours hidden under clear pixels, with hard edges.
 pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
     if !img.color().has_alpha() {

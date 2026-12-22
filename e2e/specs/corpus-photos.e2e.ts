@@ -103,35 +103,27 @@ describe("customer corpus: photos, every option", () => {
     expect(job.inputs.map(sha256)).toEqual(job.hashes);
   });
 
-  // BUG (heic-alpha): Convert drops the transparency of a HEIC with alpha. Steps: Optimize >
-  // Convert, add photos/formats/heic_alpha.heic (libheif test image, 512x512 with alpha), PNG or
-  // WebP. Expected: the transparent areas stay transparent. Actual: every pixel comes out opaque
-  // (alpha 255; the PNG still declares an alpha channel). Reproduced in core with compress_batch
-  // on macOS; the native HEIC decode is read as 8-bit opaque sRGB (#136).
   const ALPHA = [
-    { input: "webp_alpha.webp", target: "PNG", bug: false },
-    { input: "png_alpha.png", target: "WebP", bug: false },
-    { input: "heic_alpha.heic", target: "PNG", bug: true },
-    { input: "heic_alpha.heic", target: "WebP", bug: true },
+    { input: "webp_alpha.webp", target: "PNG" },
+    { input: "png_alpha.png", target: "WebP" },
+    { input: "heic_alpha.heic", target: "PNG" },
+    { input: "heic_alpha.heic", target: "WebP" },
   ];
-  for (const { input, target, bug } of ALPHA) {
-    (bug ? it.skip : it)(
-      `keeps the transparency of ${input} when converting to ${target}`,
-      async () => {
-        const job = stage("photos/formats", new RegExp(`^${input.replace(".", "\\.")}$`));
-        await freshApp();
-        await goTo("Optimize");
-        await chooseMode("Convert");
-        await addFiles(...job.inputs);
-        await $(`button=${target}`).click();
-        await runBatch("converted");
-        expect(await failedRows()).toEqual([]);
-        const out = await waitForOutput(job.dir, job.before);
-        expect(path.extname(out)).toBe(target === "PNG" ? ".png" : ".webp");
-        expect(minAlpha(out)).toBeLessThan(255);
-        expect(job.inputs.map(sha256)).toEqual(job.hashes);
-      },
-    );
+  for (const { input, target } of ALPHA) {
+    it(`keeps the transparency of ${input} when converting to ${target}`, async () => {
+      const job = stage("photos/formats", new RegExp(`^${input.replace(".", "\\.")}$`));
+      await freshApp();
+      await goTo("Optimize");
+      await chooseMode("Convert");
+      await addFiles(...job.inputs);
+      await $(`button=${target}`).click();
+      await runBatch("converted");
+      expect(await failedRows()).toEqual([]);
+      const out = await waitForOutput(job.dir, job.before);
+      expect(path.extname(out)).toBe(target === "PNG" ? ".png" : ".webp");
+      expect(minAlpha(out)).toBeLessThan(255);
+      expect(job.inputs.map(sha256)).toEqual(job.hashes);
+    });
   }
 
   it("keeps every EXIF orientation upright when converting to WebP", async () => {

@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Faster image, PDF and OCR work**: AVIF encodes 1.4-10x faster at the same size (within 3%) and quality; PNG optimization is 20-30x faster on Balanced and High quality (libdeflate, 0.3-4% larger), while Smallest keeps the slow Zopfli pass; thumbnails decode JPEGs at reduced size (1.3-1.7x faster, a third of the memory); PDF Optimize resizes large images 1.6x faster with a third less memory; OCR finds text on a page about 3x faster. On Windows, JPEG encode is now 1.5x and decode 2x faster (SIMD was off there)
-- **Transparent pictures on JPEG get a white background**: JPEG cannot store transparency, and clear areas used to come out black (or show colours hidden under them) with hard edges. Optimize, Convert, Resize, thumbnails and text recognition now blend them over white, as Images to PDF already did
+- **Transparent pictures on JPEG get a white background**: JPEG cannot store transparency, and clear areas used to come out black (or show colours hidden under them) with hard edges. Optimize, Convert, Resize and thumbnails now blend them over white, as Images to PDF already did
 
 ### Fixed
 - WebP output from grayscale and 16-bit images no longer fails with "Unimplemented"
