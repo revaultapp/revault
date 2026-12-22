@@ -172,7 +172,10 @@ fn audio_extract_plan(
 
     // Container tags (title/artist, but also the location) follow the Video
     // page's privacy mode, as in compress and trim; ffmpeg copies them by default.
-    args.extend(privacy_tag_args(opts.privacy, stats, ext));
+    // With a cover, no extension: the Keys atom for the camera tags takes the
+    // place of the one that holds the picture, and the picture wins.
+    let tags_ext = if cover.is_some() { "" } else { ext };
+    args.extend(privacy_tag_args(opts.privacy, stats, tags_ext));
 
     Ok((ext, lossless, args))
 }
@@ -405,6 +408,62 @@ mod tests {
         let (ext, _, args) = untagged_plan(&probe, opts(AudioExtractFormat::Auto, 192)).unwrap();
         assert_eq!(ext, "m4a");
         assert!(args.join(" ").contains("-disposition:v:0 attached_pic"));
+    }
+
+    /// The Keys atom takes the place of the one that holds the cover. Needs ffmpeg +
+    /// ffprobe for the real file (it returns early without them), not for the args.
+    #[test]
+    fn m4a_keeps_the_cover_of_a_source_with_camera_tags() {
+        let probe = probe_from(serde_json::json!([
+            { "index": 0, "codec_type": "audio", "codec_name": "aac" },
+            { "index": 1, "codec_type": "video", "codec_name": "mjpeg",
+              "disposition": { "attached_pic": 1 } }
+        ]));
+        let stats = VideoStats {
+            tags: vec![("com.android.version".into(), "14".into())],
+            ..Default::default()
+        };
+        let modes = [PrivacyMode::Off, PrivacyMode::GpsOnly].map(|privacy| AudioExtractOptions {
+            privacy,
+            ..opts(AudioExtractFormat::Auto, 192)
+        });
+        for opts in modes {
+            let args = audio_extract_plan(&probe, opts, &stats).unwrap().2;
+            assert!(
+                !args.contains(&"+use_metadata_tags".to_string()),
+                "{args:?}"
+            );
+        }
+
+        let run = |bin: PathBuf, args: &[&str], file: &Path| {
+            let out = std::process::Command::new(bin)
+                .args(args)
+                .arg(file)
+                .output();
+            out.ok().filter(|o| o.status.success()).map(|o| o.stdout)
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let cover = dir.path().join("cover.jpg");
+        let lavfi = ["-v", "error", "-f", "lavfi", "-i"];
+        let one_frame = [&lavfi[..], &["color=red:size=64x64", "-frames:v", "1"]].concat();
+        if run(ffprobe_path(), &["-version"], Path::new("")).is_none()
+            || run(get_ffmpeg_path(), &one_frame, &cover).is_none()
+        {
+            return;
+        }
+        // Matroska, because ffmpeg writes no MP4 with both a cover and these tags.
+        let input = dir.path().join("clip.mkv");
+        let mut make = [&lavfi[..], &["sine", "-t", "1", "-c:a", "aac", "-attach"]].concat();
+        make.extend([cover.to_str().unwrap(), "-metadata:s:t"]);
+        make.extend(["mimetype=image/jpeg", "-metadata", "com.android.version=14"]);
+        assert!(run(get_ffmpeg_path(), &make, &input).is_some());
+        for opts in modes {
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let input = input.to_str().unwrap();
+            let out = extract_audio(input, None, opts, cancelled, |_| {}).unwrap();
+            let probe = probe_audio_stream(&out.output_path).unwrap();
+            assert_eq!(probe.attached_pic_codec.as_deref(), Some("mjpeg"));
+        }
     }
 
     #[test]
