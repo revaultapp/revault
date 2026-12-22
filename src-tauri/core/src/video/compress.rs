@@ -8,8 +8,8 @@ use crate::tools::ffmpeg::get_ffmpeg_path;
 
 use super::{
     avchd::{can_copy, stream_copy},
-    build_strip_flags, probe_video_stats, resolve_video_output_path, sanitize_iso8601, PrivacyMode,
-    VideoPreset, VideoProgress, LOCATION_WIPE,
+    privacy_tag_args, probe_video_stats, resolve_video_output_path, PrivacyMode, VideoPreset,
+    VideoProgress,
 };
 
 #[derive(Debug, Serialize)]
@@ -93,19 +93,11 @@ pub fn compress_video(
     let original_size = std::fs::metadata(input_path)
         .map_err(|e| format!("Cannot read input file '{}': {}", input_path, e))?
         .len();
-    // Single ffprobe call for both duration (progress %) and creation_time (Smart).
+    // Single ffprobe call for both duration (progress %) and the tags to keep.
     // Probe failure is a hard error: a video we can't probe is one we can't reliably encode.
     let stats = probe_video_stats(input_path)
         .map_err(|e| format!("Cannot read video metadata for '{}': {}", input_path, e))?;
     let total_duration = stats.duration_sec;
-    // Smart mode re-injects creation_time after -map_metadata -1 so chronological
-    // order is preserved in file managers without leaking EXIF/GPS sidecar metadata.
-    // Full mode strips without re-injection. Off and GpsOnly keep the original tag.
-    let preserved_creation_time = if matches!(privacy, PrivacyMode::Smart) {
-        stats.creation_time.clone()
-    } else {
-        None
-    };
 
     if cancelled.load(Ordering::SeqCst) {
         return Err(crate::Error::Cancelled);
@@ -181,37 +173,11 @@ pub fn compress_video(
 
     // Stream selection and privacy args, shared by the encode and by the
     // lossless copy that replaces an encode which came out larger.
-    let add_privacy_args = |cmd: &mut FfmpegCommand| {
-        // Smart/Full wipe all container tags via -map_metadata -1. GpsOnly keeps
-        // the original tags and wipes only the location fields below. Off passes
-        // through untouched.
-        if matches!(privacy, PrivacyMode::Smart | PrivacyMode::Full) {
-            cmd.arg("-map_metadata").arg("-1");
-        }
-        cmd.arg("-map").arg("0:v:0").arg("-map").arg("0:a?"); // audio is optional — videos without audio tracks won't fail
-
-        // Re-inject creation_time AFTER -map_metadata -1 so it's the only surviving tag.
-        // Guard with a strict ISO 8601 check to avoid injecting untrusted probe output.
-        if let Some(ref ct) = preserved_creation_time {
-            if let Some(valid) = sanitize_iso8601(ct) {
-                cmd.arg("-metadata").arg(format!("creation_time={}", valid));
-            }
-        }
-
-        // GpsOnly: wipe the location tags Apple/Android write, keep everything else.
-        if matches!(privacy, PrivacyMode::GpsOnly) {
-            for arg in LOCATION_WIPE {
-                cmd.arg(arg);
-            }
-        }
-
-        // Hardened strip flags: drop data streams (iPhone GPS tracks), chapters,
-        // and encoder fingerprint bits. Only applied for Smart/Full.
-        for flag in build_strip_flags(privacy) {
-            cmd.arg(flag);
-        }
+    let add_privacy_args = |cmd: &mut FfmpegCommand, ext: &str| {
+        cmd.args(["-map", "0:v:0", "-map", "0:a?"]); // audio is optional: videos without it won't fail
+        cmd.args(privacy_tag_args(privacy, &stats, ext));
     };
-    add_privacy_args(&mut cmd);
+    add_privacy_args(&mut cmd, "mp4");
 
     cmd.codec_audio("aac")
         .arg("-b:a")
@@ -255,7 +221,8 @@ pub fn compress_video(
             // asked to drop: copy the streams losslessly.
             let mut copy = FfmpegCommand::new_with_path(get_ffmpeg_path());
             copy.input(input_path).overwrite();
-            add_privacy_args(&mut copy);
+            let ext = output_file.extension().and_then(|e| e.to_str());
+            add_privacy_args(&mut copy, ext.unwrap_or_default());
             copy.arg("-c").arg("copy");
             stream_copy(
                 copy,
