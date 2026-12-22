@@ -78,7 +78,7 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `gif`: GIF export via the gifski sidecar.
 - `video::{compress, trim, audio}`: FFmpeg sidecar video compression, trim, audio extract, privacy modes, preview/size estimation.
 - `ocr`: PP-OCRv6 small text detection (DB post-processing in `ocr::db`) and recognition (CTC) on tract; `image_to_text`.
-- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render, searchable}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium), OCR text layer (`searchable`).
+- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render, searchable}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium), OCR text layer (`searchable`). Open a PDF with `pdf::load`, never `lopdf::Document::load`: lopdf answers `Ok` for a locked or damaged file without the objects it could not read, and saving that destroys the document; `load` refuses both.
 - `tools::{ffmpeg, gifski, ocr_models}`: on-demand sidecar and OCR model downloads with pinned versions and SHA-256.
 - `cancel`: shared cancellation flag for long jobs.
 - `paths`: shared input path validation and output naming (`output_path`: `{stem}{suffix}.{ext}`, never clobbering; `write_new`: `create_new` write).

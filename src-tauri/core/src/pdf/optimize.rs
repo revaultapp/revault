@@ -51,7 +51,7 @@ pub fn process_pdf(
 ) -> Result<PdfResult, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
     let original_size = checked_size(input)?;
-    let mut doc = Document::load(input)?;
+    let mut doc = super::load(input)?;
 
     if opts.strip_metadata {
         doc.trailer.remove(b"Info");
@@ -215,10 +215,11 @@ mod tests {
 
     fn minimal_pdf() -> Document {
         let mut doc = Document::with_version("1.4");
+        let page_id = doc.add_object(dictionary! { "Type" => "Page" });
         let pages_id = doc.add_object(dictionary! {
             "Type" => "Pages",
-            "Kids" => lopdf::Object::Array(vec![]),
-            "Count" => 0,
+            "Kids" => vec![page_id.into()],
+            "Count" => 1,
         });
         let catalog_id = doc.add_object(dictionary! {
             "Type" => "Catalog",

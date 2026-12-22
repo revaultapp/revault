@@ -101,7 +101,7 @@ fn map_pdfium_load_err(e: PdfiumError) -> String {
     if msg.contains("Password") {
         "This PDF is password-protected — unlock it before converting".to_string()
     } else if msg.contains("Format") || msg.contains("File") {
-        "This file is not a valid PDF or is corrupted".to_string()
+        super::DAMAGED.to_string()
     } else {
         format!("Cannot open PDF: {msg}")
     }
@@ -209,9 +209,6 @@ fn handle_request(pdfium: &Pdfium, req: &RenderRequest) -> Result<Vec<String>, c
         return Err(crate::Error::Cancelled);
     }
 
-    crate::paths::validate_input_path(&req.input, false)?;
-    checked_size(&req.input).map_err(|e| e.to_string())?;
-
     let doc = pdfium
         .load_pdf_from_file(&req.input, None)
         .map_err(map_pdfium_load_err)?;
@@ -310,6 +307,10 @@ pub fn pdf_to_images(
     progress_cb: impl Fn(RasterizeProgress) + Send + 'static,
 ) -> Result<Vec<String>, crate::Error> {
     validate_dpi(opts.dpi)?;
+    crate::paths::validate_input_path(input, false)?;
+    checked_size(input).map_err(|e| e.to_string())?;
+    // pdfium draws a damaged page without what it could not read.
+    super::load(input)?;
     let request = RenderRequest {
         input: input.to_string(),
         output_dir: output_dir.map(String::from),
