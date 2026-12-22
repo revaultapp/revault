@@ -45,6 +45,9 @@
     actionLoading?: boolean;
     actionDisabled?: boolean;
     actionSuccess?: boolean;
+    /** Stops the running job; pass it only while one that can be cancelled runs. */
+    oncancel?: () => void;
+    cancelLabel?: string;
     headerText: string;
     headerSub?: Snippet;
     banner?: Snippet;
@@ -75,6 +78,8 @@
     actionLoading = false,
     actionDisabled = false,
     actionSuccess = false,
+    oncancel,
+    cancelLabel,
     headerText,
     headerSub,
     banner,
@@ -149,6 +154,9 @@
 {:else if isProcessing}
   <div class="progress-wrap" in:scale={{ duration: rm ? 0 : 200, start: 0.96, easing: cubicOut }}>
     <ProgressRing {targetPct} label={progressLabel} sublabel={progressSublabel} />
+    {#if oncancel}
+      <Button variant="ghost" size="sm" onclick={oncancel}>{cancelLabel}</Button>
+    {/if}
   </div>
 {:else}
   <div class="tool-wrap">
@@ -245,6 +253,11 @@
   }
 
   .progress-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
     height: 100%;
   }
 

@@ -36,7 +36,7 @@
     {/if}
     <CircleCheck size={18} />
   </div>
-{:else if file.status === "error" || file.status === "cancelled"}
+{:else if file.status === "error"}
   <CircleAlert size={18} />
 {:else}
   <button

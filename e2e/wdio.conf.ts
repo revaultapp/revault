@@ -17,6 +17,9 @@ export const config: WebdriverIO.Config = {
   framework: "mocha",
   // The customer corpus (REVAULT_TEST_MEDIA) runs batches for minutes in this debug build.
   mochaOpts: { ui: "bdd", timeout: process.env.REVAULT_TEST_MEDIA ? 1_800_000 : 180_000 },
+  // A Similar scan of the corpus through `browser.execute` takes ~2 min on a CI runner: past the
+  // 120 s default the request is re-sent and fails with "dedupe scan already running".
+  connectionRetryTimeout: process.env.REVAULT_TEST_MEDIA ? 1_800_000 : 120_000,
   reporters: ["spec"],
   logLevel: "warn",
   waitforTimeout: 20_000,

@@ -51,7 +51,7 @@ provider (see [Privacy](#privacy-what-the-assistant-sees)).
 | Tool | What it does | Changes files? |
 |---|---|---|
 | `scan_folder` | Counts the images in a folder and their size by type | No |
-| `find_duplicates` | Finds identical (`exact`) or visually similar (`similar`) images | No |
+| `find_duplicates` | Finds identical (`exact`) or visually similar (`similar`) images; the first file of each group is the one to keep | No |
 | `read_metadata` | Says which images reveal location, device, date or author | No |
 | `compress_images` | Makes images smaller in their own format | Writes new files |
 | `convert_images` | Converts images to JPEG, PNG, WebP or AVIF | Writes new files |

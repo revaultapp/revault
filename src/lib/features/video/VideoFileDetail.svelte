@@ -66,8 +66,6 @@
   )}
 {:else if file.status === "error"}
   {file.error ?? t("video.compressionFailedFallback")}
-{:else if file.status === "cancelled"}
-  {t("video.cancelledLabel")}
 {/if}
 
 <style>
