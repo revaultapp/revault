@@ -6,7 +6,6 @@ use crate::image::io::checked_size;
 use crate::paths::{output_path, validate_input_path};
 use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::encryption::DecryptionError;
-use lopdf::xref::{XrefEntry, XrefRecovery};
 use lopdf::{
     Document, EncryptionState, EncryptionVersion, LoadOptions, Object, ObjectId, Permissions,
     Stream, StringFormat,
@@ -31,9 +30,6 @@ pub fn protect_pdf(
     // was_encrypted: lopdf decrypts an empty-user-password file on load.
     if doc.was_encrypted() {
         return Err(super::PASSWORD_PROTECTED.into());
-    }
-    if is_incomplete(&mut doc) {
-        return Err("This file is not a valid PDF or is corrupted".into());
     }
 
     // 32 bytes of file key, 16 for the owner password, 16 for a missing /ID.
@@ -74,25 +70,6 @@ pub fn protect_pdf(
         &buffer,
         reopened.get_pages().len(),
     )
-}
-
-// lopdf only logs what it can't read, and the copy would silently lack it: a page, a member the
-// cross-reference data places in an object stream, or, when that data had to be rebuilt (a file
-// cut short), anything still referenced. In an intact file a reference to nothing is legal.
-fn is_incomplete(doc: &mut Document) -> bool {
-    let rebuilt = doc.xref_recovery == Some(XrefRecovery::Reconstructed);
-    let used = if rebuilt {
-        doc.traverse_objects(|_| {})
-    } else {
-        doc.page_iter().collect()
-    };
-    let packed = doc
-        .reference_table
-        .entries
-        .iter()
-        .filter(|(_, entry)| matches!(entry, XrefEntry::Compressed { .. }))
-        .map(|(&id, _)| (id, 0));
-    doc.get_pages().is_empty() || used.into_iter().chain(packed).any(|id| !doc.has_object(id))
 }
 
 // lopdf has shipped encryption bugs that corrupt output silently (#603, #623): reopen the exact
@@ -155,21 +132,22 @@ fn saved_objects(objects: &BTreeMap<ObjectId, Object>) -> Vec<(&ObjectId, &Objec
         .collect()
 }
 
-pub(super) fn streams_inflate(doc: &Document) -> bool {
+pub(super) fn streams_decrypted(doc: &Document) -> bool {
     let mut streams = doc.objects.values().filter_map(|o| o.as_stream().ok());
-    streams.all(inflates)
+    streams.all(looks_decrypted)
 }
 
-fn inflates(stream: &Stream) -> bool {
-    let flate = matches!(
-        stream.filters().ok().and_then(|f| f.first().copied()),
-        Some(b"FlateDecode" | b"Fl")
-    );
-    !flate
-        || stream.content.is_empty()
-        || flate2::read::ZlibDecoder::new(&stream.content[..])
-            .read(&mut [0u8; 1])
-            .is_ok()
+fn looks_decrypted(stream: &Stream) -> bool {
+    let filters = stream.filters().ok();
+    stream.content.is_empty()
+        || match filters.and_then(|f| f.first().copied()) {
+            Some(b"FlateDecode" | b"Fl") => flate2::read::ZlibDecoder::new(&stream.content[..])
+                .read(&mut [0u8; 1])
+                .is_ok(),
+            // Readers skip junk before the marker, but a scan would find one in most ciphertext.
+            Some(b"DCTDecode" | b"DCT") => stream.content.starts_with(&[0xff, 0xd8]),
+            _ => true,
+        }
 }
 
 fn write_new(
@@ -458,6 +436,12 @@ mod tests {
         content.compress().unwrap();
         let content_id = doc.get_page_contents(doc.get_pages()[&1])[0];
         doc.objects.insert(content_id, content.into());
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(64, 64)
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        let photo = dictionary! { "Subtype" => "Image", "Filter" => "DCTDecode" };
+        let photo_id = doc.add_object(Stream::new(photo, jpeg.into_inner()));
         let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
         let state = EncryptionState::try_from(EncryptionVersion::V5 {
             encrypt_metadata: true,
@@ -476,23 +460,29 @@ mod tests {
         let input = path.to_str().unwrap();
         crate::pdf::load(input).unwrap();
 
-        let stream = doc.get_object_mut(content_id).unwrap();
-        let stream = stream.as_stream_mut().unwrap();
-        let mut cut = stream.content.clone();
-        cut.pop();
-        stream.set_content(cut);
-        doc.save(&path).unwrap();
-        assert_eq!(crate::pdf::load(input).unwrap_err(), crate::pdf::DAMAGED);
-        assert!(unlock_pdf(input, "", None).is_err());
+        for id in [content_id, photo_id] {
+            let mut damaged = doc.clone();
+            let stream = damaged.get_object_mut(id).unwrap();
+            let stream = stream.as_stream_mut().unwrap();
+            let mut cut = stream.content.clone();
+            cut.pop();
+            stream.set_content(cut);
+            damaged.save(&path).unwrap();
+            assert_eq!(crate::pdf::load(input).unwrap_err(), crate::pdf::DAMAGED);
+            assert!(unlock_pdf(input, "", None).is_err());
+        }
     }
 
     #[test]
-    fn inflates_rejects_leftover_ciphertext() {
+    fn looks_decrypted_rejects_leftover_ciphertext() {
         let mut ok = Stream::new(dictionary! {}, b"BT (x) Tj ET".to_vec());
         ok.compress().unwrap();
-        assert!(inflates(&ok));
+        assert!(looks_decrypted(&ok));
         let garbage = Stream::new(dictionary! { "Filter" => "FlateDecode" }, vec![0x13; 32]);
-        assert!(!inflates(&garbage));
-        assert!(inflates(&Stream::new(dictionary! {}, vec![0x13; 32])));
+        assert!(!looks_decrypted(&garbage));
+        assert!(looks_decrypted(&Stream::new(
+            dictionary! {},
+            vec![0x13; 32]
+        )));
     }
 }

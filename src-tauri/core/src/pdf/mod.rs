@@ -46,11 +46,12 @@ pub(crate) fn require_whole(doc: &mut Document) -> Result<(), String> {
     if pages.is_empty()
         || pages.values().any(|id| doc.get_dictionary(*id).is_err())
         || used.iter().any(|id| unread(doc, *id, rebuilt))
-        // Ciphertext does not inflate. lopdf keeps it for an object it fails to
-        // decrypt, and takes a locked file cut off right before its encryption
-        // dictionary for a plain one.
-        // shortcut: misses a file without Flate streams, check for more if one shows up.
-        || (rebuilt || doc.was_encrypted()) && !protect::streams_inflate(doc)
+        // lopdf keeps the ciphertext of an object it fails to decrypt, and takes
+        // a locked file cut off right before its encryption dictionary for a
+        // plain one. Saved, that is lost for good.
+        // shortcut: only streams that start with Flate or JPEG data are checked,
+        // not JPX, CCITT, unfiltered ones or strings; add those if a file needs it.
+        || (rebuilt || doc.was_encrypted()) && !protect::streams_decrypted(doc)
     {
         return Err(DAMAGED.into());
     }
@@ -316,6 +317,27 @@ mod tests {
         let locked = std::fs::read(locked.output_path).unwrap();
         let input = write(dir.path(), "cut.pdf", &cut_at(&locked, b"9 0 obj"));
         assert!(Document::load(&input).unwrap().get_pages().len() == 3);
+        assert_every_writer_refuses(dir.path(), &input, DAMAGED);
+    }
+
+    #[test]
+    fn no_tool_writes_ciphertext_as_a_photo_from_a_cut_off_locked_pdf() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        image::RgbImage::new(64, 64).save(&photo).unwrap();
+        let fit = from_images::ImagesToPdfOptions {
+            page_size: from_images::PageSize::Fit,
+            margin: from_images::PageMargin::None,
+        };
+        let photo = photo.to_str().unwrap().to_string();
+        let plain = from_images::images_to_pdf(&[photo], None, fit).unwrap();
+        load(&plain.output_path).unwrap();
+        let locked = protect::protect_pdf(&plain.output_path, "pw", None).unwrap();
+        let locked = std::fs::read(locked.output_path).unwrap();
+        let mut cut = cut_at(&locked, b"/Standard");
+        cut.truncate(cut.windows(7).rposition(|w| w == b"endobj\n").unwrap() + 7);
+        let input = write(dir.path(), "cut.pdf", &cut);
+        assert_eq!(Document::load(&input).unwrap().get_pages().len(), 1);
         assert_every_writer_refuses(dir.path(), &input, DAMAGED);
     }
 
