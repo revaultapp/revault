@@ -1,7 +1,6 @@
 //! Folder scan, compression and conversion, resize.
 
 use super::{yes, BatchOutput, FileResult, Preset};
-use crate::plan::image_ext;
 use crate::server::ReVault;
 use revault_core::image::{compress, resize};
 use revault_core::scanner;
@@ -29,15 +28,6 @@ impl Format {
             Format::Png => compress::OutputFormat::Png,
             Format::Webp => compress::OutputFormat::Webp,
             Format::Avif => compress::OutputFormat::Avif,
-        }
-    }
-
-    fn ext(self) -> &'static str {
-        match self {
-            Format::Jpeg => "jpg",
-            Format::Png => "png",
-            Format::Webp => "webp",
-            Format::Avif => "avif",
         }
     }
 }
@@ -188,7 +178,9 @@ impl ReVault {
             if p.dry_run {
                 let dir = output_dir.as_deref();
                 return Ok(BatchOutput::planned(&files, |plan, f| {
-                    let ext = format.map_or_else(|| image_ext(f), Format::ext);
+                    let ext = format
+                        .map_or_else(|| compress::detect_format(f), Format::core)
+                        .ext();
                     plan.output(f, dir, suffix, ext)
                 }));
             }
@@ -307,7 +299,7 @@ impl ReVault {
             if p.dry_run {
                 let dir = output_dir.as_deref();
                 return Ok(BatchOutput::planned(&files, |plan, f| {
-                    plan.output(f, dir, "_resized", image_ext(f))
+                    plan.output(f, dir, "_resized", compress::detect_format(f).ext())
                 }));
             }
             let mode = match p.mode {
@@ -455,6 +447,9 @@ mod tests {
         let photos = f.root.join("photos");
         fs::write(photos.join("a_compressed.png"), b"taken").unwrap();
         fs::write(photos.join("b_resized.png"), b"taken").unwrap();
+        // Transparent, so WebP: the file's header decides, not its extension.
+        let logo = image::RgbaImage::new(32, 32);
+        logo.save(photos.join("logo.tiff")).unwrap();
         let files = || fs::read_dir(&photos).unwrap().count();
         let outputs = |out: BatchOutput| -> Vec<_> {
             out.results.into_iter().map(|r| r.output.unwrap()).collect()
@@ -470,7 +465,7 @@ mod tests {
                 dry_run,
             };
             let resize = ResizeParams {
-                paths: vec![s(&photos.join("b.png"))],
+                paths: vec![s(&photos.join("b.png")), s(&photos.join("logo.tiff"))],
                 recursive: false,
                 width: 16,
                 height: 16,
@@ -499,9 +494,14 @@ mod tests {
                 .collect();
             assert_eq!(
                 names,
-                ["a_compressed_2.png", "b_compressed.png", "b_resized_2.png"]
+                [
+                    "a_compressed_2.png",
+                    "b_compressed.png",
+                    "b_resized_2.png",
+                    "logo_resized.webp"
+                ]
             );
-            assert_eq!(files() - before, if dry_run { 0 } else { 3 });
+            assert_eq!(files() - before, if dry_run { 0 } else { 4 });
         }
     }
 }

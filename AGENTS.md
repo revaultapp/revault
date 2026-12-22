@@ -58,7 +58,7 @@ cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
 
 Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 
-- `image::compress`: JPEG/PNG/WebP/AVIF image optimization and output path resolution.
+- `image::compress`: JPEG/PNG/WebP/AVIF image optimization and output path resolution. `detect_format` picks the kept format for Optimize, Resize and the MCP dry runs: HEIC, and a TIFF or JXL whose header declares alpha, become WebP; BMP and the rest become JPEG.
 - `image::codec`: shared decode/encode helpers (JPEG, WebP, AVIF) used by the `image` and `pdf` modules, and colour profiles: Optimize, Convert and Resize copy the source's RGB ICC profile into JPEG/PNG/WebP output (`embed_icc`, img-parts) and convert to sRGB for AVIF (`into_srgb`, moxcms; ravif writes no profile); CMYK JPEGs decode through their profile (`decode_cmyk_jpeg`). Thumbnails decode JPEGs at the smallest DCT scale that covers them (`decode_jpeg_scaled`, full decode as fallback); Similar dedupe keeps the full decode, because the scaled pHash regroups look-alikes near the threshold.
 - `image::heic`: native HEIC and AVIF decode (the `image` crate only encodes AVIF): ImageIO on macOS, drawn into 8-bit sRGB so 10-bit and wide-gamut files come out right; WIC on Windows (needs Microsoft's HEVC / AV1 extensions); none on Linux. Transparency comes back as straight-alpha RGBA, an opaque picture as plain RGB; on Windows only if Microsoft's extension hands the alpha over (not checked there).
 - `image::io`: format detection, decoding, thumbnails, dimensions (JXL is decode-only, used for thumbnails — no JXL encoding).

@@ -523,6 +523,53 @@ mod tests {
         assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]));
     }
 
+    /// Saves the 40x30 `img` as `ext` and resizes it to 20x15; returns the output's path.
+    fn resize_to_half(img: &DynamicImage, ext: &str) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join(format!("in.{ext}"));
+        img.save(&input).unwrap();
+        let paths = [input.to_str().unwrap().to_string()];
+        let r = resize_batch(&paths, 20, 15, ResizeMode::Fit, None, None, false, None).remove(0);
+        assert_eq!(r.error, None, "{ext}");
+        assert_eq!((r.new_width, r.new_height), (20, 15), "{ext}");
+        (dir, r.output_path)
+    }
+
+    #[test]
+    fn resize_keeps_transparency() {
+        let img = image::RgbaImage::from_fn(40, 30, |x, _| {
+            image::Rgba([200, 100, 50, if x < 20 { 0 } else { 255 }])
+        });
+        for (ext, out_ext) in [("png", "png"), ("webp", "webp"), ("tiff", "webp")] {
+            let (_dir, output) = resize_to_half(&img.clone().into(), ext);
+            assert!(output.ends_with(&format!("_resized.{out_ext}")), "{output}");
+            let out = open_image(&output).unwrap().to_rgba8();
+            let alpha = |x| out.get_pixel(x, 7).0[3];
+            assert_eq!((alpha(3), alpha(16)), (0, 255), "{ext}");
+        }
+    }
+
+    #[test]
+    fn resize_handles_every_format() {
+        let img = DynamicImage::from(image::RgbImage::from_pixel(
+            40,
+            30,
+            image::Rgb([9, 99, 199]),
+        ));
+        for (ext, out_ext) in [
+            ("jpg", "jpg"),
+            ("png", "png"),
+            ("webp", "webp"),
+            ("tiff", "jpg"),
+            ("bmp", "jpg"),
+        ] {
+            let (_dir, output) = resize_to_half(&img, ext);
+            assert!(output.ends_with(&format!("_resized.{out_ext}")), "{output}");
+            let out = open_image(&output).unwrap();
+            assert_eq!((out.width(), out.height()), (20, 15), "{ext}");
+        }
+    }
+
     #[test]
     fn resize_batch_rejects_unsafe_suffix() {
         let dir = tempfile::tempdir().unwrap();
