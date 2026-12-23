@@ -1497,43 +1497,84 @@ mod tests {
         }
     }
 
-    /// Finder's lock travels with `fs::copy`, and a locked file cannot be linked, renamed
-    /// or deleted: the temporary file stayed behind with the location in it.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_locked_photo_is_stripped_and_copied_without_leftovers() {
+    /// Strips `photo.jpg` and optimizes `small.png`, both locked by `lock`. `fs::copy` copies a
+    /// lock too, and the locked temporary file stayed behind with the location in it.
+    fn locked_photos_are_done_without_leftovers(lock: fn(&Path, bool)) {
         use crate::image::compress::{compress_batch, QualityPreset};
-        let chflags = |flag: &str, path: &Path| {
-            let status = std::process::Command::new("chflags")
-                .arg(flag)
-                .arg(path)
-                .status();
-            assert!(status.unwrap().success());
-        };
         let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("locked.jpg");
-        fs::write(&input, jpeg_with_gps_in_thumbnail_ifd()).unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, jpeg_with_gps_in_thumbnail_ifd()).unwrap();
         // Any re-encode is larger than this 1x1 picture, so Optimize copies it.
         let small = dir.path().join("small.png");
         image::RgbImage::new(1, 1).save(&small).unwrap();
-        let paths = [small.to_str().unwrap().to_string()];
-        let first = compress_batch(&paths, QualityPreset::Balanced, None, None, "_c", false);
-        fs::rename(&first[0].output_path, &small).unwrap();
-        for path in [&input, &small] {
-            chflags("uchg", path);
+        let list = |p: &Path| [p.to_str().unwrap().to_string()];
+        let optimize = |gps| {
+            let preset = QualityPreset::Balanced;
+            compress_batch(&list(&small), preset, None, None, "_c", gps).remove(0)
+        };
+        fs::rename(optimize(false).output_path, &small).unwrap();
+        let past = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        for path in [&photo, &small] {
+            crate::image::io::set_mtime(path, past).unwrap();
+            lock(path, true);
         }
 
-        let stripped = strip_selective_batch(&[input.to_str().unwrap().into()], GPS_ONLY, None);
-        let optimal = compress_batch(&paths, QualityPreset::Balanced, None, None, "_c", true);
+        let stripped = strip_selective_batch(&list(&photo), GPS_ONLY, None).remove(0);
+        let optimized = optimize(true);
+        let still_locked = [&photo, &small].map(|p| fs::File::options().write(true).open(p));
         let files = fs::read_dir(dir.path()).unwrap().count();
-        for entry in fs::read_dir(dir.path()).unwrap() {
-            chflags("nouchg", &entry.unwrap().path()); // or the folder cannot be deleted
+        for path in [&photo, &small] {
+            lock(path, false); // or the folder cannot be deleted
         }
 
-        assert_eq!(stripped[0].error, None);
-        assert!(!may_have_gps(&stripped[0].output_path));
-        assert_eq!(optimal[0].error, None);
-        assert!(optimal[0].already_optimal);
-        assert_eq!(files, 4);
+        assert_eq!((stripped.error, optimized.error), (None, None));
+        assert!(!may_have_gps(&stripped.output_path));
+        assert!(optimized.already_optimal);
+        assert_eq!(files, 4, "temp left");
+        assert!(still_locked.iter().all(|open| open.is_err()));
+        assert_eq!(fs::read(&photo).unwrap(), jpeg_with_gps_in_thumbnail_ifd());
+        for output in [stripped.output_path, optimized.output_path] {
+            let meta = fs::metadata(&output).unwrap();
+            assert_eq!(meta.modified().unwrap(), past);
+            assert!(!meta.permissions().readonly(), "{output}");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let others = meta.permissions().mode() & 0o077;
+                assert_eq!(others, 0, "{output}: a private photo became readable");
+            }
+        }
+    }
+
+    #[test]
+    fn read_only_photos_are_done_without_leftovers() {
+        locked_photos_are_done_without_leftovers(|path, on| {
+            #[cfg(unix)]
+            let permissions = {
+                use std::os::unix::fs::PermissionsExt;
+                fs::Permissions::from_mode(if on { 0o400 } else { 0o600 })
+            };
+            #[cfg(windows)]
+            let permissions = {
+                let mut permissions = fs::metadata(path).unwrap().permissions();
+                permissions.set_readonly(on);
+                permissions
+            };
+            fs::set_permissions(path, permissions).unwrap();
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn photos_locked_in_finder_are_done_without_leftovers() {
+        locked_photos_are_done_without_leftovers(|path, on| {
+            use std::os::unix::fs::PermissionsExt;
+            if on {
+                fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            let flag = if on { "uchg" } else { "nouchg" };
+            let mut chflags = std::process::Command::new("chflags");
+            assert!(chflags.arg(flag).arg(path).status().unwrap().success());
+        });
     }
 }
