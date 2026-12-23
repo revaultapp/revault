@@ -1,6 +1,6 @@
 use crate::image::io::{
-    check_decode_budget, checked_size, decode_image, decode_limits, ext_lowercase,
-    flatten_alpha_over_white, open_image,
+    check_decode_budget, checked_size, decode_limits, ext_lowercase, flatten_alpha_over_white,
+    open_image,
 };
 use crate::paths::{output_path, write_new};
 use image::metadata::Orientation;
@@ -157,8 +157,8 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     let mut reader = ImageReader::new(std::io::BufReader::new(file)).with_guessed_format()?;
     reader.limits(decode_limits());
     let format = reader.format();
-    // open_image knows which BMP alpha channels are real.
-    if format == Some(ImageFormat::Bmp) {
+    // open_image knows which BMP alpha channels are real, and which TIFF colours are premultiplied.
+    if matches!(format, Some(ImageFormat::Bmp | ImageFormat::Tiff)) {
         return Ok(raw_rgb_page(open_image(path)?));
     }
     let mut decoder = reader.into_decoder()?;
@@ -187,13 +187,13 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
         }
     }
 
-    let mut img = decode_image(decoder, format)?;
+    let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
 
     // Lossless sources stay lossless (raw RGB + Flate) so screenshots and
     // text stay crisp; photo formats re-encode as JPEG.
     match format {
-        Some(ImageFormat::Png | ImageFormat::Tiff | ImageFormat::Gif) => Ok(raw_rgb_page(img)),
+        Some(ImageFormat::Png | ImageFormat::Gif) => Ok(raw_rgb_page(img)),
         _ => reencode_as_jpeg(img),
     }
 }
@@ -568,6 +568,23 @@ mod tests {
             "scan.tif: this TIFF uses an old or damaged LZW compression that ReVault cannot read. \
              Open it in another app and save it again as PNG or TIFF"
         );
+    }
+
+    #[test]
+    fn images_to_pdf_premultiplied_tiff_keeps_its_colours() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logo.tif");
+        let tiff = crate::image::io::rgba_tiff(1, 8, &[100, 50, 25, 128]);
+        fs::write(&path, tiff).unwrap();
+        let input = path.to_str().unwrap().to_string();
+        let result = images_to_pdf(&[input], None, default_i2p_opts()).unwrap();
+        let doc = Document::load(&result.output_path).unwrap();
+        let page_id = *doc.get_pages().values().next().unwrap();
+        let image = doc.get_page_images(page_id).unwrap()[0].id;
+        let stream = doc.get_object(image).unwrap().as_stream().unwrap();
+        // Half-transparent (200, 100, 50) over white.
+        let rgb = &stream.decompressed_content().unwrap()[..3];
+        assert_eq!(rgb, [227, 177, 152]);
     }
 
     #[test]

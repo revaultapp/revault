@@ -121,10 +121,44 @@ pub(crate) fn exif_orientation(path: &str) -> Orientation {
     inner(path).unwrap_or(Orientation::NoTransforms)
 }
 
+/// Whether the first page of a TIFF says its colours are already multiplied by the alpha
+/// (ExtraSamples 1, "associated alpha"), which the tiff crate does not report.
+/// shortcut: BigTIFF and files over 100 MB count as not multiplied (the exif crate reads the
+/// whole file, classic TIFF only); read the tag here if one turns up. Every tool that writes
+/// an image refuses files that large.
+fn is_premultiplied_tiff(path: &str) -> bool {
+    fn inner(path: &str) -> Option<u32> {
+        checked_size(path).ok()?;
+        let file = File::open(path).ok()?;
+        // A broken tag or a ninth page must not hide the first page's tags.
+        let exif = exif::Reader::new()
+            .continue_on_error(true)
+            .read_from_container(&mut BufReader::new(file))
+            .or_else(|e| e.distill_partial_result(|_| ()))
+            .ok()?;
+        let extra_samples = exif::Tag(exif::Context::Tiff, 338);
+        let field = exif.get_field(extra_samples, exif::In::PRIMARY)?;
+        field.value.get_uint(0)
+    }
+    inner(path) == Some(1)
+}
+
+/// Divides the colours of RGBA samples by their alpha. Clear pixels stay as they are.
+pub(crate) fn unpremultiply<T: Copy + Into<f64>>(rgba: &mut [T], max: f64, to: fn(f64) -> T) {
+    for [r, g, b, a] in rgba.as_chunks_mut::<4>().0 {
+        let a: f64 = (*a).into();
+        if a > 0.0 && a < max {
+            for c in [r, g, b] {
+                *c = to(((*c).into() * max / a).min(max));
+            }
+        }
+    }
+}
+
 /// `DynamicImage::from_decoder` with an error people can act on for the bit order
 /// TIFF files used before 1992, which the tiff crate cannot read. The crate gives
 /// the same error for damaged data, and as a plain I/O error without the format.
-pub(crate) fn decode_image(
+fn decode_image(
     decoder: impl ImageDecoder,
     format: Option<ImageFormat>,
 ) -> Result<DynamicImage, Box<dyn std::error::Error>> {
@@ -161,6 +195,7 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let format = reader.format();
             let is_jpeg = format == Some(ImageFormat::Jpeg);
             let is_bmp = format == Some(ImageFormat::Bmp);
+            let is_tiff = format == Some(ImageFormat::Tiff);
             let mut decoder = reader.into_decoder()?;
             // from_decoder does not enforce max_alloc, so check the header here.
             let (w, h) = decoder.dimensions();
@@ -172,10 +207,21 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
                 .then(|| decoder.icc_profile().ok().flatten())
                 .flatten()
                 .filter(|icc| icc.get(16..20) == Some(b"CMYK"));
+            // Before the decode, so the file and the pixels are never in memory together.
+            let premultiplied =
+                is_tiff && decoder.color_type().has_alpha() && is_premultiplied_tiff(path);
             let mut img = match cmyk_icc {
                 Some(icc) => crate::image::codec::decode_cmyk_jpeg(path, &icc)?,
                 None => decode_image(decoder, format)?,
             };
+            if premultiplied {
+                match &mut img {
+                    DynamicImage::ImageRgba8(i) => unpremultiply(i, 255.0, |v| v.round() as u8),
+                    DynamicImage::ImageRgba16(i) => unpremultiply(i, 65535.0, |v| v.round() as u16),
+                    DynamicImage::ImageRgba32F(i) => unpremultiply(i, 1.0, |v| v as f32),
+                    _ => {} // The tiff crate reads no other layout with alpha.
+                }
+            }
             // Some programs declare an alpha channel in a BMP and never fill it in.
             if is_bmp
                 && img
@@ -283,6 +329,30 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
     Ok(if swapped { (h, w) } else { (w, h) })
 }
 
+/// 8x8 little-endian TIFF with one strip: `tags` adds the kind of pixels to the common ones.
+#[cfg(test)]
+fn tiff_8x8(tags: &[(u16, u16)], data: &[u8]) -> Vec<u8> {
+    // Width, height, rows per strip, strip length and offset.
+    let mut tags = [
+        tags,
+        &[(256, 8), (257, 8), (278, 8), (279, data.len() as u16)],
+    ]
+    .concat();
+    tags.push((273, 8 + 2 + (tags.len() as u16 + 1) * 12 + 4));
+    tags.sort();
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend((tags.len() as u16).to_le_bytes());
+    for (tag, value) in tags {
+        tiff.extend(tag.to_le_bytes());
+        tiff.extend([3, 0, 1, 0, 0, 0]); // one SHORT
+        tiff.extend(value.to_le_bytes());
+        tiff.extend([0; 2]);
+    }
+    tiff.extend([0; 4]);
+    tiff.extend(data);
+    tiff
+}
+
 /// 8x8 gray TIFF packed the pre-TIFF 6.0 way: LZW codes lowest bit first.
 #[cfg(test)]
 pub(crate) fn old_style_lzw_tiff() -> Vec<u8> {
@@ -293,26 +363,24 @@ pub(crate) fn old_style_lzw_tiff() -> Vec<u8> {
             data[(i * 9 + bit) / 8] |= 1 << ((i * 9 + bit) % 8);
         }
     }
-    // Tag and value, all LONG: size, bits, LZW, min-is-black, strip offset, rows, length.
-    let tags: [(u16, u32); 8] = [
-        (256, 8),
-        (257, 8),
-        (258, 8),
-        (259, 5),
-        (262, 1),
-        (273, 8 + 2 + 8 * 12 + 4),
-        (278, 8),
-        (279, data.len() as u32),
+    // Bits, LZW, min-is-black.
+    tiff_8x8(&[(258, 8), (259, 5), (262, 1)], &data)
+}
+
+/// 8x8 uncompressed RGBA TIFF of one pixel's little-endian bytes; 32 bits are floats.
+/// `extra_samples` 1 says the colours are premultiplied, 2 that they are not.
+#[cfg(test)]
+pub(crate) fn rgba_tiff(extra_samples: u16, bits: u16, pixel: &[u8]) -> Vec<u8> {
+    let format = if bits == 32 { 3 } else { 1 };
+    let tags = [
+        (258, bits),
+        (259, 1),
+        (262, 2),
+        (277, 4),
+        (338, extra_samples),
+        (339, format),
     ];
-    let mut tiff = b"II*\0\x08\0\0\0\x08\0".to_vec();
-    for (tag, value) in tags {
-        tiff.extend(tag.to_le_bytes());
-        tiff.extend([4, 0, 1, 0, 0, 0]);
-        tiff.extend(value.to_le_bytes());
-    }
-    tiff.extend([0; 4]);
-    tiff.extend(data);
-    tiff
+    tiff_8x8(&tags, &pixel.repeat(64))
 }
 
 #[cfg(test)]
@@ -343,6 +411,53 @@ mod tests {
         img.save(&path).unwrap();
         let opened = open_image(path.to_str().unwrap()).unwrap();
         assert_eq!(opened.into_luma8(), img);
+    }
+
+    fn open_bytes(tiff: Vec<u8>) -> DynamicImage {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logo.tif");
+        fs::write(&path, tiff).unwrap();
+        open_image(path.to_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn premultiplied_tiff_keeps_its_colours() {
+        let first = |extra, pixel: [u8; 4]| {
+            let img = open_bytes(rgba_tiff(extra, 8, &pixel));
+            img.as_rgba8().expect("8-bit RGBA").get_pixel(0, 0).0
+        };
+        assert_eq!(first(1, [100, 50, 25, 128]), [199, 100, 50, 128]);
+        // A colour above its alpha is invalid: full, not wrapped round.
+        assert_eq!(first(1, [200, 50, 25, 128]), [255, 100, 50, 128]);
+        for (extra, pixel) in [
+            (1, [100, 50, 25, 0]),
+            (1, [200, 100, 50, 255]),
+            (2, [200, 100, 50, 128]),
+        ] {
+            assert_eq!(first(extra, pixel), pixel, "ExtraSamples {extra}");
+        }
+    }
+
+    #[test]
+    fn premultiplied_tiff_keeps_its_depth() {
+        let pixel = [25_700u16, 12_850, 6_425, 32_896].map(u16::to_le_bytes);
+        let img = open_bytes(rgba_tiff(1, 16, pixel.as_flattened()));
+        let first = img.as_rgba16().expect("16-bit RGBA").get_pixel(0, 0).0;
+        assert_eq!(first, [51_199, 25_600, 12_800, 32_896]);
+
+        let pixel = [0.25f32, 0.125, 0.0, 0.5].map(f32::to_le_bytes);
+        let img = open_bytes(rgba_tiff(1, 32, pixel.as_flattened()));
+        let first = img.as_rgba32f().expect("float RGBA").get_pixel(0, 0).0;
+        assert_eq!(first, [0.5, 0.25, 0.0, 0.5]);
+    }
+
+    /// The exif crate stops at a broken directory or after 8 pages; the first page still counts.
+    #[test]
+    fn premultiplied_tiff_with_a_broken_second_page_keeps_its_colours() {
+        let mut tiff = rgba_tiff(1, 8, &[100, 50, 25, 128]);
+        let next_page = 8 + 2 + 12 * tiff[8] as usize;
+        tiff[next_page..next_page + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(open_bytes(tiff).into_rgba8()[(0, 0)].0, [199, 100, 50, 128]);
     }
 
     #[test]
