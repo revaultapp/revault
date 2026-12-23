@@ -350,21 +350,18 @@ describe("customer corpus: video and documents, every option", () => {
     });
   });
 
-  // Last: without a Cancel, the compression it starts runs on in the background.
-  // BUG (video-cancel-hidden): a running Video job cannot be cancelled. Steps: Video > Compress
-  // (or Audio, or GIF), add a long video, start. Expected: the Cancel the page wires up
-  // (video.compressCancel, audioExtractCancel, gifExportCancel) is on screen. Actual: while a job
-  // runs ToolShell shows only the progress ring (`{:else if isProcessing}` in
-  // src/lib/ui/ToolShell.svelte), so the action button that turns into Cancel never renders.
   describe("video cancel", () => {
-    it.skip("offers Cancel while a video compresses, and a cancelled job leaves nothing behind", async () => {
+    it("offers Cancel while a video compresses, and a cancelled job leaves nothing behind", async () => {
       const job = stage("videos/real", /^nasa_vertical_artemis_avatar\.mp4$/);
       await video("Compress", ...job.inputs);
       await $(".action-btn").click();
-      await $(".progress-wrap").waitForExist({ timeout: 30_000 });
+      // A percentage on screen means ffmpeg is writing: there is a file to clean up.
+      await $(".progress-wrap [aria-valuenow]").waitForExist({ timeout: 30_000 });
       const cancel = $("main").$("button*=Cancel");
       expect(await cancel.isExisting()).toBe(true);
       await cancel.click();
+      await $(".action-btn").waitForExist();
+      expect(await failedRows()).toEqual([]);
       await browser.pause(5000);
       expect(readdirSync(job.dir)).toEqual(job.before);
     });

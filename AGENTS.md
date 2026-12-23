@@ -171,7 +171,7 @@ Test counts are not kept here: run the suites to get them.
   - `revault-mcp`: unit tests beside the code, plus `mcp/tests/`: an rmcp client over an in-memory pipe (`client.rs`), media tools over the protocol (`media.rs`) and randomized `paths::confine` (`confine.rs`; `REVAULT_CONFINE_SEED` replays a failure).
   - `revault` (app crate): `tests/mcp_stdio.rs` starts the built binary with `mcp` over pipes; on Windows it flips a copy to the GUI subsystem, as the release exe is.
 - Rust tests that can pass without checking anything:
-  - The video tests that run real ffmpeg (`video::{compress, trim, audio}`, the dry-run test in `mcp/tests/media.rs`) return early without ffmpeg/ffprobe, as in the CI Rust jobs. Run them locally with both installed.
+  - The video tests that run real ffmpeg (`video::{compress, trim, audio}`, the dry-run test in `mcp/tests/media.rs`) return early without ffmpeg/ffprobe. In CI the `quality` job (Linux) runs them for real with FFmpeg 6.0.1; `platform-test` (macOS, Windows) has none. Run them locally with both installed.
   - Off macOS, the fixture tests skip decoding HEIC and AVIF files. The symlink tests in `paths` are Unix-only.
 - `#[ignore]` tests (from `src-tauri/`):
   - pdfium and OCR: set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`, then `cargo test -p revault-core --lib --test pdf_fixtures -- --ignored`. CI runs them on ubuntu.

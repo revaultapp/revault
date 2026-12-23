@@ -210,14 +210,7 @@ describe("customer corpus: photos, every option", () => {
     expect(exif(out, "DateTimeOriginal")["ExifIFD:DateTimeOriginal"]).toBe("2024:07:14 19:32:10");
   });
 
-  // BUG (macos-trash-finder): Move to Trash never finishes on the macOS CI runner: no file moves,
-  // no error, for minutes. Steps: Duplicates > Exact copies on a copy of free-up-space, Move N
-  // copies to Trash, confirm. Cause: dedupe::delete_one calls trash::delete, whose macOS default
-  // (trash 5.4, DeleteMethod::Finder) asks Finder over an Apple Event. That needs Automation
-  // consent: a system prompt the first time on a customer's Mac ("ReVault wants to control
-  // Finder"; a refusal makes every later Move to Trash fail), and nobody to answer it on a runner.
-  // DeleteMethod::NsFileManager needs no consent (but loses Finder's "Put Back").
-  it.skip("moves every exact copy to the Trash, keeps one photo per group and never a library file", async () => {
+  it("moves every exact copy to the Trash, keeps one photo per group and never a library file", async () => {
     const want = expected().duplicates;
     const lib = path.join(workDir(), "free-up-space");
     cpSync(corpus("free-up-space"), lib, { recursive: true });
