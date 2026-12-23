@@ -364,6 +364,7 @@ pub fn image_to_text(
     let engine = Engine::load(models_dir)?;
     let lines = crate::image::budget::with_decode_budget(|| {
         let img = crate::image::io::open_image(input).map_err(|e| e.to_string())?;
+        // Not flatten_alpha_over_white: white text on a clear background would vanish.
         engine.recognize(&img.to_rgb8(), cancelled)
     })?;
     if lines.is_empty() {
@@ -579,5 +580,33 @@ pub(crate) mod tests {
         for must in ["«El Pañuelo»", "1.284,50 €", "Größe der Bäume", "coração"] {
             assert!(text.contains(must), "missing {must}:\n{text}");
         }
+    }
+
+    /// White text on a clear background must not end up white on white.
+    /// The fixture page's ink becomes the alpha of a white picture.
+    #[test]
+    #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
+    fn reads_white_text_on_a_transparent_image() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let page = image::open(fixtures.join("ocr_page.jpg"))
+            .unwrap()
+            .to_luma8();
+        let overlay = image::RgbaImage::from_fn(page.width(), page.height(), |x, y| {
+            match 255 - page.get_pixel(x, y).0[0] {
+                a @ 32.. => image::Rgba([255, 255, 255, a]),
+                _ => image::Rgba([0, 0, 0, 0]),
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("overlay.png");
+        overlay.save(&input).unwrap();
+        let models = std::env::var("REVAULT_OCR_MODELS").unwrap();
+        let text = image_to_text(
+            Path::new(&models),
+            input.to_str().unwrap(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(text.contains("Factura"), "{text}");
     }
 }

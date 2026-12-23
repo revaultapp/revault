@@ -1,5 +1,6 @@
 use crate::image::io::{
-    check_decode_budget, checked_size, decode_limits, ext_lowercase, open_image,
+    check_decode_budget, checked_size, decode_limits, ext_lowercase, flatten_alpha_over_white,
+    open_image,
 };
 use crate::paths::{output_path, write_new};
 use image::metadata::Orientation;
@@ -121,22 +122,6 @@ struct PdfPageImage {
     is_jpeg: bool,
 }
 
-fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
-    if !img.color().has_alpha() {
-        return img.into_rgb8();
-    }
-    let rgba = img.into_rgba8();
-    let (w, h) = rgba.dimensions();
-    let mut out = image::RgbImage::new(w, h);
-    for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
-        let a = src[3] as u32;
-        for c in 0..3 {
-            dst[c] = ((src[c] as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
-        }
-    }
-    out
-}
-
 fn reencode_as_jpeg(img: DynamicImage) -> Result<PdfPageImage, Box<dyn Error>> {
     let rgb = flatten_alpha_over_white(img);
     let (w, h) = rgb.dimensions();
@@ -172,6 +157,10 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     let mut reader = ImageReader::new(std::io::BufReader::new(file)).with_guessed_format()?;
     reader.limits(decode_limits());
     let format = reader.format();
+    // open_image knows which BMP alpha channels are real.
+    if format == Some(ImageFormat::Bmp) {
+        return Ok(raw_rgb_page(open_image(path)?));
+    }
     let mut decoder = reader.into_decoder()?;
     let (w, h) = decoder.dimensions();
     check_decode_budget(w, h)?;
@@ -204,9 +193,7 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
     // Lossless sources stay lossless (raw RGB + Flate) so screenshots and
     // text stay crisp; photo formats re-encode as JPEG.
     match format {
-        Some(ImageFormat::Png | ImageFormat::Bmp | ImageFormat::Tiff | ImageFormat::Gif) => {
-            Ok(raw_rgb_page(img))
-        }
+        Some(ImageFormat::Png | ImageFormat::Tiff | ImageFormat::Gif) => Ok(raw_rgb_page(img)),
         _ => reencode_as_jpeg(img),
     }
 }
