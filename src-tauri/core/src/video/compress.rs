@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::tools::ffmpeg::get_ffmpeg_path;
 
 use super::{
-    avchd::{can_copy, stream_copy},
+    avchd::{can_copy, recording_date, stream_copy},
     privacy_tag_args, probe_video_stats, resolve_video_output_path, PrivacyMode, VideoPreset,
     VideoProgress,
 };
@@ -95,8 +95,15 @@ pub fn compress_video(
         .len();
     // Single ffprobe call for both duration (progress %) and the tags to keep.
     // Probe failure is a hard error: a video we can't probe is one we can't reliably encode.
-    let stats = probe_video_stats(input_path)
+    let mut stats = probe_video_stats(input_path)
         .map_err(|e| format!("Cannot read video metadata for '{}': {}", input_path, e))?;
+    // AVCHD cameras write the date only inside the H.264 stream, which the encode replaces.
+    if stats.h264 && stats.creation_time.is_none() && privacy != PrivacyMode::Full {
+        if let Some(date) = recording_date(Path::new(input_path)) {
+            stats.tags.push(("creation_time".into(), date.clone()));
+            stats.creation_time = Some(date);
+        }
+    }
     let total_duration = stats.duration_sec;
 
     if cancelled.load(Ordering::SeqCst) {
@@ -454,6 +461,87 @@ mod tests {
         assert!(!has(&out, b"+40.4462"), "location leaked");
         assert!(!has(&out, b"+41.3874"), "location in the stream leaked");
         assert_eq!(result.compressed_size, out.len() as u64);
+    }
+
+    /// An AVCHD-like clip: its date is only in the camera's message inside the
+    /// stream, next to a made-up location.
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn avchd_recording_date_reaches_the_encode_without_the_location() {
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let ffmpeg = |args: &[&str]| {
+            let run = std::process::Command::new(get_ffmpeg_path())
+                .args(["-v", "error", "-y"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(run.status.success(), "{run:?}");
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let (camera, dated) = (path("camera.mts"), path("dated.mov"));
+        // Near-lossless, so the encode is smaller and is the one delivered.
+        ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=25",
+            "-t",
+            "1",
+            "-c:v",
+            "libx264",
+            "-qp",
+            "1",
+            "-preset",
+            "ultrafast",
+            "-bsf:v",
+            concat!(
+                "h264_metadata=aud=insert:sei_user_data=17ee8c60-f84d-11d9-8cd6-0800200c9a66",
+                "+MDPM\x03\x18\x12\x20\x13\x07\x19\x18\x01\x33\x35L40.4"
+            ),
+            "-mpegts_m2ts_mode",
+            "1",
+            &camera,
+        ]);
+        let date = "creation_time=2020-01-02T03:04:05Z";
+        ffmpeg(&["-i", &camera, "-c", "copy", "-metadata", date, &dated]);
+
+        let from_camera = Some("2013-07-17T16:33:35.000000Z");
+        let from_container = Some("2020-01-02T03:04:05.000000Z");
+        for privacy in [
+            PrivacyMode::Off,
+            PrivacyMode::GpsOnly,
+            PrivacyMode::Smart,
+            PrivacyMode::Full,
+        ] {
+            for (input, expected) in [(&camera, from_camera), (&dated, from_container)] {
+                let source = std::fs::read(input).unwrap();
+                assert!(source.windows(4).any(|w| w == b"40.4"));
+                let result = compress_video(
+                    input,
+                    VideoPreset::Balanced,
+                    None,
+                    privacy,
+                    Arc::new(AtomicBool::new(false)),
+                    |_| {},
+                )
+                .unwrap();
+                assert!(!result.kept_original);
+                let out = probe_video_stats(&result.output_path).unwrap();
+                let expected = expected.filter(|_| privacy != PrivacyMode::Full);
+                assert_eq!(out.creation_time.as_deref(), expected, "{privacy:?}");
+                let out = std::fs::read(&result.output_path).unwrap();
+                assert!(!out.windows(4).any(|w| w == b"40.4"), "{privacy:?} leaked");
+            }
+        }
     }
 
     /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
