@@ -655,6 +655,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_partly_clear_picture_without_text_is_read_on_a_background() {
+        let faint = image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 254]));
+        let (text, _) = read_with(faint.into(), ["", "white", "black"]);
+        assert_eq!(text, "white");
+    }
+
+    #[test]
+    fn an_engine_error_in_any_reading_is_returned() {
+        for failing in 0..3 {
+            let reading = std::cell::Cell::new(0);
+            let clear = image::RgbaImage::new(4, 4).into();
+            let result = read_lines(clear, &AtomicBool::new(false), |_| {
+                if reading.replace(reading.get() + 1) == failing {
+                    return Err("engine broke".into());
+                }
+                Ok(Vec::new())
+            });
+            assert_eq!(result.unwrap_err(), "engine broke".into(), "{failing}");
+        }
+    }
+
+    #[test]
     fn a_cancel_during_a_reading_stops_the_next_one() {
         let cancelled = AtomicBool::new(false);
         let result = read_lines(image::RgbaImage::new(4, 4).into(), &cancelled, |_| {
