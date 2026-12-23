@@ -141,6 +141,7 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
             let is_jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
+            let is_bmp = reader.format() == Some(image::ImageFormat::Bmp);
             let mut decoder = reader.into_decoder()?;
             // from_decoder does not enforce max_alloc, so check the header here.
             let (w, h) = decoder.dimensions();
@@ -156,6 +157,14 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
                 Some(icc) => crate::image::codec::decode_cmyk_jpeg(path, &icc)?,
                 None => DynamicImage::from_decoder(decoder)?,
             };
+            // Some programs declare an alpha channel in a BMP and never fill it in.
+            if is_bmp
+                && img
+                    .as_rgba8()
+                    .is_some_and(|i| i.pixels().all(|p| p[3] == 0))
+            {
+                img = img.into_rgb8().into();
+            }
             img.apply_orientation(orientation);
             Ok(img)
         }
@@ -186,11 +195,28 @@ pub(crate) fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>
     Ok(size)
 }
 
+/// Plain RGB for whatever has no alpha (JPEG, PDF pages): into_rgb8 alone would drop
+/// the alpha and show the colours hidden under clear pixels, with hard edges.
+pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
+    if !img.color().has_alpha() {
+        return img.into_rgb8();
+    }
+    let rgba = img.into_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut out = image::RgbImage::new(w, h);
+    for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
+        let a = src[3] as u32;
+        for c in 0..3 {
+            dst[c] = ((src[c] as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
+        }
+    }
+    out
+}
+
 pub(crate) fn decode_rgb(
     path: &str,
 ) -> Result<(usize, usize, Vec<u8>), Box<dyn std::error::Error>> {
-    let img = open_image(path)?;
-    let rgb = img.to_rgb8();
+    let rgb = flatten_alpha_over_white(open_image(path)?);
     Ok((rgb.width() as usize, rgb.height() as usize, rgb.into_raw()))
 }
 
@@ -201,7 +227,13 @@ pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn s
     crate::image::budget::with_interactive_budget(|| {
         let img = crate::image::codec::decode_jpeg_scaled(path, max_size)
             .map_or_else(|| open_image(path), Ok)?;
-        let thumb = img.thumbnail(max_size, max_size).to_rgb8();
+        // Blend first: shrinking mixes the colours under clear pixels into the edges.
+        let img = if img.color().has_alpha() {
+            flatten_alpha_over_white(img).into()
+        } else {
+            img
+        };
+        let thumb = img.thumbnail(max_size, max_size).into_rgb8();
         let (w, h) = (thumb.width() as usize, thumb.height() as usize);
         let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
