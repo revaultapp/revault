@@ -14,11 +14,11 @@ list of commands; this table says which tool wrote what.
 | `portrait_orientation6.{jpg,png,heic}` | stored 64x48, red block top-left, Exif Orientation 6 (shows 48x64, red top-right); the HEIC also has an `irot` box | ImageIO |
 | `portrait_orientation6.webp` | same pixels, EXIF chunk (Make, Model, Orientation 6) | `cwebp`, then `webpmux -set exif` with the PNG's `eXIf` |
 | `drone_xmp_gps.jpg` | Exif Make only, GPS only in XMP (attribute form, plus `drone-dji:*`) | ImageIO + inline Python |
-| `exif_xmp_text.png` | `eXIf` (Make, GPS) + `iTXt` XMP with `exif:GPS*` + `tEXt` Comment | ImageIO + inline Python (`tEXt`) |
-| `alpha_exif_xmp.webp` | lossy with alpha: VP8X + ALPH + VP8 + EXIF (raw TIFF) + XMP (same packet as the JPEG) | `cwebp`, then `webpmux -set exif/xmp` |
+| `exif_xmp_text.png` | `eXIf` (Make, Artist, DateTimeOriginal, GPS) + `iTXt` XMP with `exif:GPS*`, `dc:creator` and `photoshop:DateCreated` + `tEXt` Comment | ImageIO + inline Python (`tEXt`) |
+| `alpha_exif_xmp.webp` | lossy with alpha: VP8X + ALPH + VP8 + EXIF (raw TIFF, the PNG's `eXIf`: Make, Artist, DateTimeOriginal, GPS) + XMP (same packet as the JPEG) | `cwebp`, then `webpmux -set exif/xmp` |
 | `photo_svtav1.avif` | the same 64x48 pixels as AV1 4:2:0 (no metadata) | ffmpeg 9.1 `libsvtav1` (SVT-AV1 4.3) + ffmpeg's `avif` muxer |
 | `cmyk_generic.jpg` | the same 64x48 pixels as a CMYK JPEG (Adobe APP14, inverted samples) with macOS's Generic CMYK profile embedded (55 KB of the file) | `sips -m` (ColorSync) |
-| `photo_gps.heic` | HEIC with Exif Make + GPS | ImageIO |
+| `photo_gps.heic` | HEIC with Exif Make, Artist, DateTimeOriginal and GPS + XMP `dc:creator` | ImageIO |
 | `three_pages.pdf` | 3 pages, Flate content `RV-PAGE-n-MARKER` per page, Info Author/Creator, XMP metadata stream | `cargo run -p revault-core --example make_pdf_fixture` (lopdf) |
 | `enc_rc4_128.pdf`, `enc_aes_128.pdf`, `enc_aes_256_objstm.pdf` | `three_pages.pdf` encrypted with RC4-128 (R3), AES-128 (R4) and AES-256 (R6, in object streams); user password `user-pw`, owner `owner-pw` | `qpdf --encrypt` |
 | `enc_owner_only_rc4.pdf` | same, RC4-128 with an empty user password and printing disallowed (restrictions only) | `qpdf --encrypt` |

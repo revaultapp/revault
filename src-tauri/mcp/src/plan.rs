@@ -46,8 +46,7 @@ pub(crate) fn image_ext(path: &str) -> &'static str {
 
 /// Pages in a PDF, for the dry runs of tools that write one file per page.
 pub(crate) fn page_count(pdf: &str) -> Result<u32, String> {
-    let doc = lopdf::Document::load(pdf).map_err(|e| format!("could not read the PDF: {e}"))?;
-    Ok(doc.get_pages().len() as u32)
+    Ok(revault_core::pdf::load(pdf)?.get_pages().len() as u32)
 }
 
 /// One file per page, `<stem>_page_<n>.<ext>`, as split and render name them.

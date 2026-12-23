@@ -6,6 +6,17 @@ ReVault is an offline-first desktop app for image and video optimization: compre
 
 Core positioning: open source, local-only processing, cross-platform desktop, no server dependency.
 
+## How Work Is Done
+
+Mandatory for every session and agent in this repo. On the maintainer's machine, a hook lets a general-purpose agent start only on Opus with a brief that names both ponytail skills, keeps `revault-*` agents on Opus, and allows `gh pr create` only from a subagent on Opus at high effort or more that has used both skills and left the changed files formatted. The rest, the worktree and the project skill included, is on whoever does the work. The `revault-*` agents and skills named here live in the maintainer's `.claude/`, which is not in git; `ponytail` is a Claude Code plugin.
+
+1. Every change is made by an agent on Opus at high effort, in its own worktree (`revault-implementer`). Independent changes run in parallel; two agents never edit the same file at once. The main session plans, coordinates and answers questions.
+2. The agent loads `ponytail:ponytail` before writing and runs `ponytail:ponytail-review` on its own diff before the pull request, plus the one project skill that fits: `revault-test-patterns` or `revault-security-check`.
+3. Check, do not remember: Context7 before using or changing a library's API; the web, at the primary source, for facts the code cannot show (versions, file formats, OS behaviour, licences). The link goes in the pull request. A change that needs neither needs no lookup.
+4. `revault-reviewer`, which never sees the author's reasoning, reads every pull request before it is merged. At most two rounds.
+5. Everything reaches `main` through a pull request with the required checks green, administrators included. The owner merges.
+6. Ideas become small issues first (`revault-spec`); approved ones are worked in turns (`revault-issue-batch`).
+
 ## Stack
 
 - Tauri 2.13 desktop app. Rust MSRV 1.94 (`rust-version` in `src-tauri/Cargo.toml`).
@@ -13,7 +24,7 @@ Core positioning: open source, local-only processing, cross-platform desktop, no
 - Backend: Rust. Business logic belongs in Rust, not TypeScript.
 - Package manager: `pnpm` only.
 - Font: Plus Jakarta Sans.
-- Icons: `@lucide/svelte` by default. Two deliberate branded exceptions use custom duotone SVGs: the sidebar set in `src/lib/ui/icons/`, and the Settings-only set in `src/lib/features/settings/icons/`. Both use a complete primary stroke plus a non-essential `--icon-duo` fill layer; do not extend either exception to unrelated pages.
+- Icons: the app's own SVGs, never stock icons or emoji. The duotone sets are `src/lib/ui/icons/` (sidebar) and `src/lib/features/settings/icons/` (Settings): a complete primary stroke plus a non-essential `--icon-duo` fill layer. The `@lucide/svelte` icons still in the code are being replaced: add no new ones. If a change needs a new pictogram, stop and ask the owner.
 
 ## Commands
 
@@ -67,7 +78,7 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `gif`: GIF export via the gifski sidecar.
 - `video::{compress, trim, audio}`: FFmpeg sidecar video compression, trim, audio extract, privacy modes, preview/size estimation.
 - `ocr`: PP-OCRv6 small text detection (DB post-processing in `ocr::db`) and recognition (CTC) on tract; `image_to_text`.
-- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render, searchable}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium), OCR text layer (`searchable`).
+- `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render, searchable}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium), OCR text layer (`searchable`). Open a PDF with `pdf::load`, never `lopdf::Document::load`: lopdf answers `Ok` for a locked or damaged file without the objects it could not read, and saving that destroys the document; `load` refuses both.
 - `tools::{ffmpeg, gifski, ocr_models}`: on-demand sidecar and OCR model downloads with pinned versions and SHA-256.
 - `cancel`: shared cancellation flag for long jobs.
 - `paths`: shared input path validation and output naming (`output_path`: `{stem}{suffix}.{ext}`, never clobbering; `write_new`: `create_new` write).
@@ -153,14 +164,25 @@ Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aur
 
 ## Testing Baseline
 
-Current test suite (verified 2026-12-20, on main with the Luz redesign, the Similar-mode dedupe fix, the customer corpus spec, the MCP server and the Rust-side duplicate keeper):
+Test counts are not kept here: run the suites to get them.
 
-- Rust: 429 tests via `cd src-tauri && cargo test`. `revault-core`: 369 unit tests (the two symlink tests in `paths` are Unix-only; the two video kept-original tests (MOV location, WebM kept as WebM), the odd-size and the interlaced-HDR compress tests, the audio-extract privacy test and the real-clip trim test return early when ffmpeg/ffprobe are not installed, as in CI) plus 24 integration tests on real-export fixtures in `src-tauri/core/tests/` (16 image, 8 PDF; the HEIC and AVIF ones return early off macOS; see `tests/fixtures/README.md`). +7 `#[ignore]` tests: 4 need pdfium (3 unit: render, organize, sign; 1 integration: Protect output opened with its password), 2 also need the OCR models (OCR reference text, searchable PDF). CI runs them on ubuntu (`--lib --test pdf_fixtures -- --ignored`); locally set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`. 1 needs the real-media corpus (`image_fixtures` `corpus_gps_strip_leaves_no_location`: both GPS strips on every corpus photo with a location; `REVAULT_TEST_MEDIA=<corpus> cargo test -p revault-core --test image_fixtures -- --ignored corpus`), not run in CI. `revault-mcp`: 29 unit tests (resources, the MCPB manifest matching the tools, allow-list, output sanitizing, each tool adapter, dry runs matching real runs, read-only, activity log, the waiting limit, cancellation, every tool and parameter described with snake_case names) plus 6 integration tests: 3 media tests over the protocol (`mcp/tests/media.rs`: GIF options checked before any engine; dry runs of compress, trim and audio match the real runs, which needs ffmpeg and returns early without it, as in CI; the PDF page tools name the missing pdfium), 1 protocol test (`mcp/tests/client.rs`: an rmcp client lists tools and prompts and calls tools end to end over an in-memory pipe, with a hostile file name) and 2 randomized `paths::confine` tests (`mcp/tests/confine.rs`; set `REVAULT_CONFINE_SEED` to replay a failure). The app crate `revault`: 1 integration test (`tests/mcp_stdio.rs`) that starts the built binary with `mcp` over pipes; on Windows it flips a copy to the GUI subsystem, as the release exe is.
-- Frontend: 386 Vitest tests in 52 files via `pnpm test`.
-- End to end: 72 WebdriverIO tests in 12 spec files (`e2e/specs/`) via `pnpm e2e`; 49 of them (`corpus.e2e.ts`, `corpus-photos.e2e.ts`, `corpus-media.e2e.ts`, sharing `e2e/corpus.ts`, and one OCR test) run only with `REVAULT_TEST_MEDIA` pointing at a corpus from `scripts/make-test-corpus.sh`, and skip otherwise. They run against the real debug app: Optimize (compress, convert, resize), Duplicates, Privacy, Video (compress, trim, audio, GIF), PDF (optimize, merge, split, images to PDF, PDF to images, organize, sign, password), Word to PDF, OCR (image to text, searchable PDF), right-click open (`--action optimize` handed to the running app), smoke (sidebar navigation, PDF mode grid width), and the corpus (every image format, EXIF orientations, broken files, GPS strip in JPEG/HEIC/PNG/WebP, Duplicates on a family library with managed-library traps and on 5,140 photos, the video containers, all 30 camera originals (iPhone, Android, GoPro, AVCHD, MPEG, WMV: upright, MP4, no location or telemetry), a recording cut short, PDF and Word on real documents) and its option audit (Optimize presets and no-clobber names, Remove location, Convert transparency and orientation, Resize, each Privacy category, Duplicates Move to Trash, Cancel and a right-clicked folder, Settings defaults and output folder, the four video privacy modes, trim/audio/GIF on real containers, PDF Optimize/Password/Organize/Sign/Images on real files, error paths). 8 corpus tests are `it.skip` on purpose: each pins a known app bug, written up in a `BUG (...)` comment above it; un-skip it with the fix. The corpus runs only in CI job `Corpus e2e` (`.github/workflows/corpus-e2e.yml`, macOS, about an hour; manual, nightly on main, and PRs touching the corpus script, `e2e/` or the workflow). CI job `e2e` on ubuntu under `xvfb-run -a dbus-run-session`. The e2e window is hidden and never takes focus on macOS (`tauri.e2e.conf.json`), so use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`. Verified 2026-12-20.
-- Total: 815 passing unit and integration tests, plus the 72 end-to-end tests (8 of them skipped on known bugs).
-
-Always verify counts after changing tests by running the commands above; this section should be updated when tests are added or removed.
+- Rust (`cd src-tauri && cargo test`):
+  - `revault-core`: unit tests beside the code, plus `core/tests/` on real-export fixtures (`core/tests/fixtures/README.md`).
+  - `revault-mcp`: unit tests beside the code, plus `mcp/tests/`: an rmcp client over an in-memory pipe (`client.rs`), media tools over the protocol (`media.rs`) and randomized `paths::confine` (`confine.rs`; `REVAULT_CONFINE_SEED` replays a failure).
+  - `revault` (app crate): `tests/mcp_stdio.rs` starts the built binary with `mcp` over pipes; on Windows it flips a copy to the GUI subsystem, as the release exe is.
+- Rust tests that can pass without checking anything:
+  - The video tests that run real ffmpeg (`video::{compress, trim, audio}`, the dry-run test in `mcp/tests/media.rs`) return early without ffmpeg/ffprobe, as in the CI Rust jobs. Run them locally with both installed.
+  - Off macOS, the fixture tests skip decoding HEIC and AVIF files. The symlink tests in `paths` are Unix-only.
+- `#[ignore]` tests (from `src-tauri/`):
+  - pdfium and OCR: set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`, then `cargo test -p revault-core --lib --test pdf_fixtures -- --ignored`. CI runs them on ubuntu.
+  - GPS strips on every corpus photo with a location, not run in CI: `REVAULT_TEST_MEDIA=<corpus> cargo test -p revault-core --test image_fixtures -- --ignored corpus`.
+- Frontend (`pnpm test`): Vitest, `*.test.ts` beside the source.
+- End to end (`e2e/specs/`, WebdriverIO against the real debug app):
+  - Runs only in CI, never locally: it drives the real app, and the owner must never see a test run on his screen. The `pnpm e2e` lines under Commands describe what those jobs need.
+  - The e2e window is hidden (`tauri.e2e.conf.json`), so waits on visibility time out: use `waitForEnabled`, not `waitForClickable`/`waitForDisplayed`.
+  - CI jobs `e2e` (ubuntu) and `e2e-platform` (macOS, Windows) run every spec without the corpus.
+  - The corpus specs (`corpus*.e2e.ts`, sharing `e2e/corpus.ts`) and one OCR test skip without `REVAULT_TEST_MEDIA`. CI job `Corpus e2e` (`.github/workflows/corpus-e2e.yml`, macOS, about an hour) builds the corpus and runs them: nightly on main, by hand (`gh workflow run corpus-e2e.yml --ref <branch>`), and on pull requests touching the corpus script, `e2e/` or the workflow.
+  - An `it.skip` there pins a known app bug, written up in a `BUG (...)` comment above it; un-skip it in the pull request that fixes the bug.
 
 ## Git Notes
 

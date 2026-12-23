@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CircleCheck, CircleAlert, FolderOpen } from "@lucide/svelte";
-  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
+  import { formatBytes } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import {
     videoMode,
@@ -8,8 +8,6 @@
     gifState,
     gifError,
     gifResult,
-    gifProgress,
-    gifPhase,
     trimState,
     trimOutputPath,
     trimError,
@@ -19,28 +17,6 @@
     audioProgress,
   } from "./video.ts";
 </script>
-
-<!-- GIF encoding progress -->
-{#if $videoMode === "gif" && $gifState === "generating"}
-  <div class="gif-progress-block">
-    <div class="gif-progress-header">
-      <span class="gif-progress-label">
-        {$gifPhase === "complete" ? t("video.finalizingLabel") : t("video.encodingGifLabel")}
-      </span>
-      <span class="gif-progress-pct">{formatPercent($gifProgress)}</span>
-    </div>
-    <div
-      class="gif-enc-track"
-      role="progressbar"
-      aria-label={t("video.exportingGifAriaLabel")}
-      aria-valuenow={$gifProgress}
-      aria-valuemin={0}
-      aria-valuemax={100}
-    >
-      <div class="gif-enc-fill" style="transform: scaleX({$gifProgress / 100})"></div>
-    </div>
-  </div>
-{/if}
 
 <!-- GIF done state -->
 {#if $videoMode === "gif" && $gifState === "done" && $gifResult}
@@ -99,26 +75,6 @@
   <div class="gif-error-card" role="alert">
     <CircleAlert size={14} />
     <span>{$trimError}</span>
-  </div>
-{/if}
-
-<!-- Audio extraction progress -->
-{#if $videoMode === "audio" && $audioState === "extracting"}
-  <div class="gif-progress-block">
-    <div class="gif-progress-header">
-      <span class="gif-progress-label">{t("video.extractingAudioLabel")}</span>
-      <span class="gif-progress-pct">{formatPercent($audioProgress)}</span>
-    </div>
-    <div
-      class="gif-enc-track"
-      role="progressbar"
-      aria-label={t("video.extractingAudioAriaLabel")}
-      aria-valuenow={$audioProgress}
-      aria-valuemin={0}
-      aria-valuemax={100}
-    >
-      <div class="gif-enc-fill" style="transform: scaleX({$audioProgress / 100})"></div>
-    </div>
   </div>
 {/if}
 
@@ -251,58 +207,5 @@
     border-radius: var(--radius-sm);
     font-size: 13px;
     color: var(--danger);
-  }
-
-  /* ── GIF encoding progress block ── */
-  .gif-progress-block {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-
-  .gif-progress-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .gif-progress-label {
-    font-size: 13px;
-    color: var(--text-secondary);
-  }
-
-  .gif-progress-pct {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent-text);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .gif-enc-track {
-    height: 4px;
-    background: var(--navy-bg);
-    border-radius: 2px;
-    overflow: hidden;
-  }
-
-  .gif-enc-fill {
-    height: 100%;
-    width: 100%;
-    background: var(--accent);
-    border-radius: 2px;
-    transform-origin: left center;
-    transform: scaleX(0);
-    transition: transform 0.2s ease;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .gif-enc-fill {
-      transition: none;
-    }
   }
 </style>

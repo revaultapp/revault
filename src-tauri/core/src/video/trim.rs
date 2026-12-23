@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(end, 20.0);
     }
 
-    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn trims_a_real_clip_and_cleans_up_a_failed_one() {
         let runs = |bin: PathBuf| {

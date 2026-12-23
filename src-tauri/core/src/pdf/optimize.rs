@@ -51,7 +51,7 @@ pub fn process_pdf(
 ) -> Result<PdfResult, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
     let original_size = checked_size(input)?;
-    let mut doc = Document::load(input)?;
+    let mut doc = super::load(input)?;
 
     if opts.strip_metadata {
         doc.trailer.remove(b"Info");
@@ -215,10 +215,11 @@ mod tests {
 
     fn minimal_pdf() -> Document {
         let mut doc = Document::with_version("1.4");
+        let page_id = doc.add_object(dictionary! { "Type" => "Page" });
         let pages_id = doc.add_object(dictionary! {
             "Type" => "Pages",
-            "Kids" => lopdf::Object::Array(vec![]),
-            "Count" => 0,
+            "Kids" => vec![page_id.into()],
+            "Count" => 1,
         });
         let catalog_id = doc.add_object(dictionary! {
             "Type" => "Catalog",
@@ -470,6 +471,21 @@ mod tests {
             .unwrap();
         let declared_len = stream.dict.get(b"Length").unwrap().as_i64().unwrap();
         assert_eq!(declared_len as usize, stream.content.len());
+        assert_eq!(
+            stream.dict.get(b"ColorSpace").unwrap().as_name().unwrap(),
+            b"DeviceRGB"
+        );
+        let decoded = image::load_from_memory(&stream.content).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::Rgb8);
+    }
+
+    #[test]
+    fn compress_images_keeps_an_image_that_would_grow() {
+        let jpeg = jpeg_bytes(200, 200, 10.0);
+        let mut doc = pdf_with_jpeg_image(&jpeg, 200, 200);
+        assert_eq!(compress_pdf_images(&mut doc), 0);
+        let kept = doc.objects.values().find_map(|o| o.as_stream().ok());
+        assert_eq!(kept.unwrap().content, jpeg);
     }
 
     #[test]
