@@ -1,7 +1,8 @@
 import { $, $$, expect } from "@wdio/globals";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
+  FIXTURES,
   MEDIA,
   copyInto,
   freshApp,
@@ -14,7 +15,7 @@ import {
 } from "../helpers.ts";
 
 describe("duplicates", () => {
-  before(freshApp);
+  beforeEach(freshApp);
 
   it("groups an exact copy and a resized near-duplicate in Similar mode", async function () {
     const dir = workDir();
@@ -46,5 +47,23 @@ describe("duplicates", () => {
     expect(names.sort()).toEqual(
       [path.basename(base), "exact-copy.jpg", path.basename(near)].sort(),
     );
+  });
+
+  it("moves an exact copy to the Trash and keeps one photo", async () => {
+    const dir = workDir();
+    const photo = copyInto(dir, path.join(FIXTURES, "drone_xmp_gps.jpg"), "revault-e2e.jpg");
+    copyInto(dir, photo, "revault-e2e-copy.jpg");
+
+    await goTo("Duplicates");
+    await $("button*=Exact copies").click();
+    await pick([dir]);
+    await $(".intro .pick button").click();
+    await $(".move-all").waitForExist({ timeout: 60_000 });
+    await $(".move-all").click();
+    await $(".confirm-move").click();
+
+    // Finder's permission prompt once left this waiting for ever on macOS, with no error.
+    await expect($(".done")).toExist({ wait: 30_000 });
+    expect(readdirSync(dir)).toHaveLength(1);
   });
 });
