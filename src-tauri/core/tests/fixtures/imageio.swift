@@ -15,6 +15,7 @@ let gps: [CFString: Any] = [
     kCGImagePropertyGPSAltitude: 650.0,
 ]
 let exif: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: "2024:05:01 12:00:00"]
+let author: [CFString: Any] = [kCGImagePropertyTIFFArtist: "Test Author"]
 
 func tiff(_ model: String, orientation: Int = 1) -> [CFString: Any] {
     [kCGImagePropertyTIFFMake: "TestCam", kCGImagePropertyTIFFModel: model,
@@ -29,7 +30,7 @@ func write(_ name: String, _ type: UTType, _ props: [CFString: Any]) {
 }
 
 write("photo_gps_iptc.jpg", .jpeg, [
-    kCGImagePropertyTIFFDictionary: tiff("TestCam One").merging([kCGImagePropertyTIFFArtist: "Test Author"]) { $1 },
+    kCGImagePropertyTIFFDictionary: tiff("TestCam One").merging(author) { $1 },
     kCGImagePropertyExifDictionary: exif,
     kCGImagePropertyGPSDictionary: gps,
     kCGImagePropertyIPTCDictionary: [
@@ -47,9 +48,13 @@ write("portrait_orientation6.jpg", .jpeg, portrait)
 write("portrait_orientation6.png", .png, portrait)
 write("portrait_orientation6.heic", .heic, portrait)
 write("drone_xmp_gps.jpg", .jpeg, [kCGImagePropertyTIFFDictionary: tiff("TestCam Drone")])
-write("exif_xmp_text.png", .png, [kCGImagePropertyTIFFDictionary: tiff("TestCam One"), kCGImagePropertyGPSDictionary: gps])
+write("exif_xmp_text.png", .png, [
+    kCGImagePropertyTIFFDictionary: tiff("TestCam One").merging(author) { $1 },
+    kCGImagePropertyExifDictionary: exif,
+    kCGImagePropertyGPSDictionary: gps,
+])
 write("photo_gps.heic", .heic, [
-    kCGImagePropertyTIFFDictionary: tiff("TestCam Phone"),
+    kCGImagePropertyTIFFDictionary: tiff("TestCam Phone").merging(author) { $1 },
     kCGImagePropertyExifDictionary: exif,
     kCGImagePropertyGPSDictionary: gps,
 ])

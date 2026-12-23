@@ -43,7 +43,7 @@ async fn gif_options_are_checked_before_any_engine() {
     client.cancel().await.unwrap();
 }
 
-/// Needs ffmpeg (absent in CI, where it returns early, like the core's video tests).
+/// Needs ffmpeg, else it returns early (in CI only the `quality` job has it), like the core's video tests.
 #[tokio::test]
 async fn video_dry_runs_name_what_the_real_runs_write() {
     if !revault_core::tools::ffmpeg::ffmpeg_is_available() {

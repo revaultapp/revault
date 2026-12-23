@@ -18,6 +18,9 @@ jobs:
   # no need to repeat them across the matrix.
   quality:
     runs-on: ubuntu-22.04
+    env:
+      # The Linux build in core/src/tools/ffmpeg.rs: bump both together.
+      FFMPEG_SHA256: 28268bf402f1083833ea269331587f60a242848880073be8016501d864bd07a5
 
     steps:
       - uses: actions/checkout@v7
@@ -48,6 +51,9 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
+          # Pull requests and the merge queue read main's cache and save none: their copies (1 to
+          # 3 GB each) filled the repo's 10 GB, evicted main's, and every run compiled from scratch.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: './src-tauri -> target'
 
       - name: Install frontend dependencies
@@ -100,9 +106,29 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@cargo-nextest
 
+      # The FFmpeg the app downloads on Linux, so the tests that run a real clip do run. Cached
+      # because it comes from one person's server: an outage there must not block every pull request.
+      - name: Cache FFmpeg
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ffmpeg.tar.xz
+          key: ffmpeg-${{ env.FFMPEG_SHA256 }}
+
+      - name: Fetch FFmpeg
+        run: |
+          cd "$RUNNER_TEMP"
+          [ -f ffmpeg.tar.xz ] || curl -fsSL --retry 3 -o ffmpeg.tar.xz https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-6.0.1-amd64-static.tar.xz
+          echo "$FFMPEG_SHA256  ffmpeg.tar.xz" | sha256sum -c
+          tar -xJf ffmpeg.tar.xz
+          echo "$RUNNER_TEMP/ffmpeg-6.0.1-amd64-static" >> "$GITHUB_PATH"
+
       - name: Rust tests (ubuntu)
         working-directory: src-tauri
-        run: cargo nextest run --workspace
+        run: |
+          # Without these two the clip tests return early and pass: fail here instead.
+          ffmpeg -version
+          ffprobe -version
+          cargo nextest run --workspace
 
       # MCP.md promises the MCP server makes no network request. Its own dependency
       # tree (revault-core pruned: the app's downloader lives there) must hold no HTTP or
@@ -190,6 +216,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # why: the `quality` job
           workspaces: './src-tauri -> target'
           key: e2e
 
@@ -295,6 +322,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # why: the `quality` job
           workspaces: './src-tauri -> target'
           key: e2e
 
@@ -348,6 +376,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # why: the `quality` job
           workspaces: './src-tauri -> target'
 
       - name: Rust clippy

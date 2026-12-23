@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Right-click in the file manager**: "Optimize with ReVault" and "Remove metadata with ReVault" on images (Optimize also on videos) and "Find duplicates with ReVault" on folders. Windows: Explorer verbs written by the installer (under "Show more options" on Windows 11) plus ReVault in "Open with", without taking over the default app; removed on uninstall. macOS: Finder Services and "Open With" (never the default app). Linux (deb/rpm): "Open With" everywhere plus Dolphin and Nemo menu entries. The app opens on the matching page with the files or folder loaded (a running ReVault is reused), and nothing starts until you press the button. Menu labels are English-only for now
 
 ### Changed
-- **Faster image, PDF and OCR work**: AVIF encodes 1.4-10x faster at the same size (within 3%) and quality; PNG optimization is 20-30x faster on Balanced and High quality (libdeflate, 0.3-4% larger), while Smallest keeps the slow Zopfli pass; thumbnails decode JPEGs at reduced size (1.3-1.7x faster, a third of the memory); PDF Optimize resizes large images 1.6x faster with a third less memory; OCR finds text on a page about 3x faster. On Windows, JPEG encode is now 1.5x and decode 2x faster (SIMD was off there)
+- **Faster image, PDF and OCR work**: AVIF encodes 1.4-10x faster at the same size (within 3%) and quality; PNG optimization is 20-30x faster on Balanced and High quality (libdeflate, 0.3-4% larger), while Smallest keeps the slow Zopfli pass; thumbnails decode JPEGs at reduced size (1.3-1.7x faster, a third of the memory); PDF Optimize resizes large images 1.6x faster with a third less memory; OCR finds text on a page about 3x faster. On Windows, JPEG encode is now 1.5x and decode 2x faster (SIMD was off there), and PDF Optimize now uses the same JPEG encoder as macOS and Linux, so its files come out smaller (a photo album: 1.0 MB instead of 1.8 MB)
+
+### Fixed
+- **Move to Trash on macOS**: Duplicates no longer asks for permission to control Finder, and no longer waits for ever when nobody answers that prompt. Files still go to the Trash and can be dragged back out, but Finder may not offer "Put Back" for them
 
 ### Fixed
 

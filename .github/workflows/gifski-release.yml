@@ -76,6 +76,8 @@ jobs:
       # cargo install writes to ./gifski-out/, not src-tauri/target/).
       - name: Rust cache (registry only)
         uses: swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }} # why: the `quality` job in ci.yml
 
       # ---------------------------------------------------------------
       # Build gifski from source.
