@@ -220,13 +220,17 @@ pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
     if !img.color().has_alpha() {
         return img.into_rgb8();
     }
-    let rgba = img.into_rgba8();
+    flatten_alpha_over(&img.into_rgba8(), 255)
+}
+
+/// `background` is a shade of gray, 0 black to 255 white.
+pub(crate) fn flatten_alpha_over(rgba: &image::RgbaImage, background: u8) -> image::RgbImage {
     let (w, h) = rgba.dimensions();
     let mut out = image::RgbImage::new(w, h);
     for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
         let a = src[3] as u32;
         for c in 0..3 {
-            dst[c] = ((src[c] as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
+            dst[c] = ((src[c] as u32 * a + background as u32 * (255 - a) + 127) / 255) as u8;
         }
     }
     out
