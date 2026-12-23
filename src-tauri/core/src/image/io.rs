@@ -198,6 +198,11 @@ pub(crate) fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>
 /// Plain RGB for whatever has no alpha (JPEG, PDF pages): into_rgb8 alone would drop
 /// the alpha and show the colours hidden under clear pixels, with hard edges.
 pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
+    flatten_alpha_over(img, 255)
+}
+
+/// `background` is a shade of gray, 0 black to 255 white.
+pub(crate) fn flatten_alpha_over(img: DynamicImage, background: u8) -> image::RgbImage {
     if !img.color().has_alpha() {
         return img.into_rgb8();
     }
@@ -207,7 +212,7 @@ pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
     for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
         let a = src[3] as u32;
         for c in 0..3 {
-            dst[c] = ((src[c] as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
+            dst[c] = ((src[c] as u32 * a + background as u32 * (255 - a) + 127) / 255) as u8;
         }
     }
     out

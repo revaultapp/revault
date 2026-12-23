@@ -12,7 +12,7 @@ mod db;
 
 use crate::tools::ocr_models;
 use db::Quad;
-use image::RgbImage;
+use image::{DynamicImage, Pixel, RgbImage};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -353,6 +353,22 @@ fn reading_order(mut lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
+/// Plain RGB with the ink still readable: a transparent picture goes on white when
+/// what shows is dark and on black when it is light, so neither ink vanishes.
+fn flatten_for_contrast(img: DynamicImage) -> RgbImage {
+    if !img.color().has_alpha() {
+        return img.into_rgb8();
+    }
+    let rgba = img.into_rgba8();
+    let (mut light, mut opacity) = (0u64, 0u64);
+    for p in rgba.pixels() {
+        light += p.to_luma()[0] as u64 * p[3] as u64;
+        opacity += p[3] as u64;
+    }
+    let background = if light < opacity * 128 { 255 } else { 0 };
+    crate::image::io::flatten_alpha_over(rgba.into(), background)
+}
+
 /// The text of an image file, one line per text row.
 pub fn image_to_text(
     models_dir: &Path,
@@ -364,8 +380,7 @@ pub fn image_to_text(
     let engine = Engine::load(models_dir)?;
     let lines = crate::image::budget::with_decode_budget(|| {
         let img = crate::image::io::open_image(input).map_err(|e| e.to_string())?;
-        // Not flatten_alpha_over_white: white text on a clear background would vanish.
-        engine.recognize(&img.to_rgb8(), cancelled)
+        engine.recognize(&flatten_for_contrast(img), cancelled)
     })?;
     if lines.is_empty() {
         return Err("No text was found in this image".into());
@@ -582,18 +597,39 @@ pub(crate) mod tests {
         }
     }
 
-    /// White text on a clear background must not end up white on white.
-    /// The fixture page's ink becomes the alpha of a white picture.
+    /// The faint pixels are the opposite shade and outnumber the ink: opacity must count.
     #[test]
-    #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
-    fn reads_white_text_on_a_transparent_image() {
+    fn transparent_pictures_get_the_background_that_shows_their_ink() {
+        for (ink, hidden) in [(0, 0), (0, 255), (255, 0), (255, 255)] {
+            let paper = 255 - ink;
+            let img = image::RgbaImage::from_fn(10, 1, |x, _| match x {
+                0 => image::Rgba([ink, ink, ink, 255]),
+                1..=4 => image::Rgba([paper, paper, paper, 20]),
+                _ => image::Rgba([hidden, hidden, hidden, 0]),
+            });
+            let out = flatten_for_contrast(img.into());
+            assert_eq!(out.get_pixel(0, 0).0, [ink; 3], "ink {ink} over {hidden}");
+            assert_eq!(out.get_pixel(9, 0).0, [paper; 3], "ink {ink} over {hidden}");
+        }
+    }
+
+    #[test]
+    fn opaque_pictures_keep_their_pixels() {
+        let rgb = RgbImage::from_fn(16, 16, |x, y| image::Rgb([x as u8 * 16, y as u8 * 16, 40]));
+        let img = DynamicImage::from(rgb.clone());
+        assert_eq!(flatten_for_contrast(img.to_rgba8().into()), rgb);
+        assert_eq!(flatten_for_contrast(img), rgb);
+    }
+
+    /// Text of the fixture page with its ink as the alpha of a picture in one shade of gray.
+    fn text_of_transparent_page(ink: u8) -> String {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         let page = image::open(fixtures.join("ocr_page.jpg"))
             .unwrap()
             .to_luma8();
         let overlay = image::RgbaImage::from_fn(page.width(), page.height(), |x, y| {
             match 255 - page.get_pixel(x, y).0[0] {
-                a @ 32.. => image::Rgba([255, 255, 255, a]),
+                a @ 32.. => image::Rgba([ink, ink, ink, a]),
                 _ => image::Rgba([0, 0, 0, 0]),
             }
         });
@@ -601,12 +637,25 @@ pub(crate) mod tests {
         let input = dir.path().join("overlay.png");
         overlay.save(&input).unwrap();
         let models = std::env::var("REVAULT_OCR_MODELS").unwrap();
-        let text = image_to_text(
+        image_to_text(
             Path::new(&models),
             input.to_str().unwrap(),
             &AtomicBool::new(false),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
+    fn reads_white_text_on_a_transparent_image() {
+        let text = text_of_transparent_page(255);
+        assert!(text.contains("Factura"), "{text}");
+    }
+
+    #[test]
+    #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
+    fn reads_black_text_on_a_transparent_image() {
+        let text = text_of_transparent_page(0);
         assert!(text.contains("Factura"), "{text}");
     }
 }
