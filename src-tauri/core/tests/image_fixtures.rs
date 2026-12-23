@@ -703,9 +703,9 @@ fn transparent_images_become_jpeg_over_white() {
     let bands = image::RgbaImage::from_fn(96, 32, |x, _| {
         image::Rgba([200, 100, 50, [0, 128, 255][x as usize / 32]])
     });
-    let (png, tif) = (at("bands.png"), at("bands.tif"));
+    let (png, bmp) = (at("bands.png"), at("bands.bmp"));
     bands.save(&png).unwrap();
-    bands.save(&tif).unwrap();
+    bands.save(&bmp).unwrap();
     let to = |input: &str, fmt| {
         let r = compress_batch(
             &[input.to_string()],
@@ -734,8 +734,8 @@ fn transparent_images_become_jpeg_over_white() {
                 .unwrap(),
         );
     }
-    // Resize writes JPEG for a TIFF.
-    let r = resize_batch(&[tif], 48, 16, ResizeMode::Fit, None, None, false, None).remove(0);
+    // Resize writes JPEG for a BMP, transparent or not.
+    let r = resize_batch(&[bmp], 48, 16, ResizeMode::Fit, None, None, false, None).remove(0);
     assert_eq!(r.error, None);
     jpegs.push(std::fs::read(&r.output_path).unwrap());
 

@@ -33,17 +33,6 @@ impl Plan {
     }
 }
 
-/// The extension the image encoders write when the format is kept (core `detect_format`).
-pub(crate) fn image_ext(path: &str) -> &'static str {
-    let ext = Path::new(path).extension().and_then(|e| e.to_str());
-    match ext.map(str::to_lowercase).as_deref() {
-        Some("png") => "png",
-        Some("webp") | Some("heic") | Some("heif") => "webp",
-        Some("avif") => "avif",
-        _ => "jpg",
-    }
-}
-
 /// Pages in a PDF, for the dry runs of tools that write one file per page.
 pub(crate) fn page_count(pdf: &str) -> Result<u32, String> {
     Ok(revault_core::pdf::load(pdf)?.get_pages().len() as u32)
@@ -84,7 +73,5 @@ mod tests {
         assert!(plan.output(&a, None, "_x", "png").ends_with("a_x_2.png"));
         assert!(plan.output(&a, None, "_x", "png").ends_with("a_x_3.png"));
         assert!(plan.output(&a, Some(d), "_y", "jpg").ends_with("a_y.jpg"));
-        assert_eq!(image_ext("/p/B.HEIC"), "webp");
-        assert_eq!(image_ext("/p/scan.tiff"), "jpg");
     }
 }
