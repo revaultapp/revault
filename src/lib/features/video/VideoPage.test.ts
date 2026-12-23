@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushSync, mount, unmount } from "svelte";
+import { flushSync, mount, tick, unmount } from "svelte";
 import { get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -11,10 +11,23 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
+const reducedMotion = vi.hoisted(() => ({ current: false }));
+vi.mock("svelte/motion", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("svelte/motion")>();
+  return { ...actual, prefersReducedMotion: reducedMotion };
+});
 
 // jsdom has no Web Animations API; Svelte transitions only need a cancellable handle.
 Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
 Element.prototype.getAnimations ??= () => [];
+// SegmentedControl measures itself; jsdom has no ResizeObserver.
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
 
 const instances: ReturnType<typeof mount>[] = [];
 /** Rejects the job in flight the way the backend does when its cancel command arrives. */
@@ -48,14 +61,18 @@ function emit(event: string, payload: object) {
 
 const ring = () => document.querySelector('[role="progressbar"]')!;
 
-async function start(mode: VideoMode, ...names: string[]) {
+async function openPage(mode: VideoMode, ...names: string[]) {
   videoMode.set(mode);
   videoFiles.set(names.map(file));
   const target = document.createElement("div");
   document.body.append(target);
   instances.push(mount(VideoPage, { target }));
   await vi.waitFor(() => expect(target.querySelector(".action-btn")).not.toBeNull());
-  target.querySelector<HTMLButtonElement>(".action-btn")!.click();
+}
+
+async function start(mode: VideoMode, ...names: string[]) {
+  await openPage(mode, ...names);
+  document.querySelector<HTMLButtonElement>(".action-btn")!.click();
   await vi.waitFor(() => expect(cancelButton()).toBeDefined());
 }
 
@@ -91,6 +108,7 @@ afterEach(async () => {
   videoFiles.set([]);
   ffmpegStatus.set("checking");
   localStorage.clear();
+  reducedMotion.current = false;
 });
 
 describe("VideoPage cancel", () => {
@@ -181,5 +199,20 @@ describe("VideoPage progress", () => {
     await vi.waitFor(() => expect(calls("compress_video")).toBe(2));
     flushSync();
     expect(ring().getAttribute("aria-valuenow")).toBe("50");
+  });
+});
+
+describe("VideoPage settings", () => {
+  it("opens the panel without animating when reduced motion is on", async () => {
+    reducedMotion.current = true;
+    await openPage("compress", "a.mp4");
+    const animate = vi.spyOn(Element.prototype, "animate");
+
+    document.querySelector<HTMLButtonElement>(".accordion-header")!.click();
+    await tick();
+
+    expect(document.querySelector("#video-settings-body")).not.toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+    animate.mockRestore();
   });
 });

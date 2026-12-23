@@ -21,12 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Move to Trash on macOS**: Duplicates no longer asks for permission to control Finder, and no longer waits for ever when nobody answers that prompt. Files still go to the Trash and can be dragged back out, but Finder may not offer "Put Back" for them
+- **Reduce motion**: With the system setting on, the progress percentage, the Video settings panel and the "format not supported" message now change at once instead of animating
 - **PDF tools no longer write a broken file from a damaged or password-protected PDF**: Optimize and Merge reported success for these and wrote a PDF nothing could open, or one without the pages or pictures they could not read. The PDF tools, Unlock and PDF to images included, now check that every object the document uses could be read, stop on the file if not ("not a valid PDF or is corrupted", or "password-protected — unlock it first") and write nothing; the rest of an Optimize batch still runs.
 - WebP output from grayscale and 16-bit images no longer fails with "Unimplemented"
 - A BMP that declares transparency but never fills it in is read as a normal picture; Images to PDF turned it into a blank white page
 - Transparency in HEIC and AVIF pictures is kept in PNG, WebP and AVIF output (macOS; on Windows only when Microsoft's HEIF extension hands the transparency over)
 - A TIFF with the LZW compression used before 1992, or with damaged LZW data, now says what is wrong and to save it again in another app, instead of "invalid code in LZW stream"
 - A TIFF whose colours are stored already multiplied by the transparency ("premultiplied") no longer gets dark edges in Optimize, Convert, Resize, thumbnails and Images to PDF
+
+### Fixed
+- **Cancel in the last phase of a GIF export**: pressing Cancel while the GIF file was being finished did nothing and the file was saved anyway; now the export stops and leaves no file
 
 ## [0.1.0] - 2026-12-18
 

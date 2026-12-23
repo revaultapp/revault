@@ -3,6 +3,7 @@
   import { getCurrentWebviewWindow, open } from "#lib/ipc/index.ts";
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
+  import { prefersReducedMotion } from "svelte/motion";
   import Art from "./Art.svelte";
   import Button from "./Button.svelte";
   import Seal from "./Seal.svelte";
@@ -111,7 +112,9 @@
   <p class="local"><Seal size={14} />{t("dropZone.localNote")}</p>
   <p class="invalid-msg" role="alert">
     {#if isInvalid}
-      <span transition:fade={{ duration: 200 }}>{t("dropZone.formatNotSupported")}</span>
+      <span transition:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
+        {t("dropZone.formatNotSupported")}
+      </span>
     {/if}
   </p>
 </div>
