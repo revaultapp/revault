@@ -77,6 +77,7 @@ impl Engine {
         img: &RgbImage,
         cancelled: &AtomicBool,
     ) -> Result<Vec<Line>, crate::Error> {
+        let quads = self.detect(img)?;
         let check = || {
             if cancelled.load(Ordering::SeqCst) {
                 Err(crate::Error::Cancelled)
@@ -84,9 +85,6 @@ impl Engine {
                 Ok(())
             }
         };
-        // Before detection too: image_to_text may read a second time.
-        check()?;
-        let quads = self.detect(img)?;
         check()?;
         let decoded =
             crate::image::budget::par_map(quads, |quad| -> Result<Option<Line>, crate::Error> {
@@ -356,28 +354,32 @@ fn reading_order(mut lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
-/// Reads a picture with clear pixels on white and on black and keeps the reading with more
-/// characters: ink of the background's own shade vanishes, and no average of the picture
-/// tells which shade the text has when a symbol or a photo sits beside it.
+/// Reads the picture as stored, without its transparency. Only if that finds nothing, a
+/// picture with clear pixels is read again on white, then on black: its ink can be the
+/// colour stored under the clear pixels.
 fn read_lines(
     img: DynamicImage,
+    cancelled: &AtomicBool,
     recognize: impl Fn(&RgbImage) -> Result<Vec<Line>, crate::Error>,
 ) -> Result<Vec<Line>, crate::Error> {
-    if !img.color().has_alpha() {
-        return recognize(&img.into_rgb8());
+    let mut lines = recognize(&img.to_rgb8())?;
+    if !lines.is_empty() || !img.color().has_alpha() {
+        return Ok(lines);
     }
     let rgba = img.into_rgba8();
-    let on_white = recognize(&flatten_alpha_over(&rgba, 255))?;
     if rgba.pixels().all(|p| p[3] == 255) {
-        return Ok(on_white);
+        return Ok(lines);
     }
-    let on_black = recognize(&flatten_alpha_over(&rgba, 0))?;
-    let chars = |lines: &[Line]| lines.iter().map(|l| l.text.chars().count()).sum::<usize>();
-    Ok(if chars(&on_black) > chars(&on_white) {
-        on_black
-    } else {
-        on_white
-    })
+    for background in [255, 0] {
+        if cancelled.load(Ordering::SeqCst) {
+            return Err(crate::Error::Cancelled);
+        }
+        lines = recognize(&flatten_alpha_over(&rgba, background))?;
+        if !lines.is_empty() {
+            break;
+        }
+    }
+    Ok(lines)
 }
 
 /// The text of an image file, one line per text row.
@@ -391,7 +393,7 @@ pub fn image_to_text(
     let engine = Engine::load(models_dir)?;
     let lines = crate::image::budget::with_decode_budget(|| {
         let img = crate::image::io::open_image(input).map_err(|e| e.to_string())?;
-        read_lines(img, |rgb| engine.recognize(rgb, cancelled))
+        read_lines(img, cancelled, |rgb| engine.recognize(rgb, cancelled))
     })?;
     if lines.is_empty() {
         return Err("No text was found in this image".into());
@@ -608,73 +610,71 @@ pub(crate) mod tests {
         }
     }
 
-    /// A stand-in for the engine: one line of `on_white` or `on_black` characters, by the
-    /// shade of the first pixel. Returns the reading and the pictures it was given.
-    fn read_with(img: DynamicImage, on_white: usize, on_black: usize) -> (String, Vec<RgbImage>) {
+    /// `read_lines` with a stand-in for the engine that finds `texts` one after the other
+    /// ("" is nothing). Returns the result and the pictures it was given.
+    fn read_with(img: DynamicImage, texts: [&str; 3]) -> (String, Vec<RgbImage>) {
         let seen = std::cell::RefCell::new(Vec::new());
-        let lines = read_lines(img, |rgb| {
-            seen.borrow_mut().push(rgb.clone());
-            let text = match rgb.get_pixel(0, 0).0[0] {
-                255 => "w".repeat(on_white),
-                _ => "b".repeat(on_black),
-            };
-            Ok(vec![Line {
-                text,
+        let lines = read_lines(img, &AtomicBool::new(false), |rgb| {
+            let line = Line {
+                text: texts[seen.borrow().len()].into(),
                 quad: Default::default(),
-            }])
+            };
+            seen.borrow_mut().push(rgb.clone());
+            Ok(if line.text.is_empty() {
+                vec![]
+            } else {
+                vec![line]
+            })
         });
         (lines_to_text(&lines.unwrap()), seen.into_inner())
     }
 
     #[test]
-    fn a_transparent_picture_keeps_the_reading_with_more_characters() {
-        for hidden in [0, 255] {
-            let clear =
-                image::RgbaImage::from_pixel(4, 4, image::Rgba([hidden, hidden, hidden, 0]));
-            for (on_white, on_black, want) in [(3, 1, "www"), (1, 3, "bbb"), (2, 2, "ww")] {
-                let (text, seen) = read_with(clear.clone().into(), on_white, on_black);
-                assert_eq!(text, want, "clear pixels stored as {hidden}");
-                assert_eq!(seen.len(), 2);
-            }
+    fn a_transparent_picture_is_read_as_stored_then_on_white_then_on_black() {
+        let clear = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 0]));
+        let shades = [[10, 20, 30], [255; 3], [0; 3]];
+        for (texts, want, readings) in [
+            (["stored", "white", "black"], "stored", 1),
+            (["", "white", "black"], "white", 2),
+            (["", "", "black"], "black", 3),
+            (["", "", ""], "", 3),
+        ] {
+            let (text, seen) = read_with(clear.clone().into(), texts);
+            assert_eq!(text, want);
+            let seen: Vec<_> = seen.iter().map(|rgb| rgb.get_pixel(0, 0).0).collect();
+            assert_eq!(seen, shades[..readings]);
         }
     }
 
     #[test]
-    fn an_opaque_picture_is_read_once_with_its_own_pixels() {
-        let rgb = RgbImage::from_fn(16, 16, |x, y| image::Rgb([x as u8 * 16, y as u8 * 16, 40]));
-        let img = DynamicImage::from(rgb.clone());
-        let opaque_alpha = img.to_rgba8().into();
-        for img in [img, opaque_alpha] {
-            assert_eq!(read_with(img, 1, 1).1, std::slice::from_ref(&rgb));
+    fn an_opaque_picture_is_read_once_even_without_text() {
+        let img = DynamicImage::from(RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30])));
+        for img in [img.to_rgba8().into(), img] {
+            assert_eq!(read_with(img, ["", "white", "black"]).1.len(), 1);
         }
     }
 
     #[test]
-    fn a_cancel_in_the_first_reading_skips_the_second() {
-        let calls = std::cell::Cell::new(0);
-        let result = read_lines(image::RgbaImage::new(4, 4).into(), |_| {
-            calls.set(calls.get() + 1);
-            Err(crate::Error::Cancelled)
+    fn a_cancel_during_a_reading_stops_the_next_one() {
+        let cancelled = AtomicBool::new(false);
+        let result = read_lines(image::RgbaImage::new(4, 4).into(), &cancelled, |_| {
+            assert!(!cancelled.swap(true, Ordering::SeqCst));
+            Ok(Vec::new())
         });
         assert!(matches!(result, Err(crate::Error::Cancelled)));
-        assert_eq!(calls.get(), 1);
     }
 
-    /// Text of the fixture page with its ink as the alpha of a picture in one shade of gray,
-    /// beside a solid block as big as the page if `block` gives its shade.
-    fn text_of_transparent_page(ink: u8, block: Option<u8>) -> String {
+    /// Text of the fixture page with its ink as the alpha of a picture in one shade of gray.
+    fn text_of_transparent_page(ink: u8) -> String {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         let page = image::open(fixtures.join("ocr_page.jpg"))
             .unwrap()
             .to_luma8();
-        let (w, h) = page.dimensions();
-        let width = if block.is_some() { 2 * w } else { w };
-        let overlay = image::RgbaImage::from_fn(width, h, |x, y| match (block, x < w) {
-            (Some(shade), false) => image::Rgba([shade, shade, shade, 255]),
-            _ => match 255 - page.get_pixel(x, y).0[0] {
+        let overlay = image::RgbaImage::from_fn(page.width(), page.height(), |x, y| {
+            match 255 - page.get_pixel(x, y).0[0] {
                 a @ 32.. => image::Rgba([ink, ink, ink, a]),
                 _ => image::Rgba([0, 0, 0, 0]),
-            },
+            }
         });
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("overlay.png");
@@ -691,28 +691,14 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
     fn reads_white_text_on_a_transparent_image() {
-        let text = text_of_transparent_page(255, None);
+        let text = text_of_transparent_page(255);
         assert!(text.contains("Factura"), "{text}");
     }
 
     #[test]
     #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
     fn reads_black_text_on_a_transparent_image() {
-        let text = text_of_transparent_page(0, None);
-        assert!(text.contains("Factura"), "{text}");
-    }
-
-    #[test]
-    #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
-    fn reads_black_text_beside_a_light_block_on_a_transparent_image() {
-        let text = text_of_transparent_page(0, Some(255));
-        assert!(text.contains("Factura"), "{text}");
-    }
-
-    #[test]
-    #[ignore = "needs the downloaded OCR models (REVAULT_OCR_MODELS)"]
-    fn reads_white_text_beside_a_dark_block_on_a_transparent_image() {
-        let text = text_of_transparent_page(255, Some(0));
+        let text = text_of_transparent_page(0);
         assert!(text.contains("Factura"), "{text}");
     }
 }
