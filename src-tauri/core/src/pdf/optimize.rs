@@ -1,10 +1,12 @@
 use crate::image::io::{checked_size, write_preserving_timestamps};
+use crate::paths::{install_temp_output, temporary_output_path};
 use lopdf::{Document, Object, SaveOptions};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use tempfile::TempPath;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PdfResult {
@@ -93,8 +95,13 @@ pub fn process_pdf(
         doc.save_to(&mut buffer)?;
     }
 
-    write_preserving_timestamps(input, output, &buffer)?;
-    let output_size = std::fs::metadata(output)?.len();
+    let output_path = Path::new(output);
+    let temp = temporary_output_path(output_path, "Output", "document", "pdf")?;
+    // Deleted on drop, whatever fails below.
+    let temp = TempPath::try_from_path(temp)?;
+    write_preserving_timestamps(input, temp.to_str().ok_or("Invalid output path")?, &buffer)?;
+    install_temp_output(&temp, output_path, "output")?;
+    let output_size = buffer.len() as u64;
 
     Ok(PdfResult::ok(input, output, original_size, output_size))
 }
@@ -613,5 +620,24 @@ mod tests {
         );
         // Output paths must differ
         assert_ne!(results[0].output_path, results[1].output_path);
+    }
+
+    /// The name was free when the batch chose it and taken when the file was ready.
+    #[test]
+    fn process_pdf_keeps_a_file_that_took_the_output_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        let output = dir.path().join("in_private.pdf");
+        fs::write(&input, save_doc(&mut minimal_pdf())).unwrap();
+        fs::write(&output, b"mine").unwrap();
+        let opts = PdfOptions {
+            strip_metadata: true,
+            compress_streams: true,
+            compress_images: false,
+        };
+
+        assert!(process_pdf(input.to_str().unwrap(), output.to_str().unwrap(), opts).is_err());
+        assert_eq!(fs::read(&output).unwrap(), b"mine");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
     }
 }

@@ -244,7 +244,7 @@ mod tests {
         assert_bands(&input);
         for fmt in [OutputFormat::Png, OutputFormat::Webp, OutputFormat::Avif] {
             let output = at(&format!("out.{}", fmt.ext()));
-            compress_image(&input, &output, &fmt, QualityPreset::HighQuality).unwrap();
+            compress_image(&input, &output, &fmt, QualityPreset::HighQuality, false).unwrap();
             assert_bands(&output);
         }
     }

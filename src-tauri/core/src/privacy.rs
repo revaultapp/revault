@@ -1,4 +1,5 @@
-use crate::image::io::{checked_size, ext_lowercase, write_preserving_timestamps};
+use crate::image::io::{checked_size, copy_unlocked, ext_lowercase, write_preserving_timestamps};
+use crate::paths::{install_temp_output, temporary_output_path};
 use exif::{In, Reader, Tag, Value};
 use little_exif::filetype::FileExtension;
 use little_exif::metadata::Metadata;
@@ -9,6 +10,7 @@ use std::error::Error;
 use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use tempfile::TempPath;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct GpsInfo {
@@ -508,6 +510,29 @@ fn orientation_only_exif(orientation: u8) -> Vec<u8> {
 
 pub fn strip_metadata(input: &str, output: &str) -> Result<StripResult, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
+    install_stripped(output, |temp| write_stripped(input, temp))
+}
+
+/// Runs `strip` on a temporary file that takes the name `output` only when it is finished
+/// and nothing else took that name meanwhile.
+fn install_stripped(
+    output: &str,
+    strip: impl FnOnce(&str) -> Result<StripResult, Box<dyn Error>>,
+) -> Result<StripResult, Box<dyn Error>> {
+    let output_path = Path::new(output);
+    let temp = temporary_output_path(output_path, "Output", "photo", "jpg")?;
+    // Deleted on drop, whatever fails below.
+    let temp = TempPath::try_from_path(temp)?;
+    let result = strip(temp.to_str().ok_or("Invalid output path")?)?;
+    install_temp_output(&temp, output_path, "output")?;
+    Ok(StripResult {
+        output_path: output.to_string(),
+        ..result
+    })
+}
+
+/// Writes `input` without metadata to `output`, which may be `input` itself.
+fn write_stripped(input: &str, output: &str) -> Result<StripResult, Box<dyn Error>> {
     let original_size = checked_size(input)?;
     let data = fs::read(input)?;
     let ext = ext_lowercase(input);
@@ -636,30 +661,30 @@ pub fn strip_metadata_selective(
 
     crate::paths::validate_input_path(input, false)?;
     supported_strip_extension(input)?;
+    install_stripped(output, |temp| write_selective(input, temp, opts))
+}
+
+fn write_selective(
+    input: &str,
+    output: &str,
+    opts: StripOptions,
+) -> Result<StripResult, Box<dyn Error>> {
     let original_size = checked_size(input)?;
     let mtime = fs::metadata(input)?.modified()?;
 
-    fs::copy(input, output)?;
+    copy_unlocked(input, output)?;
 
     // XMP mirrors every category (exif:GPS*, tiff:Make, xmp:CreateDate,
     // dc:creator), and IPTC, comments and PNG text are free-form; none is
     // needed to render, so any selection drops them all.
-    if let Err(e) = drop_xmp_in_place(output, true) {
-        let _ = fs::remove_file(output);
-        return Err(format!("failed to remove XMP, IPTC and text metadata: {e}").into());
-    }
+    drop_xmp_in_place(output, true)
+        .map_err(|e| format!("failed to remove XMP, IPTC and text metadata: {e}"))?;
 
     let output_path = Path::new(output);
     // Fall back to full strip (img-parts) if selective parsing fails — safer to over-strip
     let mut metadata = match Metadata::new_from_path(output_path) {
         Ok(m) => m,
-        Err(_) => {
-            let result = strip_metadata(input, output);
-            if result.is_err() {
-                let _ = fs::remove_file(output);
-            }
-            return result;
-        }
+        Err(_) => return write_stripped(input, output),
     };
 
     use little_exif::ifd::ExifTagGroup;
@@ -701,12 +726,8 @@ pub fn strip_metadata_selective(
     } else {
         metadata.write_to_file(output_path).map_err(Into::into)
     };
-    if let Err(e) = written {
-        let _ = fs::remove_file(output);
-        return Err(format!("failed to write metadata: {e}").into());
-    }
+    written.map_err(|e| format!("failed to write metadata: {e}"))?;
     if opts.gps && may_have_gps(output) {
-        let _ = fs::remove_file(output);
         return Err("GPS could not be verified as removed".into());
     }
 
@@ -772,7 +793,7 @@ pub fn strip_gps_in_place(path: &str) -> Result<(), Box<dyn Error>> {
         // shortcut: such files lose every Exif tag but Orientation, not just GPS;
         // upgrade to a raw GPS-IFD remover if users miss the rest.
         Err(e) => {
-            strip_metadata(path, path)
+            write_stripped(path, path)
                 .map_err(|e2| format!("GPS found but could not be removed: {e}; {e2}"))?;
         }
     }
@@ -1419,5 +1440,100 @@ mod tests {
         assert!(first.ends_with("photo_stripped_2.jpg"));
         assert!(second.ends_with("photo_stripped_3.jpg"));
         assert_ne!(first, second);
+    }
+
+    const GPS_ONLY: StripOptions = StripOptions {
+        gps: true,
+        device: false,
+        datetime: false,
+        author: false,
+    };
+
+    /// The name was free when the batch chose it and taken when the file was ready.
+    #[test]
+    fn stripping_keeps_a_file_that_took_the_output_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("photo.jpg");
+        let output = dir.path().join("photo_stripped.jpg");
+        let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+        // Without Exif, selective falls back to the full strip.
+        for data in [
+            jpeg_with_gps_in_thumbnail_ifd(),
+            vec![0xFF, 0xD8, 0xFF, 0xD9],
+        ] {
+            fs::write(&input, data).unwrap();
+            let strips: [&dyn Fn() -> Result<StripResult, Box<dyn Error>>; 2] =
+                [&|| strip_metadata(i, o), &|| {
+                    strip_metadata_selective(i, o, GPS_ONLY)
+                }];
+            for (n, strip) in strips.iter().enumerate() {
+                assert_eq!(strip().unwrap().output_path, o);
+
+                fs::write(&output, b"mine").unwrap();
+                assert!(strip().is_err(), "strip {n}");
+                assert_eq!(fs::read(&output).unwrap(), b"mine", "strip {n}");
+                assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
+                fs::remove_file(&output).unwrap();
+            }
+        }
+    }
+
+    /// A step that fails after the copy deletes its own file only.
+    #[test]
+    fn a_failed_selective_strip_leaves_the_folder_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("broken.png");
+        let output = dir.path().join("broken_stripped.png");
+        fs::write(&input, b"not a png").unwrap();
+        for taken in [false, true] {
+            if taken {
+                fs::write(&output, b"mine").unwrap();
+            }
+            let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+            assert!(strip_metadata_selective(i, o, GPS_ONLY).is_err());
+            assert_eq!(fs::read(&output).ok(), taken.then(|| b"mine".to_vec()));
+            let files = fs::read_dir(dir.path()).unwrap().count();
+            assert_eq!(files, 1 + usize::from(taken), "temp left");
+        }
+    }
+
+    /// Finder's lock travels with `fs::copy`, and a locked file cannot be linked, renamed
+    /// or deleted: the temporary file stayed behind with the location in it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_locked_photo_is_stripped_and_copied_without_leftovers() {
+        use crate::image::compress::{compress_batch, QualityPreset};
+        let chflags = |flag: &str, path: &Path| {
+            let status = std::process::Command::new("chflags")
+                .arg(flag)
+                .arg(path)
+                .status();
+            assert!(status.unwrap().success());
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("locked.jpg");
+        fs::write(&input, jpeg_with_gps_in_thumbnail_ifd()).unwrap();
+        // Any re-encode is larger than this 1x1 picture, so Optimize copies it.
+        let small = dir.path().join("small.png");
+        image::RgbImage::new(1, 1).save(&small).unwrap();
+        let paths = [small.to_str().unwrap().to_string()];
+        let first = compress_batch(&paths, QualityPreset::Balanced, None, None, "_c", false);
+        fs::rename(&first[0].output_path, &small).unwrap();
+        for path in [&input, &small] {
+            chflags("uchg", path);
+        }
+
+        let stripped = strip_selective_batch(&[input.to_str().unwrap().into()], GPS_ONLY, None);
+        let optimal = compress_batch(&paths, QualityPreset::Balanced, None, None, "_c", true);
+        let files = fs::read_dir(dir.path()).unwrap().count();
+        for entry in fs::read_dir(dir.path()).unwrap() {
+            chflags("nouchg", &entry.unwrap().path()); // or the folder cannot be deleted
+        }
+
+        assert_eq!(stripped[0].error, None);
+        assert!(!may_have_gps(&stripped[0].output_path));
+        assert_eq!(optimal[0].error, None);
+        assert!(optimal[0].already_optimal);
+        assert_eq!(files, 4);
     }
 }

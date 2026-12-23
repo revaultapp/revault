@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use tempfile::NamedTempFile;
+use tempfile::TempPath;
 
 use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
 use crate::image::codec::{
@@ -17,6 +17,7 @@ use crate::image::io::{
     checked_size, flatten_alpha_over_white, open_image, write_preserving_timestamps,
     MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
 };
+use crate::paths::{install_temp_output, temporary_output_path};
 use crate::privacy;
 
 fn encode_jpeg_mozjpeg(
@@ -171,23 +172,18 @@ pub(crate) fn resize_image(
         },
     };
 
+    let output_path = Path::new(output);
+    let temp = temporary_output_path(output_path, "Output", "image", fmt.ext())?;
+    // Deleted on drop, whatever fails below.
+    let temp = TempPath::try_from_path(temp)?;
+    let temp_path = temp.to_str().ok_or("Invalid output path")?;
+    write_preserving_timestamps(input, temp_path, &bytes)?;
     if strip_gps {
-        // Write to temp file in same directory as output (same filesystem for atomic rename)
-        let output_path = Path::new(output);
-        let parent = output_path
-            .parent()
-            .ok_or("output has no parent directory")?;
-        let tmp = NamedTempFile::new_in(parent)?;
-        write_preserving_timestamps(input, &tmp.path().to_string_lossy(), &bytes)?;
-        if let Err(e) = privacy::strip_gps_in_place(&tmp.path().to_string_lossy()) {
-            return Err(format!("resize succeeded but GPS strip failed: {e}").into());
-        }
-        tmp.persist(output_path)?;
-    } else {
-        write_preserving_timestamps(input, output, &bytes)?;
+        privacy::strip_gps_in_place(temp_path)
+            .map_err(|e| format!("resize succeeded but GPS strip failed: {e}"))?;
     }
-
-    let resized_size = fs::metadata(output)?.len();
+    let resized_size = fs::metadata(&temp)?.len();
+    install_temp_output(&temp, output_path, "output")?;
 
     Ok(ResizeResult {
         input_path: input.to_string(),
@@ -609,5 +605,32 @@ mod tests {
             .unwrap_or("")
             .contains("output suffix"));
         assert!(!dir.path().join("test.jpg").exists());
+    }
+
+    /// The name was free when the batch chose it and taken when the file was ready.
+    #[test]
+    fn resize_image_keeps_a_file_that_took_the_output_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("photo.jpg");
+        let output = dir.path().join("photo_resized.jpg");
+        let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+        create_test_jpeg(i, 40, 30);
+        for strip_gps in [false, true] {
+            let resize = || resize_image(i, o, 20, 15, &ResizeMode::Exact, None, strip_gps);
+
+            assert_eq!(resize().unwrap().output_path, o);
+            let modified = |p: &Path| fs::metadata(p).unwrap().modified().unwrap();
+            assert_eq!(modified(&output), modified(&input));
+
+            fs::write(&output, b"mine").unwrap();
+            assert!(resize().is_err(), "strip_gps: {strip_gps}");
+            assert_eq!(
+                fs::read(&output).unwrap(),
+                b"mine",
+                "strip_gps: {strip_gps}"
+            );
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
+            fs::remove_file(&output).unwrap();
+        }
     }
 }

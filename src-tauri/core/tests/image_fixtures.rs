@@ -404,7 +404,6 @@ fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_catego
         datetime: false,
         author: false,
     };
-    let dir = tempfile::tempdir().unwrap();
     for opts in [
         StripOptions {
             device: true,
@@ -419,6 +418,7 @@ fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_catego
             ..none
         },
     ] {
+        let dir = tempfile::tempdir().unwrap();
         for name in GPS_FIXTURES {
             let out = dir.path().join(name).to_string_lossy().into_owned();
             strip_metadata_selective(&fixture(name), &out, opts)

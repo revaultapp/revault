@@ -201,6 +201,24 @@ pub(crate) fn write_preserving_timestamps(
     Ok(())
 }
 
+/// `fs::copy`, except that a file locked in Finder comes out unlocked: macOS copies the
+/// lock too, and a locked file cannot be edited, moved into place or deleted.
+pub(crate) fn copy_unlocked(
+    input_path: &str,
+    output_path: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::macos::fs::MetadataExt;
+        const UF_IMMUTABLE: u32 = 0x2; // <sys/stat.h>
+        if fs::metadata(input_path)?.st_flags() & UF_IMMUTABLE != 0 {
+            return write_preserving_timestamps(input_path, output_path, &fs::read(input_path)?);
+        }
+    }
+    fs::copy(input_path, output_path)?;
+    Ok(())
+}
+
 /// Sets only the modification time; the access time is left untouched.
 pub(crate) fn set_mtime(path: impl AsRef<Path>, mtime: SystemTime) -> std::io::Result<()> {
     File::options().write(true).open(path)?.set_modified(mtime)

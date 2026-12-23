@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) fn validate_input_path(input: &str, allow_dirs: bool) -> Result<PathBuf, String> {
     let canonical = Path::new(input)
@@ -29,7 +30,7 @@ pub(crate) fn validate_output_suffix(suffix: &str) -> Result<(), String> {
     }
 }
 
-/// Builds a hidden sibling path (`.{stem}.revault-tmp-{pid}-{nonce}.{ext}`) next
+/// Builds a hidden sibling path (`.{stem}.revault-tmp-{pid}-{nonce}-{n}.{ext}`) next
 /// to `final_path`, used so encoders write to a temp file that gets atomically
 /// hard-linked into place on success (see `install_temp_output`). `label` is
 /// used only in the "no parent directory" error message (e.g. "GIF output" /
@@ -48,6 +49,8 @@ pub(crate) fn temporary_output_path(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or(default_stem);
+    // Names stop at 255 bytes: a long one plus the marker would not fit.
+    let stem: String = stem.chars().take(40).collect();
     let ext = final_path
         .extension()
         .and_then(|e| e.to_str())
@@ -56,8 +59,11 @@ pub(crate) fn temporary_output_path(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
+    // Batches ask from many threads within one clock tick.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
     Ok(parent.join(format!(
-        ".{stem}.revault-tmp-{}-{nonce}.{ext}",
+        ".{stem}.revault-tmp-{}-{nonce}-{n}.{ext}",
         std::process::id()
     )))
 }
@@ -600,5 +606,19 @@ mod tests {
         let file = dir.path().join("x.jpg");
         std::fs::write(&file, b"12345").unwrap();
         assert_eq!(validated_file_size(file.to_str().unwrap()).unwrap(), 5);
+    }
+
+    #[test]
+    fn temporary_output_path_fits_long_names_and_is_unique_within_a_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        // A valid name (255 is the limit) with no room left for the marker.
+        let final_path = dir.path().join(format!("{}.jpg", "a".repeat(240)));
+        let temps: HashSet<_> = (0..1000)
+            .map(|_| temporary_output_path(&final_path, "Output", "image", "jpg").unwrap())
+            .collect();
+        assert_eq!(temps.len(), 1000);
+        let temp = temps.iter().next().unwrap();
+        fs::write(temp, b"new").unwrap();
+        install_temp_output(temp, &final_path, "output").unwrap();
     }
 }

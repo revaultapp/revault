@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{BufReader, Cursor};
 use std::path::{Path, PathBuf};
+use tempfile::TempPath;
 
 use crate::image::budget::{par_map, weigh, with_decode_budget, AVIF_WEIGHT};
 use crate::image::codec::{
@@ -12,9 +13,10 @@ use crate::image::codec::{
     into_srgb, rgb_icc_profile,
 };
 use crate::image::io::{
-    check_decode_budget, checked_size, ext_lowercase, open_image, read_file_mmap_or_default,
-    write_preserving_timestamps,
+    check_decode_budget, checked_size, copy_unlocked, ext_lowercase, open_image,
+    read_file_mmap_or_default, write_preserving_timestamps,
 };
+use crate::paths::{install_temp_output, temporary_output_path};
 
 #[derive(Serialize)]
 pub struct CompressionResult {
@@ -127,7 +129,7 @@ pub fn preview_batch(
                 continue;
             }
         };
-        let result = compress_image(path, &output, &fmt, preset);
+        let result = compress_image(path, &output, &fmt, preset, false);
         let (compressed_size, error) = match result {
             Ok(r) => (r.compressed_size, r.error),
             Err(e) => (0, Some(e.to_string())),
@@ -390,7 +392,7 @@ fn write_smallest(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let compressed_size = compressed.len() as u64;
     if compressed_size >= original_size && same_format(input_path, output_path) {
-        fs::copy(input_path, output_path)?;
+        copy_unlocked(input_path, output_path)?;
         let mut result = CompressionResult::optimal(input_path, output_path, original_size);
         result.warning = warning;
         Ok(result)
@@ -542,18 +544,34 @@ pub(crate) fn compress_avif(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
+/// The encoders write to a temporary file, which takes the output name only when it is
+/// finished, free of GPS if asked, and nothing else took that name meanwhile.
 pub(crate) fn compress_image(
     input_path: &str,
     output_path: &str,
     format: &OutputFormat,
     preset: QualityPreset,
+    strip_gps: bool,
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
-    match format {
-        OutputFormat::Jpeg => compress_jpeg(input_path, output_path, preset.jpeg_quality()),
-        OutputFormat::Png => compress_png(input_path, output_path, preset.png_deflater()),
-        OutputFormat::Webp => compress_webp(input_path, output_path, preset.webp_quality()),
-        OutputFormat::Avif => compress_avif(input_path, output_path, preset),
+    let final_path = Path::new(output_path);
+    let temp = temporary_output_path(final_path, "Output", "image", format.ext())?;
+    // Deleted on drop, whatever fails below.
+    let temp = TempPath::try_from_path(temp)?;
+    let temp_path = temp.to_str().ok_or("Invalid output path")?;
+    let mut result = match format {
+        OutputFormat::Jpeg => compress_jpeg(input_path, temp_path, preset.jpeg_quality()),
+        OutputFormat::Png => compress_png(input_path, temp_path, preset.png_deflater()),
+        OutputFormat::Webp => compress_webp(input_path, temp_path, preset.webp_quality()),
+        OutputFormat::Avif => compress_avif(input_path, temp_path, preset),
+    }?;
+    if strip_gps {
+        crate::privacy::strip_gps_in_place(temp_path)
+            .map_err(|e| format!("GPS could not be removed: {e}"))?;
+        result.compressed_size = fs::metadata(&temp)?.len();
     }
+    install_temp_output(&temp, final_path, "output")?;
+    result.output_path = output_path.to_string();
+    Ok(result)
 }
 
 pub(crate) fn resolve_output_path(
@@ -650,21 +668,8 @@ fn compress_single(
         Ok(o) => o,
         Err(e) => return CompressionResult::err(path, e),
     };
-    match compress_image(path, &output, &fmt, preset) {
-        Ok(mut r) => {
-            if strip_gps && r.error.is_none() {
-                if let Err(e) = crate::privacy::strip_gps_in_place(&r.output_path) {
-                    // Fail closed: never leave a file the user asked to be GPS-free.
-                    let _ = std::fs::remove_file(&r.output_path);
-                    return CompressionResult::err(path, format!("GPS could not be removed: {e}"));
-                } else if let Ok(meta) = std::fs::metadata(&r.output_path) {
-                    r.compressed_size = meta.len();
-                }
-            }
-            r
-        }
-        Err(e) => CompressionResult::err(path, e.to_string()),
-    }
+    compress_image(path, &output, &fmt, preset, strip_gps)
+        .unwrap_or_else(|e| CompressionResult::err(path, e.to_string()))
 }
 
 #[cfg(test)]
@@ -1373,5 +1378,35 @@ mod tests {
         let warning = result.warning.unwrap();
         // Should get PNG lossless warning, not JPEG warning
         assert!(!warning.contains("JPEG already at high quality"));
+    }
+
+    /// The name was free when the batch chose it and taken when the file was ready.
+    #[test]
+    fn compress_image_keeps_a_file_that_took_the_output_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("photo.jpg");
+        let output = dir.path().join("photo_compressed.jpg");
+        let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+        create_test_jpeg(o, 200, 200, 95.0);
+        compress_jpeg(o, i, 60.0).unwrap();
+        fs::remove_file(&output).unwrap();
+        // High quality would make this q60 source larger, so the original is copied.
+        for (preset, copied) in [
+            (QualityPreset::Smallest, false),
+            (QualityPreset::HighQuality, true),
+        ] {
+            let compress = || compress_image(i, o, &OutputFormat::Jpeg, preset, false);
+
+            let done = compress().unwrap();
+            assert_eq!(done.already_optimal, copied);
+            assert_eq!(done.output_path, o);
+            assert_eq!(fs::metadata(o).unwrap().len(), done.compressed_size);
+
+            fs::write(&output, b"mine").unwrap();
+            assert!(compress().is_err(), "copied: {copied}");
+            assert_eq!(fs::read(&output).unwrap(), b"mine", "copied: {copied}");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
+            fs::remove_file(&output).unwrap();
+        }
     }
 }
