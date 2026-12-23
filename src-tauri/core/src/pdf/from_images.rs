@@ -1,6 +1,6 @@
 use crate::image::io::{
-    check_decode_budget, checked_size, decode_limits, ext_lowercase, flatten_alpha_over_white,
-    open_image,
+    check_decode_budget, checked_size, decode_image, decode_limits, ext_lowercase,
+    flatten_alpha_over_white, open_image,
 };
 use crate::paths::{output_path, write_new};
 use image::metadata::Orientation;
@@ -187,7 +187,7 @@ fn prepare_via_image_crate(path: &str) -> Result<PdfPageImage, Box<dyn Error>> {
         }
     }
 
-    let mut img = DynamicImage::from_decoder(decoder)?;
+    let mut img = decode_image(decoder, format)?;
     img.apply_orientation(orientation);
 
     // Lossless sources stay lossless (raw RGB + Flate) so screenshots and
@@ -554,6 +554,20 @@ mod tests {
             default_i2p_opts(),
         );
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn images_to_pdf_old_style_lzw_tiff_says_what_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scan.tif");
+        fs::write(&path, crate::image::io::old_style_lzw_tiff()).unwrap();
+        let input = path.to_str().unwrap().to_string();
+        let err = images_to_pdf(&[input], None, default_i2p_opts()).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "scan.tif: this TIFF uses an old or damaged LZW compression that ReVault cannot read. \
+             Open it in another app and save it again as PNG or TIFF"
+        );
     }
 
     #[test]
