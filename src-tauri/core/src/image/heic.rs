@@ -2,7 +2,7 @@
 mod platform {
     use core_foundation::base::TCFType;
     use core_foundation::url::CFURL;
-    use core_graphics::base::{kCGBitmapByteOrder32Big, kCGImageAlphaNoneSkipLast};
+    use core_graphics::base::{kCGBitmapByteOrder32Big, kCGImageAlphaPremultipliedLast};
     use core_graphics::color_space::{kCGColorSpaceSRGB, CGColorSpace};
     use core_graphics::context::CGContext;
     use core_graphics::geometry::{CGPoint, CGRect, CGSize};
@@ -54,7 +54,7 @@ mod platform {
             return Err("image has zero width or height".into());
         }
 
-        // Draw into a known layout (8-bit RGBX, sRGB) instead of copying the
+        // Draw into a known layout (8-bit RGBA, sRGB) instead of copying the
         // decoder's buffer: 10-bit AVIF/HEIC and alpha-first images come out
         // packed differently, and ColorSync converts Display P3 / Adobe RGB
         // to the sRGB that untagged output is read as.
@@ -68,22 +68,26 @@ mod platform {
             8,
             width * 4,
             &srgb,
-            kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big,
+            kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big,
         );
         let rect = CGRect::new(
             &CGPoint::new(0.0, 0.0),
             &CGSize::new(width as f64, height as f64),
         );
+        ctx.clear_rect(rect);
         ctx.draw_image(rect, &cg_image);
 
-        let mut rgb = Vec::with_capacity(width * height * 3);
-        for [r, g, b, _] in ctx.data().as_chunks::<4>().0 {
-            rgb.extend_from_slice(&[*r, *g, *b]);
+        // CoreGraphics only draws premultiplied alpha; the image crate wants it straight.
+        let pixels = ctx.data();
+        for [r, g, b, a] in pixels.as_chunks_mut::<4>().0 {
+            if !matches!(*a, 0 | 255) {
+                let a = u16::from(*a);
+                for c in [r, g, b] {
+                    *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
         }
-        let (width, height) = (width as u32, height as u32);
-        image::RgbImage::from_raw(width, height, rgb)
-            .map(image::DynamicImage::ImageRgb8)
-            .ok_or_else(|| "failed to construct image from decoded pixels".into())
+        super::from_rgba(width as u32, height as u32, pixels)
     }
 }
 
@@ -153,7 +157,7 @@ mod platform {
             let converted: IWICFormatConverter = factory.CreateFormatConverter()?;
             converted.Initialize(
                 &frame,
-                &GUID_WICPixelFormat24bppRGB,
+                &GUID_WICPixelFormat32bppRGBA,
                 WICBitmapDitherTypeNone,
                 None,
                 0.0,
@@ -165,14 +169,12 @@ mod platform {
 
             crate::image::io::check_decode_budget(width, height)?;
 
-            let stride = width * 3;
+            let stride = width * 4;
             let buf_size = (stride * height) as usize;
             let mut pixels = vec![0u8; buf_size];
             converted.CopyPixels(std::ptr::null(), stride, &mut pixels)?;
 
-            image::RgbImage::from_raw(width, height, pixels)
-                .map(image::DynamicImage::ImageRgb8)
-                .ok_or_else(|| "failed to construct image from decoded pixels".into())
+            super::from_rgba(width, height, &pixels)
         }
     }
 }
@@ -184,6 +186,76 @@ mod platform {
     }
 }
 
+/// Straight-alpha RGBA pixels as an image, or plain RGB when none of them is transparent,
+/// so an opaque photo costs the encoders no alpha channel.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn from_rgba(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
+    let pixels = rgba.as_chunks::<4>().0;
+    let img = if pixels.iter().all(|p| p[3] == 255) {
+        let mut rgb = Vec::with_capacity(pixels.len() * 3);
+        for [r, g, b, _] in pixels {
+            rgb.extend_from_slice(&[*r, *g, *b]);
+        }
+        image::RgbImage::from_raw(width, height, rgb).map(image::DynamicImage::ImageRgb8)
+    } else {
+        image::RgbaImage::from_raw(width, height, rgba.to_vec())
+            .map(image::DynamicImage::ImageRgba8)
+    };
+    img.ok_or_else(|| "failed to construct image from decoded pixels".into())
+}
+
 pub fn decode_heic(input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
     platform::decode(input_path)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use crate::image::codec::encode_avif_bytes;
+    use crate::image::compress::{compress_image, OutputFormat, QualityPreset};
+    use crate::image::io::open_image;
+    use image::{DynamicImage, Rgb, RgbImage, Rgba, RgbaImage};
+
+    /// Left to right: clear, half-transparent orange, opaque orange.
+    fn assert_bands(path: &str) {
+        let img = open_image(path).unwrap().to_rgba8();
+        for (x, alpha) in [(16, 0u8), (48, 128), (80, 255)] {
+            let [r, g, b, a] = img.get_pixel(x, 16).0;
+            assert!(a.abs_diff(alpha) <= 2, "{path} at {x}: alpha {a}");
+            // A premultiplied leftover would read (100, 50, 25) in the middle band.
+            let off = r.abs_diff(200).max(g.abs_diff(100)).max(b.abs_diff(50));
+            assert!(alpha == 0 || off <= 8, "{path} at {x}: {r} {g} {b}");
+        }
+    }
+
+    #[test]
+    fn decode_heic_keeps_transparency_into_png_webp_and_avif() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let bands = RgbaImage::from_fn(96, 32, |x, _| {
+            Rgba([200, 100, 50, [0, 128, 255][x as usize / 32]])
+        });
+        let input = at("in.avif");
+        std::fs::write(&input, encode_avif_bytes(&bands.into(), 90.0).unwrap()).unwrap();
+        assert_bands(&input);
+        for fmt in [OutputFormat::Png, OutputFormat::Webp, OutputFormat::Avif] {
+            let output = at(&format!("out.{}", fmt.ext()));
+            compress_image(&input, &output, &fmt, QualityPreset::HighQuality).unwrap();
+            assert_bands(&output);
+        }
+    }
+
+    #[test]
+    fn decode_heic_gives_plain_rgb_for_an_opaque_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("opaque.avif");
+        let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(32, 32, Rgb([200, 100, 50])));
+        std::fs::write(&input, encode_avif_bytes(&img, 90.0).unwrap()).unwrap();
+        let decoded = decode_heic(input.to_str().unwrap()).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::Rgb8);
+    }
 }

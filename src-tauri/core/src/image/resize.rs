@@ -14,15 +14,16 @@ use crate::image::codec::{
 };
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
-    checked_size, open_image, write_preserving_timestamps, MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
+    checked_size, flatten_alpha_over_white, open_image, write_preserving_timestamps,
+    MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
 };
 use crate::privacy;
 
 fn encode_jpeg_mozjpeg(
-    img: &image::DynamicImage,
+    img: image::DynamicImage,
     quality: f32,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let rgb = img.to_rgb8();
+    let rgb = flatten_alpha_over_white(img);
     let (w, h) = (rgb.width() as usize, rgb.height() as usize);
     encode_jpeg_bytes(w, h, rgb.as_raw(), quality)
 }
@@ -157,7 +158,7 @@ pub(crate) fn resize_image(
 
     let icc = rgb_icc_profile(input);
     let bytes = match fmt {
-        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(&resized, quality)?, icc.as_deref())?,
+        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(resized, quality)?, icc.as_deref())?,
         OutputFormat::Png => {
             let mut buf = Cursor::new(Vec::new());
             resized.write_to(&mut buf, image::ImageFormat::Png)?;
