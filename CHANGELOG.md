@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WebP output from grayscale and 16-bit images no longer fails with "Unimplemented"
 - A BMP that declares transparency but never fills it in is read as a normal picture; Images to PDF turned it into a blank white page
 - Transparency in HEIC and AVIF pictures is kept in PNG, WebP and AVIF output (macOS; on Windows only when Microsoft's HEIF extension hands the transparency over)
+- A TIFF with the LZW compression used before 1992, or with damaged LZW data, now says what is wrong and to save it again in another app, instead of "invalid code in LZW stream"
 
 ### Fixed
 - **Cancel in the last phase of a GIF export**: pressing Cancel while the GIF file was being finished did nothing and the file was saved anyway; now the export stops and leaves no file
