@@ -159,10 +159,7 @@ fn unlock_qpdf_files_with_user_or_owner_password() {
         let err = unlock_pdf(&fixture_named(name), "not-it", dir.path().to_str()).unwrap_err();
         assert_eq!(err.to_string(), "Wrong password", "{name}");
         let err = protect_pdf(&fixture_named(name), "x", dir.path().to_str()).unwrap_err();
-        assert!(
-            err.to_string().contains("already password-protected"),
-            "{name}"
-        );
+        assert!(err.to_string().contains("password-protected"), "{name}");
     }
     // 6 outputs, no stray file from the wrong-password attempts.
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 6);

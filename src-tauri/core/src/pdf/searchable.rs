@@ -48,9 +48,9 @@ pub fn make_searchable(
 ) -> Result<SearchableResult, crate::Error> {
     crate::paths::validate_input_path(input, false)?;
     crate::image::io::checked_size(input).map_err(|e| e.to_string())?;
-    let mut doc = Document::load(input).map_err(|e| format!("Cannot open PDF: {e}"))?;
-    if doc.is_encrypted() || doc.was_encrypted() {
-        return Err("This PDF is password-protected — unlock it first".into());
+    let mut doc = super::load(input)?;
+    if doc.was_encrypted() {
+        return Err(super::PASSWORD_PROTECTED.into());
     }
     let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
     let engine = Engine::load(models_dir)?;
