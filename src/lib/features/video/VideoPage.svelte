@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { slide } from "svelte/transition";
+  import { prefersReducedMotion } from "svelte/motion";
   import {
     FolderOpen,
     ChevronDown,
@@ -471,7 +472,11 @@
       </button>
 
       {#if settingsOpen}
-        <div id="video-settings-body" class="accordion-body" transition:slide={{ duration: 180 }}>
+        <div
+          id="video-settings-body"
+          class="accordion-body"
+          transition:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}
+        >
           {#if $videoMode === "compress"}
             <CompressPanel />
           {:else if $videoMode === "trim"}

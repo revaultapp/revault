@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Move to Trash on macOS**: Duplicates no longer asks for permission to control Finder, and no longer waits for ever when nobody answers that prompt. Files still go to the Trash and can be dragged back out, but Finder may not offer "Put Back" for them
+- **Reduce motion**: With the system setting on, the progress percentage, the Video settings panel and the "format not supported" message now change at once instead of animating
 
 ### Fixed
 
