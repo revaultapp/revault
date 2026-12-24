@@ -81,7 +81,7 @@ Rust core modules (`src-tauri/core/src/`, crate `revault-core`):
 - `pdf::{optimize, merge_split, from_images, from_docx, organize, sign, protect, render, searchable}`: PDF metadata stripping and stream compression, merge/split (plus the shared page-tree `inherited` helper), images to PDF, Word (.docx) to PDF, page organize (rotate/reorder/delete), visual signature stamping, password protect/unlock (AES-256), page rendering, thumbnails and previews (pdfium), OCR text layer (`searchable`). Open a PDF with `pdf::load`, never `lopdf::Document::load`: lopdf answers `Ok` for a locked or damaged file without the objects it could not read, and saving that destroys the document; `load` refuses both.
 - `tools::{ffmpeg, gifski, ocr_models}`: on-demand sidecar and OCR model downloads with pinned versions and SHA-256.
 - `cancel`: shared cancellation flag for long jobs.
-- `paths`: shared input path validation and output naming (`output_path`: `{stem}{suffix}.{ext}`, never clobbering; `write_new`: `create_new` write).
+- `paths`: shared input path validation and output naming (`output_path`: `{stem}{suffix}.{ext}`, never clobbering; `write_new`: `create_new` write; `temporary_output_path` + `install_temp_output`: write beside the output, then take its name only if it is still free).
 - `privacy`: EXIF/GPS/metadata reading and stripping.
 - `scanner`: folder image scanning.
 

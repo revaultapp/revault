@@ -247,6 +247,33 @@ pub(crate) fn write_preserving_timestamps(
     Ok(())
 }
 
+/// `fs::copy`, except that a read-only file, or one locked in Finder, comes out writable:
+/// the copy keeps the lock, and then it cannot be edited or, on some systems, deleted.
+pub(crate) fn copy_unlocked(input_path: &str, output_path: &str) -> std::io::Result<()> {
+    let meta = fs::metadata(input_path)?;
+    let locked = meta.permissions().readonly();
+    #[cfg(target_os = "macos")]
+    let locked = {
+        const UF_IMMUTABLE: u32 = 0x2; // <sys/stat.h>
+        locked || std::os::macos::fs::MetadataExt::st_flags(&meta) & UF_IMMUTABLE != 0
+    };
+    if !locked {
+        fs::copy(input_path, output_path)?;
+        return Ok(());
+    }
+    let mut options = File::options();
+    options.write(true).create(true).truncate(true);
+    // A private photo stays private.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(meta.permissions().mode() | 0o200);
+    }
+    let mut output = options.open(output_path)?;
+    std::io::copy(&mut File::open(input_path)?, &mut output)?;
+    output.set_modified(meta.modified()?)
+}
+
 /// Sets only the modification time; the access time is left untouched.
 pub(crate) fn set_mtime(path: impl AsRef<Path>, mtime: SystemTime) -> std::io::Result<()> {
     File::options().write(true).open(path)?.set_modified(mtime)
