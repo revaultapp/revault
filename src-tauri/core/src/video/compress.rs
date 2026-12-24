@@ -213,7 +213,8 @@ pub fn compress_video(
         // A byte copy only fits when the container stays (an input without extension ends in .mp4).
         let same_container = Path::new(input_path)
             .extension()
-            .is_some_and(|e| output_file.extension() == Some(e));
+            .zip(output_file.extension())
+            .is_some_and(|(from, to)| from.eq_ignore_ascii_case(to)); // .MP4 becomes .mp4
         if matches!(privacy, PrivacyMode::Off) && same_container {
             std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
         } else {
@@ -458,7 +459,7 @@ mod tests {
 
     /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
-    fn kept_original_webm_stays_a_real_webm() {
+    fn kept_original_is_the_same_file_in_its_own_container() {
         let ffmpeg = get_ffmpeg_path();
         let runs = |bin: PathBuf| {
             std::process::Command::new(bin)
@@ -470,37 +471,36 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("tiny.webm");
-        // A worst-quality VP9 clip: the H.264 encode comes out larger, so the original is kept.
-        let made = std::process::Command::new(ffmpeg)
-            .args([
-                "-v",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc2=size=128x128:rate=10",
-            ])
-            .args(["-t", "1", "-c:v", "libvpx-vp9", "-crf", "63", "-b:v", "0"])
-            .arg(&input)
-            .status()
+        // Worst-quality clips: the H.264 encode comes out larger, so the original is
+        // kept. Cameras and Windows write the extension in capitals.
+        for (name, codec, kept_name) in [
+            ("tiny.webm", "libvpx-vp9", "tiny_compressed.webm"),
+            ("CLIP.MP4", "libx264", "CLIP_compressed.mp4"),
+        ] {
+            let input = dir.path().join(name);
+            let made = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-f", "lavfi", "-i"])
+                .arg("testsrc2=size=128x128:rate=10")
+                .args(["-t", "1", "-c:v", codec, "-crf", "51", "-b:v", "0"])
+                .arg(&input)
+                .status()
+                .unwrap();
+            assert!(made.success());
+
+            let result = compress_video(
+                input.to_str().unwrap(),
+                VideoPreset::Balanced,
+                None,
+                PrivacyMode::Off,
+                Arc::new(AtomicBool::new(false)),
+                |_| {},
+            )
             .unwrap();
-        assert!(made.success());
 
-        let result = compress_video(
-            input.to_str().unwrap(),
-            VideoPreset::Balanced,
-            None,
-            PrivacyMode::Off,
-            Arc::new(AtomicBool::new(false)),
-            |_| {},
-        )
-        .unwrap();
-
-        assert!(result.kept_original);
-        assert!(result.output_path.ends_with("tiny_compressed.webm"));
-        // The kept copy is the original WebM (EBML magic), not an MP4 rewrap.
-        let out = std::fs::read(&result.output_path).unwrap();
-        assert_eq!(&out[..4], [0x1A, 0x45, 0xDF, 0xA3]);
+            assert!(result.kept_original, "{name}");
+            assert!(result.output_path.ends_with(kept_name), "{name}");
+            let kept = std::fs::read(&result.output_path).unwrap();
+            assert!(kept == std::fs::read(&input).unwrap(), "{name} was rebuilt");
+        }
     }
 }
