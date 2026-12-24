@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use crate::tools::ffmpeg::{ffprobe_path, get_ffmpeg_path};
 
-use super::{privacy_tag_args, probe_video_stats, PrivacyMode, VideoProgress, VideoStats};
+use super::{
+    privacy_tag_args, probe_video_stats, undecodable_audio, PrivacyMode, VideoProgress, VideoStats,
+};
 
 // ---------- Audio extraction ----------
 
@@ -38,6 +40,8 @@ pub struct AudioExtractResult {
 #[derive(Debug, Clone, PartialEq)]
 struct AudioProbe {
     has_audio: bool,
+    /// Position of the track to extract, counting only audio.
+    track: usize,
     codec_name: Option<String>,
     /// Absolute stream index + codec of a cover-art video stream
     /// (disposition.attached_pic == 1), if the container carries one.
@@ -45,7 +49,8 @@ struct AudioProbe {
     attached_pic_codec: Option<String>,
 }
 
-fn parse_audio_probe_from_json(json: &serde_json::Value) -> AudioProbe {
+/// The track to extract is the first one that is not in `undecodable`.
+fn parse_audio_probe_from_json(json: &serde_json::Value, undecodable: &[usize]) -> AudioProbe {
     let empty = Vec::new();
     let streams = json
         .get("streams")
@@ -54,7 +59,9 @@ fn parse_audio_probe_from_json(json: &serde_json::Value) -> AudioProbe {
 
     let audio = streams
         .iter()
-        .find(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("audio"));
+        .filter(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("audio"))
+        .enumerate()
+        .find(|(track, _)| !undecodable.contains(track));
 
     let attached_pic = streams.iter().find(|s| {
         s.get("codec_type").and_then(|v| v.as_str()) == Some("video")
@@ -66,8 +73,9 @@ fn parse_audio_probe_from_json(json: &serde_json::Value) -> AudioProbe {
 
     AudioProbe {
         has_audio: audio.is_some(),
+        track: audio.map_or(0, |(track, _)| track),
         codec_name: audio
-            .and_then(|s| s.get("codec_name"))
+            .and_then(|(_, s)| s.get("codec_name"))
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
         attached_pic_index: attached_pic
@@ -80,7 +88,7 @@ fn parse_audio_probe_from_json(json: &serde_json::Value) -> AudioProbe {
     }
 }
 
-fn probe_audio_stream(path: &str) -> Result<AudioProbe, String> {
+fn probe_audio_stream(path: &str, undecodable: &[usize]) -> Result<AudioProbe, String> {
     let probe_bin = ffprobe_path();
     let output = crate::tools::command(&probe_bin)
         .args([
@@ -101,7 +109,7 @@ fn probe_audio_stream(path: &str) -> Result<AudioProbe, String> {
 
     let json: serde_json::Value =
         serde_json::from_slice(&output.stdout).map_err(|e| format!("ffprobe JSON parse: {}", e))?;
-    Ok(parse_audio_probe_from_json(&json))
+    Ok(parse_audio_probe_from_json(&json, undecodable))
 }
 
 /// Builds the output-side ffmpeg args for an extraction.
@@ -131,7 +139,7 @@ fn audio_extract_plan(
     // Explicit -map: ffmpeg's default stream selection picks the audio track
     // with the MOST channels, not the first — a dual-language or 5.1+commentary
     // MP4 would silently extract the wrong track without this.
-    let mut args: Vec<String> = vec!["-map".into(), "0:a:0".into()];
+    let mut args: Vec<String> = vec!["-map".into(), format!("0:a:{}", probe.track)];
 
     // Cover art lives in the container as a video stream with the attached_pic
     // disposition — a plain -vn would drop it. Only mjpeg/png covers are
@@ -207,7 +215,7 @@ pub fn extract_audio(
     // compress_video: media we can't probe is media we can't reliably process).
     let stats = probe_video_stats(input_path)
         .map_err(|e| format!("Cannot read media metadata for '{}': {}", input_path, e))?;
-    let probe = probe_audio_stream(input_path)?;
+    let probe = probe_audio_stream(input_path, &undecodable_audio(&stats)?)?;
     let (ext, was_lossless_copy, plan_args) = audio_extract_plan(&probe, opts, &stats)?;
 
     let output_path = resolve_audio_output_path(input_path, output_dir, ext)?;
@@ -271,7 +279,7 @@ mod tests {
     // ---- audio extraction ----
 
     fn probe_from(streams: serde_json::Value) -> AudioProbe {
-        parse_audio_probe_from_json(&serde_json::json!({ "streams": streams }))
+        parse_audio_probe_from_json(&serde_json::json!({ "streams": streams }), &[])
     }
 
     fn opts(format: AudioExtractFormat, bitrate_kbps: u32) -> AudioExtractOptions {
@@ -461,7 +469,7 @@ mod tests {
             let cancelled = Arc::new(AtomicBool::new(false));
             let input = input.to_str().unwrap();
             let out = extract_audio(input, None, opts, cancelled, |_| {}).unwrap();
-            let probe = probe_audio_stream(&out.output_path).unwrap();
+            let probe = probe_audio_stream(&out.output_path, &[]).unwrap();
             assert_eq!(probe.attached_pic_codec.as_deref(), Some("mjpeg"));
         }
     }

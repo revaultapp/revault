@@ -178,8 +178,12 @@ pub fn compress_video(
 
     // Stream selection and privacy args, shared by the encode and by the
     // lossless copy that replaces an encode which came out larger.
+    let undecodable = super::undecodable_audio(&stats)?;
     let add_privacy_args = |cmd: &mut FfmpegCommand, ext: &str| {
         cmd.args(["-map", "0:v:0", "-map", "0:a?"]); // audio is optional: videos without it won't fail
+        for track in &undecodable {
+            cmd.args(["-map".into(), format!("-0:a:{track}")]);
+        }
         cmd.args(privacy_tag_args(privacy, &stats, ext));
     };
     add_privacy_args(&mut cmd, "mp4");
@@ -338,10 +342,6 @@ mod tests {
 
     /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
-    fn interlaced_hdr_source_is_tone_mapped_in_8_bit_and_stays_hdr_in_hevc() {
-        let ffmpeg = get_ffmpeg_path();
-    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
-    #[test]
     fn size_limit_applies_to_the_short_side() {
         let runs = |bin: PathBuf| {
             std::process::Command::new(bin)
@@ -398,6 +398,10 @@ mod tests {
         }
     }
 
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn interlaced_hdr_source_is_tone_mapped_in_8_bit_and_stays_hdr_in_hevc() {
+        let ffmpeg = get_ffmpeg_path();
         let runs = |bin: PathBuf| {
             std::process::Command::new(bin)
                 .arg("-version")
