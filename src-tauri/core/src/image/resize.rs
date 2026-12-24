@@ -147,7 +147,6 @@ pub(crate) fn resize_image(
             reserve(pixels + width as u64 * height as u64);
         }
     }
-    refuse_animated(input)?;
     let img = open_image(input)?;
     let (ow, oh) = (img.width(), img.height());
 
@@ -247,6 +246,13 @@ pub fn resize_batch(
     })
 }
 
+/// The format Resize writes, always the file's own. Refuses an animation, which would come out
+/// as a still, before it takes a name.
+pub fn output_format(path: &str) -> Result<OutputFormat, String> {
+    refuse_animated(path)?;
+    Ok(detect_format(path, true))
+}
+
 fn build_output_paths(
     paths: &[String],
     output_dir: Option<&Path>,
@@ -271,7 +277,7 @@ fn build_output_path(
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
     // Must match the encoder resize_image picks, not the input's extension.
-    let ext = detect_format(path, true).ext();
+    let ext = output_format(path)?.ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;

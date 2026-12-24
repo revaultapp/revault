@@ -177,11 +177,9 @@ impl ReVault {
             };
             if p.dry_run {
                 let dir = output_dir.as_deref();
-                return Ok(BatchOutput::planned(&files, |plan, f| {
-                    let ext = format
-                        .map_or_else(|| compress::detect_format(f, false), Format::core)
-                        .ext();
-                    plan.output(f, dir, suffix, ext)
+                return Ok(BatchOutput::try_planned(&files, |plan, f| {
+                    let format = compress::output_format(f, format.map(Format::core))?;
+                    Ok(plan.output(f, dir, suffix, format.ext()))
                 }));
             }
             let results = compress::compress_batch(
@@ -298,8 +296,9 @@ impl ReVault {
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
             if p.dry_run {
                 let dir = output_dir.as_deref();
-                return Ok(BatchOutput::planned(&files, |plan, f| {
-                    plan.output(f, dir, "_resized", compress::detect_format(f, true).ext())
+                return Ok(BatchOutput::try_planned(&files, |plan, f| {
+                    let format = resize::output_format(f)?;
+                    Ok(plan.output(f, dir, "_resized", format.ext()))
                 }));
             }
             let mode = match p.mode {
@@ -468,8 +467,8 @@ mod tests {
         }
     }
 
-    /// A dry run names exactly the files the real run then writes, collisions included,
-    /// and writes nothing itself.
+    /// A dry run names exactly the files the real run then writes, collisions and refusals
+    /// included, and writes nothing itself.
     #[tokio::test]
     async fn dry_run_matches_the_real_run_and_writes_nothing() {
         let f = fixture();
@@ -479,22 +478,46 @@ mod tests {
         // Transparent, so WebP, except at full size: one side is over WebP's limit.
         let wide = photos.join("wide.tiff");
         image::RgbaImage::new(16384, 1).save(&wide).unwrap();
+        // Refused, so the photo after it gets the first name.
+        let (moving, photo) = (photos.join("c.gif"), photos.join("c.jpg"));
+        image::codecs::gif::GifEncoder::new(fs::File::create(&moving).unwrap())
+            .encode_frames((0..2).map(|_| image::Frame::new(image::RgbaImage::new(4, 4))))
+            .unwrap();
+        image::RgbImage::new(64, 48).save(&photo).unwrap();
         let files = || fs::read_dir(&photos).unwrap().count();
         let outputs = |out: BatchOutput| -> Vec<_> {
-            out.results.into_iter().map(|r| r.output.unwrap()).collect()
+            let results = out.results.into_iter();
+            results.map(|r| r.output.or(r.error).unwrap()).collect()
         };
         for dry_run in [true, false] {
             let before = files();
             let compress = CompressParams {
-                paths: vec![s(&photos.join("a.png")), s(&photos.join("b.png")), s(&wide)],
+                paths: vec![
+                    s(&photos.join("a.png")),
+                    s(&photos.join("b.png")),
+                    s(&wide),
+                    s(&moving),
+                    s(&photo),
+                ],
                 recursive: false,
                 preset: Preset::Balanced,
                 output_dir: None,
                 strip_gps: false,
                 dry_run,
             };
+            let convert = ConvertParams {
+                format: Format::Webp,
+                rest: CompressParams {
+                    paths: vec![s(&moving), s(&photo)],
+                    recursive: false,
+                    preset: Preset::Balanced,
+                    output_dir: None,
+                    strip_gps: false,
+                    dry_run,
+                },
+            };
             let resize = ResizeParams {
-                paths: vec![s(&photos.join("b.png")), s(&wide)],
+                paths: vec![s(&photos.join("b.png")), s(&wide), s(&moving), s(&photo)],
                 recursive: false,
                 width: 16,
                 height: 16,
@@ -510,16 +533,27 @@ mod tests {
                 .compress_images(Parameters(compress), ct())
                 .await
                 .unwrap();
+            let Json(v) = f
+                .server
+                .convert_images(Parameters(convert), ct())
+                .await
+                .unwrap();
             let Json(r) = f
                 .server
                 .resize_images(Parameters(resize), ct())
                 .await
                 .unwrap();
             assert_eq!(c.dry_run, dry_run);
-            let got = [outputs(c), outputs(r)].concat();
+            assert_eq!((c.failed, v.failed, r.failed), (1, 1, 1));
+            let got = [outputs(c), outputs(v), outputs(r)].concat();
             let names: Vec<_> = got
                 .iter()
-                .map(|o| Path::new(o).file_name().unwrap())
+                .map(|o| {
+                    if o.starts_with("animated images are not supported") {
+                        return "refused";
+                    }
+                    Path::new(o).file_name().unwrap().to_str().unwrap()
+                })
                 .collect();
             assert_eq!(
                 names,
@@ -527,11 +561,17 @@ mod tests {
                     "a_compressed_2.png",
                     "b_compressed.png",
                     "wide_compressed.jpg",
+                    "refused",
+                    "c_compressed.jpg",
+                    "refused",
+                    "c_converted.webp",
                     "b_resized_2.png",
-                    "wide_resized.webp"
+                    "wide_resized.webp",
+                    "refused",
+                    "c_resized.jpg"
                 ]
             );
-            assert_eq!(files() - before, if dry_run { 0 } else { 5 });
+            assert_eq!(files() - before, if dry_run { 0 } else { 8 });
         }
     }
 }

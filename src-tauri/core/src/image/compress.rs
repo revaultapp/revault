@@ -234,15 +234,13 @@ fn image_format(path: &str) -> Option<ImageFormat> {
     by_content().or_else(|| ImageFormat::from_path(path).ok())
 }
 
-/// The format to write: the one chosen, or the file's own (Optimize). An animation must not
-/// become a still there, nor in WebP. Converting one to JPEG, PNG or AVIF does ask for a still,
-/// and oxipng keeps every frame of an animated PNG.
-fn output_format(path: &str, chosen: Option<OutputFormat>) -> Result<OutputFormat, String> {
+/// The format to write: the one chosen, or the file's own (Optimize). An animation comes out as
+/// a still only if a JPEG was chosen, which cannot hold one; oxipng keeps the frames of a PNG.
+pub fn output_format(path: &str, chosen: Option<OutputFormat>) -> Result<OutputFormat, String> {
     let format = chosen.unwrap_or_else(|| detect_format(path, false));
-    if matches!(
-        (chosen, format),
-        (None, OutputFormat::Jpeg) | (_, OutputFormat::Webp)
-    ) {
+    let png_to_png =
+        matches!(format, OutputFormat::Png) && image_format(path) == Some(ImageFormat::Png);
+    if !png_to_png && !matches!(chosen, Some(OutputFormat::Jpeg)) {
         refuse_animated(path)?;
     }
     Ok(format)
@@ -250,7 +248,7 @@ fn output_format(path: &str, chosen: Option<OutputFormat>) -> Result<OutputForma
 
 /// The format written when none is chosen. `resized`: Resize asks, whose output always fits
 /// in a WebP (MAX_IMAGE_DIMENSION); Optimize keeps the size of the input, which may not.
-pub fn detect_format(path: &str, resized: bool) -> OutputFormat {
+pub(crate) fn detect_format(path: &str, resized: bool) -> OutputFormat {
     let needs_webp = || needs_webp(path, resized).unwrap_or(false);
     match image_format(path) {
         Some(ImageFormat::Jpeg) => OutputFormat::Jpeg,
@@ -1413,19 +1411,27 @@ mod tests {
             None,
             "_c",
         );
-        let webp = run(&paths, Some(OutputFormat::Webp), "_c");
-        errors.extend(still.into_iter().chain(webp).map(|r| r.error));
-        assert_eq!(errors.len(), 4 + 3 + 4);
+        errors.extend(still.into_iter().map(|r| r.error));
+        // Formats that can hold an animation.
+        for format in [OutputFormat::Webp, OutputFormat::Avif] {
+            errors.extend(run(&paths, Some(format), "_c").into_iter().map(|r| r.error));
+        }
+        let not_png = [paths[0].clone(), paths[2].clone(), paths[3].clone()];
+        let to_png = run(&not_png, Some(OutputFormat::Png), "_c");
+        errors.extend(to_png.into_iter().map(|r| r.error));
+        assert_eq!(errors.len(), 4 + 3 + 4 + 4 + 3);
         for (i, error) in errors.iter().enumerate() {
             let error = error.as_deref().unwrap_or("written");
             assert!(error.contains("animated"), "{i}: {error}");
         }
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 4, "written");
 
-        // PNG to PNG keeps every frame, so Optimize still takes it.
-        let r = run(&[png], None, "_c").remove(0);
-        assert_eq!(r.error, None);
-        assert_eq!(apng_frame_count(&r.output_path), 2);
+        // PNG to PNG keeps every frame, chosen or not.
+        for format in [None, Some(OutputFormat::Png)] {
+            let r = run(std::slice::from_ref(&png), format, "_c").remove(0);
+            assert_eq!(r.error, None);
+            assert_eq!(apng_frame_count(&r.output_path), 2);
+        }
         // Whoever asks for a JPEG asks for a still.
         let r = run(&paths[..1], Some(OutputFormat::Jpeg), "_j").remove(0);
         assert_eq!(r.error, None);
