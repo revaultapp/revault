@@ -90,7 +90,8 @@ pub struct PreviewResponse {
 
 /// Compresses a sample of `paths` in a temp dir and returns size estimates.
 /// Reads metadata for all paths (total size), but compresses only the largest 5
-/// to keep the preview fast.
+/// to keep the preview fast, and PNGs with the fast method: "Smallest" ends up a few
+/// percent below the estimate.
 pub fn preview_batch(
     paths: &[String],
     preset: QualityPreset,
@@ -131,6 +132,10 @@ pub fn preview_batch(
                 });
                 continue;
             }
+        };
+        let preset = match fmt {
+            OutputFormat::Png => QualityPreset::Balanced,
+            _ => preset,
         };
         let result = compress_image(path, &output, &fmt, preset, false);
         let (compressed_size, error) = match result {
@@ -1303,6 +1308,26 @@ mod tests {
         let r = run(&jpg_as_png, None, "_opt");
         assert!(r.output_path.ends_with("scan_opt.jpg"), "{}", r.output_path);
         assert!(is_jpeg(&r.output_path));
+    }
+
+    /// Zopfli took a minute on five screenshots, at every change of a setting.
+    #[test]
+    fn the_png_estimate_uses_the_fast_method_for_every_preset() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("a.png").to_str().unwrap().to_string();
+        create_test_png(&input, 200, 200);
+        let png = |deflater| {
+            let out = dir.path().join("out.png");
+            compress_png(&input, out.to_str().unwrap(), deflater)
+                .unwrap()
+                .compressed_size
+        };
+        let fast = png(QualityPreset::Balanced.png_deflater());
+        assert_ne!(fast, png(QualityPreset::Smallest.png_deflater()));
+
+        let estimate =
+            preview_batch(std::slice::from_ref(&input), QualityPreset::Smallest, None).unwrap();
+        assert_eq!(estimate.sample_results[0].compressed_size, fast);
     }
 
     fn save_gif(path: &str, frames: u8) {
