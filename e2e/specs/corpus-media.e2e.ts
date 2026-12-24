@@ -215,15 +215,7 @@ describe("customer corpus: video and documents, every option", () => {
       expect(job.inputs.map(sha256)).toEqual(job.hashes);
     });
 
-    // BUG (pdf-optimize-broken-output): PDF > Optimize reports success for a truncated PDF and for
-    // password-protected PDFs, and writes an unreadable file. Steps: PDF > Optimize, add
-    // documents/pdf/corrupt_truncated.pdf, encrypted_aes256_password-view.pdf,
-    // protected_password-revault.pdf, encrypted_rc4_40bit_legacy.pdf, Optimize. Expected: each fails
-    // on its own row with a clear message ("damaged" / "password-protected"), nothing written.
-    // Actual: "4 of 4 processed", a "_private.pdf" of 745 to 2,256 bytes each ("95 % smaller") that
-    // qpdf cannot open (no /Root; with the right password neither). Reproduced in core with
-    // pdf::optimize::process_batch. A user who trusts the result and deletes the original loses it.
-    it.skip("fails a damaged or password-protected PDF on its own row and writes nothing", async () => {
+    it("fails a damaged or password-protected PDF on its own row and writes nothing", async () => {
       const job = stage("documents/pdf", /^(corrupt|encrypted|protected).*\.pdf$/);
       await freshApp();
       await goTo("PDF");
@@ -287,12 +279,7 @@ describe("customer corpus: video and documents, every option", () => {
       expect(job.inputs.map(sha256)).toEqual(job.hashes);
     });
 
-    // BUG (pdf-protect-w4): adding a password to the real IRS W-4 fails. Steps: PDF > Password,
-    // add documents/pdf/irs_w4_form.pdf (5 pages, 48 form fields, object streams), type and confirm
-    // a password, Protect. Expected: an AES-256 "_protected.pdf" that opens with the password, 5
-    // pages, 48 fields. Actual: "Protecting this PDF failed a safety check — nothing was written"
-    // (pdf::protect::protect_pdf's re-open check). Protect works on the generated fixtures.
-    it.skip("password-protects the real W-4 form, keeping its fields", async () => {
+    it("password-protects the real W-4 form, keeping its fields", async () => {
       const job = stage("documents/pdf", /^irs_w4_form\.pdf$/);
       await freshApp();
       await goTo("PDF");

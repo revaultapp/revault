@@ -14,15 +14,16 @@ use crate::image::codec::{
 };
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
-    checked_size, open_image, write_preserving_timestamps, MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
+    checked_size, flatten_alpha_over_white, open_image, write_preserving_timestamps,
+    MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
 };
 use crate::privacy;
 
 fn encode_jpeg_mozjpeg(
-    img: &image::DynamicImage,
+    img: image::DynamicImage,
     quality: f32,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let rgb = img.to_rgb8();
+    let rgb = flatten_alpha_over_white(img);
     let (w, h) = (rgb.width() as usize, rgb.height() as usize);
     encode_jpeg_bytes(w, h, rgb.as_raw(), quality)
 }
@@ -127,7 +128,7 @@ pub(crate) fn resize_image(
     crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
-    let fmt = detect_format(input);
+    let fmt = detect_format(input, true);
     if matches!(fmt, OutputFormat::Avif) {
         weigh(AVIF_WEIGHT);
     }
@@ -157,7 +158,7 @@ pub(crate) fn resize_image(
 
     let icc = rgb_icc_profile(input);
     let bytes = match fmt {
-        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(&resized, quality)?, icc.as_deref())?,
+        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(resized, quality)?, icc.as_deref())?,
         OutputFormat::Png => {
             let mut buf = Cursor::new(Vec::new());
             resized.write_to(&mut buf, image::ImageFormat::Png)?;
@@ -269,7 +270,7 @@ fn build_output_path(
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
     // Must match the encoder resize_image picks, not the input's extension.
-    let ext = detect_format(path).ext();
+    let ext = detect_format(path, true).ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
@@ -520,6 +521,67 @@ mod tests {
         assert!(results[0].output_path.ends_with("scan_resized.jpg"));
         let bytes = fs::read(&results[0].output_path).unwrap();
         assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]));
+    }
+
+    /// Saves the 40x30 `img` as `ext` and resizes it to 20x15; returns the output's path.
+    fn resize_to_half(img: &DynamicImage, ext: &str) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join(format!("in.{ext}"));
+        img.save(&input).unwrap();
+        let paths = [input.to_str().unwrap().to_string()];
+        let r = resize_batch(&paths, 20, 15, ResizeMode::Fit, None, None, false, None).remove(0);
+        assert_eq!(r.error, None, "{ext}");
+        assert_eq!((r.new_width, r.new_height), (20, 15), "{ext}");
+        (dir, r.output_path)
+    }
+
+    #[test]
+    fn resize_keeps_transparency() {
+        let img = image::RgbaImage::from_fn(40, 30, |x, _| {
+            image::Rgba([200, 100, 50, if x < 20 { 0 } else { 255 }])
+        });
+        for (ext, out_ext) in [("png", "png"), ("webp", "webp"), ("tiff", "webp")] {
+            let (_dir, output) = resize_to_half(&img.clone().into(), ext);
+            assert!(output.ends_with(&format!("_resized.{out_ext}")), "{output}");
+            let out = open_image(&output).unwrap().to_rgba8();
+            let alpha = |x| out.get_pixel(x, 7).0[3];
+            assert_eq!((alpha(3), alpha(16)), (0, 255), "{ext}");
+        }
+    }
+
+    /// Wider than a WebP can be, but the output is not.
+    #[test]
+    fn resize_keeps_the_transparency_of_a_very_wide_tiff() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("panorama.tiff");
+        image::RgbaImage::new(16384, 1).save(&input).unwrap();
+        let paths = [input.to_str().unwrap().to_string()];
+        let r = resize_batch(&paths, 2000, 2000, ResizeMode::Fit, None, None, false, None);
+        assert_eq!(r[0].error, None);
+        assert!(r[0].output_path.ends_with(".webp"), "{}", r[0].output_path);
+        let out = open_image(&r[0].output_path).unwrap().to_rgba8();
+        assert_eq!((out.width(), out.get_pixel(1000, 0).0[3]), (2000, 0));
+    }
+
+    #[test]
+    fn resize_handles_every_format() {
+        let img = DynamicImage::from(image::RgbImage::from_pixel(
+            40,
+            30,
+            image::Rgb([9, 99, 199]),
+        ));
+        for (ext, out_ext) in [
+            ("jpg", "jpg"),
+            ("png", "png"),
+            ("webp", "webp"),
+            ("tiff", "jpg"),
+            ("bmp", "jpg"),
+        ] {
+            let (_dir, output) = resize_to_half(&img, ext);
+            assert!(output.ends_with(&format!("_resized.{out_ext}")), "{output}");
+            let out = open_image(&output).unwrap();
+            assert_eq!((out.width(), out.height()), (20, 15), "{ext}");
+        }
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 // Reset module state between tests so queue/inflightKeys start fresh.
 // We reimport after each reset in tests that need a clean queue.
@@ -312,6 +313,59 @@ describe("video store", () => {
 
     expect(get(videoFiles).map((f) => f.status)).toEqual(["done", "idle"]);
   });
+
+  it.each(["compress_video", "export_gif", "extract_audio"])(
+    "a cancel before %s reaches the backend stops it, and it can start again",
+    async (command) => {
+      const v = await import("./video");
+      const file = {
+        path: "/a.mp4",
+        name: "a.mp4",
+        status: "idle" as const,
+        originalSize: 100,
+        progress: 0,
+        fps: 0,
+        speed: 0,
+      };
+      v.videoFiles.set([file]);
+      const { start, cancel, state } = {
+        compress_video: {
+          start: v.compressPendingVideos,
+          cancel: v.cancelCompression,
+          state: () => [get(v.videoFiles)[0].status, get(v.videoFiles)[0].error ?? null],
+        },
+        export_gif: {
+          start: () => v.exportGif(file),
+          cancel: v.cancelGifExport,
+          state: () => [get(v.gifState), get(v.gifError)],
+        },
+        extract_audio: {
+          start: () => v.extractAudioFile(file),
+          cancel: v.cancelAudioExtract,
+          state: () => [get(v.audioState), get(v.audioError)],
+        },
+      }[command]!;
+      const started = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === command).length;
+      mockInvoke.mockImplementation(async (cmd: string) =>
+        cmd === command
+          ? { input_path: "/a.mp4", output_path: "/out", original_size: 100, compressed_size: 40 }
+          : undefined,
+      );
+      let listening!: (unlisten: () => void) => void;
+      vi.mocked(listen).mockReturnValueOnce(new Promise((resolve) => (listening = resolve)));
+
+      const job = start();
+      await cancel();
+      listening(() => {});
+      await job;
+      expect(started()).toBe(0);
+      expect(state()).toEqual(["idle", null]);
+
+      await start();
+      expect(started()).toBe(1);
+      expect(state()).toEqual(["done", null]);
+    },
+  );
 
   it("videoPreviewSummary aggregates ready files only", async () => {
     const { videoFiles, videoPreviews, videoPreviewSummary } = await import("./video");

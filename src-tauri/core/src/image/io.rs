@@ -1,6 +1,6 @@
 use base64::Engine;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use memmap2::Mmap;
 use std::fs::{self, File};
 use std::io::BufReader;
@@ -121,6 +121,24 @@ pub(crate) fn exif_orientation(path: &str) -> Orientation {
     inner(path).unwrap_or(Orientation::NoTransforms)
 }
 
+/// `DynamicImage::from_decoder` with an error people can act on for the bit order
+/// TIFF files used before 1992, which the tiff crate cannot read. The crate gives
+/// the same error for damaged data, and as a plain I/O error without the format.
+pub(crate) fn decode_image(
+    decoder: impl ImageDecoder,
+    format: Option<ImageFormat>,
+) -> Result<DynamicImage, Box<dyn std::error::Error>> {
+    DynamicImage::from_decoder(decoder).map_err(|e| {
+        if format == Some(ImageFormat::Tiff) && e.to_string().contains("LZW") {
+            "this TIFF uses an old or damaged LZW compression that ReVault cannot read. \
+             Open it in another app and save it again as PNG or TIFF"
+                .into()
+        } else {
+            e.into()
+        }
+    })
+}
+
 /// Decodes and applies EXIF orientation, so every consumer (compress,
 /// convert, resize, thumbnails, dedupe) sees the image upright: encoders
 /// never copy the Exif tag that would otherwise rotate it on display.
@@ -140,7 +158,9 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let file = fs::File::open(path)?;
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
-            let is_jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
+            let format = reader.format();
+            let is_jpeg = format == Some(ImageFormat::Jpeg);
+            let is_bmp = format == Some(ImageFormat::Bmp);
             let mut decoder = reader.into_decoder()?;
             // from_decoder does not enforce max_alloc, so check the header here.
             let (w, h) = decoder.dimensions();
@@ -154,8 +174,16 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
                 .filter(|icc| icc.get(16..20) == Some(b"CMYK"));
             let mut img = match cmyk_icc {
                 Some(icc) => crate::image::codec::decode_cmyk_jpeg(path, &icc)?,
-                None => DynamicImage::from_decoder(decoder)?,
+                None => decode_image(decoder, format)?,
             };
+            // Some programs declare an alpha channel in a BMP and never fill it in.
+            if is_bmp
+                && img
+                    .as_rgba8()
+                    .is_some_and(|i| i.pixels().all(|p| p[3] == 0))
+            {
+                img = img.into_rgb8().into();
+            }
             img.apply_orientation(orientation);
             Ok(img)
         }
@@ -186,11 +214,32 @@ pub(crate) fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>
     Ok(size)
 }
 
+/// Plain RGB for whatever has no alpha (JPEG, PDF pages): into_rgb8 alone would drop
+/// the alpha and show the colours hidden under clear pixels, with hard edges.
+pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
+    if !img.color().has_alpha() {
+        return img.into_rgb8();
+    }
+    flatten_alpha_over(&img.into_rgba8(), 255)
+}
+
+/// `background` is a shade of gray, 0 black to 255 white.
+pub(crate) fn flatten_alpha_over(rgba: &image::RgbaImage, background: u8) -> image::RgbImage {
+    let (w, h) = rgba.dimensions();
+    let mut out = image::RgbImage::new(w, h);
+    for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
+        let a = src[3] as u32;
+        for c in 0..3 {
+            dst[c] = ((src[c] as u32 * a + background as u32 * (255 - a) + 127) / 255) as u8;
+        }
+    }
+    out
+}
+
 pub(crate) fn decode_rgb(
     path: &str,
 ) -> Result<(usize, usize, Vec<u8>), Box<dyn std::error::Error>> {
-    let img = open_image(path)?;
-    let rgb = img.to_rgb8();
+    let rgb = flatten_alpha_over_white(open_image(path)?);
     Ok((rgb.width() as usize, rgb.height() as usize, rgb.into_raw()))
 }
 
@@ -201,7 +250,13 @@ pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn s
     crate::image::budget::with_interactive_budget(|| {
         let img = crate::image::codec::decode_jpeg_scaled(path, max_size)
             .map_or_else(|| open_image(path), Ok)?;
-        let thumb = img.thumbnail(max_size, max_size).to_rgb8();
+        // Blend first: shrinking mixes the colours under clear pixels into the edges.
+        let img = if img.color().has_alpha() {
+            flatten_alpha_over_white(img).into()
+        } else {
+            img
+        };
+        let thumb = img.thumbnail(max_size, max_size).into_rgb8();
         let (w, h) = (thumb.width() as usize, thumb.height() as usize);
         let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
@@ -232,9 +287,67 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
     Ok(if swapped { (h, w) } else { (w, h) })
 }
 
+/// 8x8 gray TIFF packed the pre-TIFF 6.0 way: LZW codes lowest bit first.
+#[cfg(test)]
+pub(crate) fn old_style_lzw_tiff() -> Vec<u8> {
+    let mut data = vec![0u8; 75];
+    let codes = std::iter::once(256).chain([255; 64]).chain([257]);
+    for (i, code) in codes.enumerate() {
+        for bit in (0..9).filter(|b| code >> b & 1 == 1) {
+            data[(i * 9 + bit) / 8] |= 1 << ((i * 9 + bit) % 8);
+        }
+    }
+    // Tag and value, all LONG: size, bits, LZW, min-is-black, strip offset, rows, length.
+    let tags: [(u16, u32); 8] = [
+        (256, 8),
+        (257, 8),
+        (258, 8),
+        (259, 5),
+        (262, 1),
+        (273, 8 + 2 + 8 * 12 + 4),
+        (278, 8),
+        (279, data.len() as u32),
+    ];
+    let mut tiff = b"II*\0\x08\0\0\0\x08\0".to_vec();
+    for (tag, value) in tags {
+        tiff.extend(tag.to_le_bytes());
+        tiff.extend([4, 0, 1, 0, 0, 0]);
+        tiff.extend(value.to_le_bytes());
+    }
+    tiff.extend([0; 4]);
+    tiff.extend(data);
+    tiff
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_style_lzw_tiff_says_what_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scan.tif");
+        let tiff = old_style_lzw_tiff();
+        assert_eq!(tiff[110..114], [0x00, 0xff, 0xfd, 0xfb]);
+        fs::write(&path, tiff).unwrap();
+
+        let err = open_image(path.to_str().unwrap()).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "this TIFF uses an old or damaged LZW compression that ReVault cannot read. \
+             Open it in another app and save it again as PNG or TIFF"
+        );
+    }
+
+    #[test]
+    fn uncompressed_tiff_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scan.tif");
+        let img = image::GrayImage::from_fn(8, 8, |x, y| image::Luma([(x * 8 + y) as u8]));
+        img.save(&path).unwrap();
+        let opened = open_image(path.to_str().unwrap()).unwrap();
+        assert_eq!(opened.into_luma8(), img);
+    }
 
     #[test]
     fn write_preserving_timestamps_copies_mtime() {

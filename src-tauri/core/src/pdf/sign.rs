@@ -287,9 +287,9 @@ pub fn sign_pdf(
     crate::paths::validate_input_path(input, false)?;
     checked_size(input)?;
     validate_placement(&placement)?;
-    let mut doc = Document::load(input)?;
-    if doc.is_encrypted() || doc.was_encrypted() {
-        return Err("This PDF is password-protected — unlock it before signing".into());
+    let mut doc = super::load(input)?;
+    if doc.was_encrypted() {
+        return Err(super::PASSWORD_PROTECTED.into());
     }
     let pages = doc.get_pages();
     let page_id = *pages.get(&placement.page).ok_or_else(|| {

@@ -61,7 +61,10 @@ pub fn merge_pdfs(
     let mut merged_pages: Vec<(lopdf::ObjectId, Object)> = Vec::new();
 
     for path in paths {
-        let mut doc = Document::load(path)?;
+        let mut doc = super::load(path).map_err(|e| {
+            let name = Path::new(path).file_name().unwrap_or_default();
+            format!("{}: {e}", name.to_string_lossy())
+        })?;
         if doc.version > version {
             version = doc.version.clone();
         }
@@ -156,7 +159,7 @@ pub fn split_pdf(
 ) -> Result<Vec<String>, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
     checked_size(input)?;
-    let doc = Document::load(input)?;
+    let doc = super::load(input)?;
     let page_count = doc.get_pages().len() as u32;
 
     let p = Path::new(input);
@@ -190,7 +193,7 @@ pub fn split_pdf(
             for n in 1..=page_count {
                 let suffix = format!("_page_{n}");
                 let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
-                let mut sub = Document::load(input)?;
+                let mut sub = doc.clone();
                 let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
                 sub.delete_pages(&to_delete);
                 sub.prune_objects();

@@ -26,10 +26,10 @@ pub fn protect_pdf(
     }
     validate_input_path(input, false)?;
     checked_size(input)?;
-    let mut doc = Document::load(input)?;
+    let mut doc = super::load(input)?;
     // was_encrypted: lopdf decrypts an empty-user-password file on load.
-    if doc.was_encrypted() || doc.is_encrypted() {
-        return Err("This PDF is already password-protected — unlock it first".into());
+    if doc.was_encrypted() {
+        return Err(super::PASSWORD_PROTECTED.into());
     }
 
     // 32 bytes of file key, 16 for the owner password, 16 for a missing /ID.
@@ -62,13 +62,7 @@ pub fn protect_pdf(
     doc.encrypt(&state)?;
     let mut buffer = Vec::new();
     doc.save_to(&mut buffer)?;
-    // lopdf has shipped encryption bugs that corrupt output silently (#603,
-    // #623): reopen the exact bytes about to be written and require every
-    // object back unchanged.
-    let reopened = Document::load_mem_with_options(&buffer, LoadOptions::with_password(password))?;
-    if without_xref(&reopened.objects) != without_xref(&plain) {
-        return Err("Protecting this PDF failed a safety check — nothing was written".into());
-    }
+    let reopened = reopen_checked(&buffer, password, &plain)?;
     write_new(
         input,
         output_dir,
@@ -76,6 +70,20 @@ pub fn protect_pdf(
         &buffer,
         reopened.get_pages().len(),
     )
+}
+
+// lopdf has shipped encryption bugs that corrupt output silently (#603, #623): reopen the exact
+// bytes about to be written and require every object back unchanged.
+fn reopen_checked(
+    buffer: &[u8],
+    password: &str,
+    plain: &BTreeMap<ObjectId, Object>,
+) -> Result<Document, Box<dyn Error>> {
+    let reopened = Document::load_mem_with_options(buffer, LoadOptions::with_password(password))?;
+    if saved_objects(&reopened.objects) != saved_objects(plain) {
+        return Err("Protecting this PDF failed a safety check — nothing was written".into());
+    }
+    Ok(reopened)
 }
 
 pub fn unlock_pdf(
@@ -94,21 +102,12 @@ pub fn unlock_pdf(
             lopdf::Error::Decryption(_) | lopdf::Error::UnsupportedSecurityHandler(_) => {
                 "This PDF uses an encryption method ReVault can't remove".into()
             }
-            e => e.into(),
+            e => super::load_error(e).into(),
         }
     })?;
+    super::require_whole(&mut doc)?;
     if !doc.was_encrypted() {
         return Err("This PDF is not password-protected".into());
-    }
-    // lopdf only logs an object it fails to decrypt and keeps its ciphertext,
-    // which for a Flate stream no longer inflates.
-    if !doc
-        .objects
-        .values()
-        .filter_map(|o| o.as_stream().ok())
-        .all(inflates)
-    {
-        return Err("This PDF could not be decrypted correctly — nothing was written".into());
     }
     let mut buffer = Vec::new();
     // A full save never re-encrypts: lopdf only reuses the loaded encryption
@@ -123,24 +122,32 @@ pub fn unlock_pdf(
     )
 }
 
-// Cross-reference streams are rewritten by every save, so they don't count.
-fn without_xref(objects: &BTreeMap<ObjectId, Object>) -> Vec<(&ObjectId, &Object)> {
+// What a save writes. lopdf never copies these three containers forward: the cross-reference
+// stream is rebuilt, a linearization dictionary would be stale, and the members of an object
+// stream (most PDF 1.5+ files) are loaded, encrypted and written as objects of their own.
+fn saved_objects(objects: &BTreeMap<ObjectId, Object>) -> Vec<(&ObjectId, &Object)> {
     objects
         .iter()
-        .filter(|(_, o)| o.type_name().ok() != Some(b"XRef".as_slice()))
+        .filter(|(_, o)| !matches!(o.type_name(), Ok(b"XRef" | b"ObjStm" | b"Linearized")))
         .collect()
 }
 
-fn inflates(stream: &Stream) -> bool {
-    let flate = matches!(
-        stream.filters().ok().and_then(|f| f.first().copied()),
-        Some(b"FlateDecode" | b"Fl")
-    );
-    !flate
-        || stream.content.is_empty()
-        || flate2::read::ZlibDecoder::new(&stream.content[..])
-            .read(&mut [0u8; 1])
-            .is_ok()
+pub(super) fn streams_decrypted(doc: &Document) -> bool {
+    let mut streams = doc.objects.values().filter_map(|o| o.as_stream().ok());
+    streams.all(looks_decrypted)
+}
+
+fn looks_decrypted(stream: &Stream) -> bool {
+    let filters = stream.filters().ok();
+    stream.content.is_empty()
+        || match filters.and_then(|f| f.first().copied()) {
+            Some(b"FlateDecode" | b"Fl") => flate2::read::ZlibDecoder::new(&stream.content[..])
+                .read(&mut [0u8; 1])
+                .is_ok(),
+            // Readers skip junk before the marker, but a scan would find one in most ciphertext.
+            Some(b"DCTDecode" | b"DCT") => stream.content.starts_with(&[0xff, 0xd8]),
+            _ => true,
+        }
 }
 
 fn write_new(
@@ -241,7 +248,109 @@ mod tests {
         assert!(unlocked.output_path.ends_with("doc_protected_unlocked.pdf"));
         let doc = Document::load(&unlocked.output_path).unwrap();
         assert!(!doc.is_encrypted() && !doc.was_encrypted());
-        assert_eq!(without_xref(&doc.objects), without_xref(&original));
+        assert_eq!(saved_objects(&doc.objects), saved_objects(&original));
+    }
+
+    // The layout Word, Acrobat and most PDF 1.5+ writers use (the IRS W-4): objects packed in
+    // object streams, plus the dictionary of a linearized ("fast web view") file.
+    fn write_modern_doc(dir: &Path) -> String {
+        let mut doc = Document::load(write_doc(dir)).unwrap();
+        doc.add_object(dictionary! { "Linearized" => 1 });
+        let path = dir.join("modern.pdf");
+        doc.save_modern(&mut std::fs::File::create(&path).unwrap())
+            .unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn protect_keeps_every_object_of_a_pdf_with_object_streams() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = write_modern_doc(dir.path());
+        let original = Document::load(&input).unwrap().objects;
+        for kind in [b"ObjStm".as_slice(), b"Linearized"] {
+            assert!(original.values().any(|o| o.type_name().ok() == Some(kind)));
+        }
+
+        let protected = protect_pdf(&input, PW, None).unwrap();
+        assert_eq!(protected.page_count, 2);
+        assert!(!has(&protected.output_path, b"Test Author"));
+
+        let unlocked = unlock_pdf(&protected.output_path, PW, None).unwrap();
+        let doc = Document::load(&unlocked.output_path).unwrap();
+        assert_eq!(saved_objects(&doc.objects), saved_objects(&original));
+    }
+
+    #[test]
+    fn protect_refuses_an_object_stream_it_cannot_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = write_modern_doc(dir.path());
+        let mut raw = std::fs::read(&input).unwrap();
+        let find = |from: usize, needle: &[u8]| {
+            let mut windows = raw[from..].windows(needle.len());
+            from + windows.position(|w| w == needle).unwrap()
+        };
+        let members = find(find(0, b"/ObjStm"), b"stream\n") + b"stream\n".len();
+        raw[members..members + 20].fill(0xff);
+        std::fs::write(&input, raw).unwrap();
+
+        let err = protect_pdf(&input, PW, None).unwrap_err();
+        assert!(err.to_string().contains("corrupted"), "{err}");
+        assert!(!dir.path().join("modern_protected.pdf").exists());
+    }
+
+    #[test]
+    fn protect_refuses_missing_pages_and_truncated_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = write_doc(dir.path());
+        let doc = Document::load(&input).unwrap();
+        let page = doc.get_pages()[&2];
+        let tree = doc.catalog().unwrap().get(b"Pages").unwrap();
+        let content = doc.get_page_contents(page)[0];
+        for (lost, cut_short, refused) in [
+            (tree.as_reference().ok(), false, true),
+            (Some(page), false, true),
+            (Some(content), false, false), // legal: reads as null
+            (Some(content), true, true),
+            (None, true, false), // only the end marker is gone
+        ] {
+            let mut damaged = doc.clone();
+            lost.map(|id| damaged.objects.remove(&id));
+            let mut raw = Vec::new();
+            damaged.save_to(&mut raw).unwrap();
+            if cut_short {
+                raw.truncate(raw.windows(9).rposition(|w| w == b"startxref").unwrap());
+            }
+            std::fs::write(&input, raw).unwrap();
+            let out = dir.path().join("doc_protected.pdf");
+            let result = protect_pdf(&input, PW, None).map_err(|e| e.to_string());
+            let damaged = result.is_err_and(|e| e.contains("corrupted"));
+            assert_eq!(
+                (damaged, out.exists()),
+                (refused, !refused),
+                "{lost:?} {cut_short}"
+            );
+            let _ = std::fs::remove_file(out);
+        }
+    }
+
+    #[test]
+    fn reopen_check_refuses_a_lost_or_changed_object() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut doc = Document::load(write_modern_doc(dir.path())).unwrap();
+        let plain = doc.objects.clone();
+        let check = |doc: &mut Document| {
+            let mut buffer = Vec::new();
+            doc.save_to(&mut buffer).unwrap();
+            reopen_checked(&buffer, "", &plain).map(|_| ())
+        };
+        check(&mut doc).unwrap();
+
+        let info = doc.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let author = Object::string_literal("Test Buthor");
+        doc.get_dictionary_mut(info).unwrap().set("Author", author);
+        assert!(check(&mut doc).is_err());
+        doc.objects.remove(&info);
+        assert!(check(&mut doc).is_err());
     }
 
     #[test]
@@ -256,7 +365,7 @@ mod tests {
         assert!(err.to_string().contains("characters"), "{err}");
         let protected = protect_pdf(&input, PW, None).unwrap();
         let err = protect_pdf(&protected.output_path, PW, None).unwrap_err();
-        assert!(err.to_string().contains("already password-protected"));
+        assert!(err.to_string().contains("password-protected"));
     }
 
     #[test]
@@ -314,16 +423,66 @@ mod tests {
 
         let out = unlock_pdf(path.to_str().unwrap(), PW, None).unwrap();
         let doc = Document::load(&out.output_path).unwrap();
-        assert_eq!(without_xref(&doc.objects), without_xref(&original));
+        assert_eq!(saved_objects(&doc.objects), saved_objects(&original));
+    }
+
+    // lopdf opens a restriction-only PDF by itself, and keeps the ciphertext
+    // of what it fails to decrypt; saved without /Encrypt, that is lost.
+    #[test]
+    fn no_tool_saves_leftover_ciphertext_as_plain_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut doc = Document::load(write_doc(dir.path())).unwrap();
+        let mut content = Stream::new(dictionary! {}, b"0 0 50 50 re f\n".repeat(20));
+        content.compress().unwrap();
+        let content_id = doc.get_page_contents(doc.get_pages()[&1])[0];
+        doc.objects.insert(content_id, content.into());
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(64, 64)
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        let photo = dictionary! { "Subtype" => "Image", "Filter" => "DCTDecode" };
+        let photo_id = doc.add_object(Stream::new(photo, jpeg.into_inner()));
+        let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
+        let state = EncryptionState::try_from(EncryptionVersion::V5 {
+            encrypt_metadata: true,
+            crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), filter)]),
+            file_encryption_key: &[7; 32],
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions: Permissions::all(),
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let path = dir.path().join("restricted.pdf");
+        doc.save(&path).unwrap();
+        let input = path.to_str().unwrap();
+        crate::pdf::load(input).unwrap();
+
+        for id in [content_id, photo_id] {
+            let mut damaged = doc.clone();
+            let stream = damaged.get_object_mut(id).unwrap();
+            let stream = stream.as_stream_mut().unwrap();
+            let mut cut = stream.content.clone();
+            cut.pop();
+            stream.set_content(cut);
+            damaged.save(&path).unwrap();
+            assert_eq!(crate::pdf::load(input).unwrap_err(), crate::pdf::DAMAGED);
+            assert!(unlock_pdf(input, "", None).is_err());
+        }
     }
 
     #[test]
-    fn inflates_rejects_leftover_ciphertext() {
+    fn looks_decrypted_rejects_leftover_ciphertext() {
         let mut ok = Stream::new(dictionary! {}, b"BT (x) Tj ET".to_vec());
         ok.compress().unwrap();
-        assert!(inflates(&ok));
+        assert!(looks_decrypted(&ok));
         let garbage = Stream::new(dictionary! { "Filter" => "FlateDecode" }, vec![0x13; 32]);
-        assert!(!inflates(&garbage));
-        assert!(inflates(&Stream::new(dictionary! {}, vec![0x13; 32])));
+        assert!(!looks_decrypted(&garbage));
+        assert!(looks_decrypted(&Stream::new(
+            dictionary! {},
+            vec![0x13; 32]
+        )));
     }
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import Art from "./Art.svelte";
   import { formatPercent } from "#lib/shared/utils.ts";
 
@@ -16,8 +17,8 @@
 
   $effect(() => {
     const target = targetPct;
-    if (target === 0) {
-      displayPct = 0;
+    if (target === 0 || prefersReducedMotion.current) {
+      displayPct = target;
       return;
     }
     let raf = 0;
