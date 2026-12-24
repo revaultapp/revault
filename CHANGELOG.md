@@ -32,9 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Cancel in the last phase of a GIF export**: pressing Cancel while the GIF file was being finished did nothing and the file was saved anyway; now the export stops and leaves no file
 
-### Fixed
-- **Location left in trimmed camcorder videos**: AVCHD cameras (.mts) write the GPS position, date and camera model inside the video stream itself, where Trim's lossless copy kept them even with a privacy mode on. Now "Location only" keeps just the date and camera, Smart just the date, and Full nothing, in Trim and when Compress keeps the original streams; picture and sound do not change. H.264 inside a .wmv file cannot be cleaned this way, so Trim asks to compress it instead
-
 ## [0.1.0] - 2026-12-18
 
 First public release.
