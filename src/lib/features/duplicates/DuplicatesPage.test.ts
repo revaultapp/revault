@@ -3,6 +3,8 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
+import { get } from "svelte/store";
+import { isUpdateProcessing } from "#lib/features/updates/updates.ts";
 import DuplicatesPage from "./DuplicatesPage.svelte";
 import { setMode } from "./dedupe.ts";
 
@@ -93,6 +95,62 @@ describe("Duplicates", () => {
     await settle();
     expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
     expect(target.querySelector(".result h2")?.textContent).toBe("40 B back.");
+  });
+
+  it("holds an update back until the copies are in the Trash", async () => {
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    let finish!: (r: { path: string; success: boolean }[]) => void;
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      cmd === "delete_files"
+        ? new Promise((resolve) => (finish = resolve))
+        : Promise.resolve(cmd === "find_duplicates" ? found : []),
+    );
+    const target = mountPage();
+    for (const button of [".intro .pick button", ".move-all", ".confirm-move"]) {
+      expect(get(isUpdateProcessing)).toBe(false);
+      target.querySelector<HTMLButtonElement>(button)!.click();
+      await settle();
+    }
+    expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
+    expect(get(isUpdateProcessing)).toBe(true);
+
+    finish([{ path: "/pics/copy.jpg", success: true }]);
+    await settle();
+    expect(get(isUpdateProcessing)).toBe(false);
+  });
+
+  it("never says a folder is tidy when part of it could not be read", async () => {
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    const errors = ["/pics/locked: Permission denied", "/pics/b.jpg: Permission denied"];
+    let result = { ...found, groups: [] as (typeof group)[], errors };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "find_duplicates" ? result : [],
+    );
+    const target = mountPage();
+    const search = async () => {
+      target.querySelector<HTMLButtonElement>(".intro .pick button")!.click();
+      await settle();
+    };
+
+    await search();
+    const text = target.textContent;
+    expect(text).toContain("2 items could not be read");
+    expect(text).not.toContain("No repeated photos here");
+    expect(text).not.toContain("already tidy");
+
+    // With copies found, the count still shows next to them. The first click is "New search".
+    await search();
+    result = { ...found, errors: errors.slice(1) };
+    await search();
+    expect(target.querySelector(".summary")?.textContent).toContain("1 item could not be read");
+
+    // A new search forgets the old count.
+    setMode("exact");
+    flushSync();
+    result = { ...found, groups: [] };
+    await search();
+    expect(target.textContent).toContain("No repeated photos here");
+    expect(target.textContent).not.toContain("could not be read");
   });
 
   it("keeps a running search, then its results, across leaving the page and coming back", async () => {

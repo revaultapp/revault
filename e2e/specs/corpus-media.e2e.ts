@@ -65,48 +65,35 @@ describe("customer corpus: video and documents, every option", () => {
   });
 
   describe("video", () => {
-    // BUG (video-privacy-keep): "No changes" and "Location only" lose what they promise to keep.
-    // Steps: Video > Compress, add videos/camera/iphone7plus_h264_1080p_gps.mov and
-    // pixel9_h264_1080p_rotated_gps.mp4, Settings > privacy "No changes" (or "Location only"),
-    // Compress. Expected (the mode hints): "No changes" keeps location, camera and capture date;
-    // "Location only" keeps camera and date. Actual: both outputs lose the capture date (QuickTime
-    // CreateDate 0, ffmpeg does not carry creation_time over), the camera tags (Apple and Android
-    // Keys are dropped by the MP4 muxer without -movflags use_metadata_tags), and with "No changes"
-    // the iPhone's Keys location too. "Recommended" and "Maximum" are right.
     const MODES = [
-      { label: "No changes", location: true, device: true, date: true, bug: true },
-      { label: "Location only", location: false, device: true, date: true, bug: true },
-      { label: "Recommended", location: false, device: false, date: true, bug: false },
-      { label: "Maximum", location: false, device: false, date: false, bug: false },
+      { label: "No changes", location: true, device: true, date: true },
+      { label: "Location only", location: false, device: true, date: true },
+      { label: "Recommended", location: false, device: false, date: true },
+      { label: "Maximum", location: false, device: false, date: false },
     ];
-    for (const { bug, ...mode } of MODES) {
-      (bug ? it.skip : it)(
-        `applies the "${mode.label}" privacy mode to a Pixel and an iPhone original`,
-        async () => {
-          const job = stage(
-            "videos/camera",
-            /^(pixel9_h264_1080p_rotated_gps\.mp4|iphone7plus_h264_1080p_gps\.mov)$/,
-          );
-          await video("Compress", ...job.inputs);
-          await $('[aria-label="Privacy mode"]').$(`button*=${mode.label}`).click();
-          await $(".action-btn").click();
-          for (const out of await waitForOutputs(job.dir, job.before, 2, 600_000)) {
-            const input = job.inputs.find((f) =>
-              path.basename(out).startsWith(path.parse(f).name),
-            )!;
-            expect(kinds(out)).toContain("video");
-            const got = {
-              out: path.basename(out),
-              location: gpsTags(out).length > 0,
-              device: tagsFound(out, ...DEVICE).length > 0,
-              date: /[1-9]/.test(createDate(out)) && createDate(out) === createDate(input),
-            };
-            const { label: _, ...want } = mode;
-            expect(got).toEqual({ out: path.basename(out), ...want });
-          }
-          expect(job.inputs.map(sha256)).toEqual(job.hashes);
-        },
-      );
+    for (const mode of MODES) {
+      it(`applies the "${mode.label}" privacy mode to a Pixel and an iPhone original`, async () => {
+        const job = stage(
+          "videos/camera",
+          /^(pixel9_h264_1080p_rotated_gps\.mp4|iphone7plus_h264_1080p_gps\.mov)$/,
+        );
+        await video("Compress", ...job.inputs);
+        await $('[aria-label="Privacy mode"]').$(`button*=${mode.label}`).click();
+        await $(".action-btn").click();
+        for (const out of await waitForOutputs(job.dir, job.before, 2, 600_000)) {
+          const input = job.inputs.find((f) => path.basename(out).startsWith(path.parse(f).name))!;
+          expect(kinds(out)).toContain("video");
+          const got = {
+            out: path.basename(out),
+            location: gpsTags(out).length > 0,
+            device: tagsFound(out, ...DEVICE).length > 0,
+            date: /[1-9]/.test(createDate(out)) && createDate(out) === createDate(input),
+          };
+          const { label: _, ...want } = mode;
+          expect(got).toEqual({ out: path.basename(out), ...want });
+        }
+        expect(job.inputs.map(sha256)).toEqual(job.hashes);
+      });
     }
 
     it("compresses and trims a Matroska with two audio tracks and subtitles, losing none", async () => {
@@ -292,12 +279,7 @@ describe("customer corpus: video and documents, every option", () => {
       expect(job.inputs.map(sha256)).toEqual(job.hashes);
     });
 
-    // BUG (pdf-protect-w4): adding a password to the real IRS W-4 fails. Steps: PDF > Password,
-    // add documents/pdf/irs_w4_form.pdf (5 pages, 48 form fields, object streams), type and confirm
-    // a password, Protect. Expected: an AES-256 "_protected.pdf" that opens with the password, 5
-    // pages, 48 fields. Actual: "Protecting this PDF failed a safety check — nothing was written"
-    // (pdf::protect::protect_pdf's re-open check). Protect works on the generated fixtures.
-    it.skip("password-protects the real W-4 form, keeping its fields", async () => {
+    it("password-protects the real W-4 form, keeping its fields", async () => {
       const job = stage("documents/pdf", /^irs_w4_form\.pdf$/);
       await freshApp();
       await goTo("PDF");

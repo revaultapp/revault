@@ -77,6 +77,33 @@ describe("resize store — upscale warning", () => {
   });
 });
 
+describe("resize store — thousands of files", () => {
+  it("applies the dimensions in groups, not one list copy per photo", async () => {
+    vi.resetModules();
+    const paths = Array.from({ length: 500 }, (_, i) => `/img/${i}.jpg`);
+    mockInvoke.mockReset();
+    mockInvoke.mockImplementation(async (cmd: string, args: { path: string }) => {
+      if (cmd === "get_file_sizes") return paths.map((_, i) => i + 1);
+      if (args.path === "/img/7.jpg") throw { kind: "failed", message: "unreadable" };
+      if (args.path === "/img/8.jpg") await new Promise((resolve) => setTimeout(resolve, 150));
+      return [Number(args.path.match(/\d+/)![0]) + 1, 600];
+    });
+    const { addFiles, files } = await import("./resize");
+    let updates = 0;
+    const stop = files.subscribe(() => updates++);
+
+    await addFiles(paths);
+    stop();
+
+    expect(updates).toBeLessThan(20);
+    const list = get(files);
+    expect([list[0].size, list[499].size]).toEqual([1, 500]);
+    expect([list[499].originalWidth, list[499].originalHeight]).toEqual([500, 600]);
+    expect(list[7].originalWidth).toBeUndefined();
+    expect(list[8].originalWidth).toBe(9);
+  });
+});
+
 describe("resize store — cross-screen output-dir contract", () => {
   beforeEach(() => {
     vi.resetModules();

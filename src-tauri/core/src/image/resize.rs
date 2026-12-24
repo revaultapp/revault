@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use tempfile::NamedTempFile;
+use tempfile::TempPath;
 
 use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
 use crate::image::codec::{
@@ -14,15 +14,17 @@ use crate::image::codec::{
 };
 use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
 use crate::image::io::{
-    checked_size, open_image, write_preserving_timestamps, MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
+    checked_size, flatten_alpha_over_white, open_image, write_preserving_timestamps,
+    MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
 };
+use crate::paths::{install_temp_output, temporary_output_path};
 use crate::privacy;
 
 fn encode_jpeg_mozjpeg(
-    img: &image::DynamicImage,
+    img: image::DynamicImage,
     quality: f32,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let rgb = img.to_rgb8();
+    let rgb = flatten_alpha_over_white(img);
     let (w, h) = (rgb.width() as usize, rgb.height() as usize);
     encode_jpeg_bytes(w, h, rgb.as_raw(), quality)
 }
@@ -127,7 +129,7 @@ pub(crate) fn resize_image(
     crate::paths::validate_input_path(input, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
     let original_size = checked_size(input)?;
-    let fmt = detect_format(input);
+    let fmt = detect_format(input, true);
     if matches!(fmt, OutputFormat::Avif) {
         weigh(AVIF_WEIGHT);
     }
@@ -157,7 +159,7 @@ pub(crate) fn resize_image(
 
     let icc = rgb_icc_profile(input);
     let bytes = match fmt {
-        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(&resized, quality)?, icc.as_deref())?,
+        OutputFormat::Jpeg => embed_icc(encode_jpeg_mozjpeg(resized, quality)?, icc.as_deref())?,
         OutputFormat::Png => {
             let mut buf = Cursor::new(Vec::new());
             resized.write_to(&mut buf, image::ImageFormat::Png)?;
@@ -170,23 +172,18 @@ pub(crate) fn resize_image(
         },
     };
 
+    let output_path = Path::new(output);
+    let temp = temporary_output_path(output_path, "Output", "image", fmt.ext())?;
+    // Deleted on drop, whatever fails below.
+    let temp = TempPath::try_from_path(temp)?;
+    let temp_path = temp.to_str().ok_or("Invalid output path")?;
+    write_preserving_timestamps(input, temp_path, &bytes)?;
     if strip_gps {
-        // Write to temp file in same directory as output (same filesystem for atomic rename)
-        let output_path = Path::new(output);
-        let parent = output_path
-            .parent()
-            .ok_or("output has no parent directory")?;
-        let tmp = NamedTempFile::new_in(parent)?;
-        write_preserving_timestamps(input, &tmp.path().to_string_lossy(), &bytes)?;
-        if let Err(e) = privacy::strip_gps_in_place(&tmp.path().to_string_lossy()) {
-            return Err(format!("resize succeeded but GPS strip failed: {e}").into());
-        }
-        tmp.persist(output_path)?;
-    } else {
-        write_preserving_timestamps(input, output, &bytes)?;
+        privacy::strip_gps_in_place(temp_path)
+            .map_err(|e| format!("resize succeeded but GPS strip failed: {e}"))?;
     }
-
-    let resized_size = fs::metadata(output)?.len();
+    let resized_size = fs::metadata(&temp)?.len();
+    install_temp_output(&temp, output_path, "output")?;
 
     Ok(ResizeResult {
         input_path: input.to_string(),
@@ -269,7 +266,7 @@ fn build_output_path(
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
     // Must match the encoder resize_image picks, not the input's extension.
-    let ext = detect_format(path).ext();
+    let ext = detect_format(path, true).ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;
@@ -522,6 +519,67 @@ mod tests {
         assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]));
     }
 
+    /// Saves the 40x30 `img` as `ext` and resizes it to 20x15; returns the output's path.
+    fn resize_to_half(img: &DynamicImage, ext: &str) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join(format!("in.{ext}"));
+        img.save(&input).unwrap();
+        let paths = [input.to_str().unwrap().to_string()];
+        let r = resize_batch(&paths, 20, 15, ResizeMode::Fit, None, None, false, None).remove(0);
+        assert_eq!(r.error, None, "{ext}");
+        assert_eq!((r.new_width, r.new_height), (20, 15), "{ext}");
+        (dir, r.output_path)
+    }
+
+    #[test]
+    fn resize_keeps_transparency() {
+        let img = image::RgbaImage::from_fn(40, 30, |x, _| {
+            image::Rgba([200, 100, 50, if x < 20 { 0 } else { 255 }])
+        });
+        for (ext, out_ext) in [("png", "png"), ("webp", "webp"), ("tiff", "webp")] {
+            let (_dir, output) = resize_to_half(&img.clone().into(), ext);
+            assert!(output.ends_with(&format!("_resized.{out_ext}")), "{output}");
+            let out = open_image(&output).unwrap().to_rgba8();
+            let alpha = |x| out.get_pixel(x, 7).0[3];
+            assert_eq!((alpha(3), alpha(16)), (0, 255), "{ext}");
+        }
+    }
+
+    /// Wider than a WebP can be, but the output is not.
+    #[test]
+    fn resize_keeps_the_transparency_of_a_very_wide_tiff() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("panorama.tiff");
+        image::RgbaImage::new(16384, 1).save(&input).unwrap();
+        let paths = [input.to_str().unwrap().to_string()];
+        let r = resize_batch(&paths, 2000, 2000, ResizeMode::Fit, None, None, false, None);
+        assert_eq!(r[0].error, None);
+        assert!(r[0].output_path.ends_with(".webp"), "{}", r[0].output_path);
+        let out = open_image(&r[0].output_path).unwrap().to_rgba8();
+        assert_eq!((out.width(), out.get_pixel(1000, 0).0[3]), (2000, 0));
+    }
+
+    #[test]
+    fn resize_handles_every_format() {
+        let img = DynamicImage::from(image::RgbImage::from_pixel(
+            40,
+            30,
+            image::Rgb([9, 99, 199]),
+        ));
+        for (ext, out_ext) in [
+            ("jpg", "jpg"),
+            ("png", "png"),
+            ("webp", "webp"),
+            ("tiff", "jpg"),
+            ("bmp", "jpg"),
+        ] {
+            let (_dir, output) = resize_to_half(&img, ext);
+            assert!(output.ends_with(&format!("_resized.{out_ext}")), "{output}");
+            let out = open_image(&output).unwrap();
+            assert_eq!((out.width(), out.height()), (20, 15), "{ext}");
+        }
+    }
+
     #[test]
     fn resize_batch_rejects_unsafe_suffix() {
         let dir = tempfile::tempdir().unwrap();
@@ -547,5 +605,32 @@ mod tests {
             .unwrap_or("")
             .contains("output suffix"));
         assert!(!dir.path().join("test.jpg").exists());
+    }
+
+    /// The name was free when the batch chose it and taken when the file was ready.
+    #[test]
+    fn resize_image_keeps_a_file_that_took_the_output_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("photo.jpg");
+        let output = dir.path().join("photo_resized.jpg");
+        let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+        create_test_jpeg(i, 40, 30);
+        for strip_gps in [false, true] {
+            let resize = || resize_image(i, o, 20, 15, &ResizeMode::Exact, None, strip_gps);
+
+            assert_eq!(resize().unwrap().output_path, o);
+            let modified = |p: &Path| fs::metadata(p).unwrap().modified().unwrap();
+            assert_eq!(modified(&output), modified(&input));
+
+            fs::write(&output, b"mine").unwrap();
+            assert!(resize().is_err(), "strip_gps: {strip_gps}");
+            assert_eq!(
+                fs::read(&output).unwrap(),
+                b"mine",
+                "strip_gps: {strip_gps}"
+            );
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
+            fs::remove_file(&output).unwrap();
+        }
     }
 }

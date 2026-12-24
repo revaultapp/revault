@@ -87,28 +87,38 @@ export async function addFiles(paths: string[]) {
   });
   if (newPaths.length === 0) return;
   try {
-    const sizes = await invoke<number[]>("get_file_sizes", { paths: newPaths });
+    const bytes = await invoke<number[]>("get_file_sizes", { paths: newPaths });
+    const sizes = new Map(newPaths.map((path, i) => [path, bytes[i]]));
     files.update((current) =>
       current.map((f) => {
-        const idx = newPaths.indexOf(f.path);
-        return idx >= 0 && sizes[idx] > 0 ? { ...f, size: sizes[idx] } : f;
+        const size = sizes.get(f.path);
+        return size ? { ...f, size } : f;
       }),
     );
   } catch {
     // sizes stay at 0, not critical
   }
+  // Applied in groups: an update copies and redraws the whole list, too slow once per photo.
+  const dimensions = new Map<string, [number, number]>();
+  const apply = () => {
+    if (dimensions.size === 0) return;
+    files.update((current) =>
+      current.map((f) => {
+        const [originalWidth, originalHeight] = dimensions.get(f.path) ?? [];
+        return originalWidth === undefined ? f : { ...f, originalWidth, originalHeight };
+      }),
+    );
+    dimensions.clear();
+  };
+  const timer = setInterval(apply, 100);
   await Promise.allSettled(
     newPaths.map(async (path) => {
-      try {
-        const [w, h] = await invoke<[number, number]>("get_image_dimensions", { path });
-        files.update((current) =>
-          current.map((f) => (f.path === path ? { ...f, originalWidth: w, originalHeight: h } : f)),
-        );
-      } catch {
-        // dimensions stay undefined — warning simply won't show
-      }
+      // On failure the dimensions stay undefined — the warning simply won't show.
+      dimensions.set(path, await invoke<[number, number]>("get_image_dimensions", { path }));
     }),
   );
+  clearInterval(timer);
+  apply();
 }
 
 export function removeFile(path: string) {

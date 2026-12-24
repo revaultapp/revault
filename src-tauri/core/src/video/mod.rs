@@ -1,17 +1,18 @@
 pub mod audio;
+mod avchd;
 pub mod compress;
 pub mod trim;
 
 use ffmpeg_sidecar::command::FfmpegCommand;
 use ffmpeg_sidecar::event::FfmpegEvent;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::tools::ffmpeg::{ffprobe_path, parse_time_to_secs, wait_ffmpeg};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct VideoStats {
     pub duration_sec: f64,
     pub size_bytes: u64,
@@ -19,10 +20,17 @@ pub(crate) struct VideoStats {
     pub height: u32,
     pub width: u32,
     pub creation_time: Option<String>,
+    /// Container tags, as ffprobe names them (`com.apple.quicktime.make`).
+    pub tags: Vec<(String, String)>,
+    /// Names of the tags on any stream, and on any chapter (see `tag_name`).
+    pub stream_tags: Vec<String>,
+    pub chapter_tags: Vec<String>,
     /// Field-coded (AVCHD 1080i, DV): compress deinterlaces it.
     pub interlaced: bool,
     /// PQ or HLG transfer (HDR10, phone HDR, Dolby Vision's base layer).
     pub hdr: bool,
+    /// Has an H.264 stream, where AVCHD cameras hide the location (`avchd`).
+    pub h264: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -119,6 +127,7 @@ pub(crate) fn probe_video_stats(path: &str) -> Result<VideoStats, String> {
             "json",
             "-show_format",
             "-show_streams",
+            "-show_chapters",
             path,
         ])
         .output()
@@ -148,11 +157,30 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         .and_then(|v| v.as_str())
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(0);
-    let creation_time = format
-        .get("tags")
-        .and_then(|t| t.get("creation_time"))
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+    let tags_of = |entry: &serde_json::Value| -> Vec<(String, String)> {
+        let tags = entry.get("tags").and_then(|t| t.as_object());
+        tags.into_iter()
+            .flatten()
+            .filter_map(|(k, v)| {
+                let mut value = v.as_str()?;
+                // ffprobe 9 lists the date in the header and in `Keys` as "date;date".
+                if k == "creation_time" {
+                    value = value.split(';').next()?;
+                }
+                Some((k.clone(), value.to_string()))
+            })
+            .collect()
+    };
+    let names_in = |list: &str| -> Vec<String> {
+        let entries = json.get(list).and_then(|l| l.as_array());
+        let tags = entries.into_iter().flatten().flat_map(tags_of);
+        tags.map(|(name, _)| tag_name(&name)).collect()
+    };
+    let tags = tags_of(format);
+    let creation_time = tags
+        .iter()
+        .find(|(k, _)| k == "creation_time")
+        .map(|(_, v)| v.clone());
 
     let streams = json.get("streams")?.as_array()?;
     let video_stream = streams
@@ -181,12 +209,29 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         height,
         width,
         creation_time,
+        tags,
+        stream_tags: names_in("streams"),
+        chapter_tags: names_in("chapters"),
         interlaced: matches!(field("field_order"), Some("tt" | "bb" | "tb" | "bt")),
         hdr: matches!(field("color_transfer"), Some("smpte2084" | "arib-std-b67")),
+        h264: streams
+            .iter()
+            .any(|s| s.get("codec_name").and_then(|v| v.as_str()) == Some("h264")),
     })
 }
 
-pub(crate) fn build_strip_flags(privacy: PrivacyMode) -> Vec<&'static str> {
+/// Matroska stores tag names in upper case; other readers only know Apple's and
+/// Android's by their own spelling, which is lower case but for `ISO6709`.
+fn tag_name(name: &str) -> String {
+    if name.contains(|c: char| c.is_ascii_lowercase()) {
+        return name.to_string();
+    }
+    name.to_ascii_lowercase().replace("iso6709", "ISO6709")
+}
+
+/// Smart/Full: drop data streams (iPhone and GoPro GPS tracks), chapters and
+/// the encoder fingerprint.
+fn build_strip_flags(privacy: PrivacyMode) -> Vec<&'static str> {
     match privacy {
         PrivacyMode::Smart | PrivacyMode::Full => vec![
             "-map",
@@ -202,37 +247,155 @@ pub(crate) fn build_strip_flags(privacy: PrivacyMode) -> Vec<&'static str> {
     }
 }
 
-/// `-metadata` wipes for the location tags phones write: `location` and
-/// `location-eng` (QuickTime/Android) and Apple's ISO 6709 key. MP4/MOV
-/// muxers drop the Apple key anyway, but the MP3 (ID3) muxer writes every tag.
-const LOCATION_WIPE: [&str; 6] = [
-    "-metadata",
-    "location=",
-    "-metadata",
-    "location-eng=",
-    "-metadata",
-    "com.apple.quicktime.location.ISO6709=",
+/// The container tags GpsOnly carries over: the capture date, the camera and
+/// the descriptive tags MP4 has fields for. A list of what stays, not of what
+/// goes, so a location key nobody listed (Apple's `location.name`, a camera's
+/// XML block) is lost instead of leaked.
+const GPS_ONLY_KEEPS: [&str; 35] = [
+    "creation_time",
+    "date",
+    "make",
+    "model",
+    "firmware",
+    "software",
+    "com.apple.quicktime.make",
+    "com.apple.quicktime.model",
+    "com.apple.quicktime.software",
+    "com.apple.quicktime.creationdate",
+    "com.apple.quicktime.camera.lens_model",
+    "com.apple.quicktime.camera.focal_length.35mm_equivalent",
+    "com.android.manufacturer",
+    "com.android.model",
+    "com.android.version",
+    "com.android.capture.fps",
+    "com.samsung.android.utc_offset",
+    "title",
+    "artist",
+    "album_artist",
+    "composer",
+    "album",
+    "track",
+    "disc",
+    "genre",
+    "comment",
+    "description",
+    "synopsis",
+    "lyrics",
+    "copyright",
+    "grouping",
+    "keywords",
+    "show",
+    "episode_id",
+    "network",
 ];
 
+/// The same for the tags of each stream. The last three tell a player how to
+/// show the picture. Matroska's statistics (DURATION, BPS) are left out: they
+/// are rewritten, or no longer true after a cut.
+const GPS_ONLY_STREAM_KEEPS: [&str; 9] = [
+    "language",
+    "title",
+    "handler_name",
+    "creation_time",
+    "timecode",
+    "encoder",
+    "rotate",
+    "stereo_mode",
+    "alpha_mode",
+];
+
+/// Drops every stream and chapter tag GpsOnly does not list. Which source
+/// stream becomes which output stream is ffmpeg's choice in a trim, so the
+/// others are wiped by name; a name that cannot be written as an argument
+/// takes all the stream tags with it.
+fn gps_only_stream_args(stats: &VideoStats) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    let unlisted = |k: &&String| !GPS_ONLY_STREAM_KEEPS.contains(&k.as_str());
+    let wiped: BTreeSet<&String> = stats.stream_tags.iter().filter(unlisted).collect();
+    if wiped.iter().any(|k| k.contains('=') || !k.is_ascii()) {
+        args.extend(["-map_metadata:s".into(), "-1".into()]);
+    } else {
+        for name in wiped {
+            args.extend(["-metadata:s".into(), format!("{name}=")]);
+        }
+    }
+    // A chapter cannot be wiped by name: its number changes with the cut.
+    if stats.chapter_tags.iter().any(|k| k != "title") {
+        args.extend(["-map_metadata:c".into(), "-1".into()]);
+    }
+    args
+}
+
+/// Makes the MP4/MOV muxer write every tag into the `Keys` atom. `+` adds it to
+/// the flags already given (`+faststart`).
+const USE_KEYS_ATOM: [&str; 2] = ["-movflags", "+use_metadata_tags"];
+
+/// Whether an `ext` file holds this camera tag only in the `Keys` atom: Apple's
+/// and Android's dotted names always, the plain ones in MP4 (MOV has its own
+/// fields for them). Asked per file because the atom also swallows the title,
+/// which players then stop showing.
+fn needs_keys_atom(key: &str, ext: &str) -> bool {
+    let is_mp4 = matches!(ext, "mp4" | "m4v" | "m4a");
+    (is_mp4 || ext == "mov") && key.starts_with("com.")
+        || is_mp4 && matches!(key, "make" | "model" | "firmware")
+}
+
 /// Container-tag args of a privacy mode for an output that picks its own
-/// streams: Off keeps every tag, GpsOnly wipes only the location tags,
-/// Smart/Full drop them all (Smart re-injects a sanitized creation_time so
-/// chronological order survives in file managers, same policy as compress)
-/// plus `build_strip_flags`. Pure, so unit-testable without ffmpeg.
-fn privacy_tag_args(privacy: PrivacyMode, creation_time: Option<&str>) -> Vec<String> {
+/// streams, written to an `ext` file: Off keeps every tag, GpsOnly only
+/// `GPS_ONLY_KEEPS`, Smart/Full drop them all (Smart re-injects a sanitized
+/// creation_time so chronological order survives in file managers) plus
+/// `build_strip_flags`. Pure, so unit-testable without ffmpeg.
+fn privacy_tag_args(privacy: PrivacyMode, stats: &VideoStats, ext: &str) -> Vec<String> {
     let mut args: Vec<String> = Vec::new();
     match privacy {
-        PrivacyMode::Off => {}
-        PrivacyMode::GpsOnly => args.extend(LOCATION_WIPE.map(String::from)),
+        PrivacyMode::Off => {
+            // Explicit, because ffmpeg's automatic copy drops creation_time.
+            args.extend(["-map_metadata".into(), "0".into()]);
+            let mut keys_atom = false;
+            for (key, value) in &stats.tags {
+                let name = tag_name(key);
+                let in_keys = needs_keys_atom(&name, ext);
+                keys_atom |= in_keys;
+                // Written over the raw copy: Matroska's spelling, a date read twice.
+                if in_keys && name != *key || key == "creation_time" {
+                    args.extend(["-metadata".into(), format!("{name}={value}")]);
+                }
+            }
+            if keys_atom {
+                args.extend(USE_KEYS_ATOM.map(String::from));
+            }
+        }
+        PrivacyMode::GpsOnly => {
+            // `:g`: a bare -1 would also drop the audio languages and track dates.
+            args.extend(["-map_metadata:g".into(), "-1".into()]);
+            let mut keys_atom = false;
+            for (key, value) in &stats.tags {
+                let name = tag_name(key);
+                if GPS_ONLY_KEEPS.contains(&name.as_str()) {
+                    args.extend(["-metadata".into(), format!("{name}={value}")]);
+                    keys_atom |= needs_keys_atom(&name, ext);
+                }
+            }
+            if keys_atom {
+                args.extend(USE_KEYS_ATOM.map(String::from));
+            }
+            args.extend(gps_only_stream_args(stats));
+        }
         PrivacyMode::Smart | PrivacyMode::Full => {
             args.extend(["-map_metadata".into(), "-1".into()]);
             if matches!(privacy, PrivacyMode::Smart) {
-                if let Some(valid) = creation_time.and_then(sanitize_iso8601) {
+                if let Some(valid) = stats.creation_time.as_deref().and_then(sanitize_iso8601) {
                     args.push("-metadata".into());
                     args.push(format!("creation_time={}", valid));
                 }
             }
             args.extend(build_strip_flags(privacy).into_iter().map(String::from));
+        }
+    }
+    // The AVI muxer has no creation_time, only a date.
+    if ext == "avi" && matches!(privacy, PrivacyMode::Off | PrivacyMode::GpsOnly) {
+        if let Some(date) = &stats.creation_time {
+            args.extend(["-metadata".into(), format!("date={date}")]);
         }
     }
     args
@@ -241,14 +404,14 @@ fn privacy_tag_args(privacy: PrivacyMode, creation_time: Option<&str>) -> Vec<St
 /// Privacy args for the stream-copy trim. Unlike compress, which maps only
 /// v+a, trim keeps ALL streams: when stripping, an explicit `-map 0` base
 /// makes the negative `-map -0:d` valid, so subtitle/attachment streams
-/// survive while data streams (iPhone GPS/mebx tracks) drop. Off returns no
-/// args at all: default stream selection, byte-identical to a plain trim.
-fn trim_privacy_args(privacy: PrivacyMode, creation_time: Option<&str>) -> Vec<String> {
+/// survive while data streams (iPhone GPS/mebx tracks) drop. Off and GpsOnly
+/// leave the default stream selection, which takes no data stream either.
+fn trim_privacy_args(privacy: PrivacyMode, stats: &VideoStats, ext: &str) -> Vec<String> {
     let mut args: Vec<String> = Vec::new();
     if matches!(privacy, PrivacyMode::Smart | PrivacyMode::Full) {
         args.extend(["-map".into(), "0".into()]);
     }
-    args.extend(privacy_tag_args(privacy, creation_time));
+    args.extend(privacy_tag_args(privacy, stats, ext));
     args
 }
 
@@ -641,8 +804,12 @@ mod tests {
             width: w,
             height: h,
             creation_time: creation_time.map(|s| s.to_string()),
+            tags: Vec::new(),
+            stream_tags: Vec::new(),
+            chapter_tags: Vec::new(),
             interlaced: false,
             hdr: false,
+            h264: false,
         }
     }
 
@@ -665,8 +832,7 @@ mod tests {
 
     #[test]
     fn test_strip_flags_gps_only() {
-        // GpsOnly must NOT emit any -map -0:d / -map_metadata / bitexact flags;
-        // only the location= wipes happen (added directly to the command, not here).
+        // GpsOnly works on tags alone: no -map -0:d / bitexact flags.
         assert!(build_strip_flags(PrivacyMode::GpsOnly).is_empty());
     }
 
@@ -679,26 +845,279 @@ mod tests {
         assert!(flags.contains(&"+bitexact"));
     }
 
+    /// Joined container-tag args for a source with these tags.
+    fn tag_args(privacy: PrivacyMode, ext: &str, tags: &[(&str, &str)]) -> String {
+        let stats = VideoStats {
+            tags: tags
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            ..Default::default()
+        };
+        // Trim adds no `-map` of its own in these modes: default stream selection.
+        let args = trim_privacy_args(privacy, &stats, ext);
+        assert_eq!(args, privacy_tag_args(privacy, &stats, ext));
+        args.join(" ")
+    }
+
+    const IPHONE: [(&str, &str); 5] = [
+        ("creation_time", "2017-07-11T00:23:07.000000Z"),
+        ("com.apple.quicktime.make", "Apple"),
+        ("com.apple.quicktime.location.ISO6709", "+40.4462-003.7083/"),
+        ("com.apple.quicktime.location.name", "Home"),
+        ("com.vendor.xml", "<Latitude>40.4462</Latitude>"),
+    ];
+
     #[test]
-    fn trim_privacy_off_adds_no_args() {
-        // Off must stay byte-identical to the pre-privacy trim command.
-        assert!(trim_privacy_args(PrivacyMode::Off, Some("2024-03-15T10:30:00Z")).is_empty());
+    fn privacy_off_maps_every_tag_and_the_date() {
+        let keys = "-map_metadata 0 -movflags +use_metadata_tags";
+        let dated = "-map_metadata 0 -metadata creation_time=2017-07-11T00:23:07.000000Z";
+        let dated_keys = format!("{dated} -movflags +use_metadata_tags");
+        assert_eq!(tag_args(PrivacyMode::Off, "mp4", &IPHONE), dated_keys);
+        assert_eq!(tag_args(PrivacyMode::Off, "mov", &IPHONE), dated_keys);
+        // No Keys atom in the other containers, nor when it would only hide the title.
+        assert_eq!(tag_args(PrivacyMode::Off, "mkv", &IPHONE), dated);
+        let titled = [("title", "Holiday"), ("make", "Apple")];
+        assert_eq!(
+            tag_args(PrivacyMode::Off, "mp4", &titled[..1]),
+            "-map_metadata 0"
+        );
+        // MOV has its own field for a plain make, MP4 does not.
+        assert_eq!(
+            tag_args(PrivacyMode::Off, "mov", &titled),
+            "-map_metadata 0"
+        );
+        assert_eq!(tag_args(PrivacyMode::Off, "mp4", &titled), keys);
+        // Matroska's upper case is copied as is, so the proper name is written over it.
+        assert_eq!(
+            tag_args(
+                PrivacyMode::Off,
+                "mp4",
+                &[("COM.APPLE.QUICKTIME.LOCATION.ISO6709", "+40.4462-003.7083/")]
+            ),
+            "-map_metadata 0 -metadata com.apple.quicktime.location.ISO6709=+40.4462-003.7083/ \
+             -movflags +use_metadata_tags"
+        );
     }
 
     #[test]
-    fn trim_privacy_gps_only_wipes_location_tags_only() {
-        let args = trim_privacy_args(PrivacyMode::GpsOnly, None);
-        let joined = args.join(" ");
-        assert!(joined.contains("-metadata location="));
-        assert!(joined.contains("-metadata location-eng="));
-        // Default stream mapping must be preserved: no -map / -map_metadata.
-        assert!(!joined.contains("-map_metadata"));
-        assert!(!args.iter().any(|a| a == "-map"));
+    fn privacy_gps_only_carries_only_the_listed_tags() {
+        for ext in ["mp4", "mov", "mkv", "mp3"] {
+            let args = tag_args(PrivacyMode::GpsOnly, ext, &IPHONE);
+            assert!(args.starts_with(
+                "-map_metadata:g -1 -metadata creation_time=2017-07-11T00:23:07.000000Z \
+                 -metadata com.apple.quicktime.make=Apple"
+            ));
+            for lost in ["40.4462", "Home", "com.vendor"] {
+                assert!(!args.contains(lost), "{ext}: {args}");
+            }
+            assert_eq!(
+                args.contains("+use_metadata_tags"),
+                ext.starts_with("mo") || ext == "mp4"
+            );
+        }
+        assert!(!GPS_ONLY_KEEPS
+            .iter()
+            .any(|k| k.contains("location") || k.contains("gps")));
+    }
+
+    #[test]
+    fn privacy_gps_only_drops_unlisted_stream_and_chapter_tags() {
+        let args = |stream: &[&str], chapter: &[&str]| {
+            let names = |l: &[&str]| l.iter().map(|k| k.to_string()).collect();
+            let stats = VideoStats {
+                stream_tags: names(stream),
+                chapter_tags: names(chapter),
+                ..Default::default()
+            };
+            privacy_tag_args(PrivacyMode::GpsOnly, &stats, "mkv").join(" ")
+        };
+        assert_eq!(
+            args(&["language", "title", "alpha_mode", "rotate"], &["title"]),
+            "-map_metadata:g -1"
+        );
+        assert_eq!(
+            args(&["language", "gpslatitude"], &["title", "location"]),
+            "-map_metadata:g -1 -metadata:s gpslatitude= -map_metadata:c -1"
+        );
+        // Names no argument can spell, one of them mangled by ffprobe.
+        for name in ["place=home", "gps\u{fffd}"] {
+            assert_eq!(
+                args(&["language", name], &[]),
+                "-map_metadata:g -1 -map_metadata:s -1"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_lists_stream_and_chapter_tags_in_their_own_spelling() {
+        let stats = parse_video_stats_from_json(&serde_json::json!({
+            "format": {},
+            "streams": [{ "codec_type": "video", "tags": { "GPSLATITUDE": "40.4462" } }],
+            "chapters": [{ "tags": { "LOCATION": "Home" } }]
+        }))
+        .unwrap();
+        assert_eq!(stats.stream_tags, ["gpslatitude"]);
+        assert_eq!(stats.chapter_tags, ["location"]);
+        assert_eq!(tag_name("com.Vendor.Key"), "com.Vendor.Key");
+    }
+
+    /// ffprobe 9 joins the header's date and the one in the `Keys` atom, so a second
+    /// job on our own output read two dates, which no muxer or `sanitize_iso8601` takes.
+    #[test]
+    fn a_date_stored_twice_is_read_and_written_once() {
+        let stats = parse_video_stats_from_json(&serde_json::json!({
+            "format": { "tags": {
+                "creation_time": "2017-07-11T00:23:07.000000Z;2017-07-11T00:23:07.000000Z"
+            } },
+            "streams": [{ "codec_type": "video" }]
+        }))
+        .unwrap();
+        for privacy in [PrivacyMode::Off, PrivacyMode::GpsOnly, PrivacyMode::Smart] {
+            let args = privacy_tag_args(privacy, &stats, "mp4");
+            assert!(
+                args.contains(&"creation_time=2017-07-11T00:23:07.000000Z".to_string()),
+                "{privacy:?} {args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn trim_to_avi_writes_the_capture_date_as_date() {
+        let stats = dated("2017-07-11 00:23:07");
+        for privacy in [PrivacyMode::Off, PrivacyMode::GpsOnly] {
+            let args = trim_privacy_args(privacy, &stats, "avi").join(" ");
+            assert!(
+                args.ends_with("-metadata date=2017-07-11 00:23:07"),
+                "{args}"
+            );
+        }
+    }
+
+    /// iPhone-style clips through every tool and mode. Needs ffmpeg + ffprobe,
+    /// else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn every_tool_keeps_the_tags_its_privacy_mode_promises() {
+        let runs = |bin: std::path::PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        let ffmpeg = crate::tools::ffmpeg::get_ffmpeg_path();
+        if !runs(ffmpeg.clone()) || !runs(ffprobe_path()) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // The chapter holds a location too, as Matroska allows.
+        let chapters = dir.path().join("chapters.txt");
+        let chapter =
+            "[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=One\nlocation=40.4462\n";
+        std::fs::write(&chapters, format!(";FFMETADATA1\n{chapter}")).unwrap();
+        let has = |path: &str, text: &str| {
+            let bytes = std::fs::read(path).unwrap();
+            // Matroska writes the names in upper case.
+            bytes
+                .windows(text.len())
+                .any(|w| w.eq_ignore_ascii_case(text.as_bytes()))
+        };
+        let probe = |path: &str| -> serde_json::Value {
+            let out = crate::tools::command(ffprobe_path())
+                .args(["-v", "error", "-of", "json", "-show_format"])
+                .args(["-show_streams", "-select_streams", "a"])
+                .arg(path)
+                .output()
+                .unwrap();
+            serde_json::from_slice(&out.stdout).unwrap()
+        };
+
+        // `kept`: compress keeps the original streams, as the encode comes out larger.
+        for (name, kept) in [("a.mov", false), ("b.mkv", false), ("kept.mkv", true)] {
+            let input = dir.path().join(name);
+            let quality = if kept { "51" } else { "0" };
+            let mut make = std::process::Command::new(&ffmpeg);
+            make.args(["-v", "error", "-f", "lavfi", "-i"])
+                .arg("testsrc2=size=320x240:rate=10")
+                .args(["-f", "lavfi", "-i", "sine", "-i"])
+                .arg(&chapters)
+                .args(["-map_chapters", "2", "-t", "2", "-c:v", "libx264"])
+                .args(["-qp", quality, "-c:a", "aac", "-b:a", "24k"])
+                .args(["-movflags", "use_metadata_tags"])
+                .args(["-metadata:s:v", "location=+40.4462-003.7083/"])
+                .args(["-metadata:s:v", "GPSLatitude=40.4462"])
+                .args(["-metadata:s:v", "com.apple.quicktime.location.name=Home"])
+                .args(["-metadata:s:a", "language=spa"]);
+            for (key, value) in IPHONE {
+                make.arg("-metadata").arg(format!("{key}={value}"));
+            }
+            assert!(make.arg(&input).status().unwrap().success());
+            let input = input.to_str().unwrap();
+            assert!(has(input, "40.4462") && has(input, "location"));
+
+            for (privacy, date, camera, location) in [
+                (PrivacyMode::Off, true, true, true),
+                (PrivacyMode::GpsOnly, true, true, false),
+                (PrivacyMode::Smart, true, false, false),
+                (PrivacyMode::Full, false, false, false),
+            ] {
+                let cancelled = || std::sync::Arc::new(AtomicBool::new(false));
+                let balanced = VideoPreset::Balanced;
+                let compressed =
+                    compress::compress_video(input, balanced, None, privacy, cancelled(), |_| {})
+                        .unwrap();
+                assert_eq!(compressed.kept_original, kept, "{name} {privacy:?}");
+                let audio = audio::AudioExtractOptions {
+                    format: audio::AudioExtractFormat::Auto,
+                    bitrate_kbps: 128,
+                    privacy,
+                };
+                let outputs = [
+                    compressed.output_path,
+                    trim::trim_video(input, 0.0, Some(1.0), privacy, None)
+                        .unwrap()
+                        .output_path,
+                    audio::extract_audio(input, None, audio, cancelled(), |_| {})
+                        .unwrap()
+                        .output_path,
+                ];
+                for out in outputs {
+                    let json = probe(&out);
+                    let upper = out.ends_with(".mkv");
+                    let tag = |key: &str| {
+                        let key = if upper {
+                            key.to_uppercase()
+                        } else {
+                            key.into()
+                        };
+                        json["format"]["tags"][key].as_str().map(String::from)
+                    };
+                    let got = (
+                        json["format"]["tags"]["creation_time"] == IPHONE[0].1,
+                        tag("com.apple.quicktime.make").as_deref() == Some("Apple"),
+                        tag("com.apple.quicktime.location.ISO6709").is_some(),
+                    );
+                    assert_eq!(got, (date, camera, location), "{privacy:?} {out}");
+                    let language = json["streams"][0]["tags"]["language"].as_str();
+                    assert_eq!(language == Some("spa"), camera, "{privacy:?} {out}");
+                    for text in ["40.4462", "location", "gpslatitude"] {
+                        let leaks = has(&out, text);
+                        assert!(location || !leaks, "{privacy:?} leaks {text}: {out}");
+                    }
+                }
+            }
+        }
+    }
+
+    fn dated(creation_time: &str) -> VideoStats {
+        VideoStats {
+            creation_time: Some(creation_time.to_string()),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn trim_privacy_full_maps_all_streams_and_strips() {
-        let args = trim_privacy_args(PrivacyMode::Full, Some("2024-03-15T10:30:00Z"));
+        let args = trim_privacy_args(PrivacyMode::Full, &dated("2024-03-15T10:30:00Z"), "mov");
         let joined = args.join(" ");
         assert!(joined.contains("-map 0"));
         assert!(joined.contains("-map_metadata -1"));
@@ -712,7 +1131,11 @@ mod tests {
 
     #[test]
     fn trim_privacy_smart_reinjects_sanitized_creation_time() {
-        let args = trim_privacy_args(PrivacyMode::Smart, Some("2024-03-15T10:30:00.000000Z"));
+        let args = trim_privacy_args(
+            PrivacyMode::Smart,
+            &dated("2024-03-15T10:30:00.000000Z"),
+            "mov",
+        );
         assert!(args
             .iter()
             .any(|a| a == "creation_time=2024-03-15T10:30:00.000000Z"));
@@ -722,7 +1145,7 @@ mod tests {
 
     #[test]
     fn trim_privacy_smart_rejects_invalid_creation_time() {
-        let args = trim_privacy_args(PrivacyMode::Smart, Some("; rm -rf /"));
+        let args = trim_privacy_args(PrivacyMode::Smart, &dated("; rm -rf /"), "mov");
         assert!(!args.iter().any(|a| a.starts_with("creation_time=")));
         // The strip flags must still be present — only the re-injection is skipped.
         assert!(args.join(" ").contains("-map_metadata -1"));
@@ -732,7 +1155,7 @@ mod tests {
     fn trim_privacy_positive_map_precedes_negative() {
         // ffmpeg requires the positive `-map 0` base before the negative
         // `-map -0:d` subtraction — this ordering is load-bearing.
-        let args = trim_privacy_args(PrivacyMode::Full, None);
+        let args = trim_privacy_args(PrivacyMode::Full, &VideoStats::default(), "mov");
         let pos = args
             .windows(2)
             .position(|w| w[0] == "-map" && w[1] == "0")

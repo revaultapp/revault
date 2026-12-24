@@ -1,13 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 
 import ProgressRing from "./ProgressRing.svelte";
+
+const reducedMotion = vi.hoisted(() => ({ current: false }));
+vi.mock("svelte/motion", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("svelte/motion")>();
+  return { ...actual, prefersReducedMotion: reducedMotion };
+});
 
 const instances: ReturnType<typeof mount>[] = [];
 
 afterEach(async () => {
   await Promise.all(instances.splice(0).map((instance) => unmount(instance)));
   document.body.replaceChildren();
+  reducedMotion.current = false;
 });
 
 describe("ProgressRing announcements", () => {
@@ -42,5 +49,29 @@ describe("ProgressRing announcements", () => {
     expect(target.querySelector('[role="status"]')?.textContent).toBe("Compressing photos");
     expect(target.querySelector('[role="progressbar"]')?.hasAttribute("aria-valuenow")).toBe(false);
     expect(target.textContent).not.toContain("%");
+  });
+});
+
+describe("ProgressRing percentage", () => {
+  const shown = () => parseInt(document.querySelector(".pct")!.textContent!);
+
+  function mountAt80() {
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(ProgressRing, { target, props: { targetPct: 80, label: "Compressing" } }));
+    flushSync();
+  }
+
+  it("shows the target at once when reduced motion is on", () => {
+    reducedMotion.current = true;
+    mountAt80();
+    expect(document.querySelector(".pct")!.textContent).toBe("80%");
+  });
+
+  it("counts up when reduced motion is off", async () => {
+    mountAt80();
+    expect(shown()).toBe(0);
+    await vi.waitFor(() => expect(shown()).toBeGreaterThan(0), { interval: 5 });
+    expect(shown()).toBeLessThan(80);
   });
 });

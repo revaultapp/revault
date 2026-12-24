@@ -274,6 +274,9 @@ export const fr: Dictionary = {
     doneDetailOther: "{count} copies sont dans la corbeille. Vous pouvez les y récupérer.",
     noneTitle: "Aucune photo en double ici",
     noneSub: "Ce dossier est déjà bien rangé.",
+    noneReadTitle: "Aucune photo en double dans ce qui a pu être lu",
+    unreadableOne: "{count} élément n’a pas pu être lu",
+    unreadableOther: "{count} éléments n’ont pas pu être lus",
   },
   privacy: {
     headerDone: "{done} sur {total} nettoyées",

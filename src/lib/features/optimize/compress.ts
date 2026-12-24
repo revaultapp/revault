@@ -102,13 +102,12 @@ export async function addFiles(paths: string[]) {
   if (newPaths.length === 0) return;
   // Sizes for the file list before the run (same as Convert/Resize).
   try {
-    const sizes = await invoke<number[]>("get_file_sizes", { paths: newPaths });
+    const bytes = await invoke<number[]>("get_file_sizes", { paths: newPaths });
+    const sizes = new Map(newPaths.map((path, i) => [path, bytes[i]]));
     files.update((current) =>
       current.map((f) => {
-        const idx = newPaths.indexOf(f.path);
-        return idx >= 0 && sizes[idx] > 0 && f.status === "pending"
-          ? { ...f, size: sizes[idx] }
-          : f;
+        const size = sizes.get(f.path);
+        return size && f.status === "pending" ? { ...f, size } : f;
       }),
     );
   } catch {

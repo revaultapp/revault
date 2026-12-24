@@ -6,6 +6,7 @@ import {
   isCancelled,
   revealItemInDir,
   withListener,
+  type IpcError,
 } from "#lib/ipc/index.ts";
 import { onDemandDownload, type DownloadProgress } from "#lib/shared/download.ts";
 import { activity } from "#lib/shared/activity.ts";
@@ -218,6 +219,15 @@ export function resetVideoFilesToIdle(): void {
   );
 }
 
+// Catches a cancel that lands while the backend has no job to stop: between two files, or before a
+// job's progress listener is attached. One flag is enough: the page runs one cancellable job at a time.
+let cancelRequested = false;
+
+async function invokeUnlessCancelled<T>(command: string, args: Record<string, unknown>) {
+  if (cancelRequested) throw { kind: "cancelled" } satisfies IpcError;
+  return invoke<T>(command, args);
+}
+
 export async function compressVideoFile(
   file: VideoFile,
   preset: VideoPreset,
@@ -244,7 +254,7 @@ export async function compressVideoFile(
         );
       },
       () =>
-        invoke<VideoCompressionResult>("compress_video", {
+        invokeUnlessCancelled<VideoCompressionResult>("compress_video", {
           input: file.path,
           preset,
           outputDir: outputDir ?? null,
@@ -289,9 +299,6 @@ export async function compressVideoFile(
     );
   }
 }
-
-// Stops the batch even when the cancel lands between two files, where the backend has no job to stop.
-let cancelRequested = false;
 
 export async function compressPendingVideos(): Promise<void> {
   cancelRequested = false;
@@ -431,6 +438,7 @@ export async function exportGif(file: VideoFile): Promise<void> {
   const inputPath = file.path;
   const outputDir = get(resolvedVideoOutputDir);
 
+  cancelRequested = false;
   gifState.set("generating");
   gifError.set(null);
   gifResult.set(null);
@@ -448,7 +456,7 @@ export async function exportGif(file: VideoFile): Promise<void> {
         }
       },
       () =>
-        invoke<GifResult>("export_gif", {
+        invokeUnlessCancelled<GifResult>("export_gif", {
           inputPath,
           outputDir,
           options: {
@@ -479,6 +487,7 @@ export async function exportGif(file: VideoFile): Promise<void> {
 }
 
 export async function cancelGifExport(): Promise<void> {
+  cancelRequested = true;
   try {
     await invoke("cancel_gif_export");
   } catch {
@@ -574,6 +583,7 @@ export const audioProgress = writable<number>(0);
 export async function extractAudioFile(file: VideoFile): Promise<void> {
   const settings = get(audioSettings);
 
+  cancelRequested = false;
   audioState.set("extracting");
   audioError.set(null);
   audioResult.set(null);
@@ -587,7 +597,7 @@ export async function extractAudioFile(file: VideoFile): Promise<void> {
         audioProgress.set(Math.round(p.percent));
       },
       () =>
-        invoke<AudioExtractResult>("extract_audio", {
+        invokeUnlessCancelled<AudioExtractResult>("extract_audio", {
           input: file.path,
           outputDir: get(resolvedVideoOutputDir),
           format: settings.format,
@@ -615,6 +625,7 @@ export async function extractAudioFile(file: VideoFile): Promise<void> {
 }
 
 export async function cancelAudioExtract(): Promise<void> {
+  cancelRequested = true;
   try {
     await invoke("cancel_audio_extract");
   } catch {

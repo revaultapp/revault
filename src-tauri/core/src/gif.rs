@@ -2,10 +2,12 @@ use ffmpeg_sidecar::command::FfmpegCommand;
 use ffmpeg_sidecar::event::FfmpegEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::paths::{install_temp_output, output_path, temporary_output_path, validate_input_path};
 use crate::tools::ffmpeg::{get_ffmpeg_path, parse_time_to_secs, wait_ffmpeg};
@@ -171,10 +173,20 @@ pub fn export_gif(
         .arg(&temp_output)
         .arg("-")
         .stdin(Stdio::from(stdout))
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("gifski spawn: {}", e))?;
+
+    // Read gifski's messages all along: a full pipe would block it for ever.
+    let gifski_stderr = gifski_child.stderr.take();
+    let gifski_log = std::thread::spawn(move || {
+        let mut log = Vec::new();
+        if let Some(mut stderr) = gifski_stderr {
+            let _ = stderr.read_to_end(&mut log);
+        }
+        log
+    });
 
     let mut ffmpeg_errors: Vec<String> = Vec::new();
     let mut iter_err: Option<crate::Error> = None;
@@ -190,7 +202,7 @@ pub fn export_gif(
         }
     };
 
-    'event_loop: for event in events.into_iter().flatten() {
+    for event in events.into_iter().flatten() {
         match event {
             FfmpegEvent::Progress(p) => {
                 let current_secs = parse_time_to_secs(&p.time).unwrap_or(0.0);
@@ -213,26 +225,33 @@ pub fn export_gif(
             _ => {}
         }
         if cancelled.load(Ordering::SeqCst) {
-            // Kill gifski FIRST → ffmpeg gets EPIPE → exits on its own
-            let _ = gifski_child.kill();
-            let _ = child.kill();
-            iter_err = Some(crate::Error::Cancelled);
-            break 'event_loop;
+            break;
         }
     }
 
     // Wait gifski FIRST (drains last frames + writes file). Reverse order deadlocks.
-    let gifski_out = gifski_child.wait_with_output();
+    let gifski_status = loop {
+        if cancelled.load(Ordering::SeqCst) {
+            // Kill gifski FIRST → ffmpeg gets EPIPE → exits on its own
+            let _ = gifski_child.kill();
+            let _ = child.kill();
+            iter_err = Some(crate::Error::Cancelled);
+        }
+        if let Some(status) = gifski_child.try_wait().transpose() {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
     let ffmpeg_exit = wait_ffmpeg(&mut child, &ffmpeg_errors);
 
     let result = (|| {
         if let Some(e) = iter_err {
             return Err(e);
         }
-        let gifski_out = gifski_out.map_err(|e| format!("gifski wait: {}", e))?;
-        if !gifski_out.status.success() {
-            let stderr = String::from_utf8_lossy(&gifski_out.stderr);
-            return Err(format!("gifski failed: {}", stderr).into());
+        let gifski_status = gifski_status.map_err(|e| format!("gifski wait: {}", e))?;
+        if !gifski_status.success() {
+            let log = gifski_log.join().unwrap_or_default();
+            return Err(format!("gifski failed: {}", String::from_utf8_lossy(&log)).into());
         }
         Ok(ffmpeg_exit.map_err(|e| format!("ffmpeg failed: {e}"))?)
     })();
@@ -455,5 +474,105 @@ mod tests {
         .validate()
         .unwrap_err();
         assert!(err.contains("cap"));
+    }
+
+    /// Exports a GIF from a 1 s clip with `script` in gifski's place, and returns
+    /// the result with the names left in the clip's folder. `None` without ffmpeg
+    /// and ffprobe (absent in CI).
+    #[cfg(unix)]
+    fn export_with_fake_gifski(
+        script: &str,
+        cancelled: Arc<AtomicBool>,
+    ) -> Option<(Result<GifResult, crate::Error>, Vec<String>)> {
+        use std::os::unix::fs::PermissionsExt;
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return None;
+        }
+        let app_data = tempfile::tempdir().unwrap();
+        let gifski = app_data.path().join("bin/gifski");
+        std::fs::create_dir(app_data.path().join("bin")).unwrap();
+        std::fs::write(&gifski, script).unwrap();
+        std::fs::set_permissions(&gifski, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let clips = tempfile::tempdir().unwrap();
+        let input = clips.path().join("clip.mp4");
+        let made = std::process::Command::new(get_ffmpeg_path())
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc2=size=64x64:rate=10:duration=1")
+            .args(["-c:v", "libx264", "-preset", "ultrafast"])
+            .arg(&input)
+            .status()
+            .unwrap();
+        assert!(made.success());
+
+        let _g = crate::tools::gifski::tests::ENV_LOCK.lock().unwrap();
+        std::env::remove_var("REVAULT_GIFSKI_PATH"); // it would win over the script
+        let opts = GifOptions {
+            end_sec: 1.0,
+            ..base_opts()
+        };
+        let input = input.to_str().unwrap();
+        let result = export_gif(app_data.path(), input, None, opts, cancelled, |_| {});
+        let left = std::fs::read_dir(clips.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        Some((result, left))
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early).
+    #[cfg(unix)]
+    #[test]
+    fn cancel_while_gifski_writes_stops_the_export() {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let flag = cancelled.clone();
+        let marker = tempfile::tempdir().unwrap();
+        let drained = marker.path().join("drained");
+        // $8 is the output path. The marker comes 1 s after the last frame: ffmpeg is gone.
+        let script = format!(
+            "#!/bin/sh\ncat >/dev/null\necho GIF89a >\"$8\"\nsleep 1\n: >'{}'\nexec sleep 30\n",
+            drained.display()
+        );
+        let seen = drained.clone();
+        std::thread::spawn(move || {
+            while !seen.exists() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            flag.store(true, Ordering::SeqCst);
+        });
+
+        let started = std::time::Instant::now();
+        let Some((result, left)) = export_with_fake_gifski(&script, cancelled) else {
+            return;
+        };
+        assert!(drained.exists(), "cancelled before gifski's last phase");
+        assert_eq!(result.unwrap_err(), crate::Error::Cancelled);
+        assert!(started.elapsed().as_secs() < 20, "waited for gifski");
+        assert_eq!(left, ["clip.mp4"]);
+    }
+
+    /// Needs ffmpeg + ffprobe (absent in CI, where it returns early). The log is
+    /// larger than a pipe buffer, so an unread stderr would hang the export.
+    #[cfg(unix)]
+    #[test]
+    fn failing_gifski_reports_its_message() {
+        let script = "#!/bin/sh\ncat >/dev/null\nhead -c 200000 /dev/zero | tr '\\0' . >&2\necho boom >&2\nexit 1\n";
+        let Some((result, left)) =
+            export_with_fake_gifski(script, Arc::new(AtomicBool::new(false)))
+        else {
+            return;
+        };
+        let crate::Error::Failed(message) = result.unwrap_err() else {
+            panic!("not a failure");
+        };
+        assert!(message.starts_with("gifski failed: ...."));
+        assert!(message.ends_with("boom\n"));
+        assert_eq!(left, ["clip.mp4"]);
     }
 }

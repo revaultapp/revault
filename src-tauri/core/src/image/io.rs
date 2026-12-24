@@ -1,6 +1,6 @@
 use base64::Engine;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use memmap2::Mmap;
 use std::fs::{self, File};
 use std::io::BufReader;
@@ -121,6 +121,58 @@ pub(crate) fn exif_orientation(path: &str) -> Orientation {
     inner(path).unwrap_or(Orientation::NoTransforms)
 }
 
+/// Whether the first page of a TIFF says its colours are already multiplied by the alpha
+/// (ExtraSamples 1, "associated alpha"), which the tiff crate does not report.
+/// shortcut: BigTIFF and files over 100 MB count as not multiplied (the exif crate reads the
+/// whole file, classic TIFF only); read the tag here if one turns up. Every tool that writes
+/// an image refuses files that large.
+fn is_premultiplied_tiff(path: &str) -> bool {
+    fn inner(path: &str) -> Option<u32> {
+        checked_size(path).ok()?;
+        let file = File::open(path).ok()?;
+        // A broken tag or a ninth page must not hide the first page's tags.
+        let exif = exif::Reader::new()
+            .continue_on_error(true)
+            .read_from_container(&mut BufReader::new(file))
+            .or_else(|e| e.distill_partial_result(|_| ()))
+            .ok()?;
+        let extra_samples = exif::Tag(exif::Context::Tiff, 338);
+        let field = exif.get_field(extra_samples, exif::In::PRIMARY)?;
+        field.value.get_uint(0)
+    }
+    inner(path) == Some(1)
+}
+
+/// Divides the colours of RGBA samples by their alpha. Clear pixels stay as they are.
+pub(crate) fn unpremultiply<T: Copy + Into<f64>>(rgba: &mut [T], max: f64, to: fn(f64) -> T) {
+    for [r, g, b, a] in rgba.as_chunks_mut::<4>().0 {
+        let a: f64 = (*a).into();
+        if a > 0.0 && a < max {
+            for c in [r, g, b] {
+                *c = to(((*c).into() * max / a).min(max));
+            }
+        }
+    }
+}
+
+/// `DynamicImage::from_decoder` with an error people can act on for the bit order
+/// TIFF files used before 1992, which the tiff crate cannot read. The crate gives
+/// the same error for damaged data, and as a plain I/O error without the format.
+fn decode_image(
+    decoder: impl ImageDecoder,
+    format: Option<ImageFormat>,
+) -> Result<DynamicImage, Box<dyn std::error::Error>> {
+    DynamicImage::from_decoder(decoder).map_err(|e| {
+        if format == Some(ImageFormat::Tiff) && e.to_string().contains("LZW") {
+            "this TIFF uses an old or damaged LZW compression that ReVault cannot read. \
+             Open it in another app and save it again as PNG or TIFF"
+                .into()
+        } else {
+            e.into()
+        }
+    })
+}
+
 /// Decodes and applies EXIF orientation, so every consumer (compress,
 /// convert, resize, thumbnails, dedupe) sees the image upright: encoders
 /// never copy the Exif tag that would otherwise rotate it on display.
@@ -140,7 +192,10 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
             let file = fs::File::open(path)?;
             let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
             reader.limits(decode_limits());
-            let is_jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
+            let format = reader.format();
+            let is_jpeg = format == Some(ImageFormat::Jpeg);
+            let is_bmp = format == Some(ImageFormat::Bmp);
+            let is_tiff = format == Some(ImageFormat::Tiff);
             let mut decoder = reader.into_decoder()?;
             // from_decoder does not enforce max_alloc, so check the header here.
             let (w, h) = decoder.dimensions();
@@ -152,10 +207,29 @@ pub fn open_image(path: &str) -> Result<DynamicImage, Box<dyn std::error::Error>
                 .then(|| decoder.icc_profile().ok().flatten())
                 .flatten()
                 .filter(|icc| icc.get(16..20) == Some(b"CMYK"));
+            // Before the decode, so the file and the pixels are never in memory together.
+            let premultiplied =
+                is_tiff && decoder.color_type().has_alpha() && is_premultiplied_tiff(path);
             let mut img = match cmyk_icc {
                 Some(icc) => crate::image::codec::decode_cmyk_jpeg(path, &icc)?,
-                None => DynamicImage::from_decoder(decoder)?,
+                None => decode_image(decoder, format)?,
             };
+            if premultiplied {
+                match &mut img {
+                    DynamicImage::ImageRgba8(i) => unpremultiply(i, 255.0, |v| v.round() as u8),
+                    DynamicImage::ImageRgba16(i) => unpremultiply(i, 65535.0, |v| v.round() as u16),
+                    DynamicImage::ImageRgba32F(i) => unpremultiply(i, 1.0, |v| v as f32),
+                    _ => {} // The tiff crate reads no other layout with alpha.
+                }
+            }
+            // Some programs declare an alpha channel in a BMP and never fill it in.
+            if is_bmp
+                && img
+                    .as_rgba8()
+                    .is_some_and(|i| i.pixels().all(|p| p[3] == 0))
+            {
+                img = img.into_rgb8().into();
+            }
             img.apply_orientation(orientation);
             Ok(img)
         }
@@ -173,6 +247,33 @@ pub(crate) fn write_preserving_timestamps(
     Ok(())
 }
 
+/// `fs::copy`, except that a read-only file, or one locked in Finder, comes out writable:
+/// the copy keeps the lock, and then it cannot be edited or, on some systems, deleted.
+pub(crate) fn copy_unlocked(input_path: &str, output_path: &str) -> std::io::Result<()> {
+    let meta = fs::metadata(input_path)?;
+    let locked = meta.permissions().readonly();
+    #[cfg(target_os = "macos")]
+    let locked = {
+        const UF_IMMUTABLE: u32 = 0x2; // <sys/stat.h>
+        locked || std::os::macos::fs::MetadataExt::st_flags(&meta) & UF_IMMUTABLE != 0
+    };
+    if !locked {
+        fs::copy(input_path, output_path)?;
+        return Ok(());
+    }
+    let mut options = File::options();
+    options.write(true).create(true).truncate(true);
+    // A private photo stays private.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(meta.permissions().mode() | 0o200);
+    }
+    let mut output = options.open(output_path)?;
+    std::io::copy(&mut File::open(input_path)?, &mut output)?;
+    output.set_modified(meta.modified()?)
+}
+
 /// Sets only the modification time; the access time is left untouched.
 pub(crate) fn set_mtime(path: impl AsRef<Path>, mtime: SystemTime) -> std::io::Result<()> {
     File::options().write(true).open(path)?.set_modified(mtime)
@@ -186,11 +287,32 @@ pub(crate) fn checked_size(path: &str) -> Result<u64, Box<dyn std::error::Error>
     Ok(size)
 }
 
+/// Plain RGB for whatever has no alpha (JPEG, PDF pages): into_rgb8 alone would drop
+/// the alpha and show the colours hidden under clear pixels, with hard edges.
+pub(crate) fn flatten_alpha_over_white(img: DynamicImage) -> image::RgbImage {
+    if !img.color().has_alpha() {
+        return img.into_rgb8();
+    }
+    flatten_alpha_over(&img.into_rgba8(), 255)
+}
+
+/// `background` is a shade of gray, 0 black to 255 white.
+pub(crate) fn flatten_alpha_over(rgba: &image::RgbaImage, background: u8) -> image::RgbImage {
+    let (w, h) = rgba.dimensions();
+    let mut out = image::RgbImage::new(w, h);
+    for (dst, src) in out.pixels_mut().zip(rgba.pixels()) {
+        let a = src[3] as u32;
+        for c in 0..3 {
+            dst[c] = ((src[c] as u32 * a + background as u32 * (255 - a) + 127) / 255) as u8;
+        }
+    }
+    out
+}
+
 pub(crate) fn decode_rgb(
     path: &str,
 ) -> Result<(usize, usize, Vec<u8>), Box<dyn std::error::Error>> {
-    let img = open_image(path)?;
-    let rgb = img.to_rgb8();
+    let rgb = flatten_alpha_over_white(open_image(path)?);
     Ok((rgb.width() as usize, rgb.height() as usize, rgb.into_raw()))
 }
 
@@ -201,7 +323,13 @@ pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn s
     crate::image::budget::with_interactive_budget(|| {
         let img = crate::image::codec::decode_jpeg_scaled(path, max_size)
             .map_or_else(|| open_image(path), Ok)?;
-        let thumb = img.thumbnail(max_size, max_size).to_rgb8();
+        // Blend first: shrinking mixes the colours under clear pixels into the edges.
+        let img = if img.color().has_alpha() {
+            flatten_alpha_over_white(img).into()
+        } else {
+            img
+        };
+        let thumb = img.thumbnail(max_size, max_size).into_rgb8();
         let (w, h) = (thumb.width() as usize, thumb.height() as usize);
         let jpeg_bytes = crate::image::codec::encode_jpeg_bytes(w, h, thumb.as_raw(), 60.0)?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
@@ -232,9 +360,136 @@ pub fn read_dimensions(path: &str) -> Result<(u32, u32), Box<dyn std::error::Err
     Ok(if swapped { (h, w) } else { (w, h) })
 }
 
+/// 8x8 little-endian TIFF with one strip: `tags` adds the kind of pixels to the common ones.
+#[cfg(test)]
+fn tiff_8x8(tags: &[(u16, u16)], data: &[u8]) -> Vec<u8> {
+    // Width, height, rows per strip, strip length and offset.
+    let mut tags = [
+        tags,
+        &[(256, 8), (257, 8), (278, 8), (279, data.len() as u16)],
+    ]
+    .concat();
+    tags.push((273, 8 + 2 + (tags.len() as u16 + 1) * 12 + 4));
+    tags.sort();
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend((tags.len() as u16).to_le_bytes());
+    for (tag, value) in tags {
+        tiff.extend(tag.to_le_bytes());
+        tiff.extend([3, 0, 1, 0, 0, 0]); // one SHORT
+        tiff.extend(value.to_le_bytes());
+        tiff.extend([0; 2]);
+    }
+    tiff.extend([0; 4]);
+    tiff.extend(data);
+    tiff
+}
+
+/// 8x8 gray TIFF packed the pre-TIFF 6.0 way: LZW codes lowest bit first.
+#[cfg(test)]
+pub(crate) fn old_style_lzw_tiff() -> Vec<u8> {
+    let mut data = vec![0u8; 75];
+    let codes = std::iter::once(256).chain([255; 64]).chain([257]);
+    for (i, code) in codes.enumerate() {
+        for bit in (0..9).filter(|b| code >> b & 1 == 1) {
+            data[(i * 9 + bit) / 8] |= 1 << ((i * 9 + bit) % 8);
+        }
+    }
+    // Bits, LZW, min-is-black.
+    tiff_8x8(&[(258, 8), (259, 5), (262, 1)], &data)
+}
+
+/// 8x8 uncompressed RGBA TIFF of one pixel's little-endian bytes; 32 bits are floats.
+/// `extra_samples` 1 says the colours are premultiplied, 2 that they are not.
+#[cfg(test)]
+pub(crate) fn rgba_tiff(extra_samples: u16, bits: u16, pixel: &[u8]) -> Vec<u8> {
+    let format = if bits == 32 { 3 } else { 1 };
+    let tags = [
+        (258, bits),
+        (259, 1),
+        (262, 2),
+        (277, 4),
+        (338, extra_samples),
+        (339, format),
+    ];
+    tiff_8x8(&tags, &pixel.repeat(64))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_style_lzw_tiff_says_what_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scan.tif");
+        let tiff = old_style_lzw_tiff();
+        assert_eq!(tiff[110..114], [0x00, 0xff, 0xfd, 0xfb]);
+        fs::write(&path, tiff).unwrap();
+
+        let err = open_image(path.to_str().unwrap()).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "this TIFF uses an old or damaged LZW compression that ReVault cannot read. \
+             Open it in another app and save it again as PNG or TIFF"
+        );
+    }
+
+    #[test]
+    fn uncompressed_tiff_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scan.tif");
+        let img = image::GrayImage::from_fn(8, 8, |x, y| image::Luma([(x * 8 + y) as u8]));
+        img.save(&path).unwrap();
+        let opened = open_image(path.to_str().unwrap()).unwrap();
+        assert_eq!(opened.into_luma8(), img);
+    }
+
+    fn open_bytes(tiff: Vec<u8>) -> DynamicImage {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logo.tif");
+        fs::write(&path, tiff).unwrap();
+        open_image(path.to_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn premultiplied_tiff_keeps_its_colours() {
+        let first = |extra, pixel: [u8; 4]| {
+            let img = open_bytes(rgba_tiff(extra, 8, &pixel));
+            img.as_rgba8().expect("8-bit RGBA").get_pixel(0, 0).0
+        };
+        assert_eq!(first(1, [100, 50, 25, 128]), [199, 100, 50, 128]);
+        // A colour above its alpha is invalid: full, not wrapped round.
+        assert_eq!(first(1, [200, 50, 25, 128]), [255, 100, 50, 128]);
+        for (extra, pixel) in [
+            (1, [100, 50, 25, 0]),
+            (1, [200, 100, 50, 255]),
+            (2, [200, 100, 50, 128]),
+        ] {
+            assert_eq!(first(extra, pixel), pixel, "ExtraSamples {extra}");
+        }
+    }
+
+    #[test]
+    fn premultiplied_tiff_keeps_its_depth() {
+        let pixel = [25_700u16, 12_850, 6_425, 32_896].map(u16::to_le_bytes);
+        let img = open_bytes(rgba_tiff(1, 16, pixel.as_flattened()));
+        let first = img.as_rgba16().expect("16-bit RGBA").get_pixel(0, 0).0;
+        assert_eq!(first, [51_199, 25_600, 12_800, 32_896]);
+
+        let pixel = [0.25f32, 0.125, 0.0, 0.5].map(f32::to_le_bytes);
+        let img = open_bytes(rgba_tiff(1, 32, pixel.as_flattened()));
+        let first = img.as_rgba32f().expect("float RGBA").get_pixel(0, 0).0;
+        assert_eq!(first, [0.5, 0.25, 0.0, 0.5]);
+    }
+
+    /// The exif crate stops at a broken directory or after 8 pages; the first page still counts.
+    #[test]
+    fn premultiplied_tiff_with_a_broken_second_page_keeps_its_colours() {
+        let mut tiff = rgba_tiff(1, 8, &[100, 50, 25, 128]);
+        let next_page = 8 + 2 + 12 * tiff[8] as usize;
+        tiff[next_page..next_page + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(open_bytes(tiff).into_rgba8()[(0, 0)].0, [199, 100, 50, 128]);
+    }
 
     #[test]
     fn write_preserving_timestamps_copies_mtime() {

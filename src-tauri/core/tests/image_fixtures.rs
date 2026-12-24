@@ -1,6 +1,6 @@
 //! Regression tests on real-world-shaped image exports (see fixtures/README.md).
 use revault_core::image::compress::{compress_batch, OutputFormat, QualityPreset};
-use revault_core::image::io::open_image;
+use revault_core::image::io::{generate_thumbnail, open_image};
 use revault_core::image::resize::{resize_batch, ResizeMode};
 use revault_core::privacy::{
     read_metadata, strip_gps_in_place, strip_metadata, strip_metadata_selective, StripOptions,
@@ -404,7 +404,6 @@ fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_catego
         datetime: false,
         author: false,
     };
-    let dir = tempfile::tempdir().unwrap();
     for opts in [
         StripOptions {
             device: true,
@@ -419,6 +418,7 @@ fn selective_device_date_author_strip_drops_xmp_iptc_text_and_keeps_other_catego
             ..none
         },
     ] {
+        let dir = tempfile::tempdir().unwrap();
         for name in GPS_FIXTURES {
             let out = dir.path().join(name).to_string_lossy().into_owned();
             strip_metadata_selective(&fixture(name), &out, opts)
@@ -690,6 +690,153 @@ fn avif_from_another_encoder_decodes_and_converts() {
         let p = img.get_pixel(48, 36);
         assert!(p[2] > p[0] + 80, "{path}: {p:?} is not the blue background");
     }
+}
+
+/// JPEG has no alpha: convert, resize and thumbnails blend it over white instead of
+/// dropping it, which left clear areas black and hard edges.
+#[test]
+fn transparent_images_become_jpeg_over_white() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    // Left to right: clear, half-transparent orange, opaque orange.
+    let bands = image::RgbaImage::from_fn(96, 32, |x, _| {
+        image::Rgba([200, 100, 50, [0, 128, 255][x as usize / 32]])
+    });
+    let (png, bmp) = (at("bands.png"), at("bands.bmp"));
+    bands.save(&png).unwrap();
+    bands.save(&bmp).unwrap();
+    let to = |input: &str, fmt| {
+        let r = compress_batch(
+            &[input.to_string()],
+            QualityPreset::HighQuality,
+            Some(fmt),
+            None,
+            "_c",
+            false,
+        )
+        .remove(0);
+        assert_eq!(r.error, None, "{input}");
+        r.output_path
+    };
+    let mut inputs = vec![png.clone()];
+    if decodable("bands.avif") {
+        inputs.push(to(&png, OutputFormat::Avif));
+    }
+    let mut jpegs = Vec::new();
+    for input in &inputs {
+        jpegs.push(std::fs::read(to(input, OutputFormat::Jpeg)).unwrap());
+        let url = generate_thumbnail(input, 96).unwrap();
+        let b64 = url.strip_prefix("data:image/jpeg;base64,").unwrap();
+        jpegs.push(
+            base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap(),
+        );
+    }
+    // Resize writes JPEG for a BMP, transparent or not.
+    let r = resize_batch(&[bmp], 48, 16, ResizeMode::Fit, None, None, false, None).remove(0);
+    assert_eq!(r.error, None);
+    jpegs.push(std::fs::read(&r.output_path).unwrap());
+
+    for (n, jpeg) in jpegs.iter().enumerate() {
+        let img = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg)
+            .unwrap()
+            .to_rgb8();
+        for (band, want) in [[255, 255, 255], [227, 177, 152], [200, 100, 50]]
+            .into_iter()
+            .enumerate()
+        {
+            let got = img.get_pixel(img.width() * (band as u32 * 2 + 1) / 6, img.height() / 2);
+            let off = got.0.iter().zip(want).map(|(g, w)| g.abs_diff(w)).max();
+            assert!(off <= Some(10), "jpeg {n} band {band}: {got:?}");
+        }
+    }
+}
+
+/// Some programs declare an alpha channel in a 32-bit BMP and leave every alpha byte at 0:
+/// the picture is opaque, not blank.
+#[test]
+fn bmp_with_an_all_zero_alpha_channel_is_opaque() {
+    use revault_core::pdf::from_images::{images_to_pdf, ImagesToPdfOptions, PageMargin, PageSize};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("zero_alpha.bmp");
+    let (w, h) = (32u32, 32u32);
+    // BITMAPFILEHEADER, then a BITMAPV4HEADER with BI_BITFIELDS and an alpha mask.
+    let mut bmp = b"BM".to_vec();
+    for v in [
+        122 + w * h * 4,
+        0,
+        122,
+        108,
+        w,
+        h,
+        32 << 16 | 1,
+        3,
+        w * h * 4,
+    ] {
+        bmp.extend(v.to_le_bytes());
+    }
+    bmp.extend([0; 16]); // resolution and palette counts
+    for mask in [0x00ff_0000u32, 0xff00, 0xff, 0xff00_0000] {
+        bmp.extend(mask.to_le_bytes());
+    }
+    bmp.resize(122, 0); // colour space, endpoints and gamma
+    bmp.extend([50, 100, 200, 0].repeat((w * h) as usize)); // B, G, R, A
+    fs::write(&path, &bmp).unwrap();
+    let input = path.to_str().unwrap().to_string();
+
+    let inputs = [input];
+    let fmt = Some(OutputFormat::Jpeg);
+    let r = compress_batch(&inputs, QualityPreset::HighQuality, fmt, None, "_c", false).remove(0);
+    assert_eq!(r.error, None);
+    let jpeg = image::open(&r.output_path).unwrap().to_rgb8();
+    let got = jpeg.get_pixel(16, 16).0;
+    let off = got.iter().zip([200u8, 100, 50]).map(|(g, w)| g.abs_diff(w));
+    assert!(off.max() <= Some(5), "JPEG: {got:?}");
+
+    let opts = ImagesToPdfOptions {
+        page_size: PageSize::Fit,
+        margin: PageMargin::None,
+    };
+    let pdf = images_to_pdf(&inputs, None, opts).unwrap();
+    let doc = lopdf::Document::load(&pdf.output_path).unwrap();
+    let pixels = doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_stream().ok())
+        .find(|s| s.dict.get(b"Subtype").and_then(|v| v.as_name()).ok() == Some(b"Image"))
+        .unwrap()
+        .decompressed_content()
+        .unwrap();
+    assert_eq!(pixels[..3], [200, 100, 50], "PDF");
+
+    // One filled-in alpha byte makes the channel real.
+    *bmp.last_mut().unwrap() = 255;
+    fs::write(&path, &bmp).unwrap();
+    assert!(open_image(&inputs[0]).unwrap().color().has_alpha());
+}
+
+/// A white cut-out over white stays white: shrinking before blending mixed the black
+/// stored under clear pixels into the edge.
+#[test]
+fn thumbnail_of_a_cut_out_has_no_dark_outline() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cut_out.png");
+    // 4:1, with the edge in the middle of thumbnail pixel 50.
+    let img = image::RgbaImage::from_fn(400, 400, |x, _| {
+        image::Rgba([[0; 4], [255; 4]][(x >= 202) as usize])
+    });
+    img.save(&path).unwrap();
+    let url = generate_thumbnail(path.to_str().unwrap(), 100).unwrap();
+    let jpeg = base64::engine::general_purpose::STANDARD
+        .decode(url.strip_prefix("data:image/jpeg;base64,").unwrap())
+        .unwrap();
+    let thumb = image::load_from_memory(&jpeg).unwrap().to_luma8();
+    assert_eq!(thumb.dimensions(), (100, 100));
+    let darkest = thumb.pixels().map(|p| p.0[0]).min();
+    assert!(darkest >= Some(250), "{darkest:?}");
 }
 
 #[test]

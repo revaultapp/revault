@@ -272,6 +272,9 @@ export const de: Dictionary = {
     doneDetailOther: "{count} Kopien liegen im Papierkorb. Dort kannst du sie zurückholen.",
     noneTitle: "Keine doppelten Fotos",
     noneSub: "Dieser Ordner ist schon aufgeräumt.",
+    noneReadTitle: "Keine doppelten Fotos in dem, was lesbar war",
+    unreadableOne: "{count} Element konnte nicht gelesen werden",
+    unreadableOther: "{count} Elemente konnten nicht gelesen werden",
   },
   privacy: {
     headerDone: "{done} von {total} bereinigt",

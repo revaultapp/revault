@@ -3,8 +3,9 @@ use image::ImageEncoder;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
-use std::io::Cursor;
+use std::io::{BufReader, Cursor};
 use std::path::{Path, PathBuf};
+use tempfile::TempPath;
 
 use crate::image::budget::{par_map, weigh, with_decode_budget, AVIF_WEIGHT};
 use crate::image::codec::{
@@ -12,9 +13,10 @@ use crate::image::codec::{
     into_srgb, rgb_icc_profile,
 };
 use crate::image::io::{
-    check_decode_budget, checked_size, ext_lowercase, open_image, read_file_mmap_or_default,
-    write_preserving_timestamps,
+    check_decode_budget, checked_size, copy_unlocked, ext_lowercase, open_image,
+    read_file_mmap_or_default, write_preserving_timestamps,
 };
+use crate::paths::{install_temp_output, temporary_output_path};
 
 #[derive(Serialize)]
 pub struct CompressionResult {
@@ -113,7 +115,7 @@ pub fn preview_batch(
 
     let mut sample_results = Vec::with_capacity(sample.len());
     for path in &sample {
-        let fmt = format.unwrap_or_else(|| detect_format(path));
+        let fmt = format.unwrap_or_else(|| detect_format(path, false));
         let output = match resolve_output_path(path, &fmt, Some(&temp_path), "_preview") {
             Ok(o) => o,
             Err(e) => {
@@ -127,7 +129,7 @@ pub fn preview_batch(
                 continue;
             }
         };
-        let result = compress_image(path, &output, &fmt, preset);
+        let result = compress_image(path, &output, &fmt, preset, false);
         let (compressed_size, error) = match result {
             Ok(r) => (r.compressed_size, r.error),
             Err(e) => (0, Some(e.to_string())),
@@ -204,7 +206,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub(crate) fn ext(self) -> &'static str {
+    pub fn ext(self) -> &'static str {
         match self {
             OutputFormat::Jpeg => "jpg",
             OutputFormat::Png => "png",
@@ -214,14 +216,39 @@ impl OutputFormat {
     }
 }
 
-pub(crate) fn detect_format(path: &str) -> OutputFormat {
+/// The format written when none is chosen. `resized`: Resize asks, whose output always fits
+/// in a WebP (MAX_IMAGE_DIMENSION); Optimize keeps the size of the input, which may not.
+pub fn detect_format(path: &str, resized: bool) -> OutputFormat {
     match ext_lowercase(path).as_deref() {
         Some("png") => OutputFormat::Png,
         Some("webp") => OutputFormat::Webp,
         Some("avif") => OutputFormat::Avif,
         Some("heic") | Some("heif") => OutputFormat::Webp,
+        // BMP stays JPEG: transparent ones are rare, and many declare an alpha channel they
+        // never fill in.
+        Some("tif") | Some("tiff") | Some("jxl") if needs_webp(path, resized).unwrap_or(false) => {
+            OutputFormat::Webp
+        }
         _ => OutputFormat::Jpeg,
     }
+}
+
+/// Whether a TIFF or JXL declares an alpha channel that a WebP can keep. Reads only the header.
+fn needs_webp(path: &str, resized: bool) -> Result<bool, Box<dyn std::error::Error>> {
+    const WEBP_MAX_SIDE: u32 = 16383;
+    let input = crate::paths::validate_input_path(path, false)?;
+    let file = BufReader::new(fs::File::open(input)?);
+    let decoder: Box<dyn image::ImageDecoder> = if ext_lowercase(path).as_deref() == Some("jxl") {
+        Box::new(jxl_oxide::integration::JxlDecoder::new(file)?)
+    } else {
+        Box::new(
+            image::ImageReader::new(file)
+                .with_guessed_format()?
+                .into_decoder()?,
+        )
+    };
+    let (width, height) = decoder.dimensions();
+    Ok(decoder.color_type().has_alpha() && (resized || width.max(height) <= WEBP_MAX_SIDE))
 }
 
 fn same_format(input_path: &str, output_path: &str) -> bool {
@@ -365,7 +392,7 @@ fn write_smallest(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let compressed_size = compressed.len() as u64;
     if compressed_size >= original_size && same_format(input_path, output_path) {
-        fs::copy(input_path, output_path)?;
+        copy_unlocked(input_path, output_path)?;
         let mut result = CompressionResult::optimal(input_path, output_path, original_size);
         result.warning = warning;
         Ok(result)
@@ -517,18 +544,34 @@ pub(crate) fn compress_avif(
     write_smallest(input_path, output_path, &compressed, original_size, warning)
 }
 
+/// The encoders write to a temporary file, which takes the output name only when it is
+/// finished, free of GPS if asked, and nothing else took that name meanwhile.
 pub(crate) fn compress_image(
     input_path: &str,
     output_path: &str,
     format: &OutputFormat,
     preset: QualityPreset,
+    strip_gps: bool,
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
-    match format {
-        OutputFormat::Jpeg => compress_jpeg(input_path, output_path, preset.jpeg_quality()),
-        OutputFormat::Png => compress_png(input_path, output_path, preset.png_deflater()),
-        OutputFormat::Webp => compress_webp(input_path, output_path, preset.webp_quality()),
-        OutputFormat::Avif => compress_avif(input_path, output_path, preset),
+    let final_path = Path::new(output_path);
+    let temp = temporary_output_path(final_path, "Output", "image", format.ext())?;
+    // Deleted on drop, whatever fails below.
+    let temp = TempPath::try_from_path(temp)?;
+    let temp_path = temp.to_str().ok_or("Invalid output path")?;
+    let mut result = match format {
+        OutputFormat::Jpeg => compress_jpeg(input_path, temp_path, preset.jpeg_quality()),
+        OutputFormat::Png => compress_png(input_path, temp_path, preset.png_deflater()),
+        OutputFormat::Webp => compress_webp(input_path, temp_path, preset.webp_quality()),
+        OutputFormat::Avif => compress_avif(input_path, temp_path, preset),
+    }?;
+    if strip_gps {
+        crate::privacy::strip_gps_in_place(temp_path)
+            .map_err(|e| format!("GPS could not be removed: {e}"))?;
+        result.compressed_size = fs::metadata(&temp)?.len();
     }
+    install_temp_output(&temp, final_path, "output")?;
+    result.output_path = output_path.to_string();
+    Ok(result)
 }
 
 pub(crate) fn resolve_output_path(
@@ -578,7 +621,7 @@ fn resolve_batch_output_paths(
     paths
         .iter()
         .map(|path| {
-            let fmt = format.unwrap_or_else(|| detect_format(path));
+            let fmt = format.unwrap_or_else(|| detect_format(path, false));
             resolve_output_path_reserved(path, &fmt, output_dir, suffix, &mut reserved)
                 .map(|output| (fmt, output))
         })
@@ -625,21 +668,8 @@ fn compress_single(
         Ok(o) => o,
         Err(e) => return CompressionResult::err(path, e),
     };
-    match compress_image(path, &output, &fmt, preset) {
-        Ok(mut r) => {
-            if strip_gps && r.error.is_none() {
-                if let Err(e) = crate::privacy::strip_gps_in_place(&r.output_path) {
-                    // Fail closed: never leave a file the user asked to be GPS-free.
-                    let _ = std::fs::remove_file(&r.output_path);
-                    return CompressionResult::err(path, format!("GPS could not be removed: {e}"));
-                } else if let Ok(meta) = std::fs::metadata(&r.output_path) {
-                    r.compressed_size = meta.len();
-                }
-            }
-            r
-        }
-        Err(e) => CompressionResult::err(path, e.to_string()),
-    }
+    compress_image(path, &output, &fmt, preset, strip_gps)
+        .unwrap_or_else(|e| CompressionResult::err(path, e.to_string()))
 }
 
 #[cfg(test)]
@@ -1050,13 +1080,71 @@ mod tests {
 
     #[test]
     fn detect_format_from_extension() {
-        assert!(matches!(detect_format("photo.jpg"), OutputFormat::Jpeg));
-        assert!(matches!(detect_format("photo.png"), OutputFormat::Png));
-        assert!(matches!(detect_format("photo.webp"), OutputFormat::Webp));
-        assert!(matches!(detect_format("photo.avif"), OutputFormat::Avif));
-        assert!(matches!(detect_format("photo.heic"), OutputFormat::Webp));
-        assert!(matches!(detect_format("photo.heif"), OutputFormat::Webp));
-        assert!(matches!(detect_format("photo.unknown"), OutputFormat::Jpeg));
+        let detect = |path| detect_format(path, false);
+        assert!(matches!(detect("photo.jpg"), OutputFormat::Jpeg));
+        assert!(matches!(detect("photo.png"), OutputFormat::Png));
+        assert!(matches!(detect("photo.webp"), OutputFormat::Webp));
+        assert!(matches!(detect("photo.avif"), OutputFormat::Avif));
+        assert!(matches!(detect("photo.heic"), OutputFormat::Webp));
+        assert!(matches!(detect("photo.heif"), OutputFormat::Webp));
+        assert!(matches!(detect("photo.unknown"), OutputFormat::Jpeg));
+    }
+
+    #[test]
+    fn compress_batch_keeps_the_transparency_of_tiff_and_jxl() {
+        // libjxl/conformance alpha_nonpremultiplied (BSD-3-Clause), whole: 30 bytes, 1024x1024.
+        const JXL: &[u8] = &[
+            0xff, 0x0a, 0xfa, 0x1f, 0x81, 0x03, 0x81, 0x04, 0x08, 0x18, 0x10, 0x00, 0x40, 0x00,
+            0x4b, 0x28, 0x70, 0x9c, 0xcf, 0x68, 0x83, 0x3a, 0x00, 0x72, 0x00, 0x24, 0x09, 0x07,
+            0xd0, 0x01,
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let (tif, jxl) = (at("a.TIF"), at("b.jxl"));
+        image::RgbaImage::from_fn(40, 30, |x, _| {
+            image::Rgba([200, 100, 50, if x < 20 { 0 } else { 255 }])
+        })
+        .save(&tif)
+        .unwrap();
+        fs::write(&jxl, JXL).unwrap();
+
+        let inputs = [tif, jxl];
+        let results = compress_batch(&inputs, QualityPreset::Balanced, None, None, "_c", false);
+        for (input, r) in inputs.iter().zip(results) {
+            assert_eq!(r.error, None, "{input}");
+            assert!(r.output_path.ends_with("_c.webp"), "{}", r.output_path);
+            let (src, out) = (
+                open_image(input).unwrap(),
+                open_image(&r.output_path).unwrap(),
+            );
+            let alpha = |i: &image::DynamicImage| -> Vec<u8> {
+                i.to_rgba8().pixels().map(|p| p.0[3]).collect()
+            };
+            assert!(alpha(&src).iter().any(|a| *a < 255), "{input}");
+            assert!(
+                alpha(&src) == alpha(&out),
+                "{input}: the transparency changed"
+            );
+        }
+    }
+
+    /// WebP cannot hold it, so it stays the JPEG it was instead of failing.
+    #[test]
+    fn a_transparent_tiff_too_wide_for_webp_still_compresses() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir
+            .path()
+            .join("panorama.tif")
+            .to_str()
+            .unwrap()
+            .to_string();
+        for (width, ext) in [(16383, "webp"), (16384, "jpg")] {
+            image::RgbaImage::new(width, 2).save(&input).unwrap();
+            let paths = [input.clone()];
+            let r = compress_batch(&paths, QualityPreset::Balanced, None, None, "_c", false);
+            assert_eq!(r[0].error, None, "{width}");
+            assert!(r[0].output_path.ends_with(ext), "{}", r[0].output_path);
+        }
     }
 
     #[test]
@@ -1290,5 +1378,35 @@ mod tests {
         let warning = result.warning.unwrap();
         // Should get PNG lossless warning, not JPEG warning
         assert!(!warning.contains("JPEG already at high quality"));
+    }
+
+    /// The name was free when the batch chose it and taken when the file was ready.
+    #[test]
+    fn compress_image_keeps_a_file_that_took_the_output_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("photo.jpg");
+        let output = dir.path().join("photo_compressed.jpg");
+        let (i, o) = (input.to_str().unwrap(), output.to_str().unwrap());
+        create_test_jpeg(o, 200, 200, 95.0);
+        compress_jpeg(o, i, 60.0).unwrap();
+        fs::remove_file(&output).unwrap();
+        // High quality would make this q60 source larger, so the original is copied.
+        for (preset, copied) in [
+            (QualityPreset::Smallest, false),
+            (QualityPreset::HighQuality, true),
+        ] {
+            let compress = || compress_image(i, o, &OutputFormat::Jpeg, preset, false);
+
+            let done = compress().unwrap();
+            assert_eq!(done.already_optimal, copied);
+            assert_eq!(done.output_path, o);
+            assert_eq!(fs::metadata(o).unwrap().len(), done.compressed_size);
+
+            fs::write(&output, b"mine").unwrap();
+            assert!(compress().is_err(), "copied: {copied}");
+            assert_eq!(fs::read(&output).unwrap(), b"mine", "copied: {copied}");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
+            fs::remove_file(&output).unwrap();
+        }
     }
 }
