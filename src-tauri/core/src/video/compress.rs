@@ -64,10 +64,12 @@ pub(crate) fn build_video_filter(
     // The short side is limited, so a portrait video keeps as many pixels as a
     // landscape one. iw and ih are those of the picture already turned upright.
     let scale = match max_short_side {
-        Some(max) => format!(
-            "scale=if(gt(iw\\,ih)\\,-2\\,trunc(min({max}\\,iw)/2)*2)\
-             :if(gt(iw\\,ih)\\,trunc(min({max}\\,ih)/2)*2\\,-2)"
-        ),
+        // Not -2 for the long side: it rounds to the nearest, one pixel over the source.
+        Some(max) => {
+            let short = "min(iw\\,ih)";
+            let side = |side| format!("trunc({side}*min({max}\\,{short})/{short}/2)*2");
+            format!("scale={}:{}", side("iw"), side("ih"))
+        }
         None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".to_string(),
     };
     // One frame per frame (25/30p from 1080i): field rate would double the size.
@@ -273,8 +275,8 @@ mod tests {
 
     #[test]
     fn test_build_video_filter() {
-        let short_side_720 = "scale=if(gt(iw\\,ih)\\,-2\\,trunc(min(720\\,iw)/2)*2)\
-                              :if(gt(iw\\,ih)\\,trunc(min(720\\,ih)/2)*2\\,-2)";
+        let short_side_720 = "scale=trunc(iw*min(720\\,min(iw\\,ih))/min(iw\\,ih)/2)*2\
+                              :trunc(ih*min(720\\,min(iw\\,ih))/min(iw\\,ih)/2)*2";
         assert_eq!(build_video_filter(Some(720), false, None), short_side_720);
         assert_eq!(
             build_video_filter(None, false, None),
@@ -292,7 +294,10 @@ mod tests {
         );
         // HDR on zimg builds: a zscale chain after the scale, ending 4:2:0.
         let f = build_video_filter(Some(1080), true, Some(ZSCALE_TONEMAP));
-        assert!(f.starts_with("bwdif=mode=send_frame,scale=if("), "{f}");
+        assert!(
+            f.starts_with("bwdif=mode=send_frame,scale=trunc(iw*"),
+            "{f}"
+        );
         assert!(
             f.ends_with(",zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
             "{f}"
@@ -317,12 +322,14 @@ mod tests {
         let input = dir.path().join("odd.mkv");
         let made = std::process::Command::new(ffmpeg)
             .args(["-v", "error", "-f", "lavfi", "-i"])
-            .arg("testsrc2=size=161x121:rate=10")
+            .arg("testsrc=size=161x121:rate=10") // testsrc2 makes odd sizes even
             .args(["-t", "1", "-c:v", "ffv1"])
             .arg(&input)
             .status()
             .unwrap();
         assert!(made.success());
+        let source = probe_video_stats(input.to_str().unwrap()).unwrap();
+        assert_eq!((source.width, source.height), (161, 121));
 
         for preset in [VideoPreset::Balanced, VideoPreset::HighQuality] {
             let result = compress_video(
@@ -366,15 +373,18 @@ mod tests {
             ("1080x1920", false, (720, 1280)),
             ("1920x1080", false, (1280, 720)),
             ("1080x1080", false, (720, 720)),
-            ("721x1281", false, (720, 1280)),
+            ("721x1281", false, (720, 1278)),
             ("361x641", false, (360, 640)),
             ("640x360", false, (640, 360)),
+            ("360x641", false, (360, 640)),
+            ("641x360", false, (640, 360)),
             ("1920x1080", true, (720, 1280)),
         ] {
             let name = format!("{stored}_{turned}.mov");
             let input = dir.path().join(&name).to_str().unwrap().to_string();
             let flat = dir.path().join("flat.mov").to_str().unwrap().to_string();
-            let source = format!("testsrc2=size={stored}:rate=10");
+            // Not testsrc2, which makes odd sizes even.
+            let source = format!("testsrc=size={stored}:rate=10");
             // Lossless is big, so the encode is the one delivered; 4:4:4 allows odd sizes.
             let made = if turned { &flat } else { &input };
             let lossless = ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p"];
@@ -383,6 +393,8 @@ mod tests {
             if turned {
                 ffmpeg(&["-display_rotation", "90", "-i", &flat, "-c", "copy", &input]);
             }
+            let source = probe_video_stats(&input).unwrap();
+            assert_eq!(format!("{}x{}", source.width, source.height), stored);
             let result = compress_video(
                 &input,
                 VideoPreset::Smallest,
