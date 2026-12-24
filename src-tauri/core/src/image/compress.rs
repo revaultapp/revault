@@ -1,5 +1,5 @@
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::ImageEncoder;
+use image::{ImageEncoder, ImageFormat};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -216,20 +216,34 @@ impl OutputFormat {
     }
 }
 
+/// What the file is by its first bytes, or by its name when they do not say.
+fn image_format(path: &str) -> Option<ImageFormat> {
+    let by_content = || {
+        crate::paths::validate_input_path(path, false).ok()?;
+        let reader = image::ImageReader::open(path).ok()?;
+        reader.with_guessed_format().ok()?.format()
+    };
+    by_content().or_else(|| ImageFormat::from_path(path).ok())
+}
+
 /// The format written when none is chosen. `resized`: Resize asks, whose output always fits
 /// in a WebP (MAX_IMAGE_DIMENSION); Optimize keeps the size of the input, which may not.
 pub fn detect_format(path: &str, resized: bool) -> OutputFormat {
-    match ext_lowercase(path).as_deref() {
-        Some("png") => OutputFormat::Png,
-        Some("webp") => OutputFormat::Webp,
-        Some("avif") => OutputFormat::Avif,
-        Some("heic") | Some("heif") => OutputFormat::Webp,
-        // BMP stays JPEG: transparent ones are rare, and many declare an alpha channel they
-        // never fill in.
-        Some("tif") | Some("tiff") | Some("jxl") if needs_webp(path, resized).unwrap_or(false) => {
-            OutputFormat::Webp
-        }
-        _ => OutputFormat::Jpeg,
+    let needs_webp = || needs_webp(path, resized).unwrap_or(false);
+    match image_format(path) {
+        Some(ImageFormat::Jpeg) => OutputFormat::Jpeg,
+        Some(ImageFormat::Png) => OutputFormat::Png,
+        Some(ImageFormat::WebP) => OutputFormat::Webp,
+        Some(ImageFormat::Avif) => OutputFormat::Avif,
+        Some(ImageFormat::Tiff) if needs_webp() => OutputFormat::Webp,
+        // The image crate does not know these two.
+        _ => match ext_lowercase(path).as_deref() {
+            Some("heic") | Some("heif") => OutputFormat::Webp,
+            Some("jxl") if needs_webp() => OutputFormat::Webp,
+            // BMP stays JPEG: transparent ones are rare, and many declare an alpha channel
+            // they never fill in.
+            _ => OutputFormat::Jpeg,
+        },
     }
 }
 
@@ -252,7 +266,7 @@ fn needs_webp(path: &str, resized: bool) -> Result<bool, Box<dyn std::error::Err
 }
 
 fn same_format(input_path: &str, output_path: &str) -> bool {
-    ext_lowercase(input_path) == ext_lowercase(output_path)
+    image_format(input_path) == ImageFormat::from_path(output_path).ok()
 }
 
 /// Read average JPEG quantization table value to estimate quality level.
@@ -335,10 +349,8 @@ fn gather_warnings(
     }
 
     // Priority 2: Already highly compressed JPEG (quality 92+) - re-compression won't help much
-    if matches!(
-        ext_lowercase(input_path).as_deref(),
-        Some("jpg") | Some("jpeg")
-    ) {
+    let input_format = image_format(input_path);
+    if input_format == Some(ImageFormat::Jpeg) {
         if let Ok(data) = fs::read(input_path) {
             if let Some(quality) = estimate_jpeg_quality(&data) {
                 if quality > 92.0 {
@@ -359,9 +371,7 @@ fn gather_warnings(
     }
 
     // Priority 4: PNG to JPEG conversion warning
-    if matches!(ext_lowercase(input_path).as_deref(), Some("png"))
-        && matches!(output_format, OutputFormat::Jpeg)
-    {
+    if input_format == Some(ImageFormat::Png) && matches!(output_format, OutputFormat::Jpeg) {
         return Some(
             "Converting PNG to JPEG - loss of transparency, may increase size".to_string(),
         );
@@ -435,8 +445,7 @@ pub(crate) fn compress_png(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let original_size = checked_size(input_path)?;
 
-    let (compressed, width, height) = if matches!(ext_lowercase(input_path).as_deref(), Some("png"))
-    {
+    let (compressed, width, height) = if image_format(input_path) == Some(ImageFormat::Png) {
         // Header only: oxipng decodes on its own, a full decode here doubled the peak.
         let (w, h) = image::ImageReader::open(input_path)?
             .with_guessed_format()?
@@ -1191,6 +1200,69 @@ mod tests {
         assert!(result.already_optimal);
         assert_eq!(result.compressed_size, original_size);
         assert!(output.exists());
+    }
+
+    #[test]
+    fn a_jpeg_extension_is_the_same_format_as_jpg() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let (big, low) = (at("big.jpg"), at("low.jpeg"));
+        // Large enough not to get the note on small files.
+        create_test_jpeg(&big, 2000, 1500, 95.0);
+        compress_jpeg(&big, &low, 20.0).unwrap();
+        let original = fs::read(&low).unwrap();
+
+        // Any preset makes this q20 photo larger.
+        let paths = [low];
+        let preset = QualityPreset::HighQuality;
+        let r = compress_batch(&paths, preset, None, None, "_c", false).remove(0);
+        assert_eq!(r.error, None);
+        assert!(r.already_optimal);
+        assert_eq!(fs::read(&r.output_path).unwrap(), original);
+        assert!(r.warning.unwrap().contains("same as input"));
+
+        let estimate = preview_batch(&paths, preset, None).unwrap();
+        let sample = &estimate.sample_results[0];
+        assert_eq!(sample.compressed_size, original.len() as u64);
+        assert!(sample.may_increase);
+    }
+
+    /// What the file is decides, not what its name says.
+    #[test]
+    fn a_wrong_extension_does_not_choose_the_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let is_jpeg = |path: &str| fs::read(path).unwrap().starts_with(&[0xFF, 0xD8, 0xFF]);
+        let (png, jpg) = (at("flat.png"), at("photo.jpg"));
+        // One small colour: smaller as a PNG than as a JPEG.
+        image::RgbImage::new(16, 16).save(&png).unwrap();
+        create_test_jpeg(&jpg, 200, 200, 95.0);
+        let (png_as_jpg, jpg_as_png) = (at("shot.jpg"), at("scan.png"));
+        fs::copy(&png, &png_as_jpg).unwrap();
+        fs::copy(&jpg, &jpg_as_png).unwrap();
+        let run = |path: &str, format, suffix| {
+            let paths = [path.to_string()];
+            let r = compress_batch(&paths, QualityPreset::Balanced, format, None, suffix, false)
+                .remove(0);
+            assert_eq!(r.error, None, "{path}");
+            r
+        };
+
+        // Convert: the format asked for, whatever the name said.
+        let r = run(&png_as_jpg, Some(OutputFormat::Jpeg), "_conv");
+        assert!(is_jpeg(&r.output_path) && !r.already_optimal);
+        assert!(r.warning.unwrap().contains("Converting PNG to JPEG"));
+        let r = run(&jpg_as_png, Some(OutputFormat::Png), "_conv");
+        assert!(!is_jpeg(&r.output_path));
+        assert!(image::load_from_memory(&fs::read(&r.output_path).unwrap()).is_ok());
+
+        // Optimize: the format it already has, under a name that says so.
+        let r = run(&png_as_jpg, None, "_opt");
+        assert!(r.output_path.ends_with("shot_opt.png"), "{}", r.output_path);
+        assert!(!is_jpeg(&r.output_path));
+        let r = run(&jpg_as_png, None, "_opt");
+        assert!(r.output_path.ends_with("scan_opt.jpg"), "{}", r.output_path);
+        assert!(is_jpeg(&r.output_path));
     }
 
     #[test]
