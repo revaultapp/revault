@@ -54,7 +54,14 @@ struct FileData {
     size: u64,
     modified: u64,
     sha256: [u8; 32],
-    perceptual_hash: Option<ImageHash>,
+    decoded: Option<Decoded>,
+}
+
+/// What the one decode of a photo leaves: a HEIC only tells its size once decoded.
+#[derive(Clone, Debug)]
+struct Decoded {
+    hash: ImageHash,
+    pixels: u64,
 }
 
 fn check_cancelled(cancel: &AtomicBool) -> Result<(), Box<dyn std::error::Error>> {
@@ -82,19 +89,22 @@ fn compute_sha256(path: &str, cancel: &AtomicBool) -> Result<[u8; 32], Box<dyn s
     Ok(hash)
 }
 
-fn compute_perceptual_hash(path: &str) -> Result<ImageHash, Box<dyn std::error::Error>> {
+fn decode_and_hash(path: &str) -> Result<Decoded, Box<dyn std::error::Error>> {
     crate::image::budget::with_decode_budget(|| {
         let img = crate::image::io::open_image(path)?;
         let hasher = HasherConfig::new()
             .hash_size(HASH_SIZE, HASH_SIZE)
             .hash_alg(HashAlg::DoubleGradient)
             .to_hasher();
-        Ok(hasher.hash_image(&img))
+        Ok(Decoded {
+            hash: hasher.hash_image(&img),
+            pixels: u64::from(img.width()) * u64::from(img.height()),
+        })
     })
 }
 
-/// One pHash per distinct SHA-256: byte-identical copies are decoded once.
-type PhashCache = Mutex<HashMap<[u8; 32], Arc<OnceLock<Option<ImageHash>>>>>;
+/// One per distinct SHA-256: byte-identical copies are decoded once.
+type DecodedCache = Mutex<HashMap<[u8; 32], Arc<OnceLock<Option<Decoded>>>>>;
 
 /// Sizes only one of the files has: in Exact mode such a file has no copy, so it is never read.
 fn unique_sizes(
@@ -119,7 +129,7 @@ fn hash_file(
     similar: bool,
     skip_sizes: &HashSet<u64>,
     cancel: &AtomicBool,
-    phashes: &PhashCache,
+    decodes: &DecodedCache,
 ) -> Result<Option<FileData>, String> {
     if cancel.load(Ordering::Relaxed) {
         return Ok(None);
@@ -139,9 +149,9 @@ fn hash_file(
         return Ok(None);
     }
     let sha256 = compute_sha256(&path, cancel).map_err(|e| format!("{path}: {e}"))?;
-    let perceptual_hash = if similar {
+    let decoded = if similar {
         let cell = Arc::clone(
-            phashes
+            decodes
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .entry(sha256)
@@ -149,7 +159,7 @@ fn hash_file(
         );
         // A copy hashed by another thread waits here instead of decoding again.
         cell.get_or_init(|| {
-            compute_perceptual_hash(&path)
+            decode_and_hash(&path)
                 .inspect_err(|e| {
                     eprintln!(
                         "perceptual hash failed for {path}, excluding from Similar matching: {e}"
@@ -166,7 +176,7 @@ fn hash_file(
         size,
         modified,
         sha256,
-        perceptual_hash,
+        decoded,
     }))
 }
 
@@ -314,10 +324,10 @@ where
         ScanMode::Exact => unique_sizes(&image_paths, cancel)?,
         ScanMode::Similar => HashSet::new(), // a look-alike has any size
     };
-    let phashes = PhashCache::default();
+    let decodes = DecodedCache::default();
     let progress = Mutex::new((0usize, on_progress));
     let hashed = par_map(image_paths, |path| {
-        let result = hash_file(path, similar, &skip_sizes, cancel, &phashes);
+        let result = hash_file(path, similar, &skip_sizes, cancel, &decodes);
         let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
         progress.0 += 1;
         let done = progress.0;
@@ -406,14 +416,14 @@ where
     // Trash on a look-based guess, while each group alone only ever trashes byte copies.
     for &i in &all {
         check_cancelled(cancel)?;
-        let Some(hash_i) = &files_data[i].perceptual_hash else {
+        let Some(Decoded { hash: hash_i, .. }) = &files_data[i].decoded else {
             continue;
         };
         let closest = exact_reps
             .iter()
             .filter_map(|&(g, rep)| {
-                let hash_rep = files_data[rep].perceptual_hash.as_ref()?;
-                Some((hash_i.dist(hash_rep), g))
+                let rep = files_data[rep].decoded.as_ref()?;
+                Some((hash_i.dist(&rep.hash), g))
             })
             .min();
         if let Some((dist, g)) = closest.filter(|&(d, _)| d <= PERCEPTUAL_THRESHOLD_SIMILAR) {
@@ -441,8 +451,8 @@ where
             if used.contains(i) {
                 continue;
             }
-            let hash_i = match &files_data[*i].perceptual_hash {
-                Some(h) => h,
+            let hash_i = match &files_data[*i].decoded {
+                Some(d) => &d.hash,
                 None => continue,
             };
 
@@ -460,8 +470,8 @@ where
                 if used.contains(j) || j == i {
                     continue;
                 }
-                let hash_j = match &files_data[*j].perceptual_hash {
-                    Some(h) => h,
+                let hash_j = match &files_data[*j].decoded {
+                    Some(d) => &d.hash,
                     None => continue,
                 };
                 let dist = hash_i.dist(hash_j);
@@ -518,9 +528,9 @@ fn order_keepers(
     files: &[FileData],
     cancel: &AtomicBool,
 ) -> Result<Vec<DuplicateGroup>, Box<dyn std::error::Error>> {
-    let sha: HashMap<&str, [u8; 32]> = files.iter().map(|f| (f.path.as_str(), f.sha256)).collect();
+    let data: HashMap<&str, &FileData> = files.iter().map(|f| (f.path.as_str(), f)).collect();
     let groups = par_map(groups, |mut g| {
-        keeper_first(&mut g.files, &sha, cancel);
+        keeper_first(&mut g.files, &data, cancel);
         g
     });
     check_cancelled(cancel)?;
@@ -534,7 +544,7 @@ fn order_keepers(
 /// per distinct content.
 fn keeper_first(
     files: &mut Vec<DuplicateFile>,
-    sha: &HashMap<&str, [u8; 32]>,
+    data: &HashMap<&str, &FileData>,
     cancel: &AtomicBool,
 ) {
     files.sort_by(|a, b| {
@@ -545,15 +555,15 @@ fn keeper_first(
             &b.path,
         ))
     });
-    let digest = |f: &DuplicateFile| sha.get(f.path.as_str()).copied();
+    let digest = |f: &DuplicateFile| data.get(f.path.as_str()).map(|d| d.sha256);
     if files.iter().all(|f| digest(f) == digest(&files[0])) || cancel.load(Ordering::Relaxed) {
         return;
     }
     let mut ranked: Vec<(u64, DuplicateFile)> = files
         .drain(..)
         .map(|f| {
-            let (w, h) = crate::image::io::read_dimensions(&f.path).unwrap_or((0, 0));
-            (u64::from(w) * u64::from(h), f)
+            let decoded = data.get(f.path.as_str()).and_then(|d| d.decoded.as_ref());
+            (decoded.map_or(0, |d| d.pixels), f)
         })
         .collect();
     ranked.sort_by_key(|(px, _)| std::cmp::Reverse(*px)); // stable: ties keep the tie-break order
@@ -908,8 +918,8 @@ mod tests {
         img.save(&valid2).unwrap();
         std::fs::write(&corrupt, b"not a real png").unwrap();
 
-        // In Similar mode, compute_perceptual_hash(path) fails for the corrupt file.
-        // It must not abort the scan — the file stays SHA256-hashed with perceptual_hash=None.
+        // In Similar mode, decode_and_hash(path) fails for the corrupt file.
+        // It must not abort the scan — the file stays SHA256-hashed with decoded=None.
         let result = find_duplicates(
             &[dir.path().to_str().unwrap().to_string()],
             true,
@@ -1455,25 +1465,62 @@ mod tests {
         image::imageops::blur(&img, blur).save(path).unwrap();
     }
 
-    /// Paths in keeper order; each file is (path, size, modified, sha byte).
-    fn keeper_order(files: &[(&std::path::Path, u64, u64, u8)]) -> Vec<String> {
-        let paths: Vec<String> = files.iter().map(|f| f.0.to_str().unwrap().into()).collect();
-        let sha: HashMap<&str, [u8; 32]> = paths
+    fn file_data(
+        path: &str,
+        size: u64,
+        modified: u64,
+        sha: u8,
+        decoded: Option<Decoded>,
+    ) -> FileData {
+        FileData {
+            path: path.into(),
+            size,
+            modified,
+            sha256: [sha; 32],
+            decoded,
+        }
+    }
+
+    fn paths_keeper_first(files: &[FileData]) -> Vec<String> {
+        let data: HashMap<&str, &FileData> = files.iter().map(|f| (f.path.as_str(), f)).collect();
+        let mut group: Vec<DuplicateFile> = files
             .iter()
-            .zip(files)
-            .map(|(p, f)| (p.as_str(), [f.3; 32]))
-            .collect();
-        let mut group: Vec<DuplicateFile> = paths
-            .iter()
-            .zip(files)
-            .map(|(p, f)| DuplicateFile {
-                path: p.clone(),
-                size: f.1,
-                modified: f.2,
+            .map(|f| DuplicateFile {
+                path: f.path.clone(),
+                size: f.size,
+                modified: f.modified,
             })
             .collect();
-        keeper_first(&mut group, &sha, &AtomicBool::new(false));
+        keeper_first(&mut group, &data, &AtomicBool::new(false));
         group.into_iter().map(|f| f.path).collect()
+    }
+
+    /// Paths in keeper order; each file is (path, size, modified, sha byte).
+    fn keeper_order(files: &[(&std::path::Path, u64, u64, u8)]) -> Vec<String> {
+        let files: Vec<FileData> = files
+            .iter()
+            .map(|&(path, size, modified, sha)| {
+                let path = path.to_str().unwrap();
+                file_data(path, size, modified, sha, decode_and_hash(path).ok())
+            })
+            .collect();
+        paths_keeper_first(&files)
+    }
+
+    #[test]
+    fn keeper_takes_the_resolution_from_the_first_decode() {
+        // Neither file exists: opening them again, as a HEIC needs to tell its size, fails.
+        let decoded = |pixels| {
+            Some(Decoded {
+                hash: ImageHash::from_bytes(&[0; 32]).unwrap(),
+                pixels,
+            })
+        };
+        let order = paths_keeper_first(&[
+            file_data("/gone/web.heic", 900_000, 1, 1, decoded(100)),
+            file_data("/gone/original.heic", 100_000, 2, 2, decoded(400)),
+        ]);
+        assert_eq!(order, ["/gone/original.heic", "/gone/web.heic"]);
     }
 
     #[test]
