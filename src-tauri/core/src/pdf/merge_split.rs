@@ -188,17 +188,27 @@ pub fn split_pdf(
         }
         SplitMode::EachPage => {
             let mut outputs = Vec::with_capacity(page_count as usize);
-            for n in 1..=page_count {
-                let suffix = format!("_page_{n}");
-                let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
-                let mut sub = doc.clone();
-                let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
-                sub.delete_pages(&to_delete);
-                sub.prune_objects();
-                let mut buffer = Vec::new();
-                sub.save_to(&mut buffer)?;
-                write_new(&output, &buffer)?;
-                outputs.push(output.to_string_lossy().into_owned());
+            let written = (|| -> Result<(), Box<dyn Error>> {
+                for n in 1..=page_count {
+                    let suffix = format!("_page_{n}");
+                    let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
+                    let mut sub = doc.clone();
+                    let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
+                    sub.delete_pages(&to_delete);
+                    sub.prune_objects();
+                    let mut buffer = Vec::new();
+                    sub.save_to(&mut buffer)?;
+                    write_new(&output, &buffer)?;
+                    outputs.push(output.to_string_lossy().into_owned());
+                }
+                Ok(())
+            })();
+            // Not half a split: the caller only learns of the error.
+            if let Err(e) = written {
+                for output in &outputs {
+                    let _ = std::fs::remove_file(output);
+                }
+                return Err(e);
             }
             Ok(outputs)
         }
@@ -520,6 +530,24 @@ mod tests {
                 assert!(ink, "{path}: {text} is blank");
             }
         }
+    }
+
+    #[test]
+    fn a_failed_split_leaves_only_the_files_that_were_there() {
+        let dir = tempfile::tempdir().unwrap();
+        // The longest stem that fits page 2's name in the 255 a file name may
+        // have. That name is taken, and "_page_2_2" no longer fits.
+        let stem = "x".repeat(255 - "_page_2.pdf".len());
+        let input = dir.path().join(format!("{stem}.pdf"));
+        fs::write(&input, save_doc(&mut multi_page_pdf(3))).unwrap();
+        let taken = dir.path().join(format!("{stem}_page_2.pdf"));
+        fs::write(&taken, b"existing").unwrap();
+
+        split_pdf(input.to_str().unwrap(), SplitMode::EachPage, None).unwrap_err();
+
+        assert!(!dir.path().join(format!("{stem}_page_1.pdf")).exists());
+        assert_eq!(fs::read(&taken).unwrap(), b"existing");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[test]
