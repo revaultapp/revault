@@ -59,6 +59,45 @@ pub(crate) fn bake_inherited(doc: &mut Document, page_id: ObjectId) -> lopdf::Re
     Ok(())
 }
 
+/// Leaves in `doc` only the pages `kept` (1-based numbers), in that order, all
+/// directly under the root of the page tree.
+pub(crate) fn keep_pages(doc: &mut Document, kept: &[u32]) -> lopdf::Result<()> {
+    let pages = doc.get_pages();
+    let kept = kept
+        .iter()
+        .map(|n| {
+            pages
+                .get(n)
+                .copied()
+                .ok_or(lopdf::Error::PageNumberNotFound(*n))
+        })
+        .collect::<lopdf::Result<Vec<ObjectId>>>()?;
+    for id in &kept {
+        bake_inherited(doc, *id)?;
+    }
+    // delete_pages also strips every other reference to those pages (outline
+    // entries, annotation /P), so prune can drop their content without leaks.
+    // By object, not by number: a file can list the same page twice.
+    let kept_ids: HashSet<ObjectId> = kept.iter().copied().collect();
+    let deleted: Vec<u32> = pages
+        .iter()
+        .filter(|(_, id)| !kept_ids.contains(id))
+        .map(|(n, _)| *n)
+        .collect();
+    doc.delete_pages(&deleted);
+    let root_id = doc.catalog()?.get(b"Pages")?.as_reference()?;
+    for id in &kept {
+        doc.get_dictionary_mut(*id)?.set("Parent", root_id);
+    }
+    let kids: Vec<Object> = kept.iter().map(|id| (*id).into()).collect();
+    let root = doc.get_dictionary_mut(root_id)?;
+    root.set("Count", kids.len() as i64);
+    root.set("Kids", kids);
+    // Intermediate Pages nodes are now unreachable and go with the deleted pages.
+    doc.prune_objects();
+    Ok(())
+}
+
 pub fn merge_pdfs(
     paths: &[String],
     output_dir: Option<&str>,
@@ -157,7 +196,7 @@ pub fn split_pdf(
 ) -> Result<Vec<String>, Box<dyn Error>> {
     crate::paths::validate_input_path(input, false)?;
     checked_size(input)?;
-    let doc = super::load(input)?;
+    let mut doc = super::load(input)?;
     let page_count = doc.get_pages().len() as u32;
 
     let p = Path::new(input);
@@ -173,33 +212,32 @@ pub fn split_pdf(
             }
             let suffix = format!("_pages_{start}-{end}");
             let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
-            let mut sub = doc.clone();
-            let to_delete: Vec<u32> = (1..=page_count)
-                .filter(|n| *n < start || *n > end)
-                .collect();
-            sub.delete_pages(&to_delete);
-            // delete_pages only unlinks the page dicts; prune drops their now
-            // unreachable content/images so other pages don't leak into the part.
-            sub.prune_objects();
+            keep_pages(&mut doc, &(start..=end).collect::<Vec<_>>())?;
             let mut buffer = Vec::new();
-            sub.save_to(&mut buffer)?;
+            doc.save_to(&mut buffer)?;
             write_new(&output, &buffer)?;
             Ok(vec![output.to_string_lossy().into_owned()])
         }
         SplitMode::EachPage => {
             let mut outputs = Vec::with_capacity(page_count as usize);
             let written = (|| -> Result<(), Box<dyn Error>> {
-                for n in 1..=page_count {
-                    let suffix = format!("_page_{n}");
-                    let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
-                    let mut sub = doc.clone();
-                    let to_delete: Vec<u32> = (1..=page_count).filter(|p| *p != n).collect();
-                    sub.delete_pages(&to_delete);
-                    sub.prune_objects();
-                    let mut buffer = Vec::new();
-                    sub.save_to(&mut buffer)?;
-                    write_new(&output, &buffer)?;
-                    outputs.push(output.to_string_lossy().into_owned());
+                // Pages come out of a copy of their block, not of the whole
+                // document, which would take the square of the page count.
+                const BLOCK: u32 = 64;
+                for first in (1..=page_count).step_by(BLOCK as usize) {
+                    let last = page_count.min(first + BLOCK - 1);
+                    let mut block = doc.clone();
+                    keep_pages(&mut block, &(first..=last).collect::<Vec<_>>())?;
+                    for n in first..=last {
+                        let suffix = format!("_page_{n}");
+                        let output = output_path(p, output_dir, &suffix, "pdf", &mut reserved)?;
+                        let mut sub = block.clone();
+                        keep_pages(&mut sub, &[n - first + 1])?;
+                        let mut buffer = Vec::new();
+                        sub.save_to(&mut buffer)?;
+                        write_new(&output, &buffer)?;
+                        outputs.push(output.to_string_lossy().into_owned());
+                    }
                 }
                 Ok(())
             })();
@@ -529,6 +567,41 @@ mod tests {
                 let ink = img.pixels().any(|p| p.0[0] < 100);
                 assert!(ink, "{path}: {text} is blank");
             }
+        }
+    }
+
+    #[test]
+    fn split_names_every_page_right_even_one_listed_twice() {
+        // More than two blocks of pages.
+        let mut doc = multi_page_pdf(130);
+        let pages: Vec<_> = doc.get_pages().into_values().collect();
+        for (n, id) in pages.iter().enumerate() {
+            let content = format!("BT (PAGE-{}) Tj ET", n + 1).into_bytes();
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content));
+            doc.get_dictionary_mut(*id)
+                .unwrap()
+                .set("Contents", content_id);
+        }
+        let root_id = doc.catalog().unwrap().get(b"Pages").unwrap();
+        let root_id = root_id.as_reference().unwrap();
+        let mut order: Vec<usize> = (1..=130).collect();
+        order[2] = 1;
+        let kids: Vec<Object> = order.iter().map(|n| pages[n - 1].into()).collect();
+        doc.get_dictionary_mut(root_id).unwrap().set("Kids", kids);
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("doc.pdf");
+        fs::write(&input, save_doc(&mut doc)).unwrap();
+
+        let outputs = split_pdf(input.to_str().unwrap(), SplitMode::EachPage, None).unwrap();
+
+        assert_eq!(outputs.len(), 130);
+        for ((output, page), n) in outputs.iter().zip(order).zip(1..) {
+            assert!(output.ends_with(&format!("_page_{n}.pdf")), "{output}");
+            let doc = Document::load(output).unwrap();
+            let ids: Vec<_> = doc.get_pages().into_values().collect();
+            assert_eq!(ids.len(), 1, "{output}");
+            let content = format!("BT (PAGE-{page}) Tj ET");
+            assert!(doc.get_page_content(ids[0]).starts_with(content.as_bytes()));
         }
     }
 

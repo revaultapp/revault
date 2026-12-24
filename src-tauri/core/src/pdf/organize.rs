@@ -1,4 +1,4 @@
-use super::merge_split::bake_inherited;
+use super::merge_split::keep_pages;
 use crate::image::io::checked_size;
 use crate::paths::{output_path, write_new};
 use lopdf::Object;
@@ -48,10 +48,10 @@ pub fn organize_pdf(
         }
     }
 
+    let numbers: Vec<u32> = pages.iter().map(|e| e.page).collect();
+    keep_pages(&mut doc, &numbers)?;
     for edit in pages {
-        let id = page_ids[&edit.page];
-        bake_inherited(&mut doc, id)?;
-        let page = doc.get_dictionary_mut(id)?;
+        let page = doc.get_dictionary_mut(page_ids[&edit.page])?;
         let current = page
             .get(b"Rotate")
             .and_then(Object::as_float)
@@ -59,22 +59,6 @@ pub fn organize_pdf(
         // Both terms reduced first: a crafted /Rotate near i64::MAX must not overflow.
         page.set("Rotate", (current + edit.rotate.rem_euclid(360)) % 360);
     }
-
-    // delete_pages also strips every other reference to those pages (outline
-    // entries, annotation /P), so prune can drop their content without leaks.
-    let deleted: Vec<u32> = (1..=page_count).filter(|n| !kept.contains(n)).collect();
-    doc.delete_pages(&deleted);
-    let pages_id = doc.catalog()?.get(b"Pages")?.as_reference()?;
-    for edit in pages {
-        doc.get_dictionary_mut(page_ids[&edit.page])?
-            .set("Parent", pages_id);
-    }
-    let kids: Vec<Object> = pages.iter().map(|e| page_ids[&e.page].into()).collect();
-    let root = doc.get_dictionary_mut(pages_id)?;
-    root.set("Kids", kids);
-    root.set("Count", pages.len() as i64);
-    // Intermediate Pages nodes are now unreachable and go with the deleted pages.
-    doc.prune_objects();
 
     let output = output_path(
         Path::new(input),
