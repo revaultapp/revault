@@ -67,9 +67,10 @@ mod tests {
         assert!(plan.output(&a, None, "_x", "png").ends_with("a_x_2.png"));
         assert!(plan.output(&a, None, "_x", "png").ends_with("a_x_3.png"));
         assert!(plan.output(&a, Some(d), "_y", "jpg").ends_with("a_y.jpg"));
-        let upper = format!("{d}/A.jpg");
+        // Not on disk, where a case-sensitive system would tell the two apart.
+        let upper = format!("{d}/A.png");
         assert!(plan
-            .output(&upper, None, "_x", "png")
-            .ends_with("A_x_4.png"));
+            .output(&upper, None, "_y", "jpg")
+            .ends_with("A_y_2.jpg"));
     }
 }
