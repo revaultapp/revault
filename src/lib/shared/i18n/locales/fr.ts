@@ -248,7 +248,8 @@ export const fr: Dictionary = {
     exactTitle: "Copies exactes",
     exactDesc: "Le même fichier enregistré plusieurs fois. Sans risque à retirer.",
     similarTitle: "Photos similaires",
-    similarDesc: "Rafales, retouches et versions redimensionnées. Vérifiez d’abord.",
+    similarDesc:
+      "Versions redimensionnées, recompressées ou légèrement recadrées. Vérifiez d’abord.",
     chooseFolder: "Choisir un dossier",
     scanning: "Recherche des photos en double…",
     progress: "{current} photos sur {total} vérifiées",

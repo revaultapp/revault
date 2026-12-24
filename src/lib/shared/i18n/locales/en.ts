@@ -241,7 +241,7 @@ export const en = {
     exactTitle: "Exact copies",
     exactDesc: "The same file saved more than once. Safe to remove.",
     similarTitle: "Similar photos",
-    similarDesc: "Bursts, edits and resized versions. Check them first.",
+    similarDesc: "Resized, recompressed and lightly cropped versions. Check them first.",
     chooseFolder: "Choose folder",
     scanning: "Looking for repeated photos…",
     progress: "{current} of {total} photos checked",
