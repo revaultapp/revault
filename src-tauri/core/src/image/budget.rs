@@ -7,8 +7,9 @@ use std::sync::{Condvar, Mutex, PoisonError};
 
 use crate::image::io::MAX_DECODE_PIXELS;
 
-/// Two full-budget photos (~2 GB peak), or ~20 12 MP phone photos at once,
-/// so batches of ordinary images keep full parallelism.
+/// Two full-budget photos (~2 GB peak; 2.5 GB measured in a Similar scan of
+/// 48 MP photos), or ~20 12 MP phone photos at once, so batches of ordinary
+/// images keep full parallelism.
 const MAX_PIXELS_IN_FLIGHT: u64 = 2 * MAX_DECODE_PIXELS;
 
 static BUDGET: DecodeBudget = DecodeBudget::new(MAX_PIXELS_IN_FLIGHT);
