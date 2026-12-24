@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::tools::ffmpeg::get_ffmpeg_path;
 
 use super::{
+    avchd::{can_copy, stream_copy},
     privacy_tag_args, probe_video_stats, resolve_video_output_path, PrivacyMode, VideoPreset,
     VideoProgress,
 };
@@ -199,18 +200,16 @@ pub fn compress_video(
         .map_err(|e| format!("FFmpeg produced no output — encoding likely failed: {}", e))?
         .len();
 
-    if compressed_size >= original_size {
+    // The original streams keep their own container: MP4 cannot carry every
+    // camera codec (H.263, WMV3, DV), so the kept copy is never forced into it.
+    let kept_path = resolve_video_output_path(input_path, output_dir, "_compressed", false)?;
+    let kept_file = PathBuf::from(&kept_path);
+    // The larger encode is delivered when the original could still hold a location.
+    if compressed_size >= original_size && can_copy(&kept_file, stats.h264, privacy) {
         let _ = std::fs::remove_file(&temp_output);
-        // The original streams keep their own container: MP4 cannot carry every
-        // camera codec (H.263, WMV3, DV), so the kept copy is never forced into it.
-        let output_path = resolve_video_output_path(input_path, output_dir, "_compressed", false)?;
-        let output_file = PathBuf::from(&output_path);
+        let (output_path, output_file) = (kept_path, kept_file);
         let temp_output =
             crate::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
-        let temp_output_str = temp_output
-            .to_str()
-            .ok_or_else(|| "Temporary output path contains invalid UTF-8".to_string())?
-            .to_string();
         // A byte copy only fits when the container stays (an input without extension ends in .mp4).
         let same_container = Path::new(input_path)
             .extension()
@@ -224,15 +223,14 @@ pub fn compress_video(
             copy.input(input_path).overwrite();
             let ext = output_file.extension().and_then(|e| e.to_str());
             add_privacy_args(&mut copy, ext.unwrap_or_default());
-            copy.arg("-c").arg("copy").output(&temp_output_str);
-            super::run_ffmpeg(
+            copy.arg("-c").arg("copy");
+            stream_copy(
                 copy,
                 input_path,
-                total_duration,
-                &cancelled,
                 &temp_output,
-                "v",
-                |_| {},
+                stats.h264,
+                privacy,
+                &cancelled,
             )?;
         }
         let kept_size = std::fs::metadata(&temp_output)
@@ -425,14 +423,21 @@ mod tests {
                 "ultrafast",
             ])
             .args(["-metadata", "location=+40.4462-003.7083/"])
+            // ...and the one an AVCHD camera writes inside the H.264 stream.
+            .args([
+                "-bsf:v",
+                concat!(
+                    "h264_metadata=sei_user_data=17ee8c60-f84d-11d9-8cd6-0800200c9a66",
+                    "+MDPM+41.3874+002.1686"
+                ),
+            ])
             .arg(&input)
             .status()
             .unwrap();
         assert!(made.success());
-        assert!(std::fs::read(&input)
-            .unwrap()
-            .windows(8)
-            .any(|w| w == b"+40.4462"));
+        let has = |file: &[u8], text: &[u8]| file.windows(text.len()).any(|w| w == text);
+        let original = std::fs::read(&input).unwrap();
+        assert!(has(&original, b"+40.4462") && has(&original, b"+41.3874"));
 
         let result = compress_video(
             input.to_str().unwrap(),
@@ -446,7 +451,8 @@ mod tests {
 
         assert!(result.kept_original);
         let out = std::fs::read(&result.output_path).unwrap();
-        assert!(!out.windows(8).any(|w| w == b"+40.4462"), "location leaked");
+        assert!(!has(&out, b"+40.4462"), "location leaked");
+        assert!(!has(&out, b"+41.3874"), "location in the stream leaked");
         assert_eq!(result.compressed_size, out.len() as u64);
     }
 

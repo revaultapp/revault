@@ -6,7 +6,8 @@ use std::sync::atomic::AtomicBool;
 use crate::tools::ffmpeg::get_ffmpeg_path;
 
 use super::{
-    probe_video_stats, resolve_video_output_path, run_ffmpeg, trim_privacy_args, PrivacyMode,
+    avchd::stream_copy, probe_video_stats, resolve_video_output_path, trim_privacy_args,
+    PrivacyMode,
 };
 
 #[derive(Debug, Serialize)]
@@ -79,10 +80,6 @@ pub fn trim_video(
     let output_path = resolve_video_output_path(input_path, output_dir, "_trimmed", false)?;
     let output_file = PathBuf::from(&output_path);
     let temp_output = crate::paths::temporary_output_path(&output_file, "Output", "video", "mp4")?;
-    let temp_output_str = temp_output
-        .to_str()
-        .ok_or_else(|| "Temporary output path contains invalid UTF-8".to_string())?
-        .to_string();
 
     let (ss, duration) = trim_time_args(start_sec, end);
     let ext = output_file.extension().and_then(|e| e.to_str());
@@ -96,7 +93,7 @@ pub fn trim_video(
     // -crf 20 -c:a aac`) — deliberately not implemented here; this is the
     // fast/lossless path only, matching what's needed today. Privacy args
     // are container-level (metadata/stream selection), so the copy stays
-    // lossless in every mode.
+    // lossless in every mode; `avchd` then removes what the stream itself holds.
     cmd.arg("-ss")
         .arg(ss)
         .input(input_path)
@@ -126,19 +123,16 @@ pub fn trim_video(
     // copy-trim that lands mid-GOP can leave a non-zero starting PTS,
     // which some players render as a black flash / AV desync at the
     // start of playback.
-    cmd.arg("-avoid_negative_ts")
-        .arg("make_zero")
-        .output(&temp_output_str);
+    cmd.arg("-avoid_negative_ts").arg("make_zero");
 
     // A stream copy is quick and not cancellable: no progress, never cancelled.
-    run_ffmpeg(
+    stream_copy(
         cmd,
         input_path,
-        0.0,
-        &AtomicBool::new(false),
         &temp_output,
-        "v",
-        |_| {},
+        stats.h264,
+        privacy,
+        &AtomicBool::new(false),
     )?;
 
     crate::paths::install_temp_output(&temp_output, &output_file, "output")?;
@@ -253,16 +247,21 @@ mod tests {
         assert_eq!(end, 20.0);
     }
 
+    fn ffmpeg_and_ffprobe_run() -> bool {
+        [get_ffmpeg_path(), crate::tools::ffmpeg::ffprobe_path()]
+            .iter()
+            .all(|bin| {
+                std::process::Command::new(bin)
+                    .arg("-version")
+                    .output()
+                    .is_ok_and(|o| o.status.success())
+            })
+    }
+
     /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
     fn trims_a_real_clip_and_cleans_up_a_failed_one() {
-        let runs = |bin: PathBuf| {
-            std::process::Command::new(bin)
-                .arg("-version")
-                .output()
-                .is_ok_and(|o| o.status.success())
-        };
-        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+        if !ffmpeg_and_ffprobe_run() {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -312,5 +311,96 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(left.len(), 3, "{left:?}"); // clip, clip_trimmed, bogus
+    }
+
+    /// An AVCHD-like clip whose MDPM messages hold a date and, in a tag nobody
+    /// documents, a made-up location. In .mpg the pack headers cut some of them.
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn trim_removes_the_location_inside_an_avchd_stream() {
+        if !ffmpeg_and_ffprobe_run() {
+            return;
+        }
+        let ffmpeg = |args: &[&str]| {
+            let run = std::process::Command::new(get_ffmpeg_path())
+                .args(["-v", "error", "-y"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(run.status.success(), "{run:?}");
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let source = path("source.mts");
+        ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=128x96:rate=25",
+            "-t",
+            "24",
+            "-c:v",
+            "libx264",
+            "-g",
+            "2",
+            "-flags",
+            "+ilme+ildct",
+            "-bsf:v",
+            concat!(
+                "h264_metadata=aud=insert:sei_user_data=17ee8c60-f84d-11d9-8cd6-0800200c9a66",
+                "+MDPM\x03\x18DATE\x19TIMEL40.4"
+            ),
+            "-mpegts_m2ts_mode",
+            "1",
+            &source,
+        ]);
+
+        for ext in ["mts", "mpg", "mp4", "wmv"] {
+            let input = path(&format!("clip.{ext}"));
+            ffmpeg(&["-i", &source, "-c", "copy", &input]);
+            // The bare H.264 stream, free of the headers that can cut a message.
+            let trimmed_stream = |privacy| {
+                // Not from 0: a .mpg cut later can start on a frame without a timestamp.
+                let r = trim_video(&input, 1.0, Some(21.0), privacy, None)?;
+                let stream = format!("{}.h264", r.output_path);
+                ffmpeg(&["-i", &r.output_path, "-c", "copy", &stream]);
+                Ok::<_, crate::Error>(std::fs::read(stream).unwrap())
+            };
+            let count =
+                |s: &[u8], text: &[u8]| s.windows(text.len()).filter(|w| *w == text).count();
+
+            let off = trimmed_stream(PrivacyMode::Off).unwrap();
+            let messages = count(&off, b"L40.4");
+            assert!(messages > 200, "{ext}: {messages}");
+            for (privacy, dates) in [
+                (PrivacyMode::GpsOnly, messages),
+                (PrivacyMode::Smart, messages),
+                (PrivacyMode::Full, 0),
+            ] {
+                if ext == "wmv" {
+                    // Refused, with nothing left behind.
+                    assert!(trimmed_stream(privacy).is_err());
+                    continue;
+                }
+                let out = trimmed_stream(privacy).unwrap();
+                assert_eq!(
+                    count(&out, b"40.4"),
+                    0,
+                    "{ext} {privacy:?} leaked the location"
+                );
+                assert_eq!(count(&out, b"\x18DATE\x19TIME"), dates, "{ext} {privacy:?}");
+                assert_eq!(out.len(), off.len(), "{ext} {privacy:?}");
+            }
+        }
+        let left = std::fs::read_dir(dir.path()).unwrap();
+        let left = left.filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_str()
+                .unwrap()
+                .starts_with('.')
+        });
+        assert_eq!(left.count(), 0, "temporary files left");
     }
 }

@@ -1,4 +1,5 @@
 pub mod audio;
+mod avchd;
 pub mod compress;
 pub mod trim;
 
@@ -28,6 +29,8 @@ pub(crate) struct VideoStats {
     pub interlaced: bool,
     /// PQ or HLG transfer (HDR10, phone HDR, Dolby Vision's base layer).
     pub hdr: bool,
+    /// Has an H.264 stream, where AVCHD cameras hide the location (`avchd`).
+    pub h264: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -211,6 +214,9 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         chapter_tags: names_in("chapters"),
         interlaced: matches!(field("field_order"), Some("tt" | "bb" | "tb" | "bt")),
         hdr: matches!(field("color_transfer"), Some("smpte2084" | "arib-std-b67")),
+        h264: streams
+            .iter()
+            .any(|s| s.get("codec_name").and_then(|v| v.as_str()) == Some("h264")),
     })
 }
 
@@ -803,6 +809,7 @@ mod tests {
             chapter_tags: Vec::new(),
             interlaced: false,
             hdr: false,
+            h264: false,
         }
     }
 
@@ -987,8 +994,8 @@ mod tests {
         }
     }
 
-    /// iPhone-style clips through every tool and mode. Needs ffmpeg + ffprobe
-    /// (absent in CI, where it returns early).
+    /// iPhone-style clips through every tool and mode. Needs ffmpeg + ffprobe,
+    /// else it returns early (in CI only the `quality` job has them).
     #[test]
     fn every_tool_keeps_the_tags_its_privacy_mode_promises() {
         let runs = |bin: std::path::PathBuf| {
