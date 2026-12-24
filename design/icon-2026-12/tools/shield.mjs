@@ -39,7 +39,7 @@ const s = (hex) =>
     .join(",")},1.00000`;
 const V = {
   negro: {
-    h: 700,
+    h: 749,
     slitW: 0.172,
     bg: ["131c18", "040706"],
     bgDark: ["0b100e", "020303"],
@@ -126,23 +126,23 @@ for (const [name, p] of Object.entries(V)) {
     20: {
       plate: [1, 1, 18, 4],
       cx: 10,
-      top: 4,
-      h: 11.74,
-      slit: { left: 8, top: 6, bottom: 13.6, r: 1.3, lean: 0.13 },
+      top: 2.85,
+      h: 14.08,
+      slit: { left: 8, top: 5, bottom: 14.6, r: 1.5, lean: 0.14 },
     },
     24: {
       plate: [1, 1, 22, 5],
       cx: 12,
-      top: 4.8,
-      h: 14.08,
-      slit: { left: 9.6, top: 7, bottom: 16.6, r: 1.6, lean: 0.15 },
+      top: 3.93,
+      h: 16.43,
+      slit: { left: 9, top: 6.2, bottom: 17.6, r: 1.9, lean: 0.16 },
     },
     32: {
       plate: [1, 1, 30, 7],
       cx: 16,
-      top: 6,
-      h: 18.78,
-      slit: { left: 13, top: 9, bottom: 21.5, r: 2.2, lean: 0.17 },
+      top: 4.8,
+      h: 21.13,
+      slit: { left: 13, top: 8, bottom: 22.2, r: 2.4, lean: 0.17 },
     },
   };
   for (const [z, q] of Object.entries(PX)) {
