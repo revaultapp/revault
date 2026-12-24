@@ -12,7 +12,7 @@ use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
 use crate::image::codec::{
     embed_icc, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, into_srgb, rgb_icc_profile,
 };
-use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
+use crate::image::compress::{detect_format, refuse_animated, OutputFormat, QualityPreset};
 use crate::image::io::{
     checked_size, flatten_alpha_over_white, open_image, write_preserving_timestamps,
     MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
@@ -147,6 +147,7 @@ pub(crate) fn resize_image(
             reserve(pixels + width as u64 * height as u64);
         }
     }
+    refuse_animated(input)?;
     let img = open_image(input)?;
     let (ow, oh) = (img.width(), img.height());
 
