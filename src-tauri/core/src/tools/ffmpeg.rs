@@ -1,20 +1,26 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use ffmpeg_sidecar::download::{unpack_ffmpeg, UNPACK_DIRNAME};
+
 use crate::tools::fetch_verified;
+
+const FFMPEG: &str = if cfg!(windows) {
+    "ffmpeg.exe"
+} else {
+    "ffmpeg"
+};
+const FFPROBE: &str = if cfg!(windows) {
+    "ffprobe.exe"
+} else {
+    "ffprobe"
+};
 
 /// The largest pinned archive (Windows essentials) is ~110 MB.
 const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 
 fn app_support_ffmpeg_path() -> Option<PathBuf> {
-    let data_dir = dirs::data_dir()?;
-    let ffmpeg_dir = data_dir.join("com.revault.desktop");
-    let binary = ffmpeg_dir.join(if cfg!(windows) {
-        "ffmpeg.exe"
-    } else {
-        "ffmpeg"
-    });
-    Some(binary)
+    Some(dirs::data_dir()?.join("com.revault.desktop").join(FFMPEG))
 }
 
 pub(crate) fn get_ffmpeg_path() -> PathBuf {
@@ -59,21 +65,20 @@ pub(crate) fn parse_time_to_secs(time: &str) -> Option<f64> {
 
 pub(crate) fn ffprobe_path() -> PathBuf {
     // ffprobe lives next to ffmpeg (same folder in the sidecar download).
-    let ffmpeg = get_ffmpeg_path();
-    let name = if cfg!(windows) {
-        "ffprobe.exe"
-    } else {
-        "ffprobe"
-    };
-    ffmpeg
-        .parent()
-        .map(|p| p.join(name))
-        .unwrap_or_else(|| PathBuf::from(name))
+    get_ffmpeg_path().with_file_name(FFPROBE)
 }
 
 pub fn ffmpeg_is_available() -> bool {
-    let path = get_ffmpeg_path();
-    crate::tools::command(path)
+    both_run(&get_ffmpeg_path())
+}
+
+/// Every video job needs ffprobe too, so an install cut off before it is no install.
+fn both_run(ffmpeg: &Path) -> bool {
+    runs(ffmpeg) && runs(&ffmpeg.with_file_name(FFPROBE))
+}
+
+fn runs(binary: &Path) -> bool {
+    crate::tools::command(binary)
         .arg("-version")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -196,7 +201,7 @@ fn download_ffmpeg_macos(
 }
 
 pub fn download_ffmpeg(progress_cb: impl FnMut(u64, u64)) -> Result<PathBuf, crate::Error> {
-    if ffmpeg_is_available() && ffprobe_path().exists() {
+    if ffmpeg_is_available() {
         return Ok(get_ffmpeg_path());
     }
 
@@ -204,13 +209,11 @@ pub fn download_ffmpeg(progress_cb: impl FnMut(u64, u64)) -> Result<PathBuf, cra
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .ok_or("Could not determine application data directory")?;
 
-    std::fs::create_dir_all(&dest).map_err(|e| format!("Failed to create ffmpeg dir: {}", e))?;
-
     let target = crate::tools::target_triple()?;
-
-    if target == "aarch64-apple-darwin" || target == "x86_64-apple-darwin" {
-        download_ffmpeg_macos(target, &dest, progress_cb)?;
-    } else {
+    install(&dest, |stage| {
+        if cfg!(target_os = "macos") {
+            return download_ffmpeg_macos(target, stage, progress_cb);
+        }
         let (url, expected_hash) = ffmpeg_archive_source(target)
             .ok_or_else(|| format!("No pinned FFmpeg build for platform {}", target))?;
         let bytes = fetch_verified(
@@ -220,21 +223,43 @@ pub fn download_ffmpeg(progress_cb: impl FnMut(u64, u64)) -> Result<PathBuf, cra
             &AtomicBool::new(false),
             progress_cb,
         )?;
-        // unpack_ffmpeg reads from a file and deletes it when done.
-        let archive_path = dest.join("ffmpeg-download.archive");
-        std::fs::write(&archive_path, &bytes)
-            .map_err(|e| format!("Failed to save the FFmpeg archive: {}", e))?;
-        ffmpeg_sidecar::download::unpack_ffmpeg(&archive_path, &dest).map_err(|e| {
-            let _ = std::fs::remove_file(&archive_path);
-            format!("FFmpeg unpack failed: {}", e)
-        })?;
-    }
+        unpack_archive(&bytes, stage)
+    })?;
+    Ok(get_ffmpeg_path())
+}
 
-    let path = get_ffmpeg_path();
-    if !path.exists() {
-        return Err("FFmpeg binary not found after download".into());
-    }
-    Ok(path)
+fn unpack_archive(bytes: &[u8], stage: &Path) -> Result<(), crate::Error> {
+    // unpack_ffmpeg reads from a file.
+    let archive_path = stage.join("ffmpeg-download.archive");
+    std::fs::write(&archive_path, bytes)
+        .map_err(|e| format!("Failed to save the FFmpeg archive: {}", e))?;
+    unpack_ffmpeg(&archive_path, stage).map_err(|e| format!("FFmpeg unpack failed: {}", e))?;
+    Ok(())
+}
+
+/// Unpacks into a folder of its own and swaps in only binaries that start: a download
+/// that fails or is cut off leaves the FFmpeg already in `dest` as it was.
+fn install(
+    dest: &Path,
+    unpack: impl FnOnce(&Path) -> Result<(), crate::Error>,
+) -> Result<(), crate::Error> {
+    // The name unpack_ffmpeg used straight in `dest`, so leftovers of older versions go too.
+    let stage = dest.join(UNPACK_DIRNAME);
+    let _ = std::fs::remove_dir_all(&stage);
+    std::fs::create_dir_all(&stage).map_err(|e| format!("Failed to create ffmpeg dir: {}", e))?;
+    let installed = unpack(&stage).and_then(|()| {
+        if !both_run(&stage.join(FFMPEG)) {
+            return Err("The downloaded FFmpeg does not start".into());
+        }
+        // ffmpeg last: get_ffmpeg_path uses this folder as soon as ffmpeg is in it.
+        for name in [FFPROBE, FFMPEG] {
+            std::fs::rename(stage.join(name), dest.join(name))
+                .map_err(|e| format!("Failed to install {}: {}", name, e))?;
+        }
+        Ok(())
+    });
+    let _ = std::fs::remove_dir_all(&stage);
+    installed
 }
 
 #[cfg(test)]
@@ -273,6 +298,59 @@ mod tests {
         // A real failure reports the last lines it logged.
         let mut failing = FfmpegCommand::new_with_path("false").spawn().unwrap();
         assert_eq!(wait_ffmpeg(&mut failing, &errors).unwrap_err(), "b; c; d");
+    }
+
+    #[cfg(unix)]
+    fn stub(path: &Path, says: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, format!("#!/bin/sh\necho {says}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_ffmpeg_whose_ffprobe_was_cut_off_is_not_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let ffmpeg = dir.path().join(FFMPEG);
+        stub(&ffmpeg, "new");
+        assert!(!both_run(&ffmpeg), "ffprobe missing");
+        std::fs::write(dir.path().join(FFPROBE), b"").unwrap();
+        assert!(!both_run(&ffmpeg), "ffprobe empty");
+        stub(&dir.path().join(FFPROBE), "new");
+        assert!(both_run(&ffmpeg));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_install_leaves_the_working_ffmpeg_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |name| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        stub(&dir.path().join(FFMPEG), "old");
+        stub(&dir.path().join(FFPROBE), "old");
+
+        install(dir.path(), |to| {
+            stub(&to.join(FFMPEG), "new");
+            Err("Download failed: no internet".into())
+        })
+        .unwrap_err();
+        assert!(read(FFMPEG).contains("old"));
+
+        install(dir.path(), |to| {
+            stub(&to.join(FFMPEG), "new");
+            std::fs::write(to.join(FFPROBE), b"cut off").unwrap();
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(read(FFMPEG).contains("old") && read(FFPROBE).contains("old"));
+
+        install(dir.path(), |to| {
+            stub(&to.join(FFMPEG), "new");
+            stub(&to.join(FFPROBE), "new");
+            Ok(())
+        })
+        .unwrap();
+        assert!(read(FFMPEG).contains("new") && read(FFPROBE).contains("new"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[test]
