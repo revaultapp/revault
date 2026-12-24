@@ -88,12 +88,20 @@ function createStorageStore() {
 
 export const storage = createStorageStore();
 
+/** Second spellings of one format, under the name people know. */
+const SAME_FORMAT = new Map([
+  ["jpeg", "jpg"],
+  ["tif", "tiff"],
+  ["heif", "heic"],
+]);
+
 export function groupByExtension(result: ScanResult): ExtensionGroup[] {
   const map = new Map<string, { count: number; totalSize: number }>();
 
   for (const img of result.images) {
-    const existing = map.get(img.extension) ?? { count: 0, totalSize: 0 };
-    map.set(img.extension, {
+    const extension = SAME_FORMAT.get(img.extension) ?? img.extension;
+    const existing = map.get(extension) ?? { count: 0, totalSize: 0 };
+    map.set(extension, {
       count: existing.count + 1,
       totalSize: existing.totalSize + img.size,
     });
