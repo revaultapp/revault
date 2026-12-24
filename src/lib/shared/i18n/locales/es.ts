@@ -270,6 +270,9 @@ export const es: Dictionary = {
     doneDetailOther: "{count} copias están en la Papelera. Puedes recuperarlas desde allí.",
     noneTitle: "No hay fotos repetidas aquí",
     noneSub: "Esta carpeta ya está ordenada.",
+    noneReadTitle: "No hay fotos repetidas en lo que se pudo leer",
+    unreadableOne: "{count} elemento no se pudo leer",
+    unreadableOther: "{count} elementos no se pudieron leer",
   },
   privacy: {
     headerDone: "{done} de {total} limpiadas",

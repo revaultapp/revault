@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 
+import { invoke } from "@tauri-apps/api/core";
 import ToolShell from "./ToolShell.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => new Promise(() => {})) }));
@@ -46,5 +47,55 @@ describe("ToolShell focus", () => {
     flushSync();
 
     expect(document.activeElement?.textContent).toBe("1 of 1 done");
+  });
+});
+
+describe("ToolShell thumbnails", () => {
+  it("does not walk the whole list again for each thumbnail", async () => {
+    // Pinned: the number of thumbnails asked for at once follows the machine's CPUs.
+    vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(10);
+    // One task per answer, as the IPC delivers them, over several groups.
+    vi.mocked(invoke).mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 10, "data:image/png;base64,AA==")),
+    );
+    const empty = createRawSnippet(() => ({ render: () => "<span></span>" }));
+    let reads = 0;
+    const files = Array.from({ length: 200 }, (_, i) => ({
+      get path() {
+        reads++;
+        return `/${i}.jpg`;
+      },
+      name: `${i}.jpg`,
+      status: "pending",
+    }));
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(
+      mount(ToolShell, {
+        target,
+        props: {
+          files,
+          isProcessing: false,
+          targetPct: 0,
+          progressLabel: "",
+          onfiles: () => {},
+          onbrowse: () => {},
+          onclear: () => {},
+          actionLabel: "Go",
+          onaction: () => {},
+          headerText: "",
+          fileDetail: empty,
+          fileStatus: empty,
+        },
+      }),
+    );
+    flushSync();
+
+    await vi.waitFor(() => expect(target.querySelectorAll("img.file-thumb")).toHaveLength(200), {
+      timeout: 4000,
+    });
+
+    expect(invoke).toHaveBeenCalledTimes(200);
+    expect(reads / files.length).toBeLessThan(20);
   });
 });

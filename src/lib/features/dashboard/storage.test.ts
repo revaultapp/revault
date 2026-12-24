@@ -67,6 +67,30 @@ describe("storage store", () => {
     expect(get(storage).errorMessage).toBe("scan failed");
   });
 
+  it("counts two spellings of one format as one type", async () => {
+    const { groupByExtension } = await import("./storage");
+    const images = ["jpg", "jpeg", "tif", "tiff", "heic", "heif"].map((extension) => ({
+      path: `/a.${extension}`,
+      relative_path: `a.${extension}`,
+      size: 100,
+      extension,
+    }));
+
+    const groups = groupByExtension({
+      images,
+      total_size: 600,
+      skipped: 0,
+      not_downloaded: 0,
+      skipped_libraries: 0,
+    });
+
+    expect(groups.map((g) => [g.extension, g.count, g.totalSize])).toEqual([
+      ["JPG", 2, 200],
+      ["TIFF", 2, 200],
+      ["HEIC", 2, 200],
+    ]);
+  });
+
   it("derives extension breakdown sorted by total size", async () => {
     mockOpen.mockResolvedValueOnce("/photos");
     mockInvoke.mockResolvedValueOnce({

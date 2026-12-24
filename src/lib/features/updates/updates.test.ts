@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { get, writable } from "svelte/store";
+import { get, writable, type Writable } from "svelte/store";
 import {
   isCompressing as isImageCompressing,
   isEstimating,
@@ -49,6 +49,43 @@ describe("updates store", () => {
     expect(get(isUpdateProcessing)).toBe(true);
 
     isImageCompressing.set(false);
+    expect(get(isUpdateProcessing)).toBe(false);
+  });
+
+  // The stores of running jobs, read from the source: every `isX = writable(false)`, and every
+  // `xState = writable<"idle" | "running" ...>`. A new one missing from the list fails here.
+  const sources = import.meta.glob<string>(["../**/*.ts", "!../**/*.test.ts"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  });
+  const jobs = Object.entries(sources).flatMap(([file, source]) => [
+    ...[...source.matchAll(/export const (is\w+) = writable(?:<boolean>)?\(false\)/g)].map((m) => ({
+      file,
+      name: m[1],
+      running: true as boolean | string,
+    })),
+    ...[...source.matchAll(/export const (\w+State) = writable<\s*"idle"\s*\|\s*"(\w+)"/g)].map(
+      (m) => ({ file, name: m[1], running: m[2] }),
+    ),
+  ]);
+
+  it("finds the job stores", () => {
+    expect(jobs.map((j) => j.name)).toEqual(
+      expect.arrayContaining(["isMerging", "isRecognizing", "isSigning", "gifState"]),
+    );
+  });
+
+  it.each(jobs)("waits for $name in $file", async ({ file, name, running }) => {
+    const modules = import.meta.glob(["../**/*.ts", "!../**/*.test.ts"]);
+    const module = (await modules[file]()) as Record<string, Writable<boolean | string>>;
+    const idle = get(module[name]);
+
+    module[name].set(running);
+    const waits = get(isUpdateProcessing);
+    module[name].set(idle);
+
+    expect(waits).toBe(true);
     expect(get(isUpdateProcessing)).toBe(false);
   });
 
