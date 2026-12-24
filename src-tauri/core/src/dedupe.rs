@@ -504,6 +504,9 @@ fn group_look_alikes(
         hash_distance(&files[i], &files[j]).filter(|&d| d <= PERCEPTUAL_THRESHOLD_SIMILAR)
     };
     let page = |i: usize| {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let look = looks.get(&files[i].sha256)?;
         look.page.clone().or_else(|| open_page(&files[i].path))
     };
@@ -525,15 +528,16 @@ fn group_look_alikes(
         let kept_page = matched
             .iter()
             .any(|(i, overlay)| overlay.is_some() && files[*i].sha256 != files[kept].sha256)
-            .then(|| page(kept))
+            // On a thread of its own, which gives its decode budget back when it ends: this one
+            // waits for the threads below, and holding budget they need would block them all.
+            .then(|| par_map(vec![kept], page).pop().flatten())
             .flatten();
         let checked = par_map(matched, |(i, overlay)| {
             let same = files[i].sha256 == files[kept].sha256
                 || overlay.is_some_and(|overlay| {
-                    let page = (!cancel.load(Ordering::Relaxed)).then(|| page(i)).flatten();
                     kept_page
                         .as_ref()
-                        .zip(page.as_ref())
+                        .zip(page(i).as_ref())
                         .is_some_and(|(kept, page)| same_print(kept, page, overlay))
                 });
             (i, same)
@@ -2328,6 +2332,65 @@ mod tests {
             });
             assert!(!same, "{number}");
         }
+    }
+
+    /// With more than `PAGES_KEPT` photos the pages are opened again instead of kept.
+    #[test]
+    fn a_large_cluster_still_compares_the_print() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = page_with("2026 005");
+        save_jpeg(&page, &dir.path().join("005 sent.jpg"), 60);
+        page.save(dir.path().join("005.png")).unwrap();
+        page_with("2026 006")
+            .save(dir.path().join("006.png"))
+            .unwrap();
+        for word in [
+            "Harbour", "Orchard", "Bristol", "Station", "Exeter", "Collins",
+        ] {
+            page_with(word)
+                .save(dir.path().join(format!("{word}.png")))
+                .unwrap();
+        }
+        let mut groups = similar_groups(&[dir.path().into()]);
+        groups.iter_mut().for_each(|group| group.sort());
+        assert_eq!(groups, [["005 sent.jpg", "005.png"]]);
+    }
+
+    #[test]
+    fn a_scan_ends_when_only_one_photo_fits_in_the_decode_budget() {
+        use crate::image::budget;
+        use std::sync::mpsc;
+        let dir = tempfile::tempdir().unwrap();
+        // Hashes alike and more than `PAGES_KEPT`: the two that match are opened again.
+        let plain = |shade: u8| image::RgbImage::from_pixel(200, 160, image::Rgb([shade; 3]));
+        for shade in (0..10).map(|step| step * 25) {
+            let path = dir.path().join(format!("{shade}.png"));
+            plain(shade).save(path).unwrap();
+        }
+        save_jpeg(&plain(100), &dir.path().join("100.jpg"), 90);
+
+        // Another job holds the rest of the budget, as other clusters of large photos would.
+        let ((full, is_full), (release, released)) = (mpsc::channel(), mpsc::channel::<()>());
+        let room = 200 * 160 * 3 / 2;
+        let holder = std::thread::spawn(move || {
+            budget::with_decode_budget(|| {
+                budget::reserve(2 * crate::image::io::MAX_DECODE_PIXELS - room);
+                full.send(()).unwrap();
+                released.recv().ok();
+            })
+        });
+        is_full.recv().unwrap();
+        let (done, result) = mpsc::channel();
+        let root = dir.path().to_path_buf();
+        let scan = std::thread::spawn(move || done.send(similar_groups(&[root])));
+        let groups = result.recv_timeout(std::time::Duration::from_secs(120));
+        // Before any assert, so a scan that hangs is let go and the test run can end.
+        drop(release);
+        holder.join().unwrap();
+        scan.join().unwrap().ok();
+        let groups = groups.expect("the scan never ended");
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        assert_eq!(groups[0].len(), 2, "{groups:?}");
     }
 
     #[test]
