@@ -51,7 +51,7 @@ fn sdr_tonemap(ffmpeg: &Path) -> Option<&'static str> {
 /// `-vf` of the encode: deinterlace field-coded sources, scale, then tone-map
 /// HDR (`tonemap` from `sdr_tonemap`) when the output is 8-bit SDR.
 pub(crate) fn build_video_filter(
-    max_height: Option<u32>,
+    max_short_side: Option<u32>,
     interlaced: bool,
     tonemap: Option<&str>,
 ) -> String {
@@ -61,8 +61,13 @@ pub(crate) fn build_video_filter(
     // parser doesn't treat it as a filter separator.
     // 4:2:0 encoders refuse odd sizes (a 161x121 clip fails in x264 and x265),
     // so both sides are rounded down to even, even when nothing is scaled.
-    let scale = match max_height {
-        Some(h) => format!("scale=-2:trunc(min({}\\,ih)/2)*2", h),
+    // The short side is limited, so a portrait video keeps as many pixels as a
+    // landscape one. iw and ih are those of the picture already turned upright.
+    let scale = match max_short_side {
+        Some(max) => format!(
+            "scale=if(gt(iw\\,ih)\\,-2\\,trunc(min({max}\\,iw)/2)*2)\
+             :if(gt(iw\\,ih)\\,trunc(min({max}\\,ih)/2)*2\\,-2)"
+        ),
         None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".to_string(),
     };
     // One frame per frame (25/30p from 1080i): field rate would double the size.
@@ -166,7 +171,7 @@ pub fn compress_video(
     // -sws_flags must come before -vf to apply to the scale filter
     cmd.arg("-sws_flags").arg("lanczos");
     cmd.arg("-vf").arg(build_video_filter(
-        preset.max_height(),
+        preset.max_short_side(),
         stats.interlaced,
         tonemap,
     ));
@@ -264,14 +269,9 @@ mod tests {
 
     #[test]
     fn test_build_video_filter() {
-        assert_eq!(
-            build_video_filter(Some(720), false, None),
-            "scale=-2:trunc(min(720\\,ih)/2)*2"
-        );
-        assert_eq!(
-            build_video_filter(Some(1080), false, None),
-            "scale=-2:trunc(min(1080\\,ih)/2)*2"
-        );
+        let short_side_720 = "scale=if(gt(iw\\,ih)\\,-2\\,trunc(min(720\\,iw)/2)*2)\
+                              :if(gt(iw\\,ih)\\,trunc(min(720\\,ih)/2)*2\\,-2)";
+        assert_eq!(build_video_filter(Some(720), false, None), short_side_720);
         assert_eq!(
             build_video_filter(None, false, None),
             "scale=trunc(iw/2)*2:trunc(ih/2)*2"
@@ -279,7 +279,7 @@ mod tests {
         // AVCHD 1080i: deinterlaced before scaling.
         assert_eq!(
             build_video_filter(Some(720), true, None),
-            "bwdif=mode=send_frame,scale=-2:trunc(min(720\\,ih)/2)*2"
+            format!("bwdif=mode=send_frame,{short_side_720}")
         );
         // HDR on FFmpeg 8: the scale filter itself tone-maps.
         assert_eq!(
@@ -288,7 +288,7 @@ mod tests {
         );
         // HDR on zimg builds: a zscale chain after the scale, ending 4:2:0.
         let f = build_video_filter(Some(1080), true, Some(ZSCALE_TONEMAP));
-        assert!(f.starts_with("bwdif=mode=send_frame,scale=-2:"), "{f}");
+        assert!(f.starts_with("bwdif=mode=send_frame,scale=if("), "{f}");
         assert!(
             f.ends_with(",zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
             "{f}"
@@ -340,6 +340,64 @@ mod tests {
     #[test]
     fn interlaced_hdr_source_is_tone_mapped_in_8_bit_and_stays_hdr_in_hevc() {
         let ffmpeg = get_ffmpeg_path();
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn size_limit_applies_to_the_short_side() {
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let ffmpeg = |args: &[&str]| {
+            let run = std::process::Command::new(get_ffmpeg_path())
+                .args(["-v", "error", "-y"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(run.status.success(), "{run:?}");
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // The last one is a phone clip: stored lying down, with a tag that turns it.
+        for (stored, turned, expected) in [
+            ("1080x1920", false, (720, 1280)),
+            ("1920x1080", false, (1280, 720)),
+            ("1080x1080", false, (720, 720)),
+            ("721x1281", false, (720, 1280)),
+            ("361x641", false, (360, 640)),
+            ("640x360", false, (640, 360)),
+            ("1920x1080", true, (720, 1280)),
+        ] {
+            let name = format!("{stored}_{turned}.mov");
+            let input = dir.path().join(&name).to_str().unwrap().to_string();
+            let flat = dir.path().join("flat.mov").to_str().unwrap().to_string();
+            let source = format!("testsrc2=size={stored}:rate=10");
+            // Lossless is big, so the encode is the one delivered; 4:4:4 allows odd sizes.
+            let made = if turned { &flat } else { &input };
+            let lossless = ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p"];
+            let input_args = ["-f", "lavfi", "-i", &source, "-t", "0.3"];
+            ffmpeg(&[&input_args[..], &lossless, &[made]].concat());
+            if turned {
+                ffmpeg(&["-display_rotation", "90", "-i", &flat, "-c", "copy", &input]);
+            }
+            let result = compress_video(
+                &input,
+                VideoPreset::Smallest,
+                None,
+                PrivacyMode::Off,
+                Arc::new(AtomicBool::new(false)),
+                |_| {},
+            )
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert!(!result.kept_original, "{name}");
+            let stats = probe_video_stats(&result.output_path).unwrap();
+            assert_eq!((stats.width, stats.height), expected, "{name}");
+        }
+    }
+
         let runs = |bin: PathBuf| {
             std::process::Command::new(bin)
                 .arg("-version")

@@ -99,7 +99,9 @@ impl VideoPreset {
             VideoPreset::HighQuality => "192k",
         }
     }
-    pub(crate) fn max_height(self) -> Option<u32> {
+    /// Limit in pixels for the short side: the height of a landscape video, the
+    /// width of a portrait one.
+    pub(crate) fn max_short_side(self) -> Option<u32> {
         match self {
             VideoPreset::Smallest => Some(720),
             VideoPreset::Balanced => Some(1080),
@@ -439,28 +441,28 @@ fn parse_audio_bitrate_bps(s: &str) -> u64 {
     trimmed.parse::<u64>().unwrap_or(128_000)
 }
 
-fn video_factor(preset: VideoPreset, input_height: u32) -> f32 {
+fn video_factor(preset: VideoPreset, short_side: u32) -> f32 {
     match preset {
         VideoPreset::Smallest => {
-            if input_height >= 2160 {
+            if short_side >= 2160 {
                 0.18
-            } else if input_height <= 720 {
+            } else if short_side <= 720 {
                 0.35
             } else {
                 0.25
             }
         }
         VideoPreset::Balanced => {
-            if input_height >= 2160 {
+            if short_side >= 2160 {
                 0.32
-            } else if input_height <= 1080 {
+            } else if short_side <= 1080 {
                 0.55
             } else {
                 0.45
             }
         }
         VideoPreset::HighQuality => {
-            if input_height >= 2160 {
+            if short_side >= 2160 {
                 0.55
             } else {
                 0.70
@@ -470,7 +472,7 @@ fn video_factor(preset: VideoPreset, input_height: u32) -> f32 {
 }
 
 pub(crate) fn estimate_output_size(stats: &VideoStats, preset: VideoPreset) -> (u64, f32) {
-    let factor = video_factor(preset, stats.height);
+    let factor = video_factor(preset, stats.width.min(stats.height));
     let audio_bps = parse_audio_bitrate_bps(preset.audio_bitrate());
     let audio_bytes = ((audio_bps as f64) * stats.duration_sec / 8.0) as u64;
 
@@ -784,9 +786,9 @@ mod tests {
         assert_eq!(VideoPreset::Balanced.audio_bitrate(), "128k");
         assert_eq!(VideoPreset::HighQuality.audio_bitrate(), "192k");
 
-        assert_eq!(VideoPreset::Smallest.max_height(), Some(720));
-        assert_eq!(VideoPreset::Balanced.max_height(), Some(1080));
-        assert_eq!(VideoPreset::HighQuality.max_height(), None);
+        assert_eq!(VideoPreset::Smallest.max_short_side(), Some(720));
+        assert_eq!(VideoPreset::Balanced.max_short_side(), Some(1080));
+        assert_eq!(VideoPreset::HighQuality.max_short_side(), None);
     }
 
     fn synthetic_stats(
@@ -1418,6 +1420,24 @@ mod tests {
             &AtomicBool::new(false),
             &temp,
             "v",
+    #[test]
+    fn a_portrait_video_is_estimated_like_the_same_one_in_landscape() {
+        let estimate = |w, h, preset| {
+            let stats = synthetic_stats(60.0, 100 * 1024 * 1024, Some(5_000_000), w, h, None);
+            estimate_output_size(&stats, preset)
+        };
+        for preset in [VideoPreset::Smallest, VideoPreset::Balanced] {
+            for (long, short) in [(1280, 720), (1920, 1080), (3840, 2160)] {
+                let portrait = estimate(short, long, preset);
+                assert_eq!(
+                    portrait,
+                    estimate(long, short, preset),
+                    "{preset:?} {short}"
+                );
+            }
+        }
+    }
+
             |_| {},
         )
         .unwrap_err();
