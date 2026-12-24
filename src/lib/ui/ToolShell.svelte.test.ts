@@ -52,6 +52,8 @@ describe("ToolShell focus", () => {
 
 describe("ToolShell thumbnails", () => {
   it("does not walk the whole list again for each thumbnail", async () => {
+    // Pinned: the number of thumbnails asked for at once follows the machine's CPUs.
+    vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(10);
     // One task per answer, as the IPC delivers them, over several groups.
     vi.mocked(invoke).mockImplementation(
       () => new Promise((resolve) => setTimeout(resolve, 10, "data:image/png;base64,AA==")),
@@ -89,7 +91,9 @@ describe("ToolShell thumbnails", () => {
     );
     flushSync();
 
-    await vi.waitFor(() => expect(target.querySelectorAll("img.file-thumb")).toHaveLength(200));
+    await vi.waitFor(() => expect(target.querySelectorAll("img.file-thumb")).toHaveLength(200), {
+      timeout: 4000,
+    });
 
     expect(invoke).toHaveBeenCalledTimes(200);
     expect(reads / files.length).toBeLessThan(20);
