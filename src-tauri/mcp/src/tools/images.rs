@@ -303,7 +303,7 @@ impl ReVault {
                 }));
             }
             let mode = match p.mode {
-                FitMode::Fit => resize::ResizeMode::Fit,
+                FitMode::Fit => resize::ResizeMode::Shrink,
                 FitMode::Exact => resize::ResizeMode::Exact,
             };
             let results = resize::resize_batch(
@@ -437,6 +437,35 @@ mod tests {
         assert_eq!(out.succeeded, 3);
         assert_eq!(out.results[0].note.as_deref(), Some("32x24 px"));
         assert!(Path::new(out.results[0].output.as_deref().unwrap()).starts_with(&f.root));
+    }
+
+    #[tokio::test]
+    async fn resize_never_enlarges_unless_asked_for_an_exact_size() {
+        let f = fixture(); // 64x48 pictures
+        for (mode, width, height, expected) in [
+            (FitMode::Fit, 4000, 4000, "64x48 px"),
+            (FitMode::Fit, 32, 4000, "32x24 px"),
+            (FitMode::Exact, 100, 100, "100x100 px"),
+        ] {
+            let params = ResizeParams {
+                paths: vec![s(&f.root.join("photos/a.png"))],
+                recursive: false,
+                width,
+                height,
+                mode,
+                preset: Preset::Balanced,
+                output_dir: None,
+                strip_gps: true,
+                dry_run: false,
+            };
+            let ct = CancellationToken::new();
+            let Json(out) = f
+                .server
+                .resize_images(Parameters(params), ct)
+                .await
+                .unwrap();
+            assert_eq!(out.results[0].note.as_deref(), Some(expected));
+        }
     }
 
     /// A dry run names exactly the files the real run then writes, collisions included,

@@ -31,7 +31,10 @@ fn encode_jpeg_mozjpeg(
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum ResizeMode {
+    /// Inside the box, enlarged to reach it if smaller. The app warns before it enlarges.
     Fit,
+    /// Inside the box, never enlarged.
+    Shrink,
     Exact,
 }
 
@@ -149,6 +152,7 @@ pub(crate) fn resize_image(
 
     let (dst_w, dst_h) = match mode {
         ResizeMode::Fit => fit_dimensions(img.width(), img.height(), width, height),
+        ResizeMode::Shrink => fit_dimensions(ow, oh, width.min(ow), height.min(oh)),
         ResizeMode::Exact => (width, height),
     };
 
