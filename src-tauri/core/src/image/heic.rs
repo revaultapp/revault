@@ -79,14 +79,7 @@ mod platform {
 
         // CoreGraphics only draws premultiplied alpha; the image crate wants it straight.
         let pixels = ctx.data();
-        for [r, g, b, a] in pixels.as_chunks_mut::<4>().0 {
-            if !matches!(*a, 0 | 255) {
-                let a = u16::from(*a);
-                for c in [r, g, b] {
-                    *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
-                }
-            }
-        }
+        crate::image::io::unpremultiply(pixels, 255.0, |v| v.round() as u8);
         super::from_rgba(width as u32, height as u32, pixels)
     }
 }
