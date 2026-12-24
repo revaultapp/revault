@@ -265,6 +265,9 @@ export const en = {
     doneDetailOther: "{count} copies are in the Trash. You can get them back from there.",
     noneTitle: "No repeated photos here",
     noneSub: "This folder is already tidy.",
+    noneReadTitle: "No repeated photos in what could be read",
+    unreadableOne: "{count} item could not be read",
+    unreadableOther: "{count} items could not be read",
   },
   privacy: {
     headerDone: "{done} of {total} cleaned",

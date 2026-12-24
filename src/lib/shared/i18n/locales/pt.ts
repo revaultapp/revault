@@ -270,6 +270,9 @@ export const pt: Dictionary = {
     doneDetailOther: "{count} cópias estão na Lixeira. Dá para recuperá-las de lá.",
     noneTitle: "Nenhuma foto repetida aqui",
     noneSub: "Esta pasta já está organizada.",
+    noneReadTitle: "Nenhuma foto repetida no que foi possível ler",
+    unreadableOne: "{count} item não pôde ser lido",
+    unreadableOther: "{count} itens não puderam ser lidos",
   },
   privacy: {
     headerDone: "{done} de {total} limpas",

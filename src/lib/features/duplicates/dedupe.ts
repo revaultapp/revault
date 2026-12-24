@@ -48,6 +48,8 @@ export const scanComplete = writable(false);
 export const notDownloaded = writable(0);
 // Photo libraries managed by another app (Photos, Lightroom...) the scan never entered.
 export const skippedLibraries = writable(0);
+// Files and folders the last scan could not read: a copy in there would not show.
+export const unreadable = writable(0);
 // The search lives here, not in the page, so leaving Duplicates mid-scan or after it loses nothing.
 export const selectedFolders = writable<string[]>([]);
 // Copies moved to the Trash since the last search, one by one or all at once.
@@ -70,6 +72,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
   scanComplete.set(false);
   notDownloaded.set(0);
   skippedLibraries.set(0);
+  unreadable.set(0);
 
   try {
     // Progress events from Rust — scoped to this call via the request id.
@@ -93,6 +96,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     totalFound.set(total);
     notDownloaded.set(result.not_downloaded);
     skippedLibraries.set(result.skipped_libraries);
+    unreadable.set(result.errors.length);
     scanComplete.set(true);
   } catch (err) {
     if (requestId !== scanRequestId) return;
@@ -129,6 +133,7 @@ export function clearResults() {
   scanComplete.set(false);
   notDownloaded.set(0);
   skippedLibraries.set(0);
+  unreadable.set(0);
   selectedFolders.set([]);
   deletedPaths.set(new Set());
 }

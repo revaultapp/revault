@@ -95,6 +95,40 @@ describe("Duplicates", () => {
     expect(target.querySelector(".result h2")?.textContent).toBe("40 B back.");
   });
 
+  it("never says a folder is tidy when part of it could not be read", async () => {
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    const errors = ["/pics/locked: Permission denied", "/pics/b.jpg: Permission denied"];
+    let result = { ...found, groups: [] as (typeof group)[], errors };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "find_duplicates" ? result : [],
+    );
+    const target = mountPage();
+    const search = async () => {
+      target.querySelector<HTMLButtonElement>(".intro .pick button")!.click();
+      await settle();
+    };
+
+    await search();
+    const text = target.textContent;
+    expect(text).toContain("2 items could not be read");
+    expect(text).not.toContain("No repeated photos here");
+    expect(text).not.toContain("already tidy");
+
+    // With copies found, the count still shows next to them. The first click is "New search".
+    await search();
+    result = { ...found, errors: errors.slice(1) };
+    await search();
+    expect(target.querySelector(".summary")?.textContent).toContain("1 item could not be read");
+
+    // A new search forgets the old count.
+    setMode("exact");
+    flushSync();
+    result = { ...found, groups: [] };
+    await search();
+    expect(target.textContent).toContain("No repeated photos here");
+    expect(target.textContent).not.toContain("could not be read");
+  });
+
   it("keeps a running search, then its results, across leaving the page and coming back", async () => {
     vi.mocked(open).mockResolvedValue(["/pics"]);
     let finish!: (r: typeof found) => void;

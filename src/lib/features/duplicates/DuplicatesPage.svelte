@@ -19,6 +19,7 @@
     scanComplete,
     notDownloaded,
     skippedLibraries,
+    unreadable,
     scanForDuplicates,
     cancelScan,
     clearResults,
@@ -57,7 +58,18 @@
     $scanComplete && $duplicateGroups.length > 0 && visibleGroups.length === 0,
   );
   let freed = $derived(freedBytes($duplicateGroups, $deletedPaths));
-  let note = $derived(skipNote($notDownloaded, $skippedLibraries));
+  let note = $derived(
+    [
+      $unreadable > 0 &&
+        t($unreadable === 1 ? "analyze.unreadableOne" : "analyze.unreadableOther", {
+          count: count($unreadable),
+        }),
+      skipNote($notDownloaded, $skippedLibraries),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  let noneTitle = $derived(t($unreadable > 0 ? "analyze.noneReadTitle" : "analyze.noneTitle"));
   let modes = $derived([
     { value: "exact" as const, label: t("analyze.exactTitle"), hint: t("analyze.exactDesc") },
     { value: "similar" as const, label: t("analyze.similarTitle"), hint: t("analyze.similarDesc") },
@@ -174,7 +186,7 @@
           count: count(copies),
           size: formatBytes(wasted),
         })
-      : t("analyze.noneTitle")
+      : noneTitle
     : ""}
 </p>
 
@@ -242,9 +254,11 @@
     <section class="intro">
       <div class="intro-art"><Art kind="nodup" /></div>
       <h2 class="intro-title" tabindex="-1" {@attach focusAfterScan}>
-        {$scanError ? t("home.scanFailed") : t("analyze.noneTitle")}
+        {$scanError ? t("home.scanFailed") : noneTitle}
       </h2>
-      <p class="intro-sub">{$scanError ?? t("analyze.noneSub")}</p>
+      {#if $scanError || $unreadable === 0}
+        <p class="intro-sub">{$scanError ?? t("analyze.noneSub")}</p>
+      {/if}
       {#if note}<p class="intro-sub">{note}</p>{/if}
       <div class="pick">
         <Button onclick={newSearch}>{t("analyze.newSearch")}</Button>
