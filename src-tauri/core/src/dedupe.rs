@@ -486,12 +486,13 @@ fn group_look_alikes(
     cancel: &AtomicBool,
 ) -> Vec<Vec<usize>> {
     let contents: Vec<Vec<usize>> = by_content(cluster, files).collect();
+    let keep_pages = contents.len() <= PAGES_KEPT;
     let looks: HashMap<[u8; 32], Look> = if contents.len() > 1 {
         par_map(contents.iter().map(|c| c[0]).collect(), |i: usize| {
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            Some((files[i].sha256, Look::open(&files[i].path)?))
+            Some((files[i].sha256, Look::open(&files[i].path, keep_pages)?))
         })
         .into_iter()
         .flatten()
@@ -499,19 +500,49 @@ fn group_look_alikes(
     } else {
         HashMap::new()
     };
-    let alike = |i: usize, j: usize| {
-        // Always asked in the same order, so the answer is the same both ways.
-        let (a, b) = match files[i].sha256.cmp(&files[j].sha256) {
-            Order::Equal => return true,
-            Order::Less => (&files[i], &files[j]),
-            Order::Greater => (&files[j], &files[i]),
-        };
-        !cancel.load(Ordering::Relaxed)
-            && hash_distance(a, b).is_some_and(|d| d <= PERCEPTUAL_THRESHOLD_SIMILAR)
-            && looks
-                .get(&a.sha256)
-                .zip(looks.get(&b.sha256))
-                .is_some_and(|(a, b)| same_picture(a, b))
+    let near = |i: usize, j: usize| {
+        hash_distance(&files[i], &files[j]).filter(|&d| d <= PERCEPTUAL_THRESHOLD_SIMILAR)
+    };
+    let page = |i: usize| {
+        let look = looks.get(&files[i].sha256)?;
+        look.page.clone().or_else(|| open_page(&files[i].path))
+    };
+    // Splits files into the ones that are the same picture as `kept`, and the rest.
+    let split = |kept: usize, among: Vec<usize>| -> (Vec<usize>, Vec<usize>) {
+        let kept_look = looks.get(&files[kept].sha256);
+        // Most are told apart here. What passes may be opened again, so that goes through
+        // `par_map`, which bounds the decodes.
+        let matched: Vec<(usize, Option<Overlay>)> = among
+            .into_par_iter()
+            .map(|i| {
+                let look = looks.get(&files[i].sha256);
+                let overlay = (!cancel.load(Ordering::Relaxed) && near(kept, i).is_some())
+                    .then(|| same_picture(kept_look?, look?))
+                    .flatten();
+                (i, overlay)
+            })
+            .collect();
+        let kept_page = matched
+            .iter()
+            .any(|(i, overlay)| overlay.is_some() && files[*i].sha256 != files[kept].sha256)
+            .then(|| page(kept))
+            .flatten();
+        let checked = par_map(matched, |(i, overlay)| {
+            let same = files[i].sha256 == files[kept].sha256
+                || overlay.is_some_and(|overlay| {
+                    let page = (!cancel.load(Ordering::Relaxed)).then(|| page(i)).flatten();
+                    kept_page
+                        .as_ref()
+                        .zip(page.as_ref())
+                        .is_some_and(|(kept, page)| same_print(kept, page, overlay))
+                });
+            (i, same)
+        });
+        let (mut same, mut other) = (Vec::new(), Vec::new());
+        for (i, is_same) in checked {
+            if is_same { &mut same } else { &mut other }.push(i);
+        }
+        (same, other)
     };
     // Orders the group and takes out what is not the same picture as the kept file, until
     // choosing the file to keep changes nothing. Everything already matches `checked`.
@@ -524,9 +555,7 @@ fn group_look_alikes(
                 return dropped;
             }
             checked = kept;
-            let (same, other): (Vec<_>, Vec<_>) = std::mem::take(group)
-                .into_par_iter()
-                .partition(|&i| alike(kept, i));
+            let (same, other) = split(kept, std::mem::take(group));
             *group = same;
             dropped.extend(other);
         }
@@ -539,13 +568,16 @@ fn group_look_alikes(
     let (mut groups, singles): (Vec<_>, Vec<_>) = contents.into_iter().partition(|c| c.len() > 1);
     let mut alone = Vec::new();
     for i in singles.concat() {
-        let mut near: Vec<(u32, usize)> = groups
+        let mut closest: Vec<(u32, usize)> = groups
             .iter()
             .enumerate()
-            .filter_map(|(g, group)| Some((hash_distance(&files[i], &files[group[0]])?, g)))
+            .filter_map(|(g, group)| Some((near(i, group[0])?, g)))
             .collect();
-        near.sort_unstable();
-        match near.iter().find(|&&(_, g)| alike(i, groups[g][0])) {
+        closest.sort_unstable();
+        match closest
+            .iter()
+            .find(|&&(_, g)| split(groups[g][0], vec![i]).1.is_empty())
+        {
             Some(&(_, g)) => groups[g].push(i),
             None => alone.push(i),
         }
@@ -558,11 +590,11 @@ fn group_look_alikes(
     while !alone.is_empty() {
         alone.sort_by(|&a, &b| better_first(&files[a], &files[b]));
         let best = alone.remove(0);
-        let (mut group, rest): (Vec<_>, Vec<_>) =
-            alone.into_par_iter().partition(|&i| alike(best, i));
+        let (mut group, rest) = split(best, alone);
         group.push(best);
         alone = rest;
-        alone.extend(settle(&mut group, best));
+        // `best` had its turn, so the list always gets shorter.
+        alone.extend(settle(&mut group, best).into_iter().filter(|&i| i != best));
         if group.len() > 1 {
             groups.push(group);
         }
@@ -642,16 +674,17 @@ const LOOK_SIDES: [usize; 5] = [32, 64, 128, 256, 512];
 const COLOUR_SIDE: usize = 64;
 /// Side of the tiles compared one by one: about a word of an A4 page at the finest square.
 const TILE: usize = 8;
-/// Worst share of a tile's detail that may differ (0 the same, 1 unrelated). Measured on 789
-/// copies (recompressed, resized, cropped, brightened, HEIC) and 499 pairs of look-alike
-/// documents: 95% of the copies stay under it, and the closest pair of invoices, two swapped
-/// digits, is at 0.32. Only a copy under 700 px can hide such a digit.
+/// Worst share of a tile's detail that may differ (0 the same, 1 unrelated). Two invoices with
+/// other clients are over 1, but a digit that changes can stay under it: see `PAGE_LIMIT`.
 const DETAIL_LIMIT: f64 = 0.3;
 /// The same for the coarse squares, where a crop is not lined up yet.
 const COARSE_LIMIT: f64 = 0.6;
-/// Colour levels (0-255) a tile may be off by, once the brightness is evened out: a HEIC
-/// against its JPEG stays under 18, cream paper against white is 26.
-const COLOUR_LIMIT: f64 = 25.0;
+/// Colour levels (0-255) a tile may be off by, once the brightness is evened out. A HEIC
+/// against its JPEG stays under 18.
+const COLOUR_LIMIT: f64 = 20.0;
+/// The same for two pictures without any detail, where evening out the brightness would turn
+/// one plain colour into the other.
+const PLAIN_COLOUR_LIMIT: f64 = 10.0;
 /// Average gray levels that still count as the same photo brightened.
 const BRIGHTNESS_LIMIT: f64 = 50.0;
 /// Largest share of a side that a slight crop takes away. What one photo has and the other
@@ -661,6 +694,29 @@ const CROP_LIMIT: f64 = 0.15;
 /// the original; a scrolled screenshot does not.
 const OUTSIDE_LIMIT: f64 = 0.01;
 
+/// Side of the square two photos are compared at for the small print: a 10 pt digit of an A4
+/// page is about 17 px tall there.
+const PAGE_SIDE: usize = 2048;
+/// Tiles of about one digit.
+const PAGE_TILE: usize = 16;
+/// Largest share of the detail of such a tile that may differ. Measured on 8,061 pairs of pages
+/// that differ in 5/6, 3/8, 1/7, 0/8 or 6/8 (10 to 12 pt, 1240 to 2480 px wide, and copies of
+/// them): only 8 pass, all 6/8 in photos of a page reduced to 640 px. Of 1,376 copies of photos,
+/// screenshots and pages 91% pass.
+const PAGE_LIMIT: f64 = 0.045;
+/// Variance that counts as compression noise; ink on paper has far more.
+const PAGE_NOISE: f64 = 3500.0;
+/// Below this many pixels on the long side print gets blurred and pale, so less is forgiven.
+const SMALL_PAGE: u32 = 600;
+const SMALL_PAGE_NOISE: f64 = 2000.0;
+/// Side of the cells `paper_cells` looks at, and how much of their surroundings has to be one
+/// shade: 0.6 to 0.9 in pages of close 10 pt text, less where a photo has texture.
+const PAPER_CELL: usize = 32;
+const PAPER_SHARE: f64 = 0.6;
+/// Clusters up to this many photos keep their pages in memory (4 MB each) instead of opening
+/// the files again to compare the text.
+const PAGES_KEPT: usize = 8;
+
 /// A photo squeezed into small squares, to compare it with others without opening it again.
 struct Look {
     size: (u32, u32),
@@ -669,22 +725,42 @@ struct Look {
     /// One per side in `LOOK_SIDES`.
     luma: Vec<GrayImage>,
     colour: RgbImage,
+    /// See `page_of`; kept only for small clusters.
+    page: Option<GrayImage>,
+}
+
+/// The photo at the size its text is compared at, in gray.
+fn page_of(rgb: &RgbImage) -> GrayImage {
+    let side = PAGE_SIDE as u32;
+    let (w, h) = (rgb.width().min(side), rgb.height().min(side));
+    image::DynamicImage::from(imageops::resize(rgb, w, h, Triangle)).into_luma8()
+}
+
+fn open_page(path: &str) -> Option<GrayImage> {
+    Some(page_of(&visible_rgb(
+        crate::image::io::open_image(path).ok()?,
+    )))
+}
+
+/// Over gray, so black text on a clear background shows as well as white text.
+fn visible_rgb(img: image::DynamicImage) -> RgbImage {
+    if img.color().has_alpha() {
+        crate::image::io::flatten_alpha_over(&img.into_rgba8(), 128)
+    } else {
+        img.into_rgb8()
+    }
 }
 
 impl Look {
-    fn open(path: &str) -> Option<Look> {
+    fn open(path: &str, keep_page: bool) -> Option<Look> {
         let img = crate::image::io::open_image(path).ok()?;
         let size = (img.width(), img.height());
         let sharpness = sharpness(
             &img.resize(SHARPNESS_SIDE, SHARPNESS_SIDE, Triangle)
                 .to_luma8(),
         );
-        let rgb = if img.color().has_alpha() {
-            // Over gray, so black text on a clear background shows as well as white text.
-            crate::image::io::flatten_alpha_over(&img.into_rgba8(), 128)
-        } else {
-            img.into_rgb8()
-        };
+        let rgb = visible_rgb(img);
+        let page = keep_page.then(|| page_of(&rgb));
         let finest = LOOK_SIDES[LOOK_SIDES.len() - 1] as u32;
         let rgb = imageops::resize(&rgb, finest, finest, Triangle);
         let luma = image::DynamicImage::from(rgb.clone()).into_luma8();
@@ -695,6 +771,7 @@ impl Look {
                 .map(|n| imageops::resize(&luma, n as u32, n as u32, Triangle))
                 .into(),
             colour: imageops::resize(&rgb, COLOUR_SIDE as u32, COLOUR_SIDE as u32, Triangle),
+            page,
         })
     }
 }
@@ -749,110 +826,224 @@ impl Fit {
     }
 }
 
-/// Channel `c` of a square of side `n`, sampled where the pixels of another square of that side
-/// fall on it; NaN outside it.
-fn lay_over(px: &[u8], channels: usize, c: usize, n: usize, to_x: Line, to_y: Line) -> Vec<f32> {
-    // The pixel before each point, and how far past it the point is.
-    let points = |line: Line| -> Vec<Option<(usize, f32)>> {
-        let last = (n - 1) as f64;
-        let point = |at: f64| {
-            let before = (at as usize).min(n - 2);
-            (before, (at - before as f64) as f32)
-        };
-        (0..n)
-            .map(|i| Some(line.pixel(i, n)).filter(|at| (0.0..=last).contains(at)))
-            .map(|at| at.map(point))
-            .collect()
-    };
-    let (columns, rows) = (points(to_x), points(to_y));
-    let mut out = vec![f32::NAN; n * n];
-    for (row, out) in rows.iter().zip(out.chunks_exact_mut(n)) {
-        let Some((j, v)) = *row else { continue };
-        for (column, out) in columns.iter().zip(out) {
-            let Some((i, u)) = *column else { continue };
-            let at = |i: usize, j: usize| f32::from(px[(j * n + i) * channels + c]);
-            let across = |j: usize| at(i, j) + u * (at(i + 1, j) - at(i, j));
-            *out = across(j) + v * (across(j + 1) - across(j));
-        }
-    }
-    out
+/// Where the darker of two photos falls on the brighter one, and how it gets as bright.
+#[derive(Clone, Copy)]
+struct Overlay {
+    /// Whether the second photo compared is the brighter one.
+    second_is_brighter: bool,
+    x: Line,
+    y: Line,
+    tone: Line,
 }
 
-/// Whether two photos are the same picture: recompressed, resized, slightly cropped or
-/// brightened. Their hashes alone cannot tell two invoices, chats or plain colours apart.
-/// Lines the darker one up with the brighter one, then compares them tile by tile, so a small
-/// text that differs is not averaged away by a page that does not.
-fn same_picture(a: &Look, b: &Look) -> bool {
-    let mean = |look: &Look| {
-        let px = look.luma[0].as_raw();
-        px.iter().map(|&v| f64::from(v)).sum::<f64>() / px.len() as f64
-    };
-    if (mean(a) - mean(b)).abs() > BRIGHTNESS_LIMIT {
-        return false;
+impl Overlay {
+    /// Channel `c` of the darker square at every pixel of the brighter one, both of side `n`,
+    /// as bright as that one; NaN where the darker photo has nothing.
+    fn lay(&self, dark: &[u8], channels: usize, c: usize, n: usize) -> Vec<f32> {
+        // The pixel before each point, and how far past it the point is.
+        let points = |line: Line| -> Vec<Option<(usize, f32)>> {
+            let last = (n - 1) as f64;
+            let point = |at: f64| {
+                let before = (at as usize).min(n - 2);
+                (before, (at - before as f64) as f32)
+            };
+            (0..n)
+                .map(|i| Some(line.pixel(i, n)).filter(|at| (0.0..=last).contains(at)))
+                .map(|at| at.map(point))
+                .collect()
+        };
+        let (columns, rows) = (points(self.x), points(self.y));
+        let (scale, shift) = (self.tone.scale as f32, self.tone.shift as f32);
+        let mut out = vec![f32::NAN; n * n];
+        for (row, out) in rows.iter().zip(out.chunks_exact_mut(n)) {
+            let Some((j, v)) = *row else { continue };
+            for (column, out) in columns.iter().zip(out) {
+                let Some((i, u)) = *column else { continue };
+                let at = |i: usize, j: usize| f32::from(dark[(j * n + i) * channels + c]);
+                let across = |j: usize| at(i, j) + u * (at(i + 1, j) - at(i, j));
+                *out = (across(j) + v * (across(j + 1) - across(j))) * scale + shift;
+            }
+        }
+        out
     }
-    // From dark to bright: the highlights a brighter copy lost can be redone, not undone.
-    let (bright, dark) = if mean(a) < mean(b) { (b, a) } else { (a, b) };
-    let size = (a.size.0.min(b.size.0), a.size.1.min(b.size.1));
+
+    /// Both photos in a square of side `n`, each as blurred as the one with less detail.
+    fn squares(
+        &self,
+        (bright, bright_size): (&GrayImage, (u32, u32)),
+        (dark, dark_size): (&GrayImage, (u32, u32)),
+        n: usize,
+    ) -> (GrayImage, GrayImage) {
+        let n = n as u32;
+        let square = |img: &GrayImage, own: (u32, u32), other: (f64, f64)| {
+            let side =
+                |own: u32, other: f64| (f64::from(own).min(other).round() as u32).clamp(1, n);
+            let (w, h) = (side(own.0, other.0), side(own.1, other.1));
+            if (w, h) == (n, n) && img.dimensions() == (n, n) {
+                return img.clone();
+            }
+            imageops::resize(&imageops::resize(img, w, h, Triangle), n, n, Triangle)
+        };
+        let (x, y) = (self.x.scale.abs().max(0.1), self.y.scale.abs().max(0.1));
+        let size = |(w, h): (u32, u32)| (f64::from(w), f64::from(h));
+        let ((bw, bh), (dw, dh)) = (size(bright_size), size(dark_size));
+        (
+            square(bright, bright_size, (dw * x, dh * y)),
+            square(dark, dark_size, (bw / x, bh / y)),
+        )
+    }
+}
+
+/// Lines two photos up if they are the same picture: recompressed, resized, slightly cropped or
+/// brightened. Their hashes alone cannot tell two invoices, chats or plain colours apart.
+/// Compares them tile by tile, so a small part that differs is not averaged away by a page that
+/// does not. `same_print` has to look at the small print.
+fn same_picture(a: &Look, b: &Look) -> Option<Overlay> {
+    let finest = LOOK_SIDES.len() - 1;
+    // The highlights a brighter copy lost can be redone, not undone: from dark to bright. The
+    // pixels break a tie, so it does not matter which photo comes first.
+    let second_is_brighter = mean(&a.luma[0])
+        .total_cmp(&mean(&b.luma[0]))
+        .then_with(|| a.luma[finest].as_raw().cmp(b.luma[finest].as_raw()))
+        .is_lt();
+    let (bright, dark) = if second_is_brighter { (b, a) } else { (a, b) };
+    if mean(&bright.luma[0]) - mean(&dark.luma[0]) > BRIGHTNESS_LIMIT {
+        return None;
+    }
     let identity = Line {
         scale: 1.0,
         shift: 0.0,
     };
-    let (mut to_x, mut to_y, mut tone) = (identity, identity, identity);
+    let mut overlay = Overlay {
+        second_is_brighter,
+        x: identity,
+        y: identity,
+        tone: identity,
+    };
+    if variance(&bright.luma[finest]) < 16.0 && variance(&dark.luma[finest]) < 16.0 {
+        return (!colour_differs(bright, dark, overlay, PLAIN_COLOUR_LIMIT)).then_some(overlay);
+    }
     for (level, &n) in LOOK_SIDES.iter().enumerate() {
-        // Both as blurred as the smaller photo.
-        let at_size = |look: &Look| {
-            let side = n as u32;
-            let (w, h) = (size.0.min(side), size.1.min(side));
-            if (w, h) == (side, side) {
-                return look.luma[level].clone();
-            }
-            let small = imageops::resize(&look.luma[level], w, h, Triangle);
-            imageops::resize(&small, side, side, Triangle)
+        let (bright, dark) = overlay.squares(
+            (&bright.luma[level], bright.size),
+            (&dark.luma[level], dark.size),
+            n,
+        );
+        // Compression noise, which grows with the contrast of the picture, is not a difference.
+        let noise = (0.09 * variance(&bright)).clamp(16.0, 256.0);
+        let differs = |overlay: Overlay, limit: f64| {
+            let laid = overlay.lay(&dark, 1, 0, n);
+            detail_differs(&bright, &laid, n, TILE, noise, |_, _| limit)
         };
-        let (bright, dark) = (at_size(bright), at_size(dark));
         // Lined up at the square before: most different pictures end here, for very little.
-        if level > 1 {
-            let laid = lay_over(&dark, 1, 0, n, to_x, to_y);
-            if detail_differs(&bright, &laid, n, tone, COARSE_LIMIT) {
-                return false;
-            }
+        if level > 1 && differs(overlay, COARSE_LIMIT) {
+            return None;
         }
-        align(&bright, &dark, n, &mut to_x, &mut to_y, &mut tone);
-        if level + 1 == LOOK_SIDES.len() {
-            let laid = lay_over(&dark, 1, 0, n, to_x, to_y);
-            if detail_differs(&bright, &laid, n, tone, DETAIL_LIMIT) {
-                return false;
-            }
+        align(&bright, &dark, n, &mut overlay);
+        if level == finest && differs(overlay, DETAIL_LIMIT) {
+            return None;
         }
     }
-    let inside = [to_x, to_y].iter().all(|line| {
+    let inside = [overlay.x, overlay.y].iter().all(|line| {
         let cropped = (1.0 - line.scale).abs();
         cropped <= CROP_LIMIT && line.shift.abs() <= cropped / 2.0 + OUTSIDE_LIMIT
     });
-    inside && !colour_differs(&bright.colour, &dark.colour, to_x, to_y, tone)
+    (inside && !colour_differs(bright, dark, overlay, COLOUR_LIMIT)).then_some(overlay)
 }
 
-/// Moves, scales and brightens `dark` onto `bright`, starting from the lines of the coarser
-/// square (Gauss-Newton on the brightness difference).
-fn align(
-    bright: &GrayImage,
-    dark: &GrayImage,
-    n: usize,
-    to_x: &mut Line,
-    to_y: &mut Line,
-    tone: &mut Line,
-) {
+/// Whether two photos `same_picture` lined up also match digit by digit. Only what is on an
+/// even background is held to this: fur or leaves change whenever a photo is resized or saved.
+fn same_print(a: &GrayImage, b: &GrayImage, mut overlay: Overlay) -> bool {
+    let (bright, dark) = if overlay.second_is_brighter {
+        (b, a)
+    } else {
+        (a, b)
+    };
+    let long_side = |page: &GrayImage| page.width().max(page.height());
+    let noise = if long_side(a).min(long_side(b)) < SMALL_PAGE {
+        SMALL_PAGE_NOISE
+    } else {
+        PAGE_NOISE
+    };
+    let n = PAGE_SIDE;
+    // From the photo with more pixels: print that is blurred looks like the texture of a photo.
+    let pixels = |page: &GrayImage| u64::from(page.width()) * u64::from(page.height());
+    let bright_is_sharper = pixels(bright) >= pixels(dark);
+    let sharper = if bright_is_sharper { bright } else { dark };
+    let sharper = imageops::resize(sharper, n as u32, n as u32, Triangle);
+    let (bright, dark) =
+        overlay.squares((bright, bright.dimensions()), (dark, dark.dimensions()), n);
+    align(&bright, &dark, n, &mut overlay);
+    let paper = if bright_is_sharper {
+        paper_cells(sharper.iter().copied())
+    } else {
+        let laid = overlay.lay(&sharper, 1, 0, n);
+        paper_cells(laid.into_iter().map(|v| v as u8))
+    };
+    let laid = overlay.lay(&dark, 1, 0, n);
+    let compared = laid.iter().filter(|v| v.is_finite()).count();
+    compared * 2 > n * n
+        && !detail_differs(&bright, &laid, n, PAGE_TILE, noise, |x, y| {
+            if paper[y / PAPER_CELL * (n / PAPER_CELL) + x / PAPER_CELL] {
+                PAGE_LIMIT
+            } else {
+                f64::INFINITY
+            }
+        })
+}
+
+/// For each cell of a square of side `PAGE_SIDE`, whether most of what surrounds it (six lines
+/// of text) is one even shade. Paper and screens are, even in a page full of text.
+fn paper_cells(page: impl Iterator<Item = u8>) -> Vec<bool> {
+    const SHADES: usize = 32;
+    let cells = PAGE_SIDE / PAPER_CELL;
+    let mut shades = vec![[0u32; SHADES]; cells * cells];
+    for (i, v) in page.enumerate() {
+        let (x, y) = (i % PAGE_SIDE, i / PAGE_SIDE);
+        shades[y / PAPER_CELL * cells + x / PAPER_CELL][usize::from(v) * SHADES / 256] += 1;
+    }
+    let around = |at: usize| at.saturating_sub(3)..(at + 4).min(cells);
+    (0..cells * cells)
+        .map(|cell| {
+            let mut sum = [0u32; SHADES];
+            for y in around(cell / cells) {
+                for x in around(cell % cells) {
+                    for (sum, count) in sum.iter_mut().zip(shades[y * cells + x]) {
+                        *sum += count;
+                    }
+                }
+            }
+            let even = sum.windows(3).map(|w| w.iter().sum::<u32>()).max();
+            f64::from(even.unwrap_or(0)) >= PAPER_SHARE * f64::from(sum.iter().sum::<u32>())
+        })
+        .collect()
+}
+
+fn mean(img: &GrayImage) -> f64 {
+    let sum: u64 = img.iter().map(|&v| u64::from(v)).sum();
+    sum as f64 / img.len() as f64
+}
+
+fn variance(img: &GrayImage) -> f64 {
+    let squares: u64 = img.iter().map(|&v| u64::from(v).pow(2)).sum();
+    squares as f64 / img.len() as f64 - mean(img).powi(2)
+}
+
+/// Moves, scales and brightens `dark` onto `bright`, starting from what the coarser square
+/// gave (Gauss-Newton on the brightness difference).
+fn align(bright: &GrayImage, dark: &GrayImage, n: usize, overlay: &mut Overlay) {
     let side = n as f64;
     let from_centre = |i: usize| (i as f64 + 0.5) / side - 0.5;
+    // A quarter of a million points are plenty.
+    let step = (n / 512).max(1);
     for _ in 0..20 {
-        let laid = lay_over(dark, 1, 0, n, *to_x, *to_y);
+        let laid = overlay.lay(dark, 1, 0, n);
         let (mut fit_x, mut fit_y, mut fit_tone) = (Fit::default(), Fit::default(), Fit::default());
-        for y in 1..n - 1 {
-            for x in 1..n - 1 {
+        for y in (1..n - 1).step_by(step) {
+            for x in (1..n - 1).step_by(step) {
                 let i = y * n + x;
                 let (dx, dy) = (laid[i + 1] - laid[i - 1], laid[i + n] - laid[i - n]);
-                let (want, v) = (f64::from(bright.as_raw()[i]), f64::from(laid[i]));
-                let have = tone.at(v);
+                let (want, have) = (f64::from(bright.as_raw()[i]), f64::from(laid[i]));
                 // Outside the darker picture; or white in both, which says nothing.
                 if !(dx + dy).is_finite() || (want >= 254.0 && have >= 254.0) {
                     continue;
@@ -860,21 +1051,27 @@ fn align(
                 let off = want - have;
                 // What really differs must not pull the rest out of line.
                 let weight = 1.0 / (1.0 + (off / 12.0).powi(2));
-                let slope = tone.scale * side / 2.0;
-                let (dx, dy) = (f64::from(dx) * slope, f64::from(dy) * slope);
+                let (dx, dy) = (f64::from(dx) * side / 2.0, f64::from(dy) * side / 2.0);
                 fit_x.add(weight, dx * from_centre(x), dx, off);
                 fit_y.add(weight, dy * from_centre(y), dy, off);
-                fit_tone.add(weight, v - 128.0, 1.0, off);
+                fit_tone.add(weight, have - 128.0, 1.0, off);
             }
         }
-        let (dx, dy) = (fit_x.solve(side.powi(3)), fit_y.solve(side.powi(3)));
-        let dt = fit_tone.solve(side);
-        for (line, step) in [(&mut *to_x, dx), (&mut *to_y, dy)] {
+        let points = side / step as f64;
+        let (dx, dy) = (
+            fit_x.solve(side * points * points),
+            fit_y.solve(side * points * points),
+        );
+        let dt = fit_tone.solve(points);
+        for (line, step) in [(&mut overlay.x, dx), (&mut overlay.y, dy)] {
             line.scale += step.scale;
             line.shift += step.shift;
         }
-        tone.scale += dt.scale;
-        tone.shift += dt.shift - 128.0 * dt.scale;
+        // The new tone is a line on top of the one already applied.
+        overlay.tone = Line {
+            scale: overlay.tone.scale * (1.0 + dt.scale),
+            shift: overlay.tone.shift * (1.0 + dt.scale) + dt.shift - 128.0 * dt.scale,
+        };
         let moved = |step: Line| (step.scale.abs() / 2.0 + step.shift.abs()) * side;
         if moved(dx) < 0.05 && moved(dy) < 0.05 && dt.scale.abs() * 128.0 + dt.shift.abs() < 0.5 {
             break;
@@ -882,28 +1079,27 @@ fn align(
     }
 }
 
-/// Whether some tile's detail differs by more than `limit`: the variance of the difference
-/// over the variance of both. Tiles that lie outside the darker picture are left out.
-fn detail_differs(bright: &GrayImage, laid: &[f32], n: usize, tone: Line, limit: f64) -> bool {
-    let variance = |sum: f64, squares: f64, count: f64| squares - sum * sum / count;
-    let (sum, squares) = bright.iter().fold((0.0, 0.0), |(sum, squares), &v| {
-        (sum + f64::from(v), squares + f64::from(v).powi(2))
-    });
-    let count = (n * n) as f64;
-    // Compression noise, which grows with the contrast of the picture, is not a difference.
-    let noise = (0.09 * variance(sum, squares, count) / count).clamp(16.0, 256.0);
-    let starts = || (0..=n - TILE).step_by(TILE / 2);
+/// Whether some tile's detail differs by more than the limit where its centre is: the variance
+/// of the difference over the variance of both. Tiles that lie outside the darker picture are left out.
+fn detail_differs(
+    bright: &GrayImage,
+    laid: &[f32],
+    n: usize,
+    tile: usize,
+    noise: f64,
+    limit: impl Fn(usize, usize) -> f64,
+) -> bool {
+    let starts = || (0..=n - tile).step_by(tile / 2);
     starts().any(|top| {
         starts().any(|left| {
             let (mut count, mut a, mut b, mut d) = (0.0, [0.0; 2], [0.0; 2], [0.0; 2]);
-            for y in top..top + TILE {
-                let row = y * n + left..y * n + left + TILE;
+            for y in top..top + tile {
+                let row = y * n + left..y * n + left + tile;
                 for (&want, &have) in bright.as_raw()[row.clone()].iter().zip(&laid[row]) {
                     if have.is_nan() {
                         continue;
                     }
-                    let want = f64::from(want);
-                    let have = tone.at(have.into()).clamp(0.0, 255.0);
+                    let (want, have) = (f64::from(want), f64::from(have.clamp(0.0, 255.0)));
                     count += 1.0;
                     for (acc, v) in [(&mut a, want), (&mut b, have), (&mut d, want - have)] {
                         acc[0] += v;
@@ -911,33 +1107,34 @@ fn detail_differs(bright: &GrayImage, laid: &[f32], n: usize, tone: Line, limit:
                     }
                 }
             }
-            let [a, b, d] = [a, b, d].map(|[sum, squares]| variance(sum, squares, count));
-            count >= (TILE * TILE / 2) as f64 && d > limit * (a + b + count * noise)
+            let [a, b, d] = [a, b, d].map(|[sum, squares]| squares - sum * sum / count);
+            let limit = limit(left + tile / 2, top + tile / 2);
+            count >= (tile * tile / 2) as f64 && d > limit * (a + b + count * noise)
         })
     })
 }
 
 /// Whether some part of the picture has another colour once lined up.
-fn colour_differs(bright: &RgbImage, dark: &RgbImage, to_x: Line, to_y: Line, tone: Line) -> bool {
+fn colour_differs(bright: &Look, dark: &Look, overlay: Overlay, limit: f64) -> bool {
     const PART: usize = 4;
     let n = COLOUR_SIDE;
     let starts = || (0..n).step_by(PART);
     (0..3).any(|c| {
-        let laid = lay_over(dark, 3, c, n, to_x, to_y);
+        let laid = overlay.lay(&dark.colour, 3, c, n);
         starts().any(|top| {
             starts().any(|left| {
                 let (mut count, mut off) = (0.0, 0.0);
                 for y in top..top + PART {
                     let row = y * n + left..y * n + left + PART;
-                    let want = &bright.as_raw().as_chunks::<3>().0[row.clone()];
+                    let want = &bright.colour.as_raw().as_chunks::<3>().0[row.clone()];
                     for (want, &have) in want.iter().zip(&laid[row]) {
                         if !have.is_nan() {
                             count += 1.0;
-                            off += f64::from(want[c]) - tone.at(have.into()).clamp(0.0, 255.0);
+                            off += f64::from(want[c]) - f64::from(have.clamp(0.0, 255.0));
                         }
                     }
                 }
-                count >= (PART * PART / 2) as f64 && off.abs() > COLOUR_LIMIT * count
+                count >= (PART * PART / 2) as f64 && off.abs() > limit * count
             })
         })
     })
@@ -1804,7 +2001,7 @@ mod tests {
         let mut group: Vec<usize> = (0..files.len()).collect();
         let looks = files
             .iter()
-            .filter_map(|f| Some((f.sha256, Look::open(&f.path)?)))
+            .filter_map(|f| Some((f.sha256, Look::open(&f.path, false)?)))
             .collect();
         keeper_first(&mut group, files, &looks);
         group.into_iter().map(|i| files[i].path.clone()).collect()
@@ -1973,10 +2170,58 @@ mod tests {
         assert_eq!(similar_groups(&[dir.path().into()])[0].len(), 2);
     }
 
-    /// Writes made-up letters: a 5x7 pattern per character, `size` pixels per dot.
+    /// Real digits, 5x7 dots each, from the top left, lowest bit first.
+    const DIGITS: [u64; 10] = {
+        const fn dots(rows: [u8; 7]) -> u64 {
+            let (mut dots, mut dot) = (0, 0);
+            while dot < 35 {
+                let set = rows[dot / 5] >> (4 - dot % 5) & 1;
+                dots |= (set as u64) << dot;
+                dot += 1;
+            }
+            dots
+        }
+        [
+            dots([
+                0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
+            ]),
+            dots([
+                0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+            ]),
+            dots([
+                0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111,
+            ]),
+            dots([
+                0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110,
+            ]),
+            dots([
+                0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+            ]),
+            dots([
+                0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+            ]),
+            dots([
+                0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110,
+            ]),
+            dots([
+                0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+            ]),
+            dots([
+                0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+            ]),
+            dots([
+                0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100,
+            ]),
+        ]
+    };
+
+    /// Writes digits, and made-up letters of the same size, with `size` pixels per dot.
     fn write(page: &mut image::RgbImage, x: u32, y: u32, size: u32, text: &str) {
         for (at, c) in text.chars().enumerate().filter(|(_, c)| *c != ' ') {
-            let dots = u64::from(c).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20;
+            let dots = match c.to_digit(10) {
+                Some(digit) => DIGITS[digit as usize],
+                None => u64::from(c).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20,
+            };
             for dot in (0..35).filter(|dot| dots >> dot & 1 == 1) {
                 let left = x + (at as u32 * 6 + dot % 5) * size;
                 let top = y + dot / 5 * size;
@@ -2034,6 +2279,57 @@ mod tests {
         );
     }
 
+    /// An A4 page at 150 dpi with a number in 10 pt.
+    fn page_with(number: &str) -> image::RgbImage {
+        let mut page = image::RgbImage::from_pixel(1240, 1754, image::Rgb([255; 3]));
+        write(&mut page, 90, 90, 7, "Northwind Supplies");
+        write(&mut page, 860, 200, 2, number);
+        for row in 0..12 {
+            write(
+                &mut page,
+                90,
+                500 + 40 * row,
+                2,
+                "Printer paper and one desk lamp",
+            );
+        }
+        page
+    }
+
+    #[test]
+    fn similar_mode_keeps_pages_that_differ_in_one_similar_digit_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = page_with("2026 005");
+        page.save(dir.path().join("005.png")).unwrap();
+        page_with("2026 006")
+            .save(dir.path().join("006.png"))
+            .unwrap();
+        save_jpeg(&page, &dir.path().join("005 sent.jpg"), 60);
+        let mut groups = similar_groups(&[dir.path().into()]);
+        groups.iter_mut().for_each(|group| group.sort());
+        assert_eq!(groups, [["005 sent.jpg", "005.png"]]);
+    }
+
+    #[test]
+    fn one_similar_digit_tells_two_pages_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let look = |number: &str| {
+            let path = dir.path().join(format!("{number}.png"));
+            page_with(number).save(&path).unwrap();
+            Look::open(path.to_str().unwrap(), true).unwrap()
+        };
+        let eight = look("2026 008");
+        for number in ["2026 006", "2026 003", "2026 000"] {
+            let other = look(number);
+            let same = same_picture(&other, &eight).is_some_and(|overlay| {
+                let (a, b) = (other.page.as_ref().unwrap(), eight.page.as_ref().unwrap());
+                assert!(same_print(a, a, overlay));
+                same_print(a, b, overlay)
+            });
+            assert!(!same, "{number}");
+        }
+    }
+
     #[test]
     fn similar_mode_sees_text_on_a_transparent_background() {
         let dir = tempfile::tempdir().unwrap();
@@ -2062,16 +2358,16 @@ mod tests {
         let look = |name: &str, img: &image::RgbImage| {
             let path = dir.path().join(name);
             img.save(&path).unwrap();
-            Look::open(path.to_str().unwrap()).unwrap()
+            Look::open(path.to_str().unwrap(), false).unwrap()
         };
         let window = |x: u32, y: u32| imageops::crop_imm(&photo, x, y, 1100, 825).to_image();
         let first = look("first.png", &window(0, 0));
-        assert!(same_picture(&look("whole.png", &photo), &first));
+        assert!(same_picture(&look("whole.png", &photo), &first).is_some());
         // Each has a strip the other lacks, like a page and the same page scrolled.
-        assert!(!same_picture(&look("scrolled.png", &window(60, 0)), &first));
+        assert!(same_picture(&look("scrolled.png", &window(60, 0)), &first).is_none());
         // Too much is missing to call it a slight crop.
         let half = look("half.png", &cropped(&photo, 0.25));
-        assert!(!same_picture(&look("whole.png", &photo), &half));
+        assert!(same_picture(&look("whole.png", &photo), &half).is_none());
     }
 
     #[test]
@@ -2080,6 +2376,9 @@ mod tests {
         for (name, colour) in [
             ("white", [255, 255, 255]),
             ("cream", [255, 246, 220]),
+            ("pale blue", [205, 225, 245]),
+            ("pale gray", [208, 208, 208]),
+            ("near black", [48, 48, 48]),
             ("red", [208, 32, 32]),
             ("blue", [32, 48, 208]),
             ("black", [0, 0, 0]),
