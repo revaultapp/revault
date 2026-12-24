@@ -31,6 +31,8 @@ pub(crate) struct VideoStats {
     pub hdr: bool,
     /// Has an H.264 stream, where AVCHD cameras hide the location (`avchd`).
     pub h264: bool,
+    /// Codec of each audio track, empty when ffprobe cannot name it.
+    pub audio_codecs: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,7 +101,9 @@ impl VideoPreset {
             VideoPreset::HighQuality => "192k",
         }
     }
-    pub(crate) fn max_height(self) -> Option<u32> {
+    /// Limit in pixels for the short side: the height of a landscape video, the
+    /// width of a portrait one.
+    pub(crate) fn max_short_side(self) -> Option<u32> {
         match self {
             VideoPreset::Smallest => Some(720),
             VideoPreset::Balanced => Some(1080),
@@ -217,7 +221,37 @@ fn parse_video_stats_from_json(json: &serde_json::Value) -> Option<VideoStats> {
         h264: streams
             .iter()
             .any(|s| s.get("codec_name").and_then(|v| v.as_str()) == Some("h264")),
+        audio_codecs: streams
+            .iter()
+            .filter(|s| s.get("codec_type").and_then(|v| v.as_str()) == Some("audio"))
+            .map(|s| s.get("codec_name").and_then(|v| v.as_str()).unwrap_or(""))
+            .map(String::from)
+            .collect(),
     })
+}
+
+/// Which audio tracks (0 is the first) this ffmpeg has no decoder for, like the
+/// spatial one (APAC) of iPhones. An error when no other track is left: the
+/// person was not promised a file without sound.
+fn undecodable_audio(stats: &VideoStats) -> Result<Vec<usize>, String> {
+    let undecodable = |codec: &String| {
+        crate::tools::command(crate::tools::ffmpeg::get_ffmpeg_path())
+            .args(["-hide_banner", "-h", &format!("decoder={codec}")])
+            .output()
+            .is_ok_and(|o| !o.stdout.starts_with(b"Decoder "))
+    };
+    let codecs = &stats.audio_codecs;
+    let tracks: Vec<usize> = (0..codecs.len())
+        .filter(|&n| undecodable(&codecs[n]))
+        .collect();
+    if !tracks.is_empty() && tracks.len() == codecs.len() {
+        return Err(
+            "ReVault cannot read the sound of this video, so nothing was saved: \
+                    the new file would have no sound"
+                .to_string(),
+        );
+    }
+    Ok(tracks)
 }
 
 /// Matroska stores tag names in upper case; other readers only know Apple's and
@@ -439,28 +473,28 @@ fn parse_audio_bitrate_bps(s: &str) -> u64 {
     trimmed.parse::<u64>().unwrap_or(128_000)
 }
 
-fn video_factor(preset: VideoPreset, input_height: u32) -> f32 {
+fn video_factor(preset: VideoPreset, short_side: u32) -> f32 {
     match preset {
         VideoPreset::Smallest => {
-            if input_height >= 2160 {
+            if short_side >= 2160 {
                 0.18
-            } else if input_height <= 720 {
+            } else if short_side <= 720 {
                 0.35
             } else {
                 0.25
             }
         }
         VideoPreset::Balanced => {
-            if input_height >= 2160 {
+            if short_side >= 2160 {
                 0.32
-            } else if input_height <= 1080 {
+            } else if short_side <= 1080 {
                 0.55
             } else {
                 0.45
             }
         }
         VideoPreset::HighQuality => {
-            if input_height >= 2160 {
+            if short_side >= 2160 {
                 0.55
             } else {
                 0.70
@@ -470,7 +504,7 @@ fn video_factor(preset: VideoPreset, input_height: u32) -> f32 {
 }
 
 pub(crate) fn estimate_output_size(stats: &VideoStats, preset: VideoPreset) -> (u64, f32) {
-    let factor = video_factor(preset, stats.height);
+    let factor = video_factor(preset, stats.width.min(stats.height));
     let audio_bps = parse_audio_bitrate_bps(preset.audio_bitrate());
     let audio_bytes = ((audio_bps as f64) * stats.duration_sec / 8.0) as u64;
 
@@ -784,9 +818,9 @@ mod tests {
         assert_eq!(VideoPreset::Balanced.audio_bitrate(), "128k");
         assert_eq!(VideoPreset::HighQuality.audio_bitrate(), "192k");
 
-        assert_eq!(VideoPreset::Smallest.max_height(), Some(720));
-        assert_eq!(VideoPreset::Balanced.max_height(), Some(1080));
-        assert_eq!(VideoPreset::HighQuality.max_height(), None);
+        assert_eq!(VideoPreset::Smallest.max_short_side(), Some(720));
+        assert_eq!(VideoPreset::Balanced.max_short_side(), Some(1080));
+        assert_eq!(VideoPreset::HighQuality.max_short_side(), None);
     }
 
     fn synthetic_stats(
@@ -810,6 +844,7 @@ mod tests {
             interlaced: false,
             hdr: false,
             h264: false,
+            audio_codecs: Vec::new(),
         }
     }
 
@@ -946,6 +981,111 @@ mod tests {
                 args(&["language", name], &[]),
                 "-map_metadata:g -1 -map_metadata:s -1"
             );
+        }
+    }
+
+    /// Makes audio tracks unreadable, as a new camera codec is to ffmpeg: Apple's
+    /// name for spatial audio, and no AAC header. Not a real iPhone recording.
+    fn as_spatial_audio(path: &Path, tracks: &[usize]) {
+        let mut bytes = std::fs::read(path).unwrap();
+        let entries: Vec<usize> = (20..bytes.len())
+            .filter(|&at| &bytes[at - 16..at - 12] == b"stsd" && bytes[at..].starts_with(b"mp4a"))
+            .collect();
+        for &track in tracks {
+            let entry = &mut bytes[entries[track]..][..160];
+            entry[..4].copy_from_slice(b"apac");
+            let header = entry.windows(4).position(|w| w == b"wave").unwrap();
+            entry[header..][..4].copy_from_slice(b"dapa");
+        }
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn audio_that_ffmpeg_cannot_decode_is_left_out() {
+        let runs = |bin: std::path::PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        let ffmpeg = crate::tools::ffmpeg::get_ffmpeg_path();
+        if !runs(ffmpeg.clone()) || !runs(ffprobe_path()) {
+            return;
+        }
+        let audio_of = |path: &str| -> Vec<(String, String)> {
+            let out = crate::tools::command(ffprobe_path())
+                .args(["-v", "error", "-of", "json", "-show_streams"])
+                .args(["-select_streams", "a", path])
+                .output()
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            let text = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+            let streams = json["streams"].as_array().unwrap();
+            streams
+                .iter()
+                .map(|s| (text(&s["codec_name"]), text(&s["tags"]["language"])))
+                .collect()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // `kept`: compress keeps the original streams, as the encode comes out larger.
+        for (name, spatial, kept, readable) in [
+            ("second.mov", &[1][..], false, "spa"),
+            ("first.mov", &[0], false, "eng"),
+            ("first_kept.mov", &[0], true, "eng"),
+            ("both.mov", &[0, 1], false, ""),
+        ] {
+            let input = dir.path().join(name);
+            let made = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-f", "lavfi", "-i"])
+                .arg("testsrc2=size=320x240:rate=10")
+                .args(["-f", "lavfi", "-i", "sine", "-t", "1"])
+                .args(["-map", "0", "-map", "1", "-map", "1", "-c:v", "libx264"])
+                .args(["-qp", if kept { "51" } else { "0" }])
+                .args(["-c:a", "aac", "-b:a", "24k"])
+                .args(["-metadata:s:a:0", "language=spa"])
+                .args(["-metadata:s:a:1", "language=eng"])
+                .arg(&input)
+                .status()
+                .unwrap();
+            assert!(made.success());
+            as_spatial_audio(&input, spatial);
+            let input = input.to_str().unwrap();
+            let unreadable = audio_of(input).iter().filter(|(c, _)| c != "aac").count();
+            assert_eq!(unreadable, spatial.len(), "{name}");
+
+            let cancelled = || std::sync::Arc::new(AtomicBool::new(false));
+            let options = audio::AudioExtractOptions {
+                format: audio::AudioExtractFormat::Auto,
+                bitrate_kbps: 128,
+                privacy: PrivacyMode::GpsOnly,
+            };
+            // This mode keeps the languages, which tell the two tracks apart.
+            let (balanced, gps_only) = (VideoPreset::Balanced, PrivacyMode::GpsOnly);
+            let compressed =
+                compress::compress_video(input, balanced, None, gps_only, cancelled(), |_| {});
+            let extracted = audio::extract_audio(input, None, options, cancelled(), |_| {});
+            if readable.is_empty() {
+                for error in [compressed.unwrap_err(), extracted.unwrap_err()] {
+                    let clear = "cannot read the sound";
+                    assert!(
+                        matches!(&error, crate::Error::Failed(m) if m.contains(clear)),
+                        "{error:?}"
+                    );
+                }
+                let left = std::fs::read_dir(dir.path()).unwrap().flatten();
+                let left = left.filter(|f| f.file_name().to_string_lossy().contains("both"));
+                assert_eq!(left.count(), 1, "only the original");
+                continue;
+            }
+            let compressed = compressed.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_eq!(compressed.kept_original, kept, "{name}");
+            let extracted = extracted.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert!(extracted.was_lossless_copy, "{name}");
+            for out in [compressed.output_path, extracted.output_path] {
+                let expected = [("aac".to_string(), readable.to_string())];
+                assert_eq!(audio_of(&out), expected, "{name} {out}");
+            }
         }
     }
 
@@ -1278,6 +1418,24 @@ mod tests {
             stats.creation_time,
             Some("2024-03-15T10:30:00.000000Z".to_string())
         );
+    }
+
+    #[test]
+    fn a_portrait_video_is_estimated_like_the_same_one_in_landscape() {
+        let estimate = |w, h, preset| {
+            let stats = synthetic_stats(60.0, 100 * 1024 * 1024, Some(5_000_000), w, h, None);
+            estimate_output_size(&stats, preset)
+        };
+        for preset in [VideoPreset::Smallest, VideoPreset::Balanced] {
+            for (long, short) in [(1280, 720), (1920, 1080), (3840, 2160)] {
+                let portrait = estimate(short, long, preset);
+                assert_eq!(
+                    portrait,
+                    estimate(long, short, preset),
+                    "{preset:?} {short}"
+                );
+            }
+        }
     }
 
     #[test]

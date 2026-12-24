@@ -51,7 +51,7 @@ fn sdr_tonemap(ffmpeg: &Path) -> Option<&'static str> {
 /// `-vf` of the encode: deinterlace field-coded sources, scale, then tone-map
 /// HDR (`tonemap` from `sdr_tonemap`) when the output is 8-bit SDR.
 pub(crate) fn build_video_filter(
-    max_height: Option<u32>,
+    max_short_side: Option<u32>,
     interlaced: bool,
     tonemap: Option<&str>,
 ) -> String {
@@ -61,8 +61,15 @@ pub(crate) fn build_video_filter(
     // parser doesn't treat it as a filter separator.
     // 4:2:0 encoders refuse odd sizes (a 161x121 clip fails in x264 and x265),
     // so both sides are rounded down to even, even when nothing is scaled.
-    let scale = match max_height {
-        Some(h) => format!("scale=-2:trunc(min({}\\,ih)/2)*2", h),
+    // The short side is limited, so a portrait video keeps as many pixels as a
+    // landscape one. iw and ih are those of the picture already turned upright.
+    let scale = match max_short_side {
+        // Not -2 for the long side: it rounds to the nearest, one pixel over the source.
+        Some(max) => {
+            let short = "min(iw\\,ih)";
+            let side = |side| format!("trunc({side}*min({max}\\,{short})/{short}/2)*2");
+            format!("scale={}:{}", side("iw"), side("ih"))
+        }
         None => "scale=trunc(iw/2)*2:trunc(ih/2)*2".to_string(),
     };
     // One frame per frame (25/30p from 1080i): field rate would double the size.
@@ -173,15 +180,19 @@ pub fn compress_video(
     // -sws_flags must come before -vf to apply to the scale filter
     cmd.arg("-sws_flags").arg("lanczos");
     cmd.arg("-vf").arg(build_video_filter(
-        preset.max_height(),
+        preset.max_short_side(),
         stats.interlaced,
         tonemap,
     ));
 
     // Stream selection and privacy args, shared by the encode and by the
     // lossless copy that replaces an encode which came out larger.
+    let undecodable = super::undecodable_audio(&stats)?;
     let add_privacy_args = |cmd: &mut FfmpegCommand, ext: &str| {
         cmd.args(["-map", "0:v:0", "-map", "0:a?"]); // audio is optional: videos without it won't fail
+        for track in &undecodable {
+            cmd.args(["-map".into(), format!("-0:a:{track}")]);
+        }
         cmd.args(privacy_tag_args(privacy, &stats, ext));
     };
     add_privacy_args(&mut cmd, "mp4");
@@ -220,7 +231,8 @@ pub fn compress_video(
         // A byte copy only fits when the container stays (an input without extension ends in .mp4).
         let same_container = Path::new(input_path)
             .extension()
-            .is_some_and(|e| output_file.extension() == Some(e));
+            .zip(output_file.extension())
+            .is_some_and(|(from, to)| from.eq_ignore_ascii_case(to)); // .MP4 becomes .mp4
         if matches!(privacy, PrivacyMode::Off) && same_container {
             std::fs::copy(input_path, &temp_output).map_err(|e| e.to_string())?;
         } else {
@@ -270,14 +282,9 @@ mod tests {
 
     #[test]
     fn test_build_video_filter() {
-        assert_eq!(
-            build_video_filter(Some(720), false, None),
-            "scale=-2:trunc(min(720\\,ih)/2)*2"
-        );
-        assert_eq!(
-            build_video_filter(Some(1080), false, None),
-            "scale=-2:trunc(min(1080\\,ih)/2)*2"
-        );
+        let short_side_720 = "scale=trunc(iw*min(720\\,min(iw\\,ih))/min(iw\\,ih)/2)*2\
+                              :trunc(ih*min(720\\,min(iw\\,ih))/min(iw\\,ih)/2)*2";
+        assert_eq!(build_video_filter(Some(720), false, None), short_side_720);
         assert_eq!(
             build_video_filter(None, false, None),
             "scale=trunc(iw/2)*2:trunc(ih/2)*2"
@@ -285,7 +292,7 @@ mod tests {
         // AVCHD 1080i: deinterlaced before scaling.
         assert_eq!(
             build_video_filter(Some(720), true, None),
-            "bwdif=mode=send_frame,scale=-2:trunc(min(720\\,ih)/2)*2"
+            format!("bwdif=mode=send_frame,{short_side_720}")
         );
         // HDR on FFmpeg 8: the scale filter itself tone-maps.
         assert_eq!(
@@ -294,7 +301,10 @@ mod tests {
         );
         // HDR on zimg builds: a zscale chain after the scale, ending 4:2:0.
         let f = build_video_filter(Some(1080), true, Some(ZSCALE_TONEMAP));
-        assert!(f.starts_with("bwdif=mode=send_frame,scale=-2:"), "{f}");
+        assert!(
+            f.starts_with("bwdif=mode=send_frame,scale=trunc(iw*"),
+            "{f}"
+        );
         assert!(
             f.ends_with(",zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
             "{f}"
@@ -319,12 +329,14 @@ mod tests {
         let input = dir.path().join("odd.mkv");
         let made = std::process::Command::new(ffmpeg)
             .args(["-v", "error", "-f", "lavfi", "-i"])
-            .arg("testsrc2=size=161x121:rate=10")
+            .arg("testsrc=size=161x121:rate=10") // testsrc2 makes odd sizes even
             .args(["-t", "1", "-c:v", "ffv1"])
             .arg(&input)
             .status()
             .unwrap();
         assert!(made.success());
+        let source = probe_video_stats(input.to_str().unwrap()).unwrap();
+        assert_eq!((source.width, source.height), (161, 121));
 
         for preset in [VideoPreset::Balanced, VideoPreset::HighQuality] {
             let result = compress_video(
@@ -339,6 +351,69 @@ mod tests {
             assert!(!result.kept_original, "{preset:?}");
             let stats = super::super::probe_video_stats(&result.output_path).unwrap();
             assert_eq!((stats.width, stats.height), (160, 120), "{preset:?}");
+        }
+    }
+
+    /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
+    #[test]
+    fn size_limit_applies_to_the_short_side() {
+        let runs = |bin: PathBuf| {
+            std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        if !runs(get_ffmpeg_path()) || !runs(crate::tools::ffmpeg::ffprobe_path()) {
+            return;
+        }
+        let ffmpeg = |args: &[&str]| {
+            let run = std::process::Command::new(get_ffmpeg_path())
+                .args(["-v", "error", "-y"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(run.status.success(), "{run:?}");
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // The last one is a phone clip: stored lying down, with a tag that turns it.
+        for (stored, turned, expected) in [
+            ("1080x1920", false, (720, 1280)),
+            ("1920x1080", false, (1280, 720)),
+            ("1080x1080", false, (720, 720)),
+            ("721x1281", false, (720, 1278)),
+            ("361x641", false, (360, 640)),
+            ("640x360", false, (640, 360)),
+            ("360x641", false, (360, 640)),
+            ("641x360", false, (640, 360)),
+            ("1920x1080", true, (720, 1280)),
+        ] {
+            let name = format!("{stored}_{turned}.mov");
+            let input = dir.path().join(&name).to_str().unwrap().to_string();
+            let flat = dir.path().join("flat.mov").to_str().unwrap().to_string();
+            // Not testsrc2, which makes odd sizes even.
+            let source = format!("testsrc=size={stored}:rate=10");
+            // Lossless is big, so the encode is the one delivered; 4:4:4 allows odd sizes.
+            let made = if turned { &flat } else { &input };
+            let lossless = ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p"];
+            let input_args = ["-f", "lavfi", "-i", &source, "-t", "0.3"];
+            ffmpeg(&[&input_args[..], &lossless, &[made]].concat());
+            if turned {
+                ffmpeg(&["-display_rotation", "90", "-i", &flat, "-c", "copy", &input]);
+            }
+            let source = probe_video_stats(&input).unwrap();
+            assert_eq!(format!("{}x{}", source.width, source.height), stored);
+            let result = compress_video(
+                &input,
+                VideoPreset::Smallest,
+                None,
+                PrivacyMode::Off,
+                Arc::new(AtomicBool::new(false)),
+                |_| {},
+            )
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert!(!result.kept_original, "{name}");
+            let stats = probe_video_stats(&result.output_path).unwrap();
+            assert_eq!((stats.width, stats.height), expected, "{name}");
         }
     }
 
@@ -546,7 +621,7 @@ mod tests {
 
     /// Needs ffmpeg + ffprobe, else it returns early (in CI only the `quality` job has them).
     #[test]
-    fn kept_original_webm_stays_a_real_webm() {
+    fn kept_original_is_the_same_file_in_its_own_container() {
         let ffmpeg = get_ffmpeg_path();
         let runs = |bin: PathBuf| {
             std::process::Command::new(bin)
@@ -558,37 +633,36 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("tiny.webm");
-        // A worst-quality VP9 clip: the H.264 encode comes out larger, so the original is kept.
-        let made = std::process::Command::new(ffmpeg)
-            .args([
-                "-v",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc2=size=128x128:rate=10",
-            ])
-            .args(["-t", "1", "-c:v", "libvpx-vp9", "-crf", "63", "-b:v", "0"])
-            .arg(&input)
-            .status()
+        // Worst-quality clips: the H.264 encode comes out larger, so the original is
+        // kept. Cameras and Windows write the extension in capitals.
+        for (name, codec, kept_name) in [
+            ("tiny.webm", "libvpx-vp9", "tiny_compressed.webm"),
+            ("CLIP.MP4", "libx264", "CLIP_compressed.mp4"),
+        ] {
+            let input = dir.path().join(name);
+            let made = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-f", "lavfi", "-i"])
+                .arg("testsrc2=size=128x128:rate=10")
+                .args(["-t", "1", "-c:v", codec, "-crf", "51", "-b:v", "0"])
+                .arg(&input)
+                .status()
+                .unwrap();
+            assert!(made.success());
+
+            let result = compress_video(
+                input.to_str().unwrap(),
+                VideoPreset::Balanced,
+                None,
+                PrivacyMode::Off,
+                Arc::new(AtomicBool::new(false)),
+                |_| {},
+            )
             .unwrap();
-        assert!(made.success());
 
-        let result = compress_video(
-            input.to_str().unwrap(),
-            VideoPreset::Balanced,
-            None,
-            PrivacyMode::Off,
-            Arc::new(AtomicBool::new(false)),
-            |_| {},
-        )
-        .unwrap();
-
-        assert!(result.kept_original);
-        assert!(result.output_path.ends_with("tiny_compressed.webm"));
-        // The kept copy is the original WebM (EBML magic), not an MP4 rewrap.
-        let out = std::fs::read(&result.output_path).unwrap();
-        assert_eq!(&out[..4], [0x1A, 0x45, 0xDF, 0xA3]);
+            assert!(result.kept_original, "{name}");
+            assert!(result.output_path.ends_with(kept_name), "{name}");
+            let kept = std::fs::read(&result.output_path).unwrap();
+            assert!(kept == std::fs::read(&input).unwrap(), "{name} was rebuilt");
+        }
     }
 }
