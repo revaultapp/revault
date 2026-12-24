@@ -7,11 +7,16 @@ import { isConverting } from "#lib/features/optimize/convert.ts";
 import { isScanning as isDuplicateScanRunning } from "#lib/features/duplicates/dedupe.ts";
 import {
   isBuildingPdf,
+  isConvertingWord,
   isMerging,
   isProcessing as isPdfProcessing,
   isRasterizing,
   isSplitting,
 } from "#lib/features/pdf/pdf.ts";
+import { isRecognizing } from "#lib/features/pdf/ocr.ts";
+import { isLoadingPages, isOrganizing } from "#lib/features/pdf/organize.ts";
+import { isLocking } from "#lib/features/pdf/protect.ts";
+import { isSigning } from "#lib/features/pdf/sign.svelte.ts";
 import { isProcessing as isPrivacyProcessing } from "#lib/features/privacy/privacy.ts";
 import { isResizing } from "#lib/features/optimize/resize.ts";
 import { storage } from "#lib/features/dashboard/storage.ts";
@@ -307,8 +312,13 @@ const unavailableAdapter: UpdateAdapter = {
   },
 };
 
+// An update never interrupts these. updates.test.ts fails when a job store is missing.
 export const isUpdateProcessing = derived(
   [
+    gifState,
+    audioState,
+    trimState,
+    storage,
     isImageCompressing,
     isEstimating,
     isConverting,
@@ -318,48 +328,22 @@ export const isUpdateProcessing = derived(
     isPdfProcessing,
     isMerging,
     isBuildingPdf,
+    isConvertingWord,
     isSplitting,
     isRasterizing,
+    isRecognizing,
+    isSigning,
+    isLoadingPages,
+    isOrganizing,
+    isLocking,
     isVideoCompressing,
-    gifState,
-    audioState,
-    trimState,
-    storage,
   ],
-  ([
-    imageCompressing,
-    estimatingImage,
-    converting,
-    resizing,
-    scanningDuplicates,
-    processingPrivacy,
-    processingPdf,
-    mergingPdf,
-    buildingPdf,
-    splittingPdf,
-    rasterizingPdf,
-    compressingVideo,
-    currentGifState,
-    currentAudioState,
-    currentTrimState,
-    currentStorage,
-  ]) =>
-    imageCompressing ||
-    estimatingImage ||
-    converting ||
-    resizing ||
-    scanningDuplicates ||
-    processingPrivacy ||
-    processingPdf ||
-    mergingPdf ||
-    buildingPdf ||
-    splittingPdf ||
-    rasterizingPdf ||
-    compressingVideo ||
-    currentGifState === "generating" ||
-    currentAudioState === "extracting" ||
-    currentTrimState === "trimming" ||
-    currentStorage.scanState === "scanning",
+  ([$gif, $audio, $trim, $storage, ...$running]) =>
+    $gif === "generating" ||
+    $audio === "extracting" ||
+    $trim === "trimming" ||
+    $storage.scanState === "scanning" ||
+    $running.includes(true),
 );
 export const updates = createUpdateStore({
   adapter: unavailableAdapter,
