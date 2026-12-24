@@ -4,7 +4,10 @@ import {
   isEstimating,
 } from "#lib/features/optimize/compress.ts";
 import { isConverting } from "#lib/features/optimize/convert.ts";
-import { isScanning as isDuplicateScanRunning } from "#lib/features/duplicates/dedupe.ts";
+import {
+  isMovingToTrash,
+  isScanning as isDuplicateScanRunning,
+} from "#lib/features/duplicates/dedupe.ts";
 import {
   isBuildingPdf,
   isConvertingWord,
@@ -324,6 +327,7 @@ export const isUpdateProcessing = derived(
     isConverting,
     isResizing,
     isDuplicateScanRunning,
+    isMovingToTrash,
     isPrivacyProcessing,
     isPdfProcessing,
     isMerging,

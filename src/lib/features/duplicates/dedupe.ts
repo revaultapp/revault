@@ -54,6 +54,8 @@ export const unreadable = writable(0);
 export const selectedFolders = writable<string[]>([]);
 // Copies moved to the Trash since the last search, one by one or all at once.
 export const deletedPaths = writable<Set<string>>(new Set());
+// The bulk move to the Trash is running. An update waits for it (updates.ts).
+export const isMovingToTrash = writable(false);
 
 let scanRequestId = 0;
 

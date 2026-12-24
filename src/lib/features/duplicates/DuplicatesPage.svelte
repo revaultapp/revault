@@ -31,6 +31,7 @@
     freedBytes,
     selectedFolders,
     deletedPaths,
+    isMovingToTrash,
   } from "./dedupe.ts";
   import { IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
@@ -41,7 +42,6 @@
   let isDragging = $state(false);
   // The bulk move asks once, in place, before anything goes to the Trash.
   let confirming = $state(false);
-  let moving = $state(false);
   let confirmButton = $state<HTMLButtonElement>();
 
   const count = (n: number) => new Intl.NumberFormat(getLocale()).format(n);
@@ -160,7 +160,7 @@
   async function moveCopies() {
     const targets = copiesToTrash(visibleGroups, $deletedPaths);
     if (targets.length === 0) return;
-    moving = true;
+    $isMovingToTrash = true;
     try {
       const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
         "delete_files",
@@ -173,7 +173,7 @@
     } catch (e) {
       scanError.set(errorMessage(e));
     } finally {
-      moving = false;
+      $isMovingToTrash = false;
       confirming = false;
     }
   }
@@ -291,7 +291,7 @@
           <Button
             size="lg"
             class="confirm-move"
-            loading={moving}
+            loading={$isMovingToTrash}
             onclick={moveCopies}
             bind:el={confirmButton}
           >
