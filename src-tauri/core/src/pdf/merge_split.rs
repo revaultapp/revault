@@ -1,6 +1,6 @@
 use crate::image::io::checked_size;
 use crate::paths::{output_path, write_new};
-use lopdf::{dictionary, Dictionary, Document, Object};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
@@ -19,12 +19,11 @@ pub enum SplitMode {
     EachPage,
 }
 
+/// What a page can take from an ancestor Pages node (ISO 32000-1, 7.7.3.4).
+const INHERITABLE: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
+
 /// The value of `key` on the page or its nearest ancestor, as stored (a
-/// reference stays a reference). Page objects can inherit MediaBox, CropBox,
-/// Resources and Rotate from an ancestor Pages node. Flattening the Pages tree
-/// (merge, organize) gives every page a single fresh Parent, so an inherited
-/// value must be baked onto the page first or it silently reverts to the
-/// reader's default; Sign reads the same values to place its stamp.
+/// reference stays a reference).
 pub(crate) fn inherited<'a>(
     doc: &'a Document,
     page_dict: &'a Dictionary,
@@ -43,6 +42,23 @@ pub(crate) fn inherited<'a>(
     None
 }
 
+/// Copies onto a page what it inherits. Flattening the Pages tree (merge,
+/// organize) gives every page a new Parent, and without this the page loses its
+/// fonts, size or rotation.
+pub(crate) fn bake_inherited(doc: &mut Document, page_id: ObjectId) -> lopdf::Result<()> {
+    let page = doc.get_dictionary(page_id)?;
+    let baked: Vec<(&[u8], Object)> = INHERITABLE
+        .into_iter()
+        .filter(|key| !page.has(key))
+        .filter_map(|key| Some((key, inherited(doc, page, key)?.clone())))
+        .collect();
+    let page = doc.get_dictionary_mut(page_id)?;
+    for (key, value) in baked {
+        page.set(key, value);
+    }
+    Ok(())
+}
+
 pub fn merge_pdfs(
     paths: &[String],
     output_dir: Option<&str>,
@@ -57,8 +73,8 @@ pub fn merge_pdfs(
 
     let mut version = "1.4".to_string();
     let mut next_id = 1u32;
-    let mut merged_objects: BTreeMap<lopdf::ObjectId, Object> = BTreeMap::new();
-    let mut merged_pages: Vec<(lopdf::ObjectId, Object)> = Vec::new();
+    let mut merged_objects: BTreeMap<ObjectId, Object> = BTreeMap::new();
+    let mut merged_pages: Vec<(ObjectId, Dictionary)> = Vec::new();
 
     for path in paths {
         let mut doc = super::load(path).map_err(|e| {
@@ -72,23 +88,8 @@ pub fn merge_pdfs(
         next_id = doc.max_id + 1;
 
         for page_id in doc.get_pages().into_values() {
-            let Some(page_obj) = doc.objects.get(&page_id) else {
-                continue;
-            };
-            let mut page_obj = page_obj.clone();
-            let needs_media_box = matches!(page_obj.as_dict(), Ok(dict) if !dict.has(b"MediaBox"));
-            if needs_media_box {
-                let mb = page_obj
-                    .as_dict()
-                    .ok()
-                    .and_then(|dict| inherited(&doc, dict, b"MediaBox").cloned());
-                if let Some(mb) = mb {
-                    if let Ok(dict) = page_obj.as_dict_mut() {
-                        dict.set("MediaBox", mb);
-                    }
-                }
-            }
-            merged_pages.push((page_id, page_obj));
+            bake_inherited(&mut doc, page_id)?;
+            merged_pages.push((page_id, doc.get_dictionary(page_id)?.clone()));
         }
 
         for (id, obj) in doc.objects {
@@ -109,12 +110,9 @@ pub fn merge_pdfs(
         .collect();
     let page_count = kids.len();
 
-    for (page_id, obj) in merged_pages {
-        if let Ok(dict) = obj.as_dict() {
-            let mut dict = dict.clone();
-            dict.set("Parent", pages_id);
-            document.objects.insert(page_id, Object::Dictionary(dict));
-        }
+    for (page_id, mut page) in merged_pages {
+        page.set("Parent", pages_id);
+        document.objects.insert(page_id, page.into());
     }
 
     document.objects.insert(
@@ -411,6 +409,116 @@ mod tests {
         for output in &outputs {
             let out_doc = Document::load(output).unwrap();
             assert_eq!(out_doc.get_pages().len(), 1);
+        }
+    }
+
+    /// Two 300x200 pages, "<text> 1" and "<text> 2", that take font, size, crop and
+    /// a quarter turn from the root of the page tree, two levels up. Page 2 has
+    /// a /Rotate of its own, 180.
+    fn inheriting_pdf(path: &Path, text: &str) -> String {
+        let mut doc = Document::with_version("1.4");
+        let root_id = doc.new_object_id();
+        let middle_id = doc.new_object_id();
+        let mut kids: Vec<Object> = Vec::new();
+        for n in 1..=2 {
+            let content = format!("BT /F1 24 Tf 40 90 Td ({text} {n}) Tj ET").into_bytes();
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content));
+            let mut page = dictionary! {
+                "Type" => "Page", "Parent" => middle_id, "Contents" => content_id,
+            };
+            if n == 2 {
+                page.set("Rotate", 180);
+            }
+            kids.push(doc.add_object(page).into());
+        }
+        let middle = dictionary! {
+            "Type" => "Pages", "Parent" => root_id, "Kids" => kids, "Count" => 2,
+        };
+        doc.objects.insert(middle_id, middle.into());
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        });
+        let root = dictionary! {
+            "Type" => "Pages", "Kids" => vec![middle_id.into()], "Count" => 2,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font_id } },
+            "MediaBox" => vec![0.into(), 0.into(), 300.into(), 200.into()],
+            "CropBox" => vec![0.into(), 0.into(), 280.into(), 180.into()],
+            "Rotate" => 90,
+        };
+        doc.objects.insert(root_id, root.into());
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => root_id });
+        doc.trailer.set("Root", catalog_id);
+        doc.save(path).unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    /// Each output with the pages it should have, as (text, rotation).
+    fn inheriting_outputs(dir: &Path) -> Vec<(String, Vec<(&'static str, i64)>)> {
+        let a = inheriting_pdf(&dir.join("a.pdf"), "ALPHA");
+        let b = inheriting_pdf(&dir.join("b.pdf"), "BRAVO");
+        let merged = merge_pdfs(&[a.clone(), b], None).unwrap().output_path;
+        let range = split_pdf(&a, SplitMode::Range { start: 1, end: 2 }, None).unwrap();
+        let each = split_pdf(&a, SplitMode::EachPage, None).unwrap();
+        let (a1, a2) = (("ALPHA 1", 90), ("ALPHA 2", 180));
+        vec![
+            (merged, vec![a1, a2, ("BRAVO 1", 90), ("BRAVO 2", 180)]),
+            (range[0].clone(), vec![a1, a2]),
+            (each[0].clone(), vec![a1]),
+            (each[1].clone(), vec![a2]),
+        ]
+    }
+
+    #[test]
+    fn pages_keep_what_they_inherit() {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, expected) in inheriting_outputs(dir.path()) {
+            let doc = Document::load(&path).unwrap();
+            let pages = doc.get_pages();
+            assert_eq!(pages.len(), expected.len(), "{path}");
+            for (id, (text, rotate)) in pages.into_values().zip(expected) {
+                assert!(
+                    String::from_utf8_lossy(&doc.get_page_content(id)).contains(text),
+                    "{path}: {text}"
+                );
+                let page = doc.get_dictionary(id).unwrap();
+                let value = |key: &[u8]| inherited(&doc, page, key).unwrap();
+                assert_eq!(value(b"Rotate").as_i64().unwrap(), rotate, "{path}: {text}");
+                for (key, width) in [(&b"MediaBox"[..], 300), (b"CropBox", 280)] {
+                    let rect = value(key).as_array().unwrap();
+                    assert_eq!(rect[2].as_i64().unwrap(), width, "{path}: {text}");
+                }
+                let fonts = value(b"Resources").as_dict().unwrap().get(b"Font").unwrap();
+                let font = fonts.as_dict().unwrap().get(b"F1").unwrap();
+                assert!(
+                    doc.get_dictionary(font.as_reference().unwrap()).is_ok(),
+                    "{path}: {text}"
+                );
+            }
+        }
+    }
+
+    /// Opens the outputs in pdfium and checks the text and the orientation.
+    /// Run with REVAULT_PDFIUM_PATH=<libpdfium> cargo test -- --ignored
+    #[test]
+    #[ignore = "needs pdfium"]
+    fn pages_that_inherit_render_in_pdfium() {
+        use base64::Engine;
+        let lib_path = std::env::var("REVAULT_PDFIUM_PATH").expect("set REVAULT_PDFIUM_PATH");
+        let lib_dir = Path::new(&lib_path).parent().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        for (path, expected) in inheriting_outputs(dir.path()) {
+            let texts = crate::pdf::render::page_texts(lib_dir, &path).unwrap();
+            let thumbs = crate::pdf::render::page_thumbnails(lib_dir, &path).unwrap();
+            assert_eq!(texts.len(), expected.len(), "{path}");
+            for ((found, thumb), (text, rotate)) in texts.iter().zip(&thumbs).zip(expected) {
+                assert_eq!(found.trim(), text, "{path}");
+                let jpeg = thumb.strip_prefix("data:image/jpeg;base64,").unwrap();
+                let jpeg = base64::engine::general_purpose::STANDARD.decode(jpeg);
+                let img = image::load_from_memory(&jpeg.unwrap()).unwrap().to_luma8();
+                assert_eq!(img.height() > img.width(), rotate == 90, "{path}: {text}");
+                let ink = img.pixels().any(|p| p.0[0] < 100);
+                assert!(ink, "{path}: {text} is blank");
+            }
         }
     }
 

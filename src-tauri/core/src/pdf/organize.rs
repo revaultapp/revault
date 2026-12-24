@@ -1,4 +1,4 @@
-use super::merge_split::inherited;
+use super::merge_split::bake_inherited;
 use crate::image::io::checked_size;
 use crate::paths::{output_path, write_new};
 use lopdf::Object;
@@ -14,8 +14,6 @@ pub struct PageEdit {
     pub page: u32,
     pub rotate: i64,
 }
-
-const INHERITABLE: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
 
 /// Writes `<stem>_organized.pdf` with exactly `pages`, in that order and
 /// rotation. Input pages left out are deleted.
@@ -52,16 +50,8 @@ pub fn organize_pdf(
 
     for edit in pages {
         let id = page_ids[&edit.page];
-        let page = doc.get_dictionary(id)?;
-        let baked: Vec<(&[u8], Object)> = INHERITABLE
-            .into_iter()
-            .filter(|key| !page.has(key))
-            .filter_map(|key| Some((key, inherited(&doc, page, key)?.clone())))
-            .collect();
+        bake_inherited(&mut doc, id)?;
         let page = doc.get_dictionary_mut(id)?;
-        for (key, value) in baked {
-            page.set(key, value);
-        }
         let current = page
             .get(b"Rotate")
             .and_then(Object::as_float)
