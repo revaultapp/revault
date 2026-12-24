@@ -1,9 +1,10 @@
+use image::codecs::gif::GifDecoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::ImageEncoder;
+use image::{AnimationDecoder, ImageDecoder, ImageEncoder, ImageFormat};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
-use std::io::{BufReader, Cursor};
+use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use tempfile::TempPath;
 
@@ -13,7 +14,7 @@ use crate::image::codec::{
     into_srgb, rgb_icc_profile,
 };
 use crate::image::io::{
-    check_decode_budget, checked_size, copy_unlocked, ext_lowercase, open_image,
+    check_decode_budget, checked_size, copy_unlocked, decode_limits, ext_lowercase, open_image,
     read_file_mmap_or_default, write_preserving_timestamps,
 };
 use crate::paths::{install_temp_output, temporary_output_path};
@@ -89,7 +90,8 @@ pub struct PreviewResponse {
 
 /// Compresses a sample of `paths` in a temp dir and returns size estimates.
 /// Reads metadata for all paths (total size), but compresses only the largest 5
-/// to keep the preview fast.
+/// to keep the preview fast, and PNGs with the fast method: "Smallest" ends up a few
+/// percent below the estimate.
 pub fn preview_batch(
     paths: &[String],
     preset: QualityPreset,
@@ -115,8 +117,10 @@ pub fn preview_batch(
 
     let mut sample_results = Vec::with_capacity(sample.len());
     for path in &sample {
-        let fmt = format.unwrap_or_else(|| detect_format(path, false));
-        let output = match resolve_output_path(path, &fmt, Some(&temp_path), "_preview") {
+        let output = output_format(path, format).and_then(|fmt| {
+            resolve_output_path(path, &fmt, Some(&temp_path), "_preview").map(|o| (fmt, o))
+        });
+        let (fmt, output) = match output {
             Ok(o) => o,
             Err(e) => {
                 sample_results.push(PreviewResult {
@@ -128,6 +132,10 @@ pub fn preview_batch(
                 });
                 continue;
             }
+        };
+        let preset = match fmt {
+            OutputFormat::Png => QualityPreset::Balanced,
+            _ => preset,
         };
         let result = compress_image(path, &output, &fmt, preset, false);
         let (compressed_size, error) = match result {
@@ -216,20 +224,46 @@ impl OutputFormat {
     }
 }
 
+/// What the file is by its first bytes, or by its name when they do not say.
+fn image_format(path: &str) -> Option<ImageFormat> {
+    let by_content = || {
+        crate::paths::validate_input_path(path, false).ok()?;
+        let reader = image::ImageReader::open(path).ok()?;
+        reader.with_guessed_format().ok()?.format()
+    };
+    by_content().or_else(|| ImageFormat::from_path(path).ok())
+}
+
+/// The format to write: the one chosen, or the file's own (Optimize). An animation comes out as
+/// a still only if a JPEG was chosen, which cannot hold one; oxipng keeps the frames of a PNG.
+pub fn output_format(path: &str, chosen: Option<OutputFormat>) -> Result<OutputFormat, String> {
+    let format = chosen.unwrap_or_else(|| detect_format(path, false));
+    let png_to_png =
+        matches!(format, OutputFormat::Png) && image_format(path) == Some(ImageFormat::Png);
+    if !png_to_png && !matches!(chosen, Some(OutputFormat::Jpeg)) {
+        refuse_animated(path)?;
+    }
+    Ok(format)
+}
+
 /// The format written when none is chosen. `resized`: Resize asks, whose output always fits
 /// in a WebP (MAX_IMAGE_DIMENSION); Optimize keeps the size of the input, which may not.
-pub fn detect_format(path: &str, resized: bool) -> OutputFormat {
-    match ext_lowercase(path).as_deref() {
-        Some("png") => OutputFormat::Png,
-        Some("webp") => OutputFormat::Webp,
-        Some("avif") => OutputFormat::Avif,
-        Some("heic") | Some("heif") => OutputFormat::Webp,
-        // BMP stays JPEG: transparent ones are rare, and many declare an alpha channel they
-        // never fill in.
-        Some("tif") | Some("tiff") | Some("jxl") if needs_webp(path, resized).unwrap_or(false) => {
-            OutputFormat::Webp
-        }
-        _ => OutputFormat::Jpeg,
+pub(crate) fn detect_format(path: &str, resized: bool) -> OutputFormat {
+    let needs_webp = || needs_webp(path, resized).unwrap_or(false);
+    match image_format(path) {
+        Some(ImageFormat::Jpeg) => OutputFormat::Jpeg,
+        Some(ImageFormat::Png) => OutputFormat::Png,
+        Some(ImageFormat::WebP) => OutputFormat::Webp,
+        Some(ImageFormat::Avif) => OutputFormat::Avif,
+        Some(ImageFormat::Tiff) if needs_webp() => OutputFormat::Webp,
+        // The image crate does not know these two.
+        _ => match ext_lowercase(path).as_deref() {
+            Some("heic") | Some("heif") => OutputFormat::Webp,
+            Some("jxl") if needs_webp() => OutputFormat::Webp,
+            // BMP stays JPEG: transparent ones are rare, and many declare an alpha channel
+            // they never fill in.
+            _ => OutputFormat::Jpeg,
+        },
     }
 }
 
@@ -252,7 +286,7 @@ fn needs_webp(path: &str, resized: bool) -> Result<bool, Box<dyn std::error::Err
 }
 
 fn same_format(input_path: &str, output_path: &str) -> bool {
-    ext_lowercase(input_path) == ext_lowercase(output_path)
+    image_format(input_path) == ImageFormat::from_path(output_path).ok()
 }
 
 /// Read average JPEG quantization table value to estimate quality level.
@@ -335,10 +369,8 @@ fn gather_warnings(
     }
 
     // Priority 2: Already highly compressed JPEG (quality 92+) - re-compression won't help much
-    if matches!(
-        ext_lowercase(input_path).as_deref(),
-        Some("jpg") | Some("jpeg")
-    ) {
+    let input_format = image_format(input_path);
+    if input_format == Some(ImageFormat::Jpeg) {
         if let Ok(data) = fs::read(input_path) {
             if let Some(quality) = estimate_jpeg_quality(&data) {
                 if quality > 92.0 {
@@ -359,9 +391,7 @@ fn gather_warnings(
     }
 
     // Priority 4: PNG to JPEG conversion warning
-    if matches!(ext_lowercase(input_path).as_deref(), Some("png"))
-        && matches!(output_format, OutputFormat::Jpeg)
-    {
+    if input_format == Some(ImageFormat::Png) && matches!(output_format, OutputFormat::Jpeg) {
         return Some(
             "Converting PNG to JPEG - loss of transparency, may increase size".to_string(),
         );
@@ -435,8 +465,7 @@ pub(crate) fn compress_png(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let original_size = checked_size(input_path)?;
 
-    let (compressed, width, height) = if matches!(ext_lowercase(input_path).as_deref(), Some("png"))
-    {
+    let (compressed, width, height) = if image_format(input_path) == Some(ImageFormat::Png) {
         // Header only: oxipng decodes on its own, a full decode here doubled the peak.
         let (w, h) = image::ImageReader::open(input_path)?
             .with_guessed_format()?
@@ -482,7 +511,6 @@ pub(crate) fn compress_png(
 
 /// A WebP whose VP8X header has the animation flag: decoding keeps only its first frame.
 fn is_animated_webp(path: &str) -> bool {
-    use std::io::Read;
     let mut head = [0u8; 21];
     fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut head))
@@ -492,6 +520,50 @@ fn is_animated_webp(path: &str) -> bool {
         && head[20] & 0x02 != 0
 }
 
+/// Whether a PNG announces more than one frame. The chunk that says so comes before the pixels.
+fn is_animated_png(path: &str) -> std::io::Result<bool> {
+    let mut file = BufReader::new(fs::File::open(path)?);
+    file.seek(SeekFrom::Start(8))?; // the signature
+    loop {
+        let mut word = || -> std::io::Result<[u8; 4]> {
+            let mut word = [0; 4];
+            file.read_exact(&mut word)?;
+            Ok(word)
+        };
+        let length = u32::from_be_bytes(word()?);
+        match &word()? {
+            b"acTL" => return Ok(u32::from_be_bytes(word()?) > 1),
+            b"IDAT" => return Ok(false),
+            _ => file.seek_relative(length as i64 + 4)?, // and the checksum
+        }
+    }
+}
+
+fn is_animated_gif(path: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut gif = GifDecoder::new(BufReader::new(fs::File::open(path)?))?;
+    let (w, h) = gif.dimensions();
+    check_decode_budget(w, h)?;
+    gif.set_limits(decode_limits())?;
+    // A still GIF without its last byte gives an error in place of a second frame.
+    Ok(gif.into_frames().nth(1).is_some_and(|frame| frame.is_ok()))
+}
+
+/// Decoding keeps only the first frame, so an animation would come out as a still.
+/// shortcut: animated JPEG XL and AVIF pass as stills, check them here if they turn up.
+pub(crate) fn refuse_animated(path: &str) -> Result<(), String> {
+    // A file too broken to check is left to the decoder, which says what is wrong with it.
+    let animated = match image_format(path) {
+        Some(ImageFormat::Gif) => is_animated_gif(path).unwrap_or(false),
+        Some(ImageFormat::Png) => is_animated_png(path).unwrap_or(false),
+        Some(ImageFormat::WebP) => is_animated_webp(path),
+        _ => false,
+    };
+    if animated {
+        return Err("animated images are not supported: the new file would keep only the first frame, so the original was left as is".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn compress_webp(
     input_path: &str,
     output_path: &str,
@@ -499,9 +571,6 @@ pub(crate) fn compress_webp(
 ) -> Result<CompressionResult, Box<dyn std::error::Error>> {
     let quality = quality.clamp(0.0, 100.0);
     let original_size = checked_size(input_path)?;
-    if is_animated_webp(input_path) {
-        return Err("animated WebP is not supported: compressing it would keep only the first frame, so the original was left as is".into());
-    }
     let img = open_image(input_path)?;
     let (w, h) = (img.width(), img.height());
     let compressed = embed_icc(
@@ -621,7 +690,7 @@ fn resolve_batch_output_paths(
     paths
         .iter()
         .map(|path| {
-            let fmt = format.unwrap_or_else(|| detect_format(path, false));
+            let fmt = output_format(path, format)?;
             resolve_output_path_reserved(path, &fmt, output_dir, suffix, &mut reserved)
                 .map(|output| (fmt, output))
         })
@@ -941,23 +1010,6 @@ mod tests {
     }
 
     #[test]
-    fn compress_webp_refuses_animated_webp_and_writes_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("sticker.webp");
-        let output = dir.path().join("sticker_compressed.webp");
-        // RIFF/WEBP header with a VP8X chunk whose flags carry the animation bit (0x02).
-        let mut bytes = b"RIFF\x1e\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02".to_vec();
-        bytes.extend([0u8; 9]);
-        fs::write(&input, &bytes).unwrap();
-
-        let err = compress_webp(input.to_str().unwrap(), output.to_str().unwrap(), 75.0)
-            .err()
-            .unwrap();
-        assert!(err.to_string().contains("animated WebP"), "{err}");
-        assert!(!output.exists());
-    }
-
-    #[test]
     fn compress_batch_handles_mixed_results() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("test.jpg");
@@ -1038,6 +1090,31 @@ mod tests {
         assert!(results[1].output_path.ends_with("photo_compressed_2.jpg"));
         assert!(Path::new(&results[0].output_path).exists());
         assert!(Path::new(&results[1].output_path).exists());
+    }
+
+    #[test]
+    fn compress_batch_writes_every_file_when_names_differ_only_in_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("Beach.png").to_str().unwrap().to_string();
+        let jpg = dir.path().join("beach.jpg").to_str().unwrap().to_string();
+        create_test_png(&png, 60, 40);
+        create_test_jpeg(&jpg, 80, 50, 90.0);
+
+        let webp = Some(OutputFormat::Webp);
+        let r = compress_batch(
+            &[png, jpg],
+            QualityPreset::Balanced,
+            webp,
+            None,
+            "_c",
+            false,
+        );
+
+        for (r, name, width) in [(&r[0], "Beach_c.webp", 60), (&r[1], "beach_c_2.webp", 80)] {
+            assert_eq!(r.error, None, "{name}");
+            assert_eq!(Path::new(&r.output_path), dir.path().join(name));
+            assert_eq!(open_image(&r.output_path).unwrap().width(), width, "{name}");
+        }
     }
 
     #[test]
@@ -1166,6 +1243,215 @@ mod tests {
         assert!(result.already_optimal);
         assert_eq!(result.compressed_size, original_size);
         assert!(output.exists());
+    }
+
+    #[test]
+    fn a_jpeg_extension_is_the_same_format_as_jpg() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let (big, low) = (at("big.jpg"), at("low.jpeg"));
+        // Large enough not to get the note on small files.
+        create_test_jpeg(&big, 2000, 1500, 95.0);
+        compress_jpeg(&big, &low, 20.0).unwrap();
+        let original = fs::read(&low).unwrap();
+
+        // Any preset makes this q20 photo larger.
+        let paths = [low];
+        let preset = QualityPreset::HighQuality;
+        let r = compress_batch(&paths, preset, None, None, "_c", false).remove(0);
+        assert_eq!(r.error, None);
+        assert!(r.already_optimal);
+        assert_eq!(fs::read(&r.output_path).unwrap(), original);
+        assert!(r.warning.unwrap().contains("same as input"));
+
+        let estimate = preview_batch(&paths, preset, None).unwrap();
+        let sample = &estimate.sample_results[0];
+        assert_eq!(sample.compressed_size, original.len() as u64);
+        assert!(sample.may_increase);
+    }
+
+    /// What the file is decides, not what its name says.
+    #[test]
+    fn a_wrong_extension_does_not_choose_the_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let is_jpeg = |path: &str| fs::read(path).unwrap().starts_with(&[0xFF, 0xD8, 0xFF]);
+        let (png, jpg) = (at("flat.png"), at("photo.jpg"));
+        // One small colour: smaller as a PNG than as a JPEG.
+        image::RgbImage::new(16, 16).save(&png).unwrap();
+        create_test_jpeg(&jpg, 200, 200, 95.0);
+        let (png_as_jpg, jpg_as_png) = (at("shot.jpg"), at("scan.png"));
+        fs::copy(&png, &png_as_jpg).unwrap();
+        fs::copy(&jpg, &jpg_as_png).unwrap();
+        let run = |path: &str, format, suffix| {
+            let paths = [path.to_string()];
+            let r = compress_batch(&paths, QualityPreset::Balanced, format, None, suffix, false)
+                .remove(0);
+            assert_eq!(r.error, None, "{path}");
+            r
+        };
+
+        // Convert: the format asked for, whatever the name said.
+        let r = run(&png_as_jpg, Some(OutputFormat::Jpeg), "_conv");
+        assert!(is_jpeg(&r.output_path) && !r.already_optimal);
+        assert!(r.warning.unwrap().contains("Converting PNG to JPEG"));
+        let r = run(&jpg_as_png, Some(OutputFormat::Png), "_conv");
+        assert!(!is_jpeg(&r.output_path));
+        assert!(image::load_from_memory(&fs::read(&r.output_path).unwrap()).is_ok());
+
+        // Optimize: the format it already has, under a name that says so.
+        let r = run(&png_as_jpg, None, "_opt");
+        assert!(r.output_path.ends_with("shot_opt.png"), "{}", r.output_path);
+        assert!(!is_jpeg(&r.output_path));
+        let r = run(&jpg_as_png, None, "_opt");
+        assert!(r.output_path.ends_with("scan_opt.jpg"), "{}", r.output_path);
+        assert!(is_jpeg(&r.output_path));
+    }
+
+    /// Zopfli took a minute on five screenshots, at every change of a setting.
+    #[test]
+    fn the_png_estimate_uses_the_fast_method_for_every_preset() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("a.png").to_str().unwrap().to_string();
+        create_test_png(&input, 200, 200);
+        let png = |deflater| {
+            let out = dir.path().join("out.png");
+            compress_png(&input, out.to_str().unwrap(), deflater)
+                .unwrap()
+                .compressed_size
+        };
+        let fast = png(QualityPreset::Balanced.png_deflater());
+        assert_ne!(fast, png(QualityPreset::Smallest.png_deflater()));
+
+        let estimate =
+            preview_batch(std::slice::from_ref(&input), QualityPreset::Smallest, None).unwrap();
+        assert_eq!(estimate.sample_results[0].compressed_size, fast);
+    }
+
+    fn save_gif(path: &str, frames: u8) {
+        let mut gif = image::codecs::gif::GifEncoder::new(fs::File::create(path).unwrap());
+        gif.encode_frames((0..frames).map(|i| {
+            image::Frame::new(image::RgbaImage::from_pixel(
+                40,
+                30,
+                image::Rgba([i * 90, 9, 9, 255]),
+            ))
+        }))
+        .unwrap();
+    }
+
+    /// `frames` equal frames: the image crate reads animated PNG but does not write it.
+    fn save_apng(path: &str, frames: u32) {
+        use img_parts::png::{Png, PngChunk};
+        create_test_png(path, 40, 30);
+        let mut png = Png::from_bytes(fs::read(path).unwrap().into()).unwrap();
+        let idat = png.chunk_by_type(*b"IDAT").unwrap().contents().clone();
+        let chunk = |kind: &[u8; 4], data: Vec<u8>| PngChunk::new(*kind, data.into());
+        let words = |w: &[u32]| w.iter().flat_map(|w| w.to_be_bytes()).collect::<Vec<u8>>();
+        // Number, width, height, x, y, delay 1/10 s, no disposal or blending.
+        let control = |n| [words(&[n, 40, 30, 0, 0]), vec![0, 1, 0, 10, 0, 0]].concat();
+        let end = png.chunks().len() - 1;
+        for i in (1..frames).rev() {
+            let data = [words(&[2 * i]), idat.to_vec()].concat();
+            png.chunks_mut().insert(end, chunk(b"fdAT", data));
+            png.chunks_mut()
+                .insert(end, chunk(b"fcTL", control(2 * i - 1)));
+        }
+        png.chunks_mut().insert(1, chunk(b"fcTL", control(0)));
+        png.chunks_mut()
+            .insert(1, chunk(b"acTL", words(&[frames, 0])));
+        fs::write(path, png.encoder().bytes()).unwrap();
+    }
+
+    fn apng_frame_count(path: &str) -> usize {
+        use image::AnimationDecoder;
+        image::codecs::png::PngDecoder::new(BufReader::new(fs::File::open(path).unwrap()))
+            .unwrap()
+            .apng()
+            .unwrap()
+            .into_frames()
+            .collect_frames()
+            .unwrap()
+            .len()
+    }
+
+    #[test]
+    fn animated_images_are_refused_instead_of_losing_their_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let (gif, png, webp) = (at("a.gif"), at("b.png"), at("c.webp"));
+        save_gif(&gif, 2);
+        save_apng(&png, 2);
+        assert_eq!(apng_frame_count(&png), 2);
+        // Still a GIF, whatever the name says.
+        let hidden = at("d.jpg");
+        fs::copy(&gif, &hidden).unwrap();
+        // RIFF/WEBP header with a VP8X chunk whose flags carry the animation bit (0x02).
+        let mut bytes = b"RIFF\x1e\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02".to_vec();
+        bytes.extend([0u8; 9]);
+        fs::write(&webp, &bytes).unwrap();
+        let paths = [gif, png.clone(), webp, hidden];
+
+        let resized = crate::image::resize::resize_batch(
+            &paths,
+            20,
+            15,
+            crate::image::resize::ResizeMode::Fit,
+            None,
+            None,
+            false,
+            None,
+        );
+        let mut errors: Vec<_> = resized.into_iter().map(|r| r.error).collect();
+        let run = |paths: &[String], format, suffix| {
+            compress_batch(paths, QualityPreset::Balanced, format, None, suffix, false)
+        };
+        let still = run(
+            &[paths[0].clone(), paths[2].clone(), paths[3].clone()],
+            None,
+            "_c",
+        );
+        errors.extend(still.into_iter().map(|r| r.error));
+        // Formats that can hold an animation.
+        for format in [OutputFormat::Webp, OutputFormat::Avif] {
+            errors.extend(run(&paths, Some(format), "_c").into_iter().map(|r| r.error));
+        }
+        let not_png = [paths[0].clone(), paths[2].clone(), paths[3].clone()];
+        let to_png = run(&not_png, Some(OutputFormat::Png), "_c");
+        errors.extend(to_png.into_iter().map(|r| r.error));
+        assert_eq!(errors.len(), 4 + 3 + 4 + 4 + 3);
+        for (i, error) in errors.iter().enumerate() {
+            let error = error.as_deref().unwrap_or("written");
+            assert!(error.contains("animated"), "{i}: {error}");
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 4, "written");
+
+        // PNG to PNG keeps every frame, chosen or not.
+        for format in [None, Some(OutputFormat::Png)] {
+            let r = run(std::slice::from_ref(&png), format, "_c").remove(0);
+            assert_eq!(r.error, None);
+            assert_eq!(apng_frame_count(&r.output_path), 2);
+        }
+        // Whoever asks for a JPEG asks for a still.
+        let r = run(&paths[..1], Some(OutputFormat::Jpeg), "_j").remove(0);
+        assert_eq!(r.error, None);
+    }
+
+    #[test]
+    fn a_gif_or_an_animated_png_with_one_frame_is_a_still() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+        let (gif, cut, png) = (at("a.gif"), at("cut.gif"), at("b.png"));
+        save_gif(&gif, 1);
+        // Some programs leave out the last byte, the trailer.
+        let bytes = fs::read(&gif).unwrap();
+        fs::write(&cut, &bytes[..bytes.len() - 1]).unwrap();
+        save_apng(&png, 1);
+        let webp = Some(OutputFormat::Webp);
+        let paths = [gif, cut, png];
+        for r in compress_batch(&paths, QualityPreset::Balanced, webp, None, "_c", false) {
+            assert_eq!(r.error, None, "{}", r.input_path);
+        }
     }
 
     #[test]

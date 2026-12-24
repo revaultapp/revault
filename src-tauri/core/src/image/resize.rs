@@ -12,7 +12,7 @@ use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
 use crate::image::codec::{
     embed_icc, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, into_srgb, rgb_icc_profile,
 };
-use crate::image::compress::{detect_format, OutputFormat, QualityPreset};
+use crate::image::compress::{detect_format, refuse_animated, OutputFormat, QualityPreset};
 use crate::image::io::{
     checked_size, flatten_alpha_over_white, open_image, write_preserving_timestamps,
     MAX_DECODE_PIXELS, MAX_IMAGE_DIMENSION,
@@ -31,7 +31,10 @@ fn encode_jpeg_mozjpeg(
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum ResizeMode {
+    /// Inside the box, enlarged to reach it if smaller. The app warns before it enlarges.
     Fit,
+    /// Inside the box, never enlarged.
+    Shrink,
     Exact,
 }
 
@@ -149,6 +152,7 @@ pub(crate) fn resize_image(
 
     let (dst_w, dst_h) = match mode {
         ResizeMode::Fit => fit_dimensions(img.width(), img.height(), width, height),
+        ResizeMode::Shrink => fit_dimensions(ow, oh, width.min(ow), height.min(oh)),
         ResizeMode::Exact => (width, height),
     };
 
@@ -242,6 +246,13 @@ pub fn resize_batch(
     })
 }
 
+/// The format Resize writes, always the file's own. Refuses an animation, which would come out
+/// as a still, before it takes a name.
+pub fn output_format(path: &str) -> Result<OutputFormat, String> {
+    refuse_animated(path)?;
+    Ok(detect_format(path, true))
+}
+
 fn build_output_paths(
     paths: &[String],
     output_dir: Option<&Path>,
@@ -266,7 +277,7 @@ fn build_output_path(
         .and_then(|s| s.to_str())
         .ok_or_else(|| format!("invalid filename: {path}"))?;
     // Must match the encoder resize_image picks, not the input's extension.
-    let ext = detect_format(path, true).ext();
+    let ext = output_format(path)?.ext();
     let parent = input
         .parent()
         .ok_or_else(|| format!("invalid path: {path}"))?;

@@ -127,22 +127,30 @@ impl BatchOutput {
 
     /// The dry-run answer: for each input, the file `output` names (one `Plan` per call).
     fn planned(files: &[String], mut output: impl FnMut(&mut Plan, &str) -> String) -> Json<Self> {
+        Self::try_planned(files, |plan, f| Ok(output(plan, f)))
+    }
+
+    /// `planned` for a tool that refuses some files: `output` gives the real run's error.
+    fn try_planned(
+        files: &[String],
+        mut output: impl FnMut(&mut Plan, &str) -> Result<String, String>,
+    ) -> Json<Self> {
         let mut plan = Plan::default();
-        let results = files
+        let results: Vec<_> = files
             .iter()
-            .map(|f| FileResult {
-                input: f.clone(),
-                output: Some(output(&mut plan, f)),
-                input_bytes: std::fs::metadata(f).map_or(0, |m| m.len()),
-                output_bytes: 0,
-                note: None,
-                error: None,
+            .map(|f| {
+                let (output, error) = match output(&mut plan, f) {
+                    Ok(output) => (output, None),
+                    Err(e) => (String::new(), Some(e)),
+                };
+                let size = std::fs::metadata(f).map_or(0, |m| m.len());
+                FileResult::new(f.clone(), output, size, 0, error)
             })
             .collect();
         Json(Self {
             dry_run: true,
             succeeded: 0,
-            failed: 0,
+            failed: results.iter().filter(|r| r.error.is_some()).count(),
             saved_bytes: 0,
             results,
         })
