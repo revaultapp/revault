@@ -1041,6 +1041,31 @@ mod tests {
     }
 
     #[test]
+    fn compress_batch_writes_every_file_when_names_differ_only_in_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("Beach.png").to_str().unwrap().to_string();
+        let jpg = dir.path().join("beach.jpg").to_str().unwrap().to_string();
+        create_test_png(&png, 60, 40);
+        create_test_jpeg(&jpg, 80, 50, 90.0);
+
+        let webp = Some(OutputFormat::Webp);
+        let r = compress_batch(
+            &[png, jpg],
+            QualityPreset::Balanced,
+            webp,
+            None,
+            "_c",
+            false,
+        );
+
+        for (r, name, width) in [(&r[0], "Beach_c.webp", 60), (&r[1], "beach_c_2.webp", 80)] {
+            assert_eq!(r.error, None, "{name}");
+            assert_eq!(Path::new(&r.output_path), dir.path().join(name));
+            assert_eq!(open_image(&r.output_path).unwrap().width(), width, "{name}");
+        }
+    }
+
+    #[test]
     fn compress_png_from_jpeg_input_produces_valid_png() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("photo.jpg");

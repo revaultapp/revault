@@ -1,12 +1,11 @@
 //! `dry_run`: the file each writing tool would create, computed without writing.
 
+use revault_core::paths::first_available_path;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-// shortcut: mirrors the core's output naming, which is crate-private: `<stem><suffix>.<ext>` in
-// the chosen folder, then `_2`, `_3`... while the name is taken on disk or earlier in the batch
-// (paths::first_available_path). Each tool's dry-run test runs the tool for real and compares.
-// Switch to a public core resolver when one exists.
+// Repeats how the core builds a name, `<stem><suffix>.<ext>` in the chosen folder; the core
+// itself moves on from a taken one. Each tool's dry-run test runs the tool for real and compares.
 #[derive(Default)]
 pub(crate) struct Plan(HashSet<PathBuf>);
 
@@ -22,14 +21,9 @@ impl Plan {
         let input = Path::new(input);
         let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
         let dir = dir.map_or_else(|| input.parent().unwrap_or(Path::new(".")), Path::new);
-        let free = |p: &Path| p.symlink_metadata().is_err();
-        let mut name = dir.join(format!("{stem}{suffix}.{ext}"));
-        let mut n = 2;
-        while !(free(&name) && self.0.insert(name.clone())) {
-            name = dir.join(format!("{stem}{suffix}_{n}.{ext}"));
-            n += 1;
-        }
-        name.to_string_lossy().into_owned()
+        first_available_path(&dir.join(format!("{stem}{suffix}.{ext}")), &mut self.0)
+            .to_string_lossy()
+            .into_owned()
     }
 }
 
@@ -73,5 +67,9 @@ mod tests {
         assert!(plan.output(&a, None, "_x", "png").ends_with("a_x_2.png"));
         assert!(plan.output(&a, None, "_x", "png").ends_with("a_x_3.png"));
         assert!(plan.output(&a, Some(d), "_y", "jpg").ends_with("a_y.jpg"));
+        let upper = format!("{d}/A.jpg");
+        assert!(plan
+            .output(&upper, None, "_x", "png")
+            .ends_with("A_x_4.png"));
     }
 }

@@ -144,15 +144,32 @@ pub(crate) fn resolve_output_dir(
     }
 }
 
+/// One spelling for all the names a disk may take for the same file: macOS and Windows ignore
+/// case, and macOS also how an accent is stored ("\u{e9}", or "e" plus the accent).
+fn same_name_key(path: &Path) -> PathBuf {
+    let name = path.to_string_lossy();
+    // CFURL hands a path back with the accents apart, as Apple's file systems compare it.
+    #[cfg(target_os = "macos")]
+    let name = {
+        use core_foundation::{string::CFString, url::kCFURLPOSIXPathStyle, url::CFURL};
+        CFURL::from_file_system_path(CFString::new(&name), kCFURLPOSIXPathStyle, false)
+            .to_path()
+            .map_or(name.to_string(), |p| p.to_string_lossy().into_owned())
+    };
+    // Both ways: the capital of "\u{df}" is "SS", but "\u{1e9e}" is a capital already.
+    name.to_lowercase().to_uppercase().into()
+}
+
 /// Returns `base` if it's free, otherwise the first `{stem}_{n}.{ext}`
 /// sibling that doesn't already exist on disk or in `reserved`. `reserved`
 /// lets a batch resolve every output path up front without two inputs
-/// landing on the same not-yet-written candidate. Any directory entry counts as
+/// landing on the same not-yet-written candidate; it holds `same_name_key`s,
+/// so `Beach.webp` and `beach.webp` never share one file. Any directory entry counts as
 /// taken, a dangling symlink too: writers that `fs::write`/`fs::copy` to the
 /// returned path would follow it outside the chosen folder.
-pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>) -> PathBuf {
-    let free = |p: &Path| p.symlink_metadata().is_err();
-    if free(base) && reserved.insert(base.to_path_buf()) {
+pub fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>) -> PathBuf {
+    let mut free = |p: &Path| p.symlink_metadata().is_err() && reserved.insert(same_name_key(p));
+    if free(base) {
         return base.to_path_buf();
     }
     let parent = base.parent().unwrap_or_else(|| Path::new("."));
@@ -164,7 +181,7 @@ pub(crate) fn first_available_path(base: &Path, reserved: &mut HashSet<PathBuf>)
             Some(ext) => parent.join(format!("{stem}_{n}.{ext}")),
             None => parent.join(format!("{stem}_{n}")),
         };
-        if free(&candidate) && reserved.insert(candidate.clone()) {
+        if free(&candidate) {
             return candidate;
         }
         n += 1;
@@ -458,6 +475,39 @@ mod tests {
         let second = first_available_path(&base, &mut reserved);
         assert_ne!(first, second);
         assert_eq!(second, dir.path().join("out_2.jpg"));
+    }
+
+    /// macOS and Windows disks hold only one of `Beach.webp` and `beach.webp`.
+    #[test]
+    fn first_available_path_sees_names_that_differ_only_in_case_as_one() {
+        let dir = tempfile::tempdir().unwrap();
+        for (first, second, expected) in [
+            ("Beach.webp", "beach.webp", "beach_2.webp"),
+            (
+                "\u{c9}T\u{c9}.webp",
+                "\u{e9}t\u{e9}.webp",
+                "\u{e9}t\u{e9}_2.webp",
+            ),
+        ] {
+            let mut reserved = HashSet::new();
+            let mut pick = |name| first_available_path(&dir.path().join(name), &mut reserved);
+            assert_eq!(pick(first), dir.path().join(first));
+            assert_eq!(pick(second), dir.path().join(expected));
+        }
+    }
+
+    /// macOS sees one name in "\u{e9}" and "e" plus a combining accent.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn first_available_path_sees_composed_and_decomposed_accents_as_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut reserved = HashSet::new();
+        let mut pick = |name| first_available_path(&dir.path().join(name), &mut reserved);
+        assert_eq!(pick("caf\u{e9}.jpg"), dir.path().join("caf\u{e9}.jpg"));
+        assert_eq!(
+            pick("Cafe\u{301}.jpg"),
+            dir.path().join("Cafe\u{301}_2.jpg")
+        );
     }
 
     #[test]
