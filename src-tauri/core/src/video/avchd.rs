@@ -62,6 +62,54 @@ pub(super) fn stream_copy(
     Ok(())
 }
 
+/// The recording date in the first MDPM message near the start of an original,
+/// as RFC 3339. `None` when there is no message, or its date is not a real one.
+/// Only this date leaves the message, which can also hold the location.
+pub(super) fn recording_date(path: &Path) -> Option<String> {
+    let mut chunk = Vec::new();
+    let file = File::open(path).ok()?;
+    file.take(CHUNK as u64).read_to_end(&mut chunk).ok()?;
+    let layout = Layout::of(&chunk);
+    let mut scanners: HashMap<u16, Scanner> = HashMap::new();
+    let mut rest = &chunk[..];
+    while let Some((size, payload)) = layout.packet(rest).filter(|_| !rest.is_empty()) {
+        if let Some((stream, start)) = payload {
+            let scanner = scanners.entry(stream).or_default();
+            for &byte in rest[..size].iter().skip(start) {
+                // Nothing is rewritten, so neither the offset nor the patches matter.
+                let pushed = scanner.push(byte, 0, PrivacyMode::Smart, &mut Vec::new());
+                pushed.ok()?;
+                if scanner.left == 0 && !scanner.bytes.is_empty() {
+                    return message_date(&unescape(&scanner.bytes));
+                }
+            }
+        }
+        rest = &rest[size..];
+    }
+    None
+}
+
+/// Tags 0x18 (zone, century, year, month) and 0x19 (day, hour, minute, second),
+/// two decimal digits per byte but for the zone: 0x20 is the minus sign, 0x1E
+/// the hours, 0x01 half an hour more (ExifTool, lib/Image/ExifTool/H264.pm).
+fn message_date(message: &[u8]) -> Option<String> {
+    let [&[0x18, zone, century, year, month], &[0x19, day, hour, minute, second]] =
+        kept_entries(message, PrivacyMode::Smart)[..]
+    else {
+        return None;
+    };
+    let sign = if zone & 0x20 == 0 { '+' } else { '-' };
+    let hours = zone >> 1 & 0x0F;
+    let minutes = if zone & 1 == 0 { "00" } else { "30" };
+    let date = format!(
+        "{century:02x}{year:02x}-{month:02x}-{day:02x}T{hour:02x}:{minute:02x}:{second:02x}\
+         {sign}{hours:02}:{minutes}"
+    );
+    let parsed = chrono::DateTime::parse_from_rfc3339(&date).ok()?;
+    // MP4 counts from 1904 and would hold the year 0013 as 1984.
+    (parsed.timestamp() > 0).then_some(date)
+}
+
 /// Finds MDPM messages in one elementary stream, fed byte by byte.
 #[derive(Default)]
 struct Scanner {
@@ -421,6 +469,49 @@ mod tests {
         let kept = message(kept);
         let padding = after[start..end].strip_prefix(&kept[..]).unwrap();
         assert!(padding.iter().all(|b| [0, 0xFF].contains(b)), "{after:x?}");
+    }
+
+    #[test]
+    fn recording_date_reads_the_first_message() {
+        let read = |bytes: &[u8]| {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("clip");
+            std::fs::write(&path, bytes).unwrap();
+            recording_date(&path)
+        };
+        let dated = |zone: u8, at: usize, value: u8| {
+            let mut date = DATE;
+            date[1] = zone;
+            date[at] = value;
+            read(&sei_unit(&message(&[&date, &GPS])))
+        };
+        let unit = sei_unit(&message(&[&DATE, &GPS, &SONY]));
+        let expected = Some("2013-07-18T01:33:35+09:00".to_string());
+        assert_eq!(read(&unit), expected);
+        // The message ends the file, or a second one follows.
+        assert_eq!(read(&unit[..unit.len() - 4]), expected);
+        let mut later = DATE;
+        later[4] = 0x08;
+        let second = sei_unit(&message(&[&later]));
+        assert_eq!(read(&[&unit[..], &second].concat()), expected);
+        // Minus three and a half hours, with the summer time flag.
+        let west = Some("2013-07-18T01:33:35-03:30".to_string());
+        assert_eq!(dated(0x67, 0, 0x18), west);
+
+        assert_eq!(dated(0x12, 4, 0x13), None, "month 13");
+        assert_eq!(dated(0x12, 4, 0x0A), None, "not a decimal digit");
+        // MP4 counts from 1904: it would hold the year 13 as 1984.
+        assert_eq!(dated(0x12, 2, 0x00), None, "year 0013");
+        assert_eq!(read(&unit[..40]), None, "cut by the end of the file");
+        assert_eq!(read(&[&unit[..40], &unit[..]].concat()), None, "cut short");
+        assert_eq!(read(&sei_unit(&message(&[&GPS, &SONY]))), None, "no date");
+        assert_eq!(
+            read(&sei_unit(&message(&[&DATE[..5]]))),
+            None,
+            "half a date"
+        );
+        assert_eq!(read(&[9; 5000]), None, "no message");
+        assert_eq!(read(&[]), None, "empty file");
     }
 
     #[test]
