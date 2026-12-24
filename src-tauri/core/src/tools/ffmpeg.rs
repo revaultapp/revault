@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
 
 use ffmpeg_sidecar::download::{unpack_ffmpeg, UNPACK_DIRNAME};
 
@@ -262,6 +263,9 @@ fn install(
     dest: &Path,
     unpack: impl FnOnce(&Path) -> Result<(), crate::Error>,
 ) -> Result<(), crate::Error> {
+    // One at a time: a second one would empty the folder the first is filling.
+    static INSTALLING: Mutex<()> = Mutex::new(());
+    let _one = INSTALLING.lock().unwrap_or_else(|e| e.into_inner());
     // The name unpack_ffmpeg used straight in `dest`, so leftovers of older versions go too.
     let stage = dest.join(UNPACK_DIRNAME);
     let _ = std::fs::remove_dir_all(&stage);
@@ -370,6 +374,28 @@ mod tests {
         .unwrap();
         assert!(read(FFMPEG).contains("new") && read(FFPROBE).contains("new"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    /// Leaving the Video page during a download and coming back offers it again.
+    #[cfg(unix)]
+    #[test]
+    fn two_installs_at_once_both_finish() {
+        let dir = tempfile::tempdir().unwrap();
+        let slow = || {
+            install(dir.path(), |to| {
+                stub(&to.join(FFMPEG), "new");
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                stub(&to.join(FFPROBE), "new");
+                Ok(())
+            })
+        };
+        std::thread::scope(|s| {
+            let first = s.spawn(slow);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            slow().unwrap();
+            first.join().unwrap().unwrap();
+        });
+        assert!(both_run(&dir.path().join(FFMPEG)));
     }
 
     /// The pinned Linux archive has its binaries straight in its top folder, with no bin/.
