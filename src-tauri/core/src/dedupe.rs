@@ -1,7 +1,11 @@
+use image::imageops::{self, FilterType::Triangle};
+use image::{GrayImage, RgbImage};
 use image_hasher::{HashAlg, HasherConfig, ImageHash};
+use rayon::prelude::*;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::cmp::{Ordering as Order, Reverse};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -12,7 +16,10 @@ use crate::image::budget::par_map;
 use crate::scanner::{is_image, is_online_only, Skipped};
 
 const HASH_SIZE: u32 = 16;
+/// Similar mode's first sieve: past it two photos are never compared (see `same_picture`).
 const PERCEPTUAL_THRESHOLD_SIMILAR: u32 = 24;
+/// Clusters are compared in batches of about this many photos, which take 0.4 MB each.
+const COMPARED_AT_ONCE: usize = 500;
 const CANCELLED_ERROR: &str = "dedupe scan cancelled";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -350,157 +357,44 @@ where
         }
     }
 
-    // Stage 1: Exact match by SHA256. Exact mode stops here so the label means
-    // byte-identical, not visually similar.
-    let mut groups: Vec<DuplicateGroup> = Vec::new();
-    let mut used: std::collections::HashSet<usize> = std::collections::HashSet::new();
-
-    // Ordered by hash so which group a look-alike joins on a tie never varies between scans.
-    let mut sha_buckets: std::collections::BTreeMap<[u8; 32], Vec<usize>> =
-        std::collections::BTreeMap::new();
-    // (group index, member whose pHash stands for the group: same bytes, same hash).
-    let mut exact_reps: Vec<(usize, usize)> = Vec::new();
-    for (i, fd) in files_data.iter().enumerate() {
-        check_cancelled(cancel)?;
-        sha_buckets.entry(fd.sha256).or_default().push(i);
-    }
-
-    for (sha, indices) in sha_buckets {
-        check_cancelled(cancel)?;
-        if indices.len() < 2 {
-            continue;
-        }
-        let group_files: Vec<DuplicateFile> = indices
-            .iter()
-            .map(|&i| DuplicateFile {
-                path: files_data[i].path.clone(),
-                size: files_data[i].size,
-                modified: files_data[i].modified,
+    let groups = match mode {
+        // Exact mode stops at the bytes, so the label means identical, not visually similar.
+        ScanMode::Exact => by_content(0..files_data.len(), &files_data)
+            .filter(|copies| copies.len() > 1)
+            .map(|mut copies| {
+                keeper_first(&mut copies, &files_data, &HashMap::new());
+                copies
             })
-            .collect();
-        for i in &indices {
-            used.insert(*i);
+            .collect(),
+        ScanMode::Similar => {
+            on_progress(total, total, "grouping");
+            let mut clusters = near_clusters(&files_data, cancel)?.into_iter();
+            let mut groups = Vec::new();
+            loop {
+                let mut held = 0;
+                let batch: Vec<Vec<usize>> = std::iter::from_fn(|| {
+                    let next = (held < COMPARED_AT_ONCE)
+                        .then(|| clusters.next())
+                        .flatten()?;
+                    held += next.len();
+                    Some(next)
+                })
+                .collect();
+                if batch.is_empty() {
+                    break groups;
+                }
+                groups
+                    .extend(par_map(batch, |c| group_look_alikes(c, &files_data, cancel)).concat());
+            }
         }
-        exact_reps.push((groups.len(), indices[0]));
-        groups.push(DuplicateGroup {
-            hash: sha256_to_hex(&sha),
-            distance: 0,
-            max_distance: 0,
-            files: group_files,
-        });
-    }
-
-    if matches!(mode, ScanMode::Exact) {
-        let mut groups = order_keepers(groups, &files_data, cancel)?;
-        groups.sort_by_key(|g| std::cmp::Reverse(g.files.len()));
-        return Ok(FindDuplicatesResult {
-            groups,
-            total_scanned,
-            errors: collect_errors,
-            not_downloaded: skipped.not_downloaded,
-            skipped_libraries: skipped.libraries,
-        });
-    }
-
-    // Stage 2: Perceptual match by pHash in Similar mode, for the files stage 1 left
-    // ungrouped. Recompressed copies can differ in bytes and size.
+    };
     check_cancelled(cancel)?;
-    on_progress(total, total, "grouping");
-    let all: Vec<usize> = (0..files_data.len())
-        .filter(|i| !used.contains(i))
+    let mut groups: Vec<DuplicateGroup> = groups
+        .iter()
+        .map(|group| to_result(group, &files_data))
         .collect();
-
-    // A resized or re-encoded copy of a photo that also has a byte-identical copy joins
-    // that exact group (the closest one), so all its copies are offered together. Two exact
-    // groups that look alike stay apart: merging them would send a distinct version to the
-    // Trash on a look-based guess, while each group alone only ever trashes byte copies.
-    for &i in &all {
-        check_cancelled(cancel)?;
-        let Some(Decoded { hash: hash_i, .. }) = &files_data[i].decoded else {
-            continue;
-        };
-        let closest = exact_reps
-            .iter()
-            .filter_map(|&(g, rep)| {
-                let rep = files_data[rep].decoded.as_ref()?;
-                Some((hash_i.dist(&rep.hash), g))
-            })
-            .min();
-        if let Some((dist, g)) = closest.filter(|&(d, _)| d <= PERCEPTUAL_THRESHOLD_SIMILAR) {
-            used.insert(i);
-            let group = &mut groups[g];
-            group.max_distance = group.max_distance.max(dist);
-            group.files.push(DuplicateFile {
-                path: files_data[i].path.clone(),
-                size: files_data[i].size,
-                modified: files_data[i].modified,
-            });
-        }
-    }
-
-    let buckets: Vec<Vec<usize>> = vec![all];
-
-    for indices in buckets {
-        check_cancelled(cancel)?;
-        if indices.len() < 2 {
-            continue;
-        }
-
-        for i in &indices {
-            check_cancelled(cancel)?;
-            if used.contains(i) {
-                continue;
-            }
-            let hash_i = match &files_data[*i].decoded {
-                Some(d) => &d.hash,
-                None => continue,
-            };
-
-            let mut group_files: Vec<DuplicateFile> = vec![DuplicateFile {
-                path: files_data[*i].path.clone(),
-                size: files_data[*i].size,
-                modified: files_data[*i].modified,
-            }];
-            used.insert(*i);
-            let mut min_dist: u32 = u32::MAX;
-            let mut max_dist: u32 = 0;
-
-            for j in indices.iter() {
-                check_cancelled(cancel)?;
-                if used.contains(j) || j == i {
-                    continue;
-                }
-                let hash_j = match &files_data[*j].decoded {
-                    Some(d) => &d.hash,
-                    None => continue,
-                };
-                let dist = hash_i.dist(hash_j);
-
-                if dist <= PERCEPTUAL_THRESHOLD_SIMILAR {
-                    used.insert(*j);
-                    group_files.push(DuplicateFile {
-                        path: files_data[*j].path.clone(),
-                        size: files_data[*j].size,
-                        modified: files_data[*j].modified,
-                    });
-                    min_dist = min_dist.min(dist);
-                    max_dist = max_dist.max(dist);
-                }
-            }
-
-            if group_files.len() > 1 {
-                groups.push(DuplicateGroup {
-                    hash: hash_i.to_base64(),
-                    distance: min_dist,
-                    max_distance: max_dist,
-                    files: group_files,
-                });
-            }
-        }
-    }
-
-    let mut groups = order_keepers(groups, &files_data, cancel)?;
-    groups.sort_by_key(|g| std::cmp::Reverse(g.files.len()));
+    groups
+        .sort_by(|a, b| (b.files.len(), &a.files[0].path).cmp(&(a.files.len(), &b.files[0].path)));
     Ok(FindDuplicatesResult {
         groups,
         total_scanned,
@@ -508,6 +402,172 @@ where
         not_downloaded: skipped.not_downloaded,
         skipped_libraries: skipped.libraries,
     })
+}
+
+/// How far apart the hashes of two photos are; `None` if one of them could not be decoded.
+fn hash_distance(a: &FileData, b: &FileData) -> Option<u32> {
+    Some(a.decoded.as_ref()?.hash.dist(&b.decoded.as_ref()?.hash))
+}
+
+/// `group` holds the kept file first; every distance is to that file.
+fn to_result(group: &[usize], files: &[FileData]) -> DuplicateGroup {
+    let kept = &files[group[0]];
+    let distances = group[1..]
+        .iter()
+        .map(|&i| hash_distance(kept, &files[i]).unwrap_or(0));
+    DuplicateGroup {
+        // Not the perceptual hash: two groups can share one, and the UI tells groups apart by this.
+        hash: sha256_to_hex(&kept.sha256),
+        distance: distances.clone().min().unwrap_or(0),
+        max_distance: distances.max().unwrap_or(0),
+        files: group
+            .iter()
+            .map(|&i| DuplicateFile {
+                path: files[i].path.clone(),
+                size: files[i].size,
+                modified: files[i].modified,
+            })
+            .collect(),
+    }
+}
+
+/// Byte-identical files together, ordered by hash so no result depends on the reading order.
+fn by_content(
+    indices: impl IntoIterator<Item = usize>,
+    files: &[FileData],
+) -> impl Iterator<Item = Vec<usize>> {
+    let mut contents: BTreeMap<[u8; 32], Vec<usize>> = BTreeMap::new();
+    for i in indices {
+        contents.entry(files[i].sha256).or_default().push(i);
+    }
+    contents.into_values()
+}
+
+/// Files linked by the same bytes or a close hash, directly or through others. Only these can
+/// share a group, so only these are decoded again to compare them in detail.
+fn near_clusters(
+    files: &[FileData],
+    cancel: &AtomicBool,
+) -> Result<Vec<Vec<usize>>, Box<dyn std::error::Error>> {
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..files.len()).collect();
+    for i in 0..files.len() {
+        check_cancelled(cancel)?;
+        for j in 0..i {
+            if files[i].sha256 == files[j].sha256
+                || hash_distance(&files[i], &files[j])
+                    .is_some_and(|d| d <= PERCEPTUAL_THRESHOLD_SIMILAR)
+            {
+                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                parent[a] = b;
+            }
+        }
+    }
+    let mut clusters: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..files.len() {
+        clusters.entry(root(&mut parent, i)).or_default().push(i);
+    }
+    Ok(clusters.into_values().filter(|c| c.len() > 1).collect())
+}
+
+/// Splits a cluster into groups, kept file first, in which every file is the same picture as
+/// the one that is kept. Incomplete if the scan is cancelled; the caller checks.
+/// shortcut: a single cluster is held whole, 0.4 MB per different photo; move the pictures to
+/// a temporary file if clusters of many thousands turn up.
+fn group_look_alikes(
+    cluster: Vec<usize>,
+    files: &[FileData],
+    cancel: &AtomicBool,
+) -> Vec<Vec<usize>> {
+    let contents: Vec<Vec<usize>> = by_content(cluster, files).collect();
+    let looks: HashMap<[u8; 32], Look> = if contents.len() > 1 {
+        par_map(contents.iter().map(|c| c[0]).collect(), |i: usize| {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            Some((files[i].sha256, Look::open(&files[i].path)?))
+        })
+        .into_iter()
+        .flatten()
+        .collect()
+    } else {
+        HashMap::new()
+    };
+    let alike = |i: usize, j: usize| {
+        // Always asked in the same order, so the answer is the same both ways.
+        let (a, b) = match files[i].sha256.cmp(&files[j].sha256) {
+            Order::Equal => return true,
+            Order::Less => (&files[i], &files[j]),
+            Order::Greater => (&files[j], &files[i]),
+        };
+        !cancel.load(Ordering::Relaxed)
+            && hash_distance(a, b).is_some_and(|d| d <= PERCEPTUAL_THRESHOLD_SIMILAR)
+            && looks
+                .get(&a.sha256)
+                .zip(looks.get(&b.sha256))
+                .is_some_and(|(a, b)| same_picture(a, b))
+    };
+    // Orders the group and takes out what is not the same picture as the kept file, until
+    // choosing the file to keep changes nothing. Everything already matches `checked`.
+    let settle = |group: &mut Vec<usize>, mut checked: usize| {
+        let mut dropped: Vec<usize> = Vec::new();
+        loop {
+            keeper_first(group, files, &looks);
+            let kept = group[0];
+            if files[kept].sha256 == files[checked].sha256 {
+                return dropped;
+            }
+            checked = kept;
+            let (same, other): (Vec<_>, Vec<_>) = std::mem::take(group)
+                .into_par_iter()
+                .partition(|&i| alike(kept, i));
+            *group = same;
+            dropped.extend(other);
+        }
+    };
+
+    // A resized or re-encoded copy of a photo that also has a byte-identical copy joins
+    // that exact group (the closest one), so all its copies are offered together. Two exact
+    // groups that look alike stay apart: merging them would send a distinct version to the
+    // Trash on a look-based guess, while each group alone only ever trashes byte copies.
+    let (mut groups, singles): (Vec<_>, Vec<_>) = contents.into_iter().partition(|c| c.len() > 1);
+    let mut alone = Vec::new();
+    for i in singles.concat() {
+        let mut near: Vec<(u32, usize)> = groups
+            .iter()
+            .enumerate()
+            .filter_map(|(g, group)| Some((hash_distance(&files[i], &files[group[0]])?, g)))
+            .collect();
+        near.sort_unstable();
+        match near.iter().find(|&&(_, g)| alike(i, groups[g][0])) {
+            Some(&(_, g)) => groups[g].push(i),
+            None => alone.push(i),
+        }
+    }
+    for group in &mut groups {
+        let copy = group[0];
+        alone.extend(settle(group, copy));
+    }
+    // The best photo left takes its copies, then the next best.
+    while !alone.is_empty() {
+        alone.sort_by(|&a, &b| better_first(&files[a], &files[b]));
+        let best = alone.remove(0);
+        let (mut group, rest): (Vec<_>, Vec<_>) =
+            alone.into_par_iter().partition(|&i| alike(best, i));
+        group.push(best);
+        alone = rest;
+        alone.extend(settle(&mut group, best));
+        if group.len() > 1 {
+            groups.push(group);
+        }
+    }
+    groups
 }
 
 /// Pixel counts within 2% of the group's largest are "the same resolution": a camera or
@@ -522,90 +582,41 @@ const SHARPER_BY: f64 = 1.5;
 /// Long side sharpness is measured at, as in the study that set `SHARPER_BY`.
 const SHARPNESS_SIDE: u32 = 1024;
 
-/// Orders every group's files keeper first, in parallel (see `keeper_first`).
-fn order_keepers(
-    groups: Vec<DuplicateGroup>,
-    files: &[FileData],
-    cancel: &AtomicBool,
-) -> Result<Vec<DuplicateGroup>, Box<dyn std::error::Error>> {
-    let data: HashMap<&str, &FileData> = files.iter().map(|f| (f.path.as_str(), f)).collect();
-    let groups = par_map(groups, |mut g| {
-        keeper_first(&mut g.files, &data, cancel);
-        g
-    });
-    check_cancelled(cancel)?;
-    Ok(groups)
+/// The most pixels, then most bytes, then oldest modification, then shortest path (`IMG_1.jpg`
+/// before `IMG_1 copy.jpg`).
+fn better_first(a: &FileData, b: &FileData) -> Order {
+    let key = |f: &FileData| {
+        (
+            Reverse(f.decoded.as_ref().map_or(0, |d| d.pixels)),
+            Reverse(f.size),
+            f.modified,
+            f.path.len(),
+        )
+    };
+    key(a).cmp(&key(b)).then_with(|| a.path.cmp(&b.path))
 }
 
 /// Puts the file to keep first: the most pixels; among files of the same resolution, one at
-/// least `SHARPER_BY` sharper than the rest; otherwise the tie-break: most bytes, then oldest
-/// modification, then shortest path (`IMG_1.jpg` before `IMG_1 copy.jpg`). A group of
-/// byte-identical files only gets the tie-break, with no decode; sharpness decodes one file
-/// per distinct content.
-fn keeper_first(
-    files: &mut Vec<DuplicateFile>,
-    data: &HashMap<&str, &FileData>,
-    cancel: &AtomicBool,
-) {
-    files.sort_by(|a, b| {
-        (b.size, a.modified, a.path.len(), &a.path).cmp(&(
-            a.size,
-            b.modified,
-            b.path.len(),
-            &b.path,
-        ))
-    });
-    let digest = |f: &DuplicateFile| data.get(f.path.as_str()).map(|d| d.sha256);
-    if files.iter().all(|f| digest(f) == digest(&files[0])) || cancel.load(Ordering::Relaxed) {
-        return;
-    }
-    let mut ranked: Vec<(u64, DuplicateFile)> = files
-        .drain(..)
-        .map(|f| {
-            let decoded = data.get(f.path.as_str()).and_then(|d| d.decoded.as_ref());
-            (decoded.map_or(0, |d| d.pixels), f)
-        })
-        .collect();
-    ranked.sort_by_key(|(px, _)| std::cmp::Reverse(*px)); // stable: ties keep the tie-break order
-    let min_px = ranked[0].0 as f64 * (1.0 - SAME_RESOLUTION);
-    let band = ranked
-        .iter()
-        .take_while(|(px, _)| *px as f64 >= min_px)
-        .count();
+/// least `SHARPER_BY` sharper than the rest; otherwise the tie-break of `better_first`.
+fn keeper_first(group: &mut [usize], files: &[FileData], looks: &HashMap<[u8; 32], Look>) {
+    group.sort_by(|&a, &b| better_first(&files[a], &files[b]));
+    let pixels = |i: usize| files[i].decoded.as_ref().map_or(0, |d| d.pixels) as f64;
+    let min_px = pixels(group[0]) * (1.0 - SAME_RESOLUTION);
     let mut seen = HashSet::new();
-    let distinct: Vec<usize> = (0..band)
-        .filter(|&i| seen.insert(digest(&ranked[i].1)))
+    let scores: Option<Vec<(f64, usize)>> = (0..group.len())
+        .take_while(|&at| pixels(group[at]) >= min_px)
+        .filter(|&at| seen.insert(files[group[at]].sha256))
+        .map(|at| Some((looks.get(&files[group[at]].sha256)?.sharpness?, at)))
         .collect();
-    if distinct.len() > 1 {
-        let scores: Option<Vec<(f64, usize)>> = distinct
-            .iter()
-            .map(|&i| {
-                if cancel.load(Ordering::Relaxed) {
-                    return None;
-                }
-                Some((sharpness(&ranked[i].1.path)?, i))
-            })
-            .collect();
-        if let Some(mut scores) = scores {
-            scores.sort_by(|a, b| b.0.total_cmp(&a.0));
-            if scores[0].0 >= SHARPER_BY * scores[1].0 {
-                ranked[..=scores[0].1].rotate_right(1);
-            }
-        }
+    let Some(mut scores) = scores else { return };
+    scores.sort_by(|a, b| b.0.total_cmp(&a.0));
+    if scores.len() > 1 && scores[0].0 >= SHARPER_BY * scores[1].0 {
+        group[..=scores[0].1].rotate_right(1);
     }
-    files.extend(ranked.into_iter().map(|(_, f)| f));
 }
 
-/// Variance of the Laplacian of the luma, downscaled to `SHARPNESS_SIDE`: higher is sharper.
-fn sharpness(path: &str) -> Option<f64> {
-    let img = crate::image::io::open_image(path).ok()?;
-    let grey = img
-        .resize(
-            SHARPNESS_SIDE,
-            SHARPNESS_SIDE,
-            image::imageops::FilterType::Triangle,
-        )
-        .to_luma8();
+/// Variance of the Laplacian of the luma: higher is sharper.
+fn sharpness(grey: &GrayImage) -> Option<f64> {
     let (w, h) = (grey.width() as usize, grey.height() as usize);
     if w < 3 || h < 3 {
         return None;
@@ -622,6 +633,314 @@ fn sharpness(path: &str) -> Option<f64> {
     }
     let n = ((w - 2) * (h - 2)) as f64;
     Some(sq / n - (sum / n).powi(2))
+}
+
+/// Sides of the squares two photos are compared at, coarse to fine: the coarse ones line the
+/// pictures up and tell most different ones apart for very little.
+const LOOK_SIDES: [usize; 5] = [32, 64, 128, 256, 512];
+/// Colour needs no detail.
+const COLOUR_SIDE: usize = 64;
+/// Side of the tiles compared one by one: about a word of an A4 page at the finest square.
+const TILE: usize = 8;
+/// Worst share of a tile's detail that may differ (0 the same, 1 unrelated). Measured on 789
+/// copies (recompressed, resized, cropped, brightened, HEIC) and 499 pairs of look-alike
+/// documents: 95% of the copies stay under it, and the closest pair of invoices, two swapped
+/// digits, is at 0.32. Only a copy under 700 px can hide such a digit.
+const DETAIL_LIMIT: f64 = 0.3;
+/// The same for the coarse squares, where a crop is not lined up yet.
+const COARSE_LIMIT: f64 = 0.6;
+/// Colour levels (0-255) a tile may be off by, once the brightness is evened out: a HEIC
+/// against its JPEG stays under 18, cream paper against white is 26.
+const COLOUR_LIMIT: f64 = 25.0;
+/// Average gray levels that still count as the same photo brightened.
+const BRIGHTNESS_LIMIT: f64 = 50.0;
+/// Largest share of a side that a slight crop takes away. What one photo has and the other
+/// lacks cannot be compared, so it has to stay small.
+const CROP_LIMIT: f64 = 0.15;
+/// How far, as a share of the side, one photo may stick out of the other. A crop lies inside
+/// the original; a scrolled screenshot does not.
+const OUTSIDE_LIMIT: f64 = 0.01;
+
+/// A photo squeezed into small squares, to compare it with others without opening it again.
+struct Look {
+    size: (u32, u32),
+    /// At `SHARPNESS_SIDE`, as in the study that set `SHARPER_BY`.
+    sharpness: Option<f64>,
+    /// One per side in `LOOK_SIDES`.
+    luma: Vec<GrayImage>,
+    colour: RgbImage,
+}
+
+impl Look {
+    fn open(path: &str) -> Option<Look> {
+        let img = crate::image::io::open_image(path).ok()?;
+        let size = (img.width(), img.height());
+        let sharpness = sharpness(
+            &img.resize(SHARPNESS_SIDE, SHARPNESS_SIDE, Triangle)
+                .to_luma8(),
+        );
+        let rgb = if img.color().has_alpha() {
+            // Over gray, so black text on a clear background shows as well as white text.
+            crate::image::io::flatten_alpha_over(&img.into_rgba8(), 128)
+        } else {
+            img.into_rgb8()
+        };
+        let finest = LOOK_SIDES[LOOK_SIDES.len() - 1] as u32;
+        let rgb = imageops::resize(&rgb, finest, finest, Triangle);
+        let luma = image::DynamicImage::from(rgb.clone()).into_luma8();
+        Some(Look {
+            size,
+            sharpness,
+            luma: LOOK_SIDES
+                .map(|n| imageops::resize(&luma, n as u32, n as u32, Triangle))
+                .into(),
+            colour: imageops::resize(&rgb, COLOUR_SIDE as u32, COLOUR_SIDE as u32, Triangle),
+        })
+    }
+}
+
+/// `scale * x + shift`.
+#[derive(Clone, Copy)]
+struct Line {
+    scale: f64,
+    shift: f64,
+}
+
+impl Line {
+    fn at(self, x: f64) -> f64 {
+        self.scale * x + self.shift
+    }
+
+    /// Where pixel `i` of a square of side `n` falls, for a line around the centre in units of
+    /// the whole side.
+    fn pixel(self, i: usize, n: usize) -> f64 {
+        let n = n as f64;
+        (self.at((i as f64 + 0.5) / n - 0.5) + 0.5) * n - 0.5
+    }
+}
+
+/// Weighted least squares: the `Line` that best gives `y` as `scale * x + shift * one`.
+#[derive(Default)]
+struct Fit {
+    xx: f64,
+    x1: f64,
+    oo: f64,
+    xy: f64,
+    oy: f64,
+}
+
+impl Fit {
+    fn add(&mut self, weight: f64, x: f64, one: f64, y: f64) {
+        self.xx += weight * x * x;
+        self.x1 += weight * x * one;
+        self.oo += weight * one * one;
+        self.xy += weight * x * y;
+        self.oy += weight * one * y;
+    }
+
+    /// `ridge` keeps the line still where the picture is too flat to tell.
+    fn solve(&self, ridge: f64) -> Line {
+        let (xx, oo) = (self.xx + ridge, self.oo + ridge);
+        let det = xx * oo - self.x1 * self.x1;
+        Line {
+            scale: (self.xy * oo - self.x1 * self.oy) / det,
+            shift: (xx * self.oy - self.x1 * self.xy) / det,
+        }
+    }
+}
+
+/// Channel `c` of a square of side `n`, sampled where the pixels of another square of that side
+/// fall on it; NaN outside it.
+fn lay_over(px: &[u8], channels: usize, c: usize, n: usize, to_x: Line, to_y: Line) -> Vec<f32> {
+    // The pixel before each point, and how far past it the point is.
+    let points = |line: Line| -> Vec<Option<(usize, f32)>> {
+        let last = (n - 1) as f64;
+        let point = |at: f64| {
+            let before = (at as usize).min(n - 2);
+            (before, (at - before as f64) as f32)
+        };
+        (0..n)
+            .map(|i| Some(line.pixel(i, n)).filter(|at| (0.0..=last).contains(at)))
+            .map(|at| at.map(point))
+            .collect()
+    };
+    let (columns, rows) = (points(to_x), points(to_y));
+    let mut out = vec![f32::NAN; n * n];
+    for (row, out) in rows.iter().zip(out.chunks_exact_mut(n)) {
+        let Some((j, v)) = *row else { continue };
+        for (column, out) in columns.iter().zip(out) {
+            let Some((i, u)) = *column else { continue };
+            let at = |i: usize, j: usize| f32::from(px[(j * n + i) * channels + c]);
+            let across = |j: usize| at(i, j) + u * (at(i + 1, j) - at(i, j));
+            *out = across(j) + v * (across(j + 1) - across(j));
+        }
+    }
+    out
+}
+
+/// Whether two photos are the same picture: recompressed, resized, slightly cropped or
+/// brightened. Their hashes alone cannot tell two invoices, chats or plain colours apart.
+/// Lines the darker one up with the brighter one, then compares them tile by tile, so a small
+/// text that differs is not averaged away by a page that does not.
+fn same_picture(a: &Look, b: &Look) -> bool {
+    let mean = |look: &Look| {
+        let px = look.luma[0].as_raw();
+        px.iter().map(|&v| f64::from(v)).sum::<f64>() / px.len() as f64
+    };
+    if (mean(a) - mean(b)).abs() > BRIGHTNESS_LIMIT {
+        return false;
+    }
+    // From dark to bright: the highlights a brighter copy lost can be redone, not undone.
+    let (bright, dark) = if mean(a) < mean(b) { (b, a) } else { (a, b) };
+    let size = (a.size.0.min(b.size.0), a.size.1.min(b.size.1));
+    let identity = Line {
+        scale: 1.0,
+        shift: 0.0,
+    };
+    let (mut to_x, mut to_y, mut tone) = (identity, identity, identity);
+    for (level, &n) in LOOK_SIDES.iter().enumerate() {
+        // Both as blurred as the smaller photo.
+        let at_size = |look: &Look| {
+            let side = n as u32;
+            let (w, h) = (size.0.min(side), size.1.min(side));
+            if (w, h) == (side, side) {
+                return look.luma[level].clone();
+            }
+            let small = imageops::resize(&look.luma[level], w, h, Triangle);
+            imageops::resize(&small, side, side, Triangle)
+        };
+        let (bright, dark) = (at_size(bright), at_size(dark));
+        // Lined up at the square before: most different pictures end here, for very little.
+        if level > 1 {
+            let laid = lay_over(&dark, 1, 0, n, to_x, to_y);
+            if detail_differs(&bright, &laid, n, tone, COARSE_LIMIT) {
+                return false;
+            }
+        }
+        align(&bright, &dark, n, &mut to_x, &mut to_y, &mut tone);
+        if level + 1 == LOOK_SIDES.len() {
+            let laid = lay_over(&dark, 1, 0, n, to_x, to_y);
+            if detail_differs(&bright, &laid, n, tone, DETAIL_LIMIT) {
+                return false;
+            }
+        }
+    }
+    let inside = [to_x, to_y].iter().all(|line| {
+        let cropped = (1.0 - line.scale).abs();
+        cropped <= CROP_LIMIT && line.shift.abs() <= cropped / 2.0 + OUTSIDE_LIMIT
+    });
+    inside && !colour_differs(&bright.colour, &dark.colour, to_x, to_y, tone)
+}
+
+/// Moves, scales and brightens `dark` onto `bright`, starting from the lines of the coarser
+/// square (Gauss-Newton on the brightness difference).
+fn align(
+    bright: &GrayImage,
+    dark: &GrayImage,
+    n: usize,
+    to_x: &mut Line,
+    to_y: &mut Line,
+    tone: &mut Line,
+) {
+    let side = n as f64;
+    let from_centre = |i: usize| (i as f64 + 0.5) / side - 0.5;
+    for _ in 0..20 {
+        let laid = lay_over(dark, 1, 0, n, *to_x, *to_y);
+        let (mut fit_x, mut fit_y, mut fit_tone) = (Fit::default(), Fit::default(), Fit::default());
+        for y in 1..n - 1 {
+            for x in 1..n - 1 {
+                let i = y * n + x;
+                let (dx, dy) = (laid[i + 1] - laid[i - 1], laid[i + n] - laid[i - n]);
+                let (want, v) = (f64::from(bright.as_raw()[i]), f64::from(laid[i]));
+                let have = tone.at(v);
+                // Outside the darker picture; or white in both, which says nothing.
+                if !(dx + dy).is_finite() || (want >= 254.0 && have >= 254.0) {
+                    continue;
+                }
+                let off = want - have;
+                // What really differs must not pull the rest out of line.
+                let weight = 1.0 / (1.0 + (off / 12.0).powi(2));
+                let slope = tone.scale * side / 2.0;
+                let (dx, dy) = (f64::from(dx) * slope, f64::from(dy) * slope);
+                fit_x.add(weight, dx * from_centre(x), dx, off);
+                fit_y.add(weight, dy * from_centre(y), dy, off);
+                fit_tone.add(weight, v - 128.0, 1.0, off);
+            }
+        }
+        let (dx, dy) = (fit_x.solve(side.powi(3)), fit_y.solve(side.powi(3)));
+        let dt = fit_tone.solve(side);
+        for (line, step) in [(&mut *to_x, dx), (&mut *to_y, dy)] {
+            line.scale += step.scale;
+            line.shift += step.shift;
+        }
+        tone.scale += dt.scale;
+        tone.shift += dt.shift - 128.0 * dt.scale;
+        let moved = |step: Line| (step.scale.abs() / 2.0 + step.shift.abs()) * side;
+        if moved(dx) < 0.05 && moved(dy) < 0.05 && dt.scale.abs() * 128.0 + dt.shift.abs() < 0.5 {
+            break;
+        }
+    }
+}
+
+/// Whether some tile's detail differs by more than `limit`: the variance of the difference
+/// over the variance of both. Tiles that lie outside the darker picture are left out.
+fn detail_differs(bright: &GrayImage, laid: &[f32], n: usize, tone: Line, limit: f64) -> bool {
+    let variance = |sum: f64, squares: f64, count: f64| squares - sum * sum / count;
+    let (sum, squares) = bright.iter().fold((0.0, 0.0), |(sum, squares), &v| {
+        (sum + f64::from(v), squares + f64::from(v).powi(2))
+    });
+    let count = (n * n) as f64;
+    // Compression noise, which grows with the contrast of the picture, is not a difference.
+    let noise = (0.09 * variance(sum, squares, count) / count).clamp(16.0, 256.0);
+    let starts = || (0..=n - TILE).step_by(TILE / 2);
+    starts().any(|top| {
+        starts().any(|left| {
+            let (mut count, mut a, mut b, mut d) = (0.0, [0.0; 2], [0.0; 2], [0.0; 2]);
+            for y in top..top + TILE {
+                let row = y * n + left..y * n + left + TILE;
+                for (&want, &have) in bright.as_raw()[row.clone()].iter().zip(&laid[row]) {
+                    if have.is_nan() {
+                        continue;
+                    }
+                    let want = f64::from(want);
+                    let have = tone.at(have.into()).clamp(0.0, 255.0);
+                    count += 1.0;
+                    for (acc, v) in [(&mut a, want), (&mut b, have), (&mut d, want - have)] {
+                        acc[0] += v;
+                        acc[1] += v * v;
+                    }
+                }
+            }
+            let [a, b, d] = [a, b, d].map(|[sum, squares]| variance(sum, squares, count));
+            count >= (TILE * TILE / 2) as f64 && d > limit * (a + b + count * noise)
+        })
+    })
+}
+
+/// Whether some part of the picture has another colour once lined up.
+fn colour_differs(bright: &RgbImage, dark: &RgbImage, to_x: Line, to_y: Line, tone: Line) -> bool {
+    const PART: usize = 4;
+    let n = COLOUR_SIDE;
+    let starts = || (0..n).step_by(PART);
+    (0..3).any(|c| {
+        let laid = lay_over(dark, 3, c, n, to_x, to_y);
+        starts().any(|top| {
+            starts().any(|left| {
+                let (mut count, mut off) = (0.0, 0.0);
+                for y in top..top + PART {
+                    let row = y * n + left..y * n + left + PART;
+                    let want = &bright.as_raw().as_chunks::<3>().0[row.clone()];
+                    for (want, &have) in want.iter().zip(&laid[row]) {
+                        if !have.is_nan() {
+                            count += 1.0;
+                            off += f64::from(want[c]) - tone.at(have.into()).clamp(0.0, 255.0);
+                        }
+                    }
+                }
+                count >= (PART * PART / 2) as f64 && off.abs() > COLOUR_LIMIT * count
+            })
+        })
+    })
 }
 
 #[derive(Serialize)]
@@ -1482,17 +1801,13 @@ mod tests {
     }
 
     fn paths_keeper_first(files: &[FileData]) -> Vec<String> {
-        let data: HashMap<&str, &FileData> = files.iter().map(|f| (f.path.as_str(), f)).collect();
-        let mut group: Vec<DuplicateFile> = files
+        let mut group: Vec<usize> = (0..files.len()).collect();
+        let looks = files
             .iter()
-            .map(|f| DuplicateFile {
-                path: f.path.clone(),
-                size: f.size,
-                modified: f.modified,
-            })
+            .filter_map(|f| Some((f.sha256, Look::open(&f.path)?)))
             .collect();
-        keeper_first(&mut group, &data, &AtomicBool::new(false));
-        group.into_iter().map(|f| f.path).collect()
+        keeper_first(&mut group, files, &looks);
+        group.into_iter().map(|i| files[i].path.clone()).collect()
     }
 
     /// Paths in keeper order; each file is (path, size, modified, sha byte).
@@ -1575,15 +1890,251 @@ mod tests {
         assert_eq!(order, [&b, &c, &a].map(|p| p.to_str().unwrap().to_string()));
     }
 
+    /// A photo-like picture: soft shapes over fine texture.
+    fn scene(w: u32, h: u32) -> image::RgbImage {
+        image::RgbImage::from_fn(w, h, |x, y| {
+            let (x, y) = (x as f32 / w as f32, y as f32 / h as f32);
+            let wave = |fx: f32, fy: f32, p: f32| ((x * fx + y * fy) * 6.3 + p).sin();
+            let shape = wave(1.3, 0.4, 0.2) + wave(-0.7, 2.1, 1.1) + wave(3.7, 2.9, 0.5) * 0.6;
+            let texture = wave(17.0, 5.0, 0.0) * wave(-4.0, 23.0, 0.7);
+            [70.0, 45.0, 25.0]
+                .map(|gain| (115.0 + gain * 0.55 * shape + 14.0 * texture) as u8)
+                .into()
+        })
+    }
+
+    fn save_jpeg(img: &image::RgbImage, path: &std::path::Path, quality: u8) {
+        let file = std::io::BufWriter::new(fs::File::create(path).unwrap());
+        image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality)
+            .encode_image(img)
+            .unwrap();
+    }
+
+    /// `img` without `share` of its width and height, taken evenly from every edge.
+    fn cropped(img: &image::RgbImage, share: f32) -> image::RgbImage {
+        let (w, h) = (img.width() as f32, img.height() as f32);
+        let (x, y) = ((w * share / 2.0) as u32, (h * share / 2.0) as u32);
+        imageops::crop_imm(img, x, y, img.width() - 2 * x, img.height() - 2 * y).to_image()
+    }
+
+    /// File names of each group, kept file first.
+    fn similar_groups(paths: &[std::path::PathBuf]) -> Vec<Vec<String>> {
+        let paths: Vec<String> = paths.iter().map(|p| p.to_str().unwrap().into()).collect();
+        let result = find_duplicates(&paths, true, ScanMode::Similar).unwrap();
+        assert_eq!(result.errors, Vec::<String>::new());
+        let name = |f: &DuplicateFile| Path::new(&f.path).file_name().unwrap().to_owned();
+        let groups = result.groups.iter().map(|g| &g.files);
+        groups
+            .map(|files| {
+                files
+                    .iter()
+                    .map(|f| name(f).into_string().unwrap())
+                    .collect()
+            })
+            .collect()
+    }
+
     #[test]
-    fn order_keepers_stops_when_cancelled() {
-        let cancel = AtomicBool::new(true);
-        let group = DuplicateGroup {
-            hash: String::new(),
-            distance: 0,
-            max_distance: 0,
-            files: vec![],
+    fn similar_mode_groups_every_ordinary_copy_of_a_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = scene(1200, 900);
+        let save = |name: &str, img: &image::RgbImage, quality| {
+            save_jpeg(img, &dir.path().join(name), quality)
         };
-        assert!(order_keepers(vec![group], &[], &cancel).is_err());
+        save("original.jpg", &photo, 95);
+        save("recompressed.jpg", &photo, 40);
+        save(
+            "resized.jpg",
+            &imageops::resize(&photo, 640, 480, Triangle),
+            75,
+        );
+        save("cropped.jpg", &cropped(&photo, 0.03), 85);
+        let mut brighter = photo.clone();
+        brighter
+            .iter_mut()
+            .for_each(|v| *v = (f32::from(*v) * 1.1).min(255.0) as u8);
+        save("brighter.jpg", &brighter, 85);
+
+        let groups = similar_groups(&[dir.path().into()]);
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        assert_eq!(groups[0].len(), 5, "{groups:?}");
+        assert_eq!(groups[0][0], "original.jpg");
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")] // the only system whose CI machines can always read HEIC
+    fn similar_mode_groups_a_heic_with_its_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let heic = dir.path().join("photo.heic");
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/photo_gps.heic");
+        fs::copy(fixture, &heic).unwrap();
+        let img = crate::image::io::open_image(heic.to_str().unwrap()).unwrap();
+        save_jpeg(&img.into_rgb8(), &dir.path().join("photo.jpg"), 80);
+        assert_eq!(similar_groups(&[dir.path().into()])[0].len(), 2);
+    }
+
+    /// Writes made-up letters: a 5x7 pattern per character, `size` pixels per dot.
+    fn write(page: &mut image::RgbImage, x: u32, y: u32, size: u32, text: &str) {
+        for (at, c) in text.chars().enumerate().filter(|(_, c)| *c != ' ') {
+            let dots = u64::from(c).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20;
+            for dot in (0..35).filter(|dot| dots >> dot & 1 == 1) {
+                let left = x + (at as u32 * 6 + dot % 5) * size;
+                let top = y + dot / 5 * size;
+                let ink = image::Rgb([20; 3]);
+                imageops::replace(
+                    page,
+                    &image::RgbImage::from_pixel(size, size, ink),
+                    left.into(),
+                    top.into(),
+                );
+            }
+        }
+    }
+
+    fn invoice(number: &str, client: &str, total: &str) -> image::RgbImage {
+        let mut page = image::RgbImage::from_pixel(620, 877, image::Rgb([255; 3]));
+        write(&mut page, 45, 45, 4, "Northwind Supplies");
+        write(&mut page, 440, 110, 2, number);
+        write(&mut page, 45, 170, 2, client);
+        let band = image::RgbImage::from_pixel(530, 24, image::Rgb([20, 87, 168]));
+        imageops::replace(&mut page, &band, 45, 240);
+        for (row, item) in ["Printer paper", "Toner cartridge", "Desk lamp"]
+            .iter()
+            .enumerate()
+        {
+            write(&mut page, 45, 280 + 30 * row as u32, 2, item);
+        }
+        write(&mut page, 380, 390, 2, total);
+        write(&mut page, 45, 820, 1, "Payment within 30 days, thank you");
+        page
+    }
+
+    #[test]
+    fn similar_mode_keeps_different_invoices_of_one_company_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = invoice("2026 0117", "Mary Collins", "Total 213 90");
+        let other = invoice("2026 0245", "Oakfield School", "Total 647 20");
+        first.save(dir.path().join("0117.png")).unwrap();
+        other.save(dir.path().join("0245.png")).unwrap();
+        // Their hashes are as close as two copies of one photo.
+        let hash = |name| {
+            decode_and_hash(dir.path().join(name).to_str().unwrap())
+                .unwrap()
+                .hash
+        };
+        assert!(hash("0117.png").dist(&hash("0245.png")) <= PERCEPTUAL_THRESHOLD_SIMILAR);
+        assert!(similar_groups(&[dir.path().into()]).is_empty());
+
+        // The copy WhatsApp makes of one of them still joins it, and only it.
+        let sent = imageops::resize(&first, 566, 800, Triangle);
+        save_jpeg(&sent, &dir.path().join("0117 sent.jpg"), 60);
+        assert_eq!(
+            similar_groups(&[dir.path().into()]),
+            [["0117.png", "0117 sent.jpg"]]
+        );
+    }
+
+    #[test]
+    fn similar_mode_sees_text_on_a_transparent_background() {
+        let dir = tempfile::tempdir().unwrap();
+        for (number, client) in [
+            ("2026 0117", "Mary Collins"),
+            ("2026 0245", "Oakfield School"),
+        ] {
+            let page = invoice(number, client, "Total 213 90");
+            // Black everywhere: only the transparency holds the text.
+            image::RgbaImage::from_fn(page.width(), page.height(), |x, y| {
+                image::Rgba([0, 0, 0, 255 - page.get_pixel(x, y)[0]])
+            })
+            .save(dir.path().join(format!("{number}.png")))
+            .unwrap();
+        }
+        assert_eq!(
+            similar_groups(&[dir.path().into()]),
+            Vec::<Vec<String>>::new()
+        );
+    }
+
+    #[test]
+    fn same_picture_needs_one_photo_to_lie_inside_the_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = scene(1200, 900);
+        let look = |name: &str, img: &image::RgbImage| {
+            let path = dir.path().join(name);
+            img.save(&path).unwrap();
+            Look::open(path.to_str().unwrap()).unwrap()
+        };
+        let window = |x: u32, y: u32| imageops::crop_imm(&photo, x, y, 1100, 825).to_image();
+        let first = look("first.png", &window(0, 0));
+        assert!(same_picture(&look("whole.png", &photo), &first));
+        // Each has a strip the other lacks, like a page and the same page scrolled.
+        assert!(!same_picture(&look("scrolled.png", &window(60, 0)), &first));
+        // Too much is missing to call it a slight crop.
+        let half = look("half.png", &cropped(&photo, 0.25));
+        assert!(!same_picture(&look("whole.png", &photo), &half));
+    }
+
+    #[test]
+    fn similar_mode_keeps_plain_pictures_of_different_colours_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, colour) in [
+            ("white", [255, 255, 255]),
+            ("cream", [255, 246, 220]),
+            ("red", [208, 32, 32]),
+            ("blue", [32, 48, 208]),
+            ("black", [0, 0, 0]),
+        ] {
+            let img = image::RgbImage::from_pixel(200, 160, image::Rgb(colour));
+            img.save(dir.path().join(format!("{name}.png"))).unwrap();
+        }
+        assert_eq!(
+            similar_groups(&[dir.path().into()]),
+            Vec::<Vec<String>>::new()
+        );
+
+        // A look-alike of two of them. Every hash is the same here, but the groups, which the
+        // UI tells apart by `hash`, are not.
+        for name in ["red", "blue"] {
+            let img = image::open(dir.path().join(format!("{name}.png"))).unwrap();
+            save_jpeg(
+                &img.into_rgb8(),
+                &dir.path().join(format!("{name}.jpg")),
+                90,
+            );
+        }
+        let root = [dir.path().to_str().unwrap().to_string()];
+        let result = find_duplicates(&root, true, ScanMode::Similar).unwrap();
+        assert_eq!(result.groups.len(), 2);
+        assert_ne!(result.groups[0].hash, result.groups[1].hash);
+    }
+
+    #[test]
+    fn every_copy_matches_the_kept_photo_whatever_the_reading_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = scene(1200, 900);
+        let paths = [("wide", 0.0), ("middle", 0.04), ("tight", 0.1)].map(|(name, share)| {
+            let path = dir.path().join(format!("{name}.png"));
+            cropped(&photo, share).save(&path).unwrap();
+            path
+        });
+        let hash = paths
+            .each_ref()
+            .map(|p| decode_and_hash(p.to_str().unwrap()).unwrap().hash);
+        // The middle one is near both, but they are too far from each other.
+        let limit = PERCEPTUAL_THRESHOLD_SIMILAR;
+        let distances = [(0, 1), (1, 2), (0, 2)].map(|(a, b)| hash[a].dist(&hash[b]));
+        assert!(
+            distances[0] <= limit && distances[1] <= limit && distances[2] > limit,
+            "{distances:?}"
+        );
+
+        for order in [[0, 1, 2], [1, 0, 2], [1, 2, 0], [2, 1, 0]] {
+            let read = order.map(|i: usize| paths[i].clone());
+            assert_eq!(
+                similar_groups(&read),
+                [["wide.png", "middle.png"]],
+                "{order:?}"
+            );
+        }
     }
 }
