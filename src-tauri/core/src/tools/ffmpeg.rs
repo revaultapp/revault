@@ -233,7 +233,26 @@ fn unpack_archive(bytes: &[u8], stage: &Path) -> Result<(), crate::Error> {
     let archive_path = stage.join("ffmpeg-download.archive");
     std::fs::write(&archive_path, bytes)
         .map_err(|e| format!("Failed to save the FFmpeg archive: {}", e))?;
-    unpack_ffmpeg(&archive_path, stage).map_err(|e| format!("FFmpeg unpack failed: {}", e))?;
+    match unpack_ffmpeg(&archive_path, stage) {
+        // It wants a bin/ inside the top folder. The pinned Linux archive has none, so it
+        // extracts everything and then finds nothing to move.
+        Err(e)
+            if e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            take_from_top_folder(stage).map_err(|e| format!("FFmpeg unpack failed: {}", e).into())
+        }
+        result => result.map_err(|e| format!("FFmpeg unpack failed: {}", e).into()),
+    }
+}
+
+fn take_from_top_folder(stage: &Path) -> std::io::Result<()> {
+    for top in std::fs::read_dir(stage.join(UNPACK_DIRNAME))? {
+        let top = top?.path();
+        for name in [FFMPEG, FFPROBE] {
+            std::fs::rename(top.join(name), stage.join(name))?;
+        }
+    }
     Ok(())
 }
 
@@ -351,6 +370,36 @@ mod tests {
         .unwrap();
         assert!(read(FFMPEG).contains("new") && read(FFPROBE).contains("new"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    /// The pinned Linux archive has its binaries straight in its top folder, with no bin/.
+    #[test]
+    fn an_archive_without_a_bin_folder_unpacks() {
+        // Linux unpacks a .tar.xz and nothing here writes one: this is the layout of
+        // ffmpeg-6.0.1-amd64-static.tar.xz with a few bytes per binary.
+        #[cfg(target_os = "linux")]
+        let archive = {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD
+                .decode("/Td6WFoAAATm1rRGAgAhARwAAAAQz1jM4Cf/AJBdADNhsOBmbmH8I7Y8XXWboh+HD26HNnPg1c5kRNcxDN5euesEzT1vk6oXPJtcI+j+dXVdUBXOgGkpCfqL7e3fvahCp8xIdU2F05o9LPR9XOVZY3vZI1sV2PkVHrilUkUfxY8lh7Cy1SnDSQy6VbeM6bsJZvCbE6jd6TJjFl+nd5gDfN3WvVv2rJnsX7zrhkhe7gBVkDeKJqG0LQABrAGAUAAAc7QOEbHEZ/sCAAAAAARZWg==")
+                .unwrap()
+        };
+        #[cfg(not(target_os = "linux"))]
+        let archive = {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            for (name, body) in [(FFMPEG, "the encoder"), (FFPROBE, "the prober")] {
+                let options = zip::write::SimpleFileOptions::default();
+                zip.start_file(format!("ffmpeg-6.0.1-amd64-static/{name}"), options)
+                    .unwrap();
+                std::io::Write::write_all(&mut zip, body.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap().into_inner()
+        };
+        let stage = tempfile::tempdir().unwrap();
+        unpack_archive(&archive, stage.path()).unwrap();
+        let read = |name| std::fs::read_to_string(stage.path().join(name)).unwrap();
+        assert_eq!(read(FFMPEG), "the encoder");
+        assert_eq!(read(FFPROBE), "the prober");
     }
 
     #[test]
