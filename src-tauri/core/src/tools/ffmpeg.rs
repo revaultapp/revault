@@ -202,16 +202,12 @@ fn download_ffmpeg_macos(
 }
 
 pub fn download_ffmpeg(progress_cb: impl FnMut(u64, u64)) -> Result<PathBuf, crate::Error> {
-    if ffmpeg_is_available() {
-        return Ok(get_ffmpeg_path());
-    }
-
     let dest = app_support_ffmpeg_path()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .ok_or("Could not determine application data directory")?;
 
-    let target = crate::tools::target_triple()?;
-    install(&dest, |stage| {
+    install(&dest, ffmpeg_is_available, |stage| {
+        let target = crate::tools::target_triple()?;
         if cfg!(target_os = "macos") {
             return download_ffmpeg_macos(target, stage, progress_cb);
         }
@@ -261,11 +257,16 @@ fn take_from_top_folder(stage: &Path) -> std::io::Result<()> {
 /// that fails or is cut off leaves the FFmpeg already in `dest` as it was.
 fn install(
     dest: &Path,
+    available: impl FnOnce() -> bool,
     unpack: impl FnOnce(&Path) -> Result<(), crate::Error>,
 ) -> Result<(), crate::Error> {
     // One at a time: a second one would empty the folder the first is filling.
     static INSTALLING: Mutex<()> = Mutex::new(());
     let _one = INSTALLING.lock().unwrap_or_else(|e| e.into_inner());
+    // Asked only now, because the one it waited for may have just installed it.
+    if available() {
+        return Ok(());
+    }
     // The name unpack_ffmpeg used straight in `dest`, so leftovers of older versions go too.
     let stage = dest.join(UNPACK_DIRNAME);
     let _ = std::fs::remove_dir_all(&stage);
@@ -351,26 +352,38 @@ mod tests {
         stub(&dir.path().join(FFMPEG), "old");
         stub(&dir.path().join(FFPROBE), "old");
 
-        install(dir.path(), |to| {
-            stub(&to.join(FFMPEG), "new");
-            Err("Download failed: no internet".into())
-        })
+        install(
+            dir.path(),
+            || false,
+            |to| {
+                stub(&to.join(FFMPEG), "new");
+                Err("Download failed: no internet".into())
+            },
+        )
         .unwrap_err();
         assert!(read(FFMPEG).contains("old"));
 
-        install(dir.path(), |to| {
-            stub(&to.join(FFMPEG), "new");
-            std::fs::write(to.join(FFPROBE), b"cut off").unwrap();
-            Ok(())
-        })
+        install(
+            dir.path(),
+            || false,
+            |to| {
+                stub(&to.join(FFMPEG), "new");
+                std::fs::write(to.join(FFPROBE), b"cut off").unwrap();
+                Ok(())
+            },
+        )
         .unwrap_err();
         assert!(read(FFMPEG).contains("old") && read(FFPROBE).contains("old"));
 
-        install(dir.path(), |to| {
-            stub(&to.join(FFMPEG), "new");
-            stub(&to.join(FFPROBE), "new");
-            Ok(())
-        })
+        install(
+            dir.path(),
+            || false,
+            |to| {
+                stub(&to.join(FFMPEG), "new");
+                stub(&to.join(FFPROBE), "new");
+                Ok(())
+            },
+        )
         .unwrap();
         assert!(read(FFMPEG).contains("new") && read(FFPROBE).contains("new"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
@@ -379,15 +392,20 @@ mod tests {
     /// Leaving the Video page during a download and coming back offers it again.
     #[cfg(unix)]
     #[test]
-    fn two_installs_at_once_both_finish() {
+    fn a_second_install_waits_and_does_not_download_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
         let dir = tempfile::tempdir().unwrap();
+        let ffmpeg = dir.path().join(FFMPEG);
+        let downloads = AtomicUsize::new(0);
         let slow = || {
-            install(dir.path(), |to| {
+            let download = |to: &Path| {
+                downloads.fetch_add(1, Ordering::SeqCst);
                 stub(&to.join(FFMPEG), "new");
                 std::thread::sleep(std::time::Duration::from_millis(300));
                 stub(&to.join(FFPROBE), "new");
                 Ok(())
-            })
+            };
+            install(dir.path(), || both_run(&ffmpeg), download)
         };
         std::thread::scope(|s| {
             let first = s.spawn(slow);
@@ -395,7 +413,8 @@ mod tests {
             slow().unwrap();
             first.join().unwrap().unwrap();
         });
-        assert!(both_run(&dir.path().join(FFMPEG)));
+        assert_eq!(downloads.into_inner(), 1);
+        assert!(both_run(&ffmpeg));
     }
 
     /// The pinned Linux archive has its binaries straight in its top folder, with no bin/.
@@ -436,7 +455,12 @@ mod tests {
         let pinned = ffmpeg_archive_source("x86_64-unknown-linux-gnu").unwrap().1;
         assert_eq!(crate::tools::sha256_hex(&archive), pinned);
         let dir = tempfile::tempdir().unwrap();
-        install(dir.path(), |stage| unpack_archive(&archive, stage)).unwrap();
+        install(
+            dir.path(),
+            || false,
+            |stage| unpack_archive(&archive, stage),
+        )
+        .unwrap();
         assert!(both_run(&dir.path().join(FFMPEG)));
     }
 
