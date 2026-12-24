@@ -176,6 +176,7 @@ jobs:
           cargo run -q -p revault-core --example fetch_ocr_models -- "$RUNNER_TEMP/ocr-models"
           REVAULT_PDFIUM_PATH="$(pwd)/resources/pdfium/libpdfium.so" \
           REVAULT_OCR_MODELS="$RUNNER_TEMP/ocr-models" \
+          REVAULT_FFMPEG_ARCHIVE="$RUNNER_TEMP/ffmpeg.tar.xz" \
             cargo test -p revault-core --lib --test pdf_fixtures -- --ignored
 
       - name: Verify MSRV (1.94)

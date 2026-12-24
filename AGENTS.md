@@ -174,7 +174,7 @@ Test counts are not kept here: run the suites to get them.
   - The video tests that run real ffmpeg (`video::{compress, trim, audio}`, the dry-run test in `mcp/tests/media.rs`) return early without ffmpeg/ffprobe, as in the CI job `platform-test` (macOS, Windows). The `quality` job (ubuntu) runs them with FFmpeg 6.0.1. Run them locally with both installed.
   - Off macOS, the fixture tests skip decoding HEIC and AVIF files. The symlink tests in `paths` are Unix-only.
 - `#[ignore]` tests (from `src-tauri/`):
-  - pdfium and OCR: set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS`, then `cargo test -p revault-core --lib --test pdf_fixtures -- --ignored`. CI runs them on ubuntu.
+  - pdfium and OCR: set `REVAULT_PDFIUM_PATH` and `REVAULT_OCR_MODELS` (on Linux also `REVAULT_FFMPEG_ARCHIVE`, the pinned FFmpeg archive), then `cargo test -p revault-core --lib --test pdf_fixtures -- --ignored`. CI runs them on ubuntu.
   - GPS strips on every corpus photo with a location, not run in CI: `REVAULT_TEST_MEDIA=<corpus> cargo test -p revault-core --test image_fixtures -- --ignored corpus`.
 - Frontend (`pnpm test`): Vitest, `*.test.ts` beside the source.
 - End to end (`e2e/specs/`, WebdriverIO against the real debug app):

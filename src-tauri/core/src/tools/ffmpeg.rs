@@ -428,6 +428,18 @@ mod tests {
         assert_eq!(read(FFPROBE), "the prober");
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs the pinned Linux archive (REVAULT_FFMPEG_ARCHIVE)"]
+    fn the_real_linux_archive_installs() {
+        let archive = std::fs::read(std::env::var("REVAULT_FFMPEG_ARCHIVE").unwrap()).unwrap();
+        let pinned = ffmpeg_archive_source("x86_64-unknown-linux-gnu").unwrap().1;
+        assert_eq!(crate::tools::sha256_hex(&archive), pinned);
+        let dir = tempfile::tempdir().unwrap();
+        install(dir.path(), |stage| unpack_archive(&archive, stage)).unwrap();
+        assert!(both_run(&dir.path().join(FFMPEG)));
+    }
+
     #[test]
     fn ffmpeg_archive_source_covers_pinned_targets_only() {
         assert!(ffmpeg_archive_source("x86_64-pc-windows-msvc").is_some());
