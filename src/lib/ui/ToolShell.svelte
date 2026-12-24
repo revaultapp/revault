@@ -114,17 +114,30 @@
     el.focus();
   }
 
+  // Not reactive: reading `thumbnails` in the effect would walk the whole list again for each result.
+  const requested = new Set<string>();
   $effect(() => {
     if (!showThumbnails) return;
-    const pending = files.map((f) => f.path).filter((path) => thumbnails[path] === undefined);
-    for (const path of pending) thumbnails[path] = ""; // mark as loading
+    const pending = files.map((f) => f.path).filter((path) => !requested.has(path));
+    for (const path of pending) requested.add(path);
+    if (pending.length === 0) return;
+    // Shown in groups: each redraw visits every row, too slow once per photo with thousands.
+    const ready = new Map<string, string>();
+    const show = () => {
+      for (const [path, thumbnail] of ready) thumbnails[path] = thumbnail;
+      ready.clear();
+    };
+    const timer = setInterval(show, 100);
     // Bounded: a 500-file drop must not fire 500 decodes at once.
     runWithConcurrency(pending, async (path) => {
       try {
-        thumbnails[path] = await invoke<string>("generate_thumbnail", { path });
+        ready.set(path, await invoke<string>("generate_thumbnail", { path }));
       } catch {
-        thumbnails[path] = "error";
+        ready.set(path, "error");
       }
+    }).then(() => {
+      clearInterval(timer);
+      show();
     });
   });
 </script>
