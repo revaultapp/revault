@@ -96,10 +96,28 @@ fn compute_perceptual_hash(path: &str) -> Result<ImageHash, Box<dyn std::error::
 /// One pHash per distinct SHA-256: byte-identical copies are decoded once.
 type PhashCache = Mutex<HashMap<[u8; 32], Arc<OnceLock<Option<ImageHash>>>>>;
 
-/// `Ok(None)`: skipped (empty file, or the scan was cancelled; the caller checks).
+/// Sizes only one of the files has: in Exact mode such a file has no copy, so it is never read.
+fn unique_sizes(
+    paths: &[String],
+    cancel: &AtomicBool,
+) -> Result<HashSet<u64>, Box<dyn std::error::Error>> {
+    let mut count: HashMap<u64, u32> = HashMap::new();
+    for path in paths {
+        check_cancelled(cancel)?;
+        if let Ok(meta) = fs::metadata(path) {
+            *count.entry(meta.len()).or_default() += 1;
+        }
+    }
+    count.retain(|_, n| *n == 1);
+    Ok(count.into_keys().collect())
+}
+
+/// `Ok(None)`: skipped (empty file, a size in `skip_sizes`, or the scan was cancelled; the
+/// caller checks).
 fn hash_file(
     path: String,
     similar: bool,
+    skip_sizes: &HashSet<u64>,
     cancel: &AtomicBool,
     phashes: &PhashCache,
 ) -> Result<Option<FileData>, String> {
@@ -116,8 +134,9 @@ fn hash_file(
         })
         .unwrap_or(0);
     let size = meta.len();
-    if size == 0 {
-        return Ok(None); // an empty file is not a photo; any two would be "identical"
+    // An empty file is not a photo; any two would be "identical".
+    if size == 0 || skip_sizes.contains(&size) {
+        return Ok(None);
     }
     let sha256 = compute_sha256(&path, cancel).map_err(|e| format!("{path}: {e}"))?;
     let perceptual_hash = if similar {
@@ -291,10 +310,14 @@ where
 
     // Hash in parallel, in input order, so groups come out the same as a sequential scan.
     let similar = matches!(mode, ScanMode::Similar);
+    let skip_sizes = match mode {
+        ScanMode::Exact => unique_sizes(&image_paths, cancel)?,
+        ScanMode::Similar => HashSet::new(), // a look-alike has any size
+    };
     let phashes = PhashCache::default();
     let progress = Mutex::new((0usize, on_progress));
     let hashed = par_map(image_paths, |path| {
-        let result = hash_file(path, similar, cancel, &phashes);
+        let result = hash_file(path, similar, &skip_sizes, cancel, &phashes);
         let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
         progress.0 += 1;
         let done = progress.0;
@@ -752,6 +775,40 @@ mod tests {
             assert_eq!(paths, expected);
             assert_eq!(paths.len(), 12);
         }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn exact_mode_reads_only_files_that_share_a_size() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, bytes: &[u8]| fs::write(dir.path().join(name), bytes).unwrap();
+        write("a.jpg", b"same");
+        write("b.jpg", b"same");
+        write("c.jpg", b"diff");
+        // Reading this one fails, and it would be reported.
+        write("alone.jpg", b"no other file is this long");
+        let locked = dir.path().join("alone.jpg");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(
+            fs::read(&locked).is_err(),
+            "root can read it: nothing to test"
+        );
+
+        let mut last = (0, 0);
+        let result = find_duplicates_with_progress_and_cancel(
+            &[dir.path().to_str().unwrap().to_string()],
+            true,
+            ScanMode::Exact,
+            |done, total, _| last = (done, total),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(result.errors, Vec::<String>::new());
+        assert_eq!(result.total_scanned, 4);
+        assert_eq!(last, (4, 4));
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].files.len(), 2);
     }
 
     #[test]
