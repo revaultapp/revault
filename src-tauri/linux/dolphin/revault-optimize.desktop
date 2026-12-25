@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Service
 X-KDE-ServiceTypes=KonqPopupMenu/Plugin
-MimeType=image/*;video/*;
+MimeType=image/jpeg;image/png;image/webp;image/tiff;image/bmp;image/jxl;video/*;
 Actions=optimize
 
 [Desktop Action optimize]
