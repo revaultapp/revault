@@ -93,6 +93,8 @@
     line-height: 1.2;
     letter-spacing: -0.03em;
     overflow-wrap: anywhere;
+    /* It takes the focus after a run, to be read; there is nothing to press. */
+    outline: none;
     font-variant-numeric: tabular-nums;
   }
 

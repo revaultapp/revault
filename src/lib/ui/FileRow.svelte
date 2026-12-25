@@ -18,7 +18,11 @@
     detail?: Snippet;
     /** The one thing worth knowing at a glance, at the end: a size, "−77%", "Compressing". */
     children?: Snippet;
-    /** What rests until the pointer or the keyboard gets to the row: figures and quiet buttons. */
+    /**
+     * What rests until the pointer or the keyboard gets to the row: figures, in a `<span>`, and
+     * quiet buttons. In a narrow window the figures go if there is a button, and so does what is
+     * marked `class="from"` ("From 5.8 MB to").
+     */
     actions?: Snippet;
     failed?: boolean;
     /** For a list where one file is picked: whether it is this one. */
@@ -55,7 +59,8 @@
   .file-row {
     display: flex;
     align-items: center;
-    gap: 16px;
+    --gap: 16px;
+    gap: var(--gap);
     min-height: 52px;
     padding: 5px 10px;
     border-radius: var(--radius-md);
@@ -127,9 +132,12 @@
 
   /* With a pointer it takes no room until the row is reached. A finger cannot hover: always there. */
   @media (hover: hover) {
-    .file-row:not(:hover, :focus-within, .pressed) .actions {
+    /* With the keyboard on the list itself they all show: a row with no button has no other way. */
+    :global(.file-list:not(:focus-visible))
+      > .file-row:not(:hover, :focus-within, .pressed)
+      .actions {
       width: 0;
-      margin-left: -16px;
+      margin-left: calc(var(--gap) * -1);
       opacity: 0;
     }
   }
@@ -138,12 +146,36 @@
     flex-shrink: 0;
   }
 
-  /* In a narrow list the figures give way and the button stays. */
+  /* What does not fit is cut at its start, so the button stays. */
   .actions {
     justify-content: flex-end;
     min-width: 0;
     overflow: hidden;
     transition: opacity var(--duration-normal);
+  }
+
+  @media (max-width: 1080px) {
+    .file-row {
+      --gap: 8px;
+    }
+
+    .who {
+      gap: 9px;
+    }
+
+    .file-thumb {
+      width: 38px;
+      height: 30px;
+    }
+
+    .actions :global(.btn-quiet:last-child) {
+      margin-right: -8px;
+    }
+
+    .actions > :global(span:not(:only-child)),
+    .actions :global(.from) {
+      display: none;
+    }
   }
 
   .actions :global(:focus-visible) {
