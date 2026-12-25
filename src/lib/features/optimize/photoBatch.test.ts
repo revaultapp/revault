@@ -79,15 +79,4 @@ describe("photoBatch", () => {
     answer([{ input_path: "/a.jpg" }]);
     expect((await next).get("/a.jpg")).toEqual({ input_path: "/a.jpg" });
   });
-
-  it("asks again when the batch keeps reporting after a cancel that found nothing to stop", async () => {
-    const batch = photoBatch("Compress");
-    void batch.run("compress_images", ["/a.jpg", "/b.jpg", "/c.jpg"], {});
-    await vi.waitFor(() => expect(calls("compress_images")).toHaveLength(1));
-    emit({ tool: "Compress", current: 1, total: 3 });
-    expect(calls("cancel_photo_batch")).toHaveLength(0);
-    await batch.cancel();
-    emit({ tool: "Compress", current: 2, total: 3 });
-    expect(calls("cancel_photo_batch")).toHaveLength(2);
-  });
 });

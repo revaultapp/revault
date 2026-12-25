@@ -1,19 +1,23 @@
 // --- Recognize text (OCR): scanned PDF -> searchable PDF, image -> text ---
 // The models (~31 MB) download once, on first use, like FFmpeg for Video.
 import { writable, get } from "svelte/store";
-import { errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
+import { cancellable, errorMessage, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { onDemandDownload } from "#lib/shared/download.ts";
 import { savings } from "#lib/shared/savings.ts";
 import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
 import { PDF_SUPPORTED_RE } from "./pdf.ts";
 
+// One for the download and the recognition: they share a slot in Rust and never run together.
+const ocrJob = cancellable("cancel_ocr");
+export const cancelOcr = ocrJob.cancel;
+
 export const {
   status: ocrModelStatus,
   progress: ocrDownloadProgress,
   check: checkOcrModels,
   download: downloadOcrModels,
-} = onDemandDownload("check_ocr_models", "download_ocr_models", "ocr-download-progress");
+} = onDemandDownload("check_ocr_models", "download_ocr_models", "ocr-download-progress", ocrJob);
 
 export const OCR_EXTENSIONS = ["pdf", ...IMAGE_EXTENSIONS] as const;
 export const OCR_RE = /\.(pdf|jpe?g|png|webp|heic|heif|tiff?|bmp|avif|jxl)$/i;
@@ -56,6 +60,7 @@ export function clearOcr() {
 export async function recognize(outDir: string | null) {
   const input = get(ocrFile);
   if (!input) return;
+  ocrJob.begin();
   isRecognizing.set(true);
   ocrError.set(null);
   ocrProgress.set(null);
@@ -67,7 +72,7 @@ export async function recognize(outDir: string | null) {
       >(
         "ocr-progress",
         (p) => ocrProgress.set(p),
-        () => invoke("make_pdf_searchable", { input: input.path, outputDir: outDir }),
+        () => ocrJob.invoke("make_pdf_searchable", { input: input.path, outputDir: outDir }),
       );
       ocrResult.set({
         kind: "pdf",
@@ -77,7 +82,7 @@ export async function recognize(outDir: string | null) {
         ocrPages: r.ocr_pages,
       });
     } else {
-      const text = await invoke<string>("image_to_text", { input: input.path });
+      const text = await ocrJob.invoke<string>("image_to_text", { input: input.path });
       ocrResult.set({ kind: "text", text });
     }
     // Additive like PDF to Images: the source is kept, so no byte savings.
@@ -89,10 +94,6 @@ export async function recognize(outDir: string | null) {
     isRecognizing.set(false);
     ocrProgress.set(null);
   }
-}
-
-export function cancelOcr(): Promise<void> {
-  return invoke("cancel_ocr");
 }
 
 /** Writes the recognized text next to the image (or in `outDir`); returns its path. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye, Info } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import Button from "#lib/ui/Button.svelte";
@@ -170,7 +170,7 @@
           if (!platform) continue;
           if ($cancelling) break;
           try {
-            const [result] = await invoke<ResizeResult[]>("resize_images", {
+            const [result] = await convertBatch.invoke<ResizeResult[]>("resize_images", {
               tool: "Convert",
               paths: [file.path],
               width: platform.width,
