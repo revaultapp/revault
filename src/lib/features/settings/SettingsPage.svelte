@@ -246,28 +246,24 @@
 
   {#snippet settings()}
     <Card title={t("settings.themeLabel")}>
-      <div class="to-edge sides">
-        <SegmentedControl
-          segments={[
-            { id: "light", label: t("settings.themeLight") },
-            { id: "dark", label: t("settings.themeDark") },
-            { id: "system", label: t("settings.themeSystem") },
-          ]}
-          selected={$theme}
-          onselect={(id) => theme.set(id as Theme)}
-          label={t("settings.themeLabel")}
-        />
-      </div>
+      <SegmentedControl
+        segments={[
+          { id: "light", label: t("settings.themeLight") },
+          { id: "dark", label: t("settings.themeDark") },
+          { id: "system", label: t("settings.themeSystem") },
+        ]}
+        selected={$theme}
+        onselect={(id) => theme.set(id as Theme)}
+        label={t("settings.themeLabel")}
+      />
     </Card>
     <Card grow>
-      <div class="to-edge">
-        <ChoiceGroup
-          label={t("settings.language")}
-          options={languages}
-          value={getLocale()}
-          onchange={setLocale}
-        />
-      </div>
+      <ChoiceGroup
+        label={t("settings.language")}
+        options={languages}
+        value={getLocale()}
+        onchange={setLocale}
+      />
     </Card>
   {/snippet}
 
@@ -367,18 +363,6 @@
   .folder {
     width: min(340px, 100%);
     margin: 12px 0 0 -14px;
-  }
-
-  /* 10 px from the card's edge, as every well. */
-  .to-edge {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    margin-bottom: -14px;
-  }
-
-  .sides {
-    margin-inline: -14px;
   }
 
   @media (max-width: 1080px) {
