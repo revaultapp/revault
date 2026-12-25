@@ -6,9 +6,13 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use tempfile::TempPath;
 
-use crate::image::budget::{par_map, weigh, with_decode_budget, AVIF_WEIGHT};
+use crate::image::budget::{
+    check_cancelled, par_map, tracked, weigh, with_decode_budget, AVIF_WEIGHT,
+};
 use crate::image::codec::{
     decode_input_rgb, embed_icc, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes,
     into_srgb, rgb_icc_profile,
@@ -18,6 +22,7 @@ use crate::image::io::{
     read_file_mmap_or_default, write_preserving_timestamps,
 };
 use crate::paths::{install_temp_output, temporary_output_path};
+use crate::Error;
 
 #[derive(Serialize)]
 pub struct CompressionResult {
@@ -443,6 +448,7 @@ pub(crate) fn compress_jpeg(
     let quality = quality.clamp(0.0, 100.0);
     let original_size = checked_size(input_path)?;
     let (width, height, pixels) = decode_input_rgb(input_path)?;
+    check_cancelled()?;
     let compressed = embed_icc(
         encode_jpeg_bytes(width, height, &pixels, quality)?,
         rgb_icc_profile(input_path).as_deref(),
@@ -471,6 +477,7 @@ pub(crate) fn compress_png(
             .with_guessed_format()?
             .into_dimensions()?;
         check_decode_budget(w, h)?;
+        check_cancelled()?;
         let mut opts = oxipng::Options {
             deflater,
             optimize_alpha: true,
@@ -489,6 +496,7 @@ pub(crate) fn compress_png(
         // compression instead of Fast. Fast zlib produces 15-25% larger files with
         // no benefit. Full Zopfli is skipped here as it is too slow on large images.
         let img = open_image(input_path)?;
+        check_cancelled()?;
         let rgba = img.to_rgba8();
         let (w, h) = (rgba.width(), rgba.height());
         let mut buf = Cursor::new(Vec::with_capacity((w * h * 4) as usize));
@@ -572,6 +580,7 @@ pub(crate) fn compress_webp(
     let quality = quality.clamp(0.0, 100.0);
     let original_size = checked_size(input_path)?;
     let img = open_image(input_path)?;
+    check_cancelled()?;
     let (w, h) = (img.width(), img.height());
     let compressed = embed_icc(
         encode_webp_bytes(&img, quality)?,
@@ -597,6 +606,7 @@ pub(crate) fn compress_avif(
     let original_size = checked_size(input_path)?;
     weigh(AVIF_WEIGHT);
     let mut img = open_image(input_path)?;
+    check_cancelled()?;
     if let Some(icc) = rgb_icc_profile(input_path) {
         img = into_srgb(img, &icc)?;
     }
@@ -705,6 +715,31 @@ pub fn compress_batch(
     suffix: &str,
     strip_gps: bool,
 ) -> Vec<CompressionResult> {
+    compress_batch_with_progress_and_cancel(
+        paths,
+        preset,
+        format,
+        output_dir,
+        suffix,
+        strip_gps,
+        |_, _| {},
+        &Arc::default(),
+    )
+}
+
+/// Once `cancel` is set no other photo starts. One already being encoded finishes (no encoder
+/// can be interrupted) and is kept; the photos the cancel left out are missing from the results.
+#[allow(clippy::too_many_arguments)]
+pub fn compress_batch_with_progress_and_cancel(
+    paths: &[String],
+    preset: QualityPreset,
+    format: Option<OutputFormat>,
+    output_dir: Option<&str>,
+    suffix: &str,
+    strip_gps: bool,
+    on_progress: impl FnMut(usize, usize) + Send,
+    cancel: &Arc<AtomicBool>,
+) -> Vec<CompressionResult> {
     let num_paths = paths.len();
     let num_cores = rayon::current_num_threads();
     let outputs = resolve_batch_output_paths(paths, format, output_dir, suffix);
@@ -713,32 +748,42 @@ pub fn compress_batch(
     // Threshold of 8 was chosen based on typical thread pool steal cost vs parallel work.
     // Single-core machines or tiny batches always use sequential.
     let work: Vec<_> = paths.iter().zip(outputs).collect();
-    let run = |(path, output): (&String, _)| compress_single(path, output, preset, strip_gps);
-    if num_paths >= 8 && num_cores > 1 {
+    let run = tracked(
+        num_paths,
+        on_progress,
+        cancel,
+        |(path, output): (&String, _)| compress_single(path, output, preset, strip_gps),
+    );
+    let results: Vec<_> = if num_paths >= 8 && num_cores > 1 {
         par_map(work, run)
     } else {
         work.into_iter()
             .map(|item| with_decode_budget(|| run(item)))
             .collect()
-    }
+    };
+    results.into_iter().flatten().collect()
 }
 
 /// Compress a single file (extracted for reuse in both parallel and sequential paths).
+/// `None` when the batch was cancelled before its encode.
 fn compress_single(
     path: &str,
     output: Result<(OutputFormat, String), String>,
     preset: QualityPreset,
     strip_gps: bool,
-) -> CompressionResult {
+) -> Option<CompressionResult> {
     if let Err(e) = crate::paths::validate_input_path(path, false) {
-        return CompressionResult::err(path, e);
+        return Some(CompressionResult::err(path, e));
     }
     let (fmt, output) = match output {
         Ok(o) => o,
-        Err(e) => return CompressionResult::err(path, e),
+        Err(e) => return Some(CompressionResult::err(path, e)),
     };
-    compress_image(path, &output, &fmt, preset, strip_gps)
-        .unwrap_or_else(|e| CompressionResult::err(path, e.to_string()))
+    match compress_image(path, &output, &fmt, preset, strip_gps) {
+        Ok(r) => Some(r),
+        Err(e) if matches!(e.downcast_ref(), Some(Error::Cancelled)) => None,
+        Err(e) => Some(CompressionResult::err(path, e.to_string())),
+    }
 }
 
 #[cfg(test)]
@@ -1694,5 +1739,143 @@ mod tests {
             assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "temp left");
             fs::remove_file(&output).unwrap();
         }
+    }
+
+    type OnProgress<'a> = &'a mut (dyn FnMut(usize, usize) + Send);
+    type Batch<'a> = &'a (dyn Fn(&[String], OnProgress, &Arc<AtomicBool>) -> Vec<(String, Option<String>)>
+             + Sync);
+
+    /// Every batch a person can cancel: each output format, and Resize. Answers (output, error).
+    fn for_each_batch(check: impl Fn(&str, Batch)) {
+        use crate::image::resize::{resize_batch_with_progress_and_cancel, ResizeMode};
+        use OutputFormat::*;
+        for fmt in [Jpeg, Png, Webp, Avif] {
+            check(fmt.ext(), &|paths, on_progress, cancel| {
+                let preset = QualityPreset::Balanced;
+                compress_batch_with_progress_and_cancel(
+                    paths,
+                    preset,
+                    Some(fmt),
+                    None,
+                    "_c",
+                    false,
+                    on_progress,
+                    cancel,
+                )
+                .into_iter()
+                .map(|r| (r.output_path, r.error))
+                .collect()
+            });
+        }
+        check("resize", &|paths, on_progress, cancel| {
+            let mode = ResizeMode::Exact;
+            resize_batch_with_progress_and_cancel(
+                paths,
+                8,
+                8,
+                mode,
+                None,
+                None,
+                false,
+                None,
+                on_progress,
+                cancel,
+            )
+            .into_iter()
+            .map(|r| (r.output_path, r.error))
+            .collect()
+        });
+    }
+
+    fn photos(dir: &Path, count: usize) -> Vec<String> {
+        (0..count)
+            .map(|i| {
+                let path = dir.join(format!("{i}.png")).to_string_lossy().to_string();
+                create_test_png(&path, 32, 32);
+                path
+            })
+            .collect()
+    }
+
+    #[test]
+    fn batch_progress_counts_failed_photos_too() {
+        for_each_batch(|name, batch| {
+            for count in [3, 12] {
+                let dir = tempfile::tempdir().unwrap();
+                let mut paths = photos(dir.path(), count);
+                fs::write(&paths[1], b"not an image").unwrap();
+                paths.push("/nonexistent/fake.png".into());
+                let mut seen = Vec::new();
+                let results = batch(&paths, &mut |d, t| seen.push((d, t)), &Arc::default());
+                let total = count + 1;
+                let expected: Vec<_> = (1..=total).map(|done| (done, total)).collect();
+                assert_eq!(seen, expected, "{name}");
+                let failed = results.iter().filter(|(_, error)| error.is_some());
+                assert_eq!((results.len(), failed.count()), (total, 2), "{name}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_cancelled_batch_keeps_what_it_finished_and_leaves_nothing_else() {
+        for_each_batch(|name, batch| {
+            // Under 8 photos Optimize goes one by one; the rest, and Resize always, side by side.
+            let counts: &[usize] = if name == "resize" { &[100] } else { &[3, 100] };
+            for &count in counts {
+                let dir = tempfile::tempdir().unwrap();
+                let paths = photos(dir.path(), count);
+                let originals: Vec<_> = paths.iter().map(|p| fs::read(p).unwrap()).collect();
+                let cancel = Arc::new(AtomicBool::new(false));
+                let stop = &mut |_, _| cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                let results = batch(&paths, stop, &cancel);
+
+                assert!(!results.is_empty() && results.len() < count, "{name}");
+                for (output, error) in &results {
+                    assert_eq!(error, &None, "{name}");
+                    assert!(image_format(output).is_some(), "{name}: {output}");
+                }
+                let files = fs::read_dir(dir.path()).unwrap().count();
+                assert_eq!(
+                    files,
+                    count + results.len(),
+                    "{name}: a file was left behind"
+                );
+                let after: Vec<_> = paths.iter().map(|p| fs::read(p).unwrap()).collect();
+                assert!(after == originals, "{name}: an original changed");
+
+                let again = batch(&paths, &mut |_, _| {}, &Arc::default());
+                assert_eq!(again.len(), count, "{name}: the next batch");
+            }
+        });
+    }
+
+    #[test]
+    fn a_cancel_reaches_photos_that_wait_for_memory() {
+        use crate::image::budget::{reserve, with_interactive_budget};
+        for_each_batch(|name, batch| {
+            // PNG to PNG has its own path.
+            for input in ["photo.png", "photo.jpg"] {
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join(input).to_string_lossy().to_string();
+                image::RgbImage::new(16, 16).save(&path).unwrap();
+                let paths = [path];
+                let cancel = Arc::new(AtomicBool::new(false));
+                let results = std::thread::scope(|s| {
+                    with_interactive_budget(|| {
+                        reserve(2 * crate::image::io::MAX_DECODE_PIXELS);
+                        let batch = s.spawn(|| batch(&paths, &mut |_, _| {}, &cancel));
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        assert!(!batch.is_finished(), "{name}, {input}: it did not wait");
+                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                        batch
+                    })
+                    .join()
+                    .unwrap()
+                });
+                assert_eq!(results, [], "{name}, {input}");
+                let files = fs::read_dir(dir.path()).unwrap().count();
+                assert_eq!(files, 1, "{name}, {input}");
+            }
+        });
     }
 }

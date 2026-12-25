@@ -4,8 +4,9 @@ import { invoke } from "#lib/ipc/index.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
 import { isStringOrNull, persisted } from "#lib/shared/utils.ts";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
+import { photoBatch } from "./photoBatch.ts";
 
-export type FileStatus = "pending" | "resizing" | "done" | "error";
+export type FileStatus = "pending" | "resizing" | "done" | "error" | "cancelled";
 export type ResizeMode = "Fit" | "Exact";
 
 export interface ResizeFile extends BaseFile {
@@ -22,6 +23,7 @@ export interface ResizeFile extends BaseFile {
 
 export const files = writable<ResizeFile[]>([]);
 export const isResizing = writable(false);
+export const resizeBatch = photoBatch("Resize");
 export const outputDir = persisted<string | null>("resize-output-dir", null, isStringOrNull);
 export const resolvedOutputDir = derived(
   [outputDir, defaultOutputDir],

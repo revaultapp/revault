@@ -41,6 +41,10 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|_app| {
+            use tauri::Manager;
+            if let Ok(dir) = _app.path().app_local_data_dir() {
+                revault_core::paths::join_session(&dir, true);
+            }
             #[cfg(target_os = "macos")]
             macos_services::register(_app.handle());
             let args: Vec<String> = std::env::args_os()
@@ -50,7 +54,6 @@ pub fn run() {
             queue(_app.handle(), revault_core::open::from_args(&args, &cwd));
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             {
-                use tauri::Manager;
                 if let Some(window) = _app.get_webview_window("main") {
                     window.set_decorations(false)?;
                     // The e2e window starts hidden so it stays out of sight on a macOS desktop;
@@ -89,6 +92,7 @@ pub fn run() {
             commands::video::cancel_video_compress,
             commands::video::check_ffmpeg,
             commands::video::download_ffmpeg,
+            commands::photo_batch::cancel_photo_batch,
             commands::pdf::process_pdfs,
             commands::pdf::merge_pdfs,
             commands::pdf::split_pdf,

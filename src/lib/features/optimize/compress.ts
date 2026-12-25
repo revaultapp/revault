@@ -13,8 +13,9 @@ import {
   defaultImagePreset,
   isQualityPreset,
 } from "#lib/features/settings/settings.ts";
+import { photoBatch } from "./photoBatch.ts";
 
-export type FileStatus = "pending" | "compressing" | "done" | "error";
+export type FileStatus = "pending" | "compressing" | "done" | "error" | "cancelled";
 export type OutputFormat = "Jpeg" | "Png" | "Webp" | "Avif";
 export type QualityPreset = "Smallest" | "Balanced" | "HighQuality";
 
@@ -70,6 +71,7 @@ export const resolvedOutputDir = derived(
   ([$out, $def]) => $out ?? $def,
 );
 export const isCompressing = writable(false);
+export const compressBatch = photoBatch("Compress");
 export const isEstimating = writable(false);
 export const stripGps = persisted<boolean>("compress_strip_gps", false, isBoolean);
 

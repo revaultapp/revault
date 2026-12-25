@@ -11,6 +11,7 @@ import {
   goTo,
   hasTool,
   makeJpeg,
+  reload,
   sha256,
   waitForOutput,
   workDir,
@@ -62,6 +63,33 @@ describe("optimize", () => {
       expect(bytes.toString("latin1", 8, 12)).toBe("WEBP");
       expect(dimensions(output)).toBe("1280,720");
       expect(sha256(input)).toBe(originalHash);
+    });
+
+    it("stops a batch on Cancel, keeps the finished photos and leaves nothing else", async () => {
+      const dir = workDir();
+      const first = makeJpeg(path.join(dir, "0.jpg"));
+      const inputs = [first];
+      for (let i = 1; i < 60; i++) inputs.push(copyInto(dir, first, `${i}.jpg`));
+      const before = readdirSync(dir);
+
+      await reload(); // the files of the tests above are still in the list
+      await goTo("Optimize");
+      await chooseMode("Convert");
+      await addFiles(...inputs);
+      await $("button=AVIF").click();
+      await $(".action-btn").click();
+      const cancel = $(".progress-wrap").$("button");
+      await cancel.waitForExist();
+      await cancel.click();
+      await $(".file-row").waitForExist({ timeout: 60_000 });
+
+      const rows = await $$(".file-row").map((row) => row.getText());
+      const cancelled = rows.filter((text) => text.includes("Cancelled")).length;
+      expect(rows).toHaveLength(60);
+      expect(cancelled).toBeGreaterThan(0);
+      const outputs = readdirSync(dir).filter((name) => !before.includes(name));
+      expect(outputs).toHaveLength(60 - cancelled);
+      expect(outputs.every((name) => name.endsWith("_converted.avif"))).toBe(true);
     });
 
     it("resizes a JPEG down to the typed width and height", async () => {

@@ -104,6 +104,14 @@ mod platform {
     }
 
     pub fn decode(input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
+        // The whole decode, because a missing codec can also show up after the file is opened.
+        decode_wic(input_path).map_err(|e| match e.downcast_ref::<windows::core::Error>() {
+            Some(wic) => super::windows_error(wic.code().0 as u32, wic, input_path).into(),
+            None => e,
+        })
+    }
+
+    fn decode_wic(input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
         let path = std::path::Path::new(input_path);
         if !path.exists() {
             return Err(format!("file not found: {input_path}").into());
@@ -127,23 +135,12 @@ mod platform {
                 .chain(std::iter::once(0))
                 .collect();
 
-            let decoder = factory
-                .CreateDecoderFromFilename(
-                    PCWSTR(wide_path.as_ptr()),
-                    None,
-                    GENERIC_READ,
-                    WICDecodeMetadataCacheOnDemand,
-                )
-                .map_err(|e| {
-                    if input_path.to_lowercase().ends_with(".avif") {
-                        // shortcut: not tried on Windows, so no codec-specific error code; match it once a user reports one.
-                        format!("failed to decode AVIF ({e}). Windows reads AVIF with the 'AV1 Video Extension' from Microsoft Store: ms-windows-store://pdp/?ProductId=9mvzqvxjbq9v")
-                    } else if e.code().0 as u32 == 0xC00D5212 {
-                        "HEVC codec not installed. Install 'HEVC Video Extensions' from Microsoft Store: ms-windows-store://pdp/?ProductId=9nmzlz57r3t7".to_string()
-                    } else {
-                        format!("failed to decode HEIC: {e}")
-                    }
-                })?;
+            let decoder = factory.CreateDecoderFromFilename(
+                PCWSTR(wide_path.as_ptr()),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnDemand,
+            )?;
 
             let frame = decoder.GetFrame(0)?;
 
@@ -175,8 +172,58 @@ mod platform {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod platform {
     pub fn decode(_input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
-        Err("HEIC and AVIF decoding is not supported on this platform".into())
+        Err(
+            "ReVault can't open HEIC or AVIF photos on Linux. Save the photo as JPEG or PNG \
+             where it came from, and use that copy"
+                .into(),
+        )
     }
+}
+
+/// Names Microsoft's extensions when Windows has no codec for the photo. No page of Microsoft's
+/// says which codes that gives: the first is what a Windows without them answered, the other two
+/// say by name that a component or codec was not found.
+#[cfg(any(target_os = "windows", test))]
+fn windows_error(code: u32, error: &dyn std::fmt::Display, input_path: &str) -> String {
+    let (kind, codec) = match crate::image::io::ext_lowercase(input_path).as_deref() {
+        Some("avif") => ("AVIF", "AV1 Video Extension"),
+        _ => ("HEIC", "HEVC Video Extensions"),
+    };
+    let no_codec = matches!(
+        code,
+        0x88982F8B // WINCODEC_ERR_COMPONENTINITIALIZEFAILURE
+            | 0x88982F50 // WINCODEC_ERR_COMPONENTNOTFOUND
+            | 0xC00D5212 // MF_E_TOPO_CODEC_NOT_FOUND
+    );
+    if !no_codec || !is_heif(input_path) {
+        return format!("failed to decode {kind}: {error}");
+    }
+    format!(
+        "Windows needs two extensions to open {kind} photos: install HEIF Image Extension and \
+         {codec} from the Microsoft Store, then try again. If you have both, this file may be damaged"
+    )
+}
+
+/// Whether the file declares itself a HEIF or AVIF picture: WIC also answers "component not
+/// found" for a video or a text file with this extension. MP4 and MOV start with `ftyp` too, so
+/// the brands decide (https://mp4ra.org/registered-types/brands).
+#[cfg(any(target_os = "windows", test))]
+fn is_heif(path: &str) -> bool {
+    use std::io::Read;
+    const BRANDS: [&[u8; 4]; 13] = [
+        b"mif1", b"mif2", b"msf1", b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm",
+        b"hevs", b"avif", b"avis",
+    ];
+    let mut head = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| f.take(256).read_to_end(&mut head));
+    let ([size, kind, brands @ ..], _) = head.as_chunks::<4>() else {
+        return false;
+    };
+    // The box is its size, `ftyp`, the major brand, a version and the compatible brands.
+    let mut brands = brands
+        .iter()
+        .take((u32::from_be_bytes(*size) as usize / 4).saturating_sub(2));
+    read.is_ok() && kind == b"ftyp" && brands.any(|b| BRANDS.contains(&b))
 }
 
 /// Straight-alpha RGBA pixels as an image, or plain RGB when none of them is transparent,
@@ -203,6 +250,81 @@ fn from_rgba(
 
 pub fn decode_heic(input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
     platform::decode(input_path)
+}
+
+#[cfg(test)]
+mod windows_error_tests {
+    use super::*;
+
+    const PHOTO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/photo_gps.heic");
+    const AVIF: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/photo_svtav1.avif"
+    );
+
+    #[test]
+    fn a_missing_codec_names_the_extensions_to_install() {
+        for code in [0x88982F8B, 0x88982F50, 0xC00D5212] {
+            for (path, codec) in [
+                (PHOTO, "HEVC Video Extensions"),
+                (AVIF, "AV1 Video Extension"),
+            ] {
+                let said = windows_error(code, &"raw", path);
+                assert!(
+                    said.contains(codec) && said.contains("HEIF Image Extension"),
+                    "{code:x}: {said}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_damaged_file_is_not_a_missing_codec() {
+        // WINCODEC_ERR_BADIMAGE
+        for path in [PHOTO, AVIF] {
+            let said = windows_error(0x88982F60, &"bad image", path);
+            assert!(
+                said.ends_with("bad image") && !said.contains("install"),
+                "{said}"
+            );
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for (name, bytes) in [
+            ("empty.heic", &b""[..]),
+            ("text.heic", b"not a photo"),
+            ("cut.heic", b"\0\0\0\x24ftyp"),
+            // The HEIF brand after the box is somebody else's data.
+            (
+                "mp4.heic",
+                b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41\0\0\0\x08heic",
+            ),
+            ("mov.heic", b"\0\0\0\x14ftypqt  \0\0\0\0qt  \0\0\0\x08wide"),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let said = windows_error(0x88982F50, &"not found", path.to_str().unwrap());
+            assert!(!said.contains("install"), "{name}: {said}");
+        }
+    }
+
+    /// GitHub's Windows machines have no HEIC codec, a developer's may.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_opens_the_photo_or_says_what_to_install() {
+        for path in [PHOTO, AVIF] {
+            if let Err(e) = decode_heic(path) {
+                assert!(
+                    e.to_string().contains("HEIF Image Extension"),
+                    "{path}: {e}"
+                );
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let text = dir.path().join("text.heic");
+        std::fs::write(&text, b"not a photo").unwrap();
+        let said = decode_heic(text.to_str().unwrap()).unwrap_err().to_string();
+        assert!(!said.contains("install"), "{said}");
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]

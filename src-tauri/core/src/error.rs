@@ -13,6 +13,18 @@ pub enum Error {
     Failed(String),
 }
 
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Cancelled => f.write_str("cancelled"),
+            Error::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+// So encode/decode code can pass `Cancelled` through its `Box<dyn Error>`.
+impl std::error::Error for Error {}
+
 impl From<String> for Error {
     fn from(message: String) -> Self {
         Error::Failed(message)

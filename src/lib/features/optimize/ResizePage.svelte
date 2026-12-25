@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { browseOutputDir, errorMessage, invoke, open } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, open } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, AlertTriangle, X } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import HelperTooltip from "./HelperTooltip.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { stripGps, qualityPreset } from "./compress.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import {
     files,
     isResizing,
+    resizeBatch,
     outputDir,
     resolvedOutputDir,
     resizeMode,
@@ -55,9 +56,8 @@
     },
   ]);
 
-  let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
-  );
+  const { progress, cancelling } = resizeBatch;
+  let targetPct = $derived(($progress.current / ($progress.total || 1)) * 100);
 
   let headerText = $derived(
     $summary.done > 0 || $summary.failed > 0
@@ -113,8 +113,8 @@
     files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
     try {
       const allPaths = currentFiles.map((f) => f.path);
-      const results = await invoke<ResizeResult[]>("resize_images", {
-        paths: allPaths,
+      const results = await resizeBatch.run<ResizeResult>("resize_images", allPaths, {
+        tool: "Resize",
         width: w,
         height: h,
         mode,
@@ -122,11 +122,11 @@
         outputDir: outDir,
         stripGps: $stripGps,
       });
-      const resultMap = new Map(results.map((r) => [r.input_path, r]));
       files.update((all) =>
         all.map((f) => {
-          const r = resultMap.get(f.path);
-          if (!r) return f;
+          const r = results.get(f.path);
+          if (r === undefined) return f;
+          if (r === null) return { ...f, status: "cancelled" as const };
           if (r.error) return { ...f, status: "error" as const, error: r.error };
           return {
             ...f,
@@ -156,16 +156,19 @@
 <ToolShell
   files={$files}
   isProcessing={$isResizing}
+  oncancel={resizeBatch.cancel}
+  cancelLabel={$cancelling ? t("common.stopping") : t("common.cancel")}
   {targetPct}
   progressLabel={t("common.progressLabel", {
-    done: $summary.done + $summary.failed,
-    total: $files.length,
+    done: $progress.current,
+    total: $progress.total,
   })}
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={clearFiles}
   dropZoneKind="resize"
   dropZoneTitle={t("resize.dropTitle")}
+  dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={$files.length > 1 ? t("resize.actionButtonAll") : t("resize.actionButton")}
   onaction={startResize}
   actionDisabled={!dimensionsValid}
@@ -189,6 +192,8 @@
         : "—"} ({file.originalWidth}×{file.originalHeight} → {file.outputWidth}×{file.outputHeight})
     {:else if file.status === "error"}
       {file.error}
+    {:else if file.status === "cancelled"}
+      {t("common.cancelled")}
     {:else}
       <span class="file-detail-row">
         <span>{$width}×{$height} · {modeLabel}</span>

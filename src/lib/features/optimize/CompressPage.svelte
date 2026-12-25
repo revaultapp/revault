@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { browseOutputDir, errorMessage, invoke, open, revealItemInDir } from "#lib/ipc/index.ts";
+  import { browseOutputDir, errorMessage, open, revealItemInDir } from "#lib/ipc/index.ts";
   import { FolderOpen, CheckCircle, AlertCircle, X, Eye, ChevronDown } from "@lucide/svelte";
   import ToolShell from "#lib/ui/ToolShell.svelte";
   import RunSummary from "#lib/ui/RunSummary.svelte";
@@ -18,6 +18,7 @@
     outputDir,
     resolvedOutputDir,
     isCompressing,
+    compressBatch,
     isEstimating,
     summary as totals,
     stripGps,
@@ -32,13 +33,12 @@
   } from "./compress.ts";
   import { recordResult } from "#lib/shared/savings.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import { onOpen } from "#lib/shared/nav.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
-  let targetPct = $derived(
-    $files.length === 0 ? 0 : (($totals.done + $totals.failed) / $files.length) * 100,
-  );
+  const { progress, cancelling } = compressBatch;
+  let targetPct = $derived(($progress.current / ($progress.total || 1)) * 100);
 
   const photos = (count: number) =>
     t(count === 1 ? "common.photosOne" : "common.photosOther", { count });
@@ -107,18 +107,17 @@
     files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
     try {
       const allPaths = currentFiles.map((f) => f.path);
-      const results = await invoke<CompressionResult[]>("compress_images", {
-        paths: allPaths,
+      const results = await compressBatch.run<CompressionResult>("compress_images", allPaths, {
         qualityPreset: $qualityPreset,
         format: fmt,
         outputDir: $resolvedOutputDir,
         stripGps: gps,
       });
-      const resultMap = new Map(results.map((r) => [r.input_path, r]));
       files.update((all) =>
         all.map((f) => {
-          const r = resultMap.get(f.path);
-          if (!r) return f;
+          const r = results.get(f.path);
+          if (r === undefined) return f;
+          if (r === null) return { ...f, status: "cancelled" as const };
           if (r.error)
             return { ...f, status: "error" as const, error: r.error, size: r.original_size };
           return {
@@ -157,7 +156,7 @@
         }, 3000);
       }
     }
-    if ($totals.done > 0 || $totals.failed > 0) {
+    if (!$cancelling && ($totals.done > 0 || $totals.failed > 0)) {
       compressSuccess = true;
       clearTimeout(successTimer);
       successTimer = setTimeout(() => {
@@ -275,14 +274,20 @@
 <ToolShell
   files={$files}
   isProcessing={$isCompressing}
+  oncancel={compressBatch.cancel}
+  cancelLabel={$cancelling ? t("common.stopping") : t("common.cancel")}
   {targetPct}
   progressLabel={t("compress.working")}
-  progressSublabel={photos($files.length)}
+  progressSublabel={t("common.progressLabel", {
+    done: $progress.current,
+    total: $progress.total,
+  })}
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
   dropZoneKind="compress"
   dropZoneTitle={t("compress.dropTitle")}
+  dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={t($files.length === 1 ? "compress.actionOne" : "compress.actionOther", {
     count: $files.length,
   })}
@@ -358,6 +363,8 @@
       <span class="saved-pct">{savedPercent(file)}</span>
     {:else if file.status === "error"}
       {file.error}
+    {:else if file.status === "cancelled"}
+      {t("common.cancelled")}
     {:else}
       {file.size > 0 ? formatBytes(file.size) : t("compress.ready")}
     {/if}

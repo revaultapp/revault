@@ -37,6 +37,7 @@ pub(crate) fn is_image(path: &Path) -> bool {
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.starts_with("._"));
     !apple_double
+        && !crate::paths::is_temporary_output(path)
         && path
             .extension()
             .and_then(|e| e.to_str())
@@ -83,7 +84,7 @@ fn collect_files(
             if wanted_dir || (meta.is_file() && is_image(&path)) {
                 skipped.not_downloaded += 1;
             }
-        } else if meta.is_file() {
+        } else if meta.is_file() && !crate::paths::is_temporary_output(&path) {
             out.push(path);
         } else if wanted_dir {
             // An unreadable subfolder (permissions, dead mount) must not abort
@@ -257,5 +258,42 @@ mod tests {
     fn scan_invalid_path_returns_error() {
         let result = scan_folder("/nonexistent/path/that/does/not/exist", false);
         assert!(result.is_err());
+    }
+
+    /// A finished leftover is byte-identical to a result the person has: offered in
+    /// Duplicates, it could be the one that is kept.
+    #[test]
+    fn no_walk_offers_our_own_unfinished_files() {
+        use crate::open::{from_paths, OpenAction};
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"a photo").unwrap();
+        let leftovers = [
+            ".photo.revault-tmp-00000000000000ff-12-345-6.jpg",
+            ".photo.revault-tmp-12-345-6.jpg", // 0.1.0
+        ]
+        .map(|name| dir.path().join(name));
+        for leftover in &leftovers {
+            fs::write(leftover, b"a photo").unwrap();
+        }
+        let root = dir.path().to_str().unwrap();
+
+        let scan = scan_folder(root, true).unwrap();
+        assert_eq!((scan.images.len(), scan.skipped), (1, 0));
+        assert_eq!(scan.total_size, 7);
+
+        let mut inputs = vec![root.to_string()];
+        inputs.extend(leftovers.iter().map(|p| p.to_str().unwrap().to_string()));
+        let found = crate::dedupe::find_duplicates_with_progress_and_cancel(
+            &inputs,
+            true,
+            crate::dedupe::ScanMode::Exact,
+            |_, _, _| {},
+            &Default::default(),
+        )
+        .unwrap();
+        assert_eq!((found.groups.len(), found.total_scanned), (0, 1));
+
+        assert_eq!(from_paths(OpenAction::Optimize, leftovers), None);
     }
 }

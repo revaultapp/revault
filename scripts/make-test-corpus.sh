@@ -1064,9 +1064,9 @@ done
 echo "== manifest"
 # What Similar does today on free-up-space, measured with the app's own dedupe code: the labelled
 # sets it groups. The other sets are real look-alikes it leaves apart (listed in MANIFEST.md).
-SIMILAR_GROUPS=14
-SIMILAR_GROUPED="burst-roller-bird edit-retouched-building edit-swallowtail same-photo-two-names two-resolutions-cat
-  two-resolutions-snack two-resolutions-mosaic whatsapp-reencode-1 whatsapp-reencode-2 whatsapp-reencode-3 whatsapp-reencode-4"
+SIMILAR_GROUPS=11
+SIMILAR_GROUPED="same-photo-two-names two-resolutions-cat two-resolutions-snack two-resolutions-mosaic
+  whatsapp-reencode-1 whatsapp-reencode-2 whatsapp-reencode-3 whatsapp-reencode-4"
 big_images=0
 ((BIG)) && big_images="$(find "$OUT/big-library" -name '*.jpg' | wc -l | tr -d ' ')"
 jq -n --argjson big "$BIG" --argjson bigImages "$big_images" --argjson similarGroups "$SIMILAR_GROUPS" \

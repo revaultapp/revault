@@ -4,7 +4,7 @@
 //! before the frontend sees it; nothing starts a job, the user still presses
 //! the button.
 
-use crate::paths::validate_input_path;
+use crate::paths::{is_temporary_output, validate_input_path};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -85,7 +85,7 @@ pub fn from_paths(
         let Ok(canonical) = validate_input_path(text, true) else {
             continue;
         };
-        if !seen.insert(canonical.clone()) {
+        if is_temporary_output(&canonical) || !seen.insert(canonical.clone()) {
             continue;
         }
         // The validated original, not the canonical form: on Windows that is a `\\?\` path.

@@ -73,7 +73,9 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
   are in.
 - The cancellable jobs (video compress, audio extract, GIF export, PDF to
   images, OCR and its model download) return `revault_core::Error` and signal a cancel with
-  `Error::Cancelled`, never with a message string.
+  `Error::Cancelled`, never with a message string. The photo batches (Optimize, Convert,
+  Resize) keep what they finished, so a cancelled one answers `Ok` with those photos;
+  the ones the cancel left out are missing from the list.
 - Every command returns `Result<T, revault_core::Error>`; the other families
   convert at the boundary (`?`, `.map_err(Error::from)`). On the wire it is
   `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the
@@ -226,6 +228,26 @@ mix GPL/AGPL binaries into the MIT installer.
   from the PDF page: Hugging Face URLs pinned to a commit, SHA-256 checked on
   download and again before every load. They run on tract (pure Rust)
   because ONNX Runtime ships no macOS x86_64 build and needs macOS 14+.
+
+### Leftover temporary files are found by their name, not from a list
+
+A forced quit or a power cut in the middle of a job leaves its hidden
+`.{stem}.revault-tmp-…` file, which can be gigabytes, in the user's folder.
+
+- A list of pending files would be a record of people's files, which ReVault
+  does not keep. The name carries the proof instead: the generation of the
+  process that made it, a random number. `running.lock`, in the app's local data
+  folder, holds those numbers and nothing about files.
+- Every process that writes, the app and `revault mcp`, keeps that file locked
+  while it lives; the system releases it when the process dies. A process that
+  finds nobody else adds a new generation, so the ones before it are dead
+  (`Session` in `core/src/paths.rs`). In a copy of the file (a new computer set
+  up from a backup) the list starts empty: there they may be alive.
+- The app, never the MCP server, moves those files to the Trash when a job is
+  about to write in the same folder, and only if untouched for an hour. No other
+  folder is looked at, so a leftover stays until that folder is used again.
+- Folder scans, Duplicates and the MCP server never list a file with such a name
+  (`paths::is_temporary_output`), and no output can take one.
 
 ### MCP server in the app executable, stdio only
 

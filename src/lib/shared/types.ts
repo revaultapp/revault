@@ -1,9 +1,15 @@
+import { isLinux } from "./platform.ts";
+
 export interface BaseFile {
   path: string;
   name: string;
   status: string;
 }
 
+// HEIC and AVIF are opened by the operating system, and Linux has nothing for it (`image::heic`).
+const opens = (format: string) => !isLinux || !/^(heic|heif|avif)$/i.test(format);
+
+/** What a file picker offers. */
 export const IMAGE_EXTENSIONS = [
   "jpg",
   "jpeg",
@@ -16,8 +22,14 @@ export const IMAGE_EXTENSIONS = [
   "bmp",
   "avif",
   "jxl",
-] as const;
+].filter(opens);
 
+/** `IMAGE_EXTENSIONS` as a drop zone names them. */
+export const IMAGE_FORMATS = ["JPEG", "PNG", "WebP", "HEIC", "TIFF", "BMP", "AVIF", "JXL"].filter(
+  opens,
+);
+
+/** What a drop takes, on Linux too: a HEIC goes into the list, and its row says why it can't open. */
 export const IMAGE_EXTENSIONS_RE = /\.(jpe?g|png|webp|heic|heif|tiff?|bmp|avif|jxl)$/i;
 
 export const VIDEO_EXTENSIONS = [

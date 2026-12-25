@@ -1,3 +1,4 @@
+use super::photo_batch::{self, PhotoTool};
 use revault_core::image::compress;
 use revault_core::image::resize;
 use revault_core::Error;
@@ -6,6 +7,8 @@ use revault_core::Error;
 #[tauri::command]
 pub async fn resize_images(
     app: tauri::AppHandle,
+    // Convert's social export resizes too, under its own page's Cancel.
+    tool: PhotoTool,
     paths: Vec<String>,
     width: u32,
     height: u32,
@@ -16,8 +19,8 @@ pub async fn resize_images(
     suffix: Option<String>,
 ) -> Result<Vec<resize::ResizeResult>, Error> {
     let strip_gps = strip_gps.unwrap_or(false);
-    let results = tauri::async_runtime::spawn_blocking(move || {
-        resize::resize_batch(
+    let results = photo_batch::run(&app, tool, move |on_progress, cancel| {
+        resize::resize_batch_with_progress_and_cancel(
             &paths,
             width,
             height,
@@ -26,10 +29,11 @@ pub async fn resize_images(
             output_dir.as_deref(),
             strip_gps,
             suffix.as_deref(),
+            on_progress,
+            cancel,
         )
     })
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
     super::allow_preview(
         &app,
         results

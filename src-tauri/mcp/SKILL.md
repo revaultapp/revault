@@ -32,7 +32,7 @@ server is read-only and which engines (FFmpeg, gifski, OCR models, pdfium) are i
 |---|---|
 | See what a folder holds | `scan_folder` |
 | Make photos smaller, same format | `compress_images` |
-| Change format (e.g. HEIC to JPEG, PNG to WebP) | `convert_images` |
+| Change format (e.g. HEIC to JPEG, PNG to WebP; on Linux HEIC and AVIF files cannot be read) | `convert_images` |
 | Make photos fit a size | `resize_images` |
 | Know which photos reveal location, device, date or author | `read_metadata` (categories; values only with `include_values`) |
 | Share photos without that data | `strip_metadata` |

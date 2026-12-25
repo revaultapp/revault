@@ -6,6 +6,7 @@ pub mod gif;
 pub mod ocr;
 pub mod open;
 pub mod pdf;
+pub mod photo_batch;
 pub mod privacy;
 pub mod resize;
 pub mod scanner;

@@ -28,6 +28,7 @@
     cancelOcr,
     saveOcrText,
   } from "./ocr.ts";
+  import { isLinux } from "#lib/shared/platform.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   // Feedback for the text actions; reset whenever the text changes.
@@ -101,7 +102,7 @@
       chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleAdd}
       dropTitle={t("pdf.dropTitleOcr")}
-      formatTags={["PDF", "JPG", "PNG", "HEIC", "WebP", "TIFF"]}
+      formatTags={["PDF", "JPG", "PNG", ...(isLinux ? [] : ["HEIC"]), "WebP", "TIFF"]}
       acceptedExtensions={OCR_RE}
       filePickerName={t("pdf.ocrFilePickerName")}
       filePickerExtensions={[...OCR_EXTENSIONS]}
