@@ -18,13 +18,6 @@
     return canvas.getContext("2d");
   }
 
-  // Backing store at device resolution so strokes stay crisp on HiDPI screens.
-  $effect(() => {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(canvas.clientWidth * dpr);
-    canvas.height = Math.round(canvas.clientHeight * dpr);
-  });
-
   function point(e: PointerEvent): Point {
     const r = canvas.getBoundingClientRect();
     return {
@@ -49,6 +42,13 @@
 
   function onpointerdown(e: PointerEvent) {
     canvas.setPointerCapture(e.pointerId);
+    // The size it has now, at device resolution so strokes stay crisp on HiDPI screens: it may have
+    // been hidden, or the window another size. With ink it stays, since setting it wipes the canvas.
+    if (pad.empty) {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(canvas.clientWidth * dpr);
+      canvas.height = Math.round(canvas.clientHeight * dpr);
+    }
     draw(pad.down(point(e)));
   }
 
@@ -93,16 +93,14 @@
 <style>
   .pad {
     position: relative;
-    display: flex;
-    flex: 1;
-    min-height: 118px;
   }
 
   /* Paper, in both themes: the ink is dark. */
   canvas {
-    flex: 1;
+    display: block;
     width: 100%;
-    height: 100%;
+    /* The same shape in every window, so the ink never stretches. */
+    aspect-ratio: 16 / 9;
     border-radius: var(--radius-lg);
     background: var(--paper);
     box-shadow: var(--well-shadow);

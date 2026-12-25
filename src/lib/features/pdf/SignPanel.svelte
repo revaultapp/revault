@@ -45,7 +45,8 @@
 
   // The signature lives only in this component's memory: never stored or saved.
   let drawn = $state<{ url: string; aspect: number } | null>(null);
-  let importedPath = $state<string | null>(null);
+  // A new object each time, so choosing the same image again reads it again.
+  let picked = $state.raw<{ path: string } | null>(null);
   let imported = $state<{ url: string; aspect: number } | null>(null);
   let removeWhite = $state(true);
   let sig = $derived(source === "draw" ? drawn : imported);
@@ -110,7 +111,7 @@
 
   // What the import will stamp, redrawn when white removal is toggled.
   $effect(() => {
-    const path = importedPath;
+    const path = picked?.path;
     const white = removeWhite;
     if (!path) return;
     let stale = false;
@@ -132,7 +133,7 @@
     if (!path) return;
     imported = null;
     signError.set(null);
-    importedPath = path;
+    picked = { path };
   }
 
   function place(e: PointerEvent) {
@@ -159,7 +160,7 @@
     const signature =
       source === "draw" && drawn
         ? { kind: "drawn" as const, png: drawn.url.slice(drawn.url.indexOf(",") + 1) }
-        : { kind: "imported" as const, path: importedPath!, removeWhite };
+        : { kind: "imported" as const, path: picked!.path, removeWhite };
     await signPdf(signature, { ...placement, page }, $resolvedOutputDir);
     if (!$signResult) return;
     preview = null; // until the signed one is read
@@ -304,8 +305,8 @@
         {#if source === "import"}
           <div class="source import">
             <div class="picture">
-              {#if imported && importedPath}
-                <img src={imported.url} alt={baseName(importedPath)} />
+              {#if imported && picked}
+                <img src={imported.url} alt={baseName(picked.path)} />
               {/if}
             </div>
             <Button variant="ghost" onclick={chooseImage}>{t("pdf.signChooseImage")}</Button>

@@ -12,7 +12,12 @@ export const isLocking = writable(false);
 export const lockResult = writable<(MergeResultInfo & { kind: LockKind }) | null>(null);
 export const lockError = writable<string | null>(null);
 
+// The job on screen. A PDF from outside may take its place: what the old one answers is not for it.
+let job = 0;
+
 export async function setLockFile(path: string) {
+  job++;
+  isLocking.set(false);
   lockFile.set({ path, name: path.split(/[\\/]/).pop() ?? path });
   lockResult.set(null);
   lockError.set(null);
@@ -25,15 +30,22 @@ export async function setLockFile(path: string) {
 }
 
 export function clearLock() {
+  job++;
   lockFile.set(null);
   lockResult.set(null);
   lockError.set(null);
   isLocking.set(false);
 }
 
-export async function lockPdf(kind: LockKind, password: string, outDir: string | null) {
+/** True once the copy is written, if its PDF is still the one on screen. */
+export async function lockPdf(
+  kind: LockKind,
+  password: string,
+  outDir: string | null,
+): Promise<boolean> {
   const input = get(lockFile);
-  if (!input) return;
+  if (!input) return false;
+  const mine = ++job;
   isLocking.set(true);
   lockError.set(null);
   try {
@@ -41,15 +53,18 @@ export async function lockPdf(kind: LockKind, password: string, outDir: string |
       kind === "protect" ? "protect_pdf" : "unlock_pdf",
       { input: input.path, password, outputDir: outDir },
     );
+    if (mine !== job) return false;
     lockResult.set({
       kind,
       outputPath: result.output_path,
       outputSize: result.output_size,
       pageCount: result.page_count,
     });
+    return true;
   } catch (e) {
-    lockError.set(errorMessage(e));
+    if (mine === job) lockError.set(errorMessage(e));
+    return false;
   } finally {
-    isLocking.set(false);
+    if (mine === job) isLocking.set(false);
   }
 }

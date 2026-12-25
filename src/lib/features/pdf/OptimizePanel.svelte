@@ -33,19 +33,25 @@
   let total = $derived($files.reduce((acc, f) => acc + (f.originalSize ?? 0), 0));
 
   async function start() {
-    await processPdfs($resolvedOutputDir, $stripMetadata, $compressStreams, $compressImages);
-    const done = $files.filter((f) => f.status === "done");
+    const run = await processPdfs(
+      $resolvedOutputDir,
+      $stripMetadata,
+      $compressStreams,
+      $compressImages,
+    );
+    const done = $files.filter((f) => f.status === "done" && run.has(f.path));
     if (done.length === 0) return;
     const sum = (key: "originalSize" | "outputSize") =>
       done.reduce((acc, f) => acc + (f[key] ?? 0), 0);
-    // The net of the batch, as this screen says it: a PDF that grew takes from the ones that shrank.
-    const savedBytes = $summary.savedBytes;
+    const [original, compressed] = [sum("originalSize"), sum("outputSize")];
+    // The net of the run, as this screen says it: a PDF that grew takes from the ones that shrank.
+    const savedBytes = Math.max(0, original - compressed);
     activity.add({ type: "compress", fileCount: done.length, savedBytes });
     recordResult(
       "pdf",
       done.length,
-      sum("originalSize"),
-      sum("outputSize"),
+      original,
+      compressed,
       savedBytes,
       done.map((f) => f.path),
     );
@@ -86,31 +92,29 @@
         stage: "working",
         main: { label: t("pdf.moment"), disabled: true },
       };
-    if (finished) {
-      const again = { label: t("pdf.otherPdfs"), onclick: clearFiles };
+    // The ones not done yet: new, or failed, which may go well in another folder.
+    const next = count - $summary.done;
+    const run = { label: plural("compress", next), onclick: start };
+    if (finished)
       return {
-        title: t("pdf.done"),
+        title: t($summary.done > 0 ? "pdf.done" : "pdf.compressTitle"),
         ...result,
         note: t("pdf.originalsIntact"),
         stage: "done",
-        ...(first
-          ? {
-              again,
-              main: {
+        again: { label: t("pdf.otherPdfs"), onclick: clearFiles },
+        main:
+          next > 0
+            ? run
+            : {
                 label: t("common.showFiles"),
-                onclick: () => revealPdfOutput(first.outputPath!),
+                onclick: () => revealPdfOutput(first!.outputPath!),
               },
-            }
-          : { main: again }),
       };
-    }
-    // PDFs that came in during a run wait beside the ones it finished, which do not run again.
-    const next = count - $summary.done;
     return {
       title: t("pdf.compressTitle"),
       headline: plural("lighter", next),
       note: t("pdf.originalsKept"),
-      main: { label: plural("compress", next), onclick: start },
+      main: run,
     };
   });
 </script>
@@ -118,12 +122,14 @@
 {#snippet saveTo()}<OutputFolderControl />{/snippet}
 
 <PdfTool mode="optimize" onfiles={addFiles} {go}>
-  <FileList title={plural("pdfs", $files.length)} footer={finished ? undefined : saveTo}>
+  <FileList
+    title={plural("pdfs", $files.length)}
+    footer={finished && $summary.failed === 0 ? undefined : saveTo}
+  >
     {#snippet sub()}
-      {#if finished}
-        {$stripMetadata && $summary.done > 0
-          ? plural("hiddenRemoved", $summary.done)
-          : t("pdf.done")}{$summary.failed > 0
+      {#if finished && $summary.done > 0}
+        {$stripMetadata ? plural("hiddenRemoved", $summary.done) : t("pdf.done")}{$summary.failed >
+        0
           ? t("common.failedSuffix", { count: $summary.failed })
           : ""}
       {:else if total > 0}
@@ -144,7 +150,7 @@
         name={file.name}
         failed={file.status === "error"}
         detail={file.status === "error" ? reason : undefined}
-        actions={file.outputPath || file.status === "pending" ? rest : undefined}
+        actions={file.status === "processing" ? undefined : rest}
       >
         {#if file.status === "done"}{change(file)}{:else if file.originalSize}{formatBytes(
             file.originalSize,

@@ -43,7 +43,10 @@
   let savedPath = $state<string | null>(null);
   let saveError = $state<string | null>(null);
 
-  const pages = new PdfPages(() => ($ocrFile?.isPdf ? $ocrFile.path : undefined));
+  const pages = new PdfPages(
+    () => ($ocrFile?.isPdf ? $ocrFile.path : undefined),
+    () => $isRecognizing,
+  );
   const photo = new ThumbCache(() => ($ocrFile && !$ocrFile.isPdf ? [$ocrFile.path] : []));
   // The event counts the pages already read; the one after them is the one being read.
   let reading = $derived(
@@ -183,9 +186,9 @@
           value={$ocrResult.text}></textarea>
       {:else if $ocrFile.isPdf}
         <PageGrid
-          pages={pages.count}
+          pages={pages.count || ($ocrProgress?.total ?? 0)}
           thumbs={pages.thumbs}
-          loading={!pages.count && !pages.error}
+          loading={!pages.count && !pages.error && !$isRecognizing}
           within={reading ? [1, reading] : undefined}
           {reading}
         />
@@ -225,9 +228,9 @@
       <Tell title={t("pdf.reviewTitle")} text={t("pdf.reviewText")} />
       <Card
         title={t("pdf.inFileTitle")}
-        hint={$resolvedOutputDir
-          ? t("pdf.inFileFolder", { name, folder: baseName($resolvedOutputDir) })
-          : t("pdf.inFileSame", { name })}
+        hint="{$resolvedOutputDir
+          ? t('pdf.inFileFolder', { name, folder: baseName($resolvedOutputDir) })
+          : t('pdf.inFileSame', { name })} {t('pdf.ifTaken')}"
       >
         <Button variant="ghost" onclick={() => save(text)}>{t("pdf.ocrSaveTxt")}</Button>
       </Card>

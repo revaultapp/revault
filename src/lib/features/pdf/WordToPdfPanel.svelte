@@ -93,7 +93,7 @@
       {#if $wordFile}
         <Tell
           title={t("pdf.nameTitle")}
-          text={t("pdf.wordNameText")}
+          text="{t('pdf.wordNameText')} {t('pdf.ifTaken')}"
           path={$wordFile.name.replace(/\.docx$/i, ".pdf")}
         />
       {/if}

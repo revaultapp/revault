@@ -1,9 +1,5 @@
 <script module lang="ts">
-  /** `end` is null until the person writes it or the PDF says how many pages it has. */
-  export interface PageRange {
-    start: number | null;
-    end: number | null;
-  }
+  import type { PageRange } from "./opts.svelte.ts";
 
   /** The two pages if the job can run with them. `count` is 0 while nobody knows how many there are. */
   export function readRange({ start, end }: PageRange, count: number): [number, number] | null {
@@ -18,7 +14,7 @@
   import Field from "#lib/ui/Field.svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
 
-  let { range = $bindable(), count }: { range: PageRange; count: number } = $props();
+  let { range, count }: { range: PageRange; count: number } = $props();
 
   // The whole PDF to begin with. Only when the count arrives, not while someone rewrites it.
   $effect(() => {

@@ -89,3 +89,19 @@ it("signs only the page on screen, where its box is, and then shows the file it 
   expect(document.querySelector(".sig-box")).toBeNull();
   expect(document.body.textContent).toContain("Signed on page 2");
 });
+
+it("keeps the signature when the same image is chosen again", async () => {
+  vi.mocked(invoke).mockImplementation((async (command: string) =>
+    command === "signature_preview" ? "data:sig" : { image: "data:page", pageCount: 1 }) as never);
+  vi.mocked(open).mockResolvedValue("/sig.png" as never);
+  setSignFile("/a.pdf");
+  instance = mount(SignPanel, { target: document.body });
+  await settle();
+  document.querySelectorAll<HTMLButtonElement>(".segment")[1].click();
+  flushSync();
+  for (let i = 0; i < 2; i++) {
+    document.querySelector<HTMLButtonElement>(".import button")!.click();
+    await settle();
+    expect(document.querySelector(".sig-box")).not.toBeNull();
+  }
+});

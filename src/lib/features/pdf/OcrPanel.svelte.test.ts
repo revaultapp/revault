@@ -47,3 +47,15 @@ it("counts the page it reads, not the ones already read", async () => {
   flushSync();
   expect(text(".headline")).toBe("Page 12 of 12");
 });
+
+it("shows the pages of a running job from its own count, while the file cannot be opened", async () => {
+  ocrModelStatus.set("ready");
+  vi.mocked(invoke).mockReturnValue(new Promise(() => {}));
+  setOcrFile("/scan.pdf");
+  isRecognizing.set(true);
+  ocrProgress.set({ current: 2, total: 5 });
+  instance = mount(OcrPanel, { target: document.body });
+  flushSync();
+  expect(document.querySelectorAll("li[data-page]")).toHaveLength(5);
+  expect(document.body.textContent).not.toContain("Opening the pages");
+});

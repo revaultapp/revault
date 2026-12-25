@@ -5,7 +5,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import PdfPage from "./PdfPage.svelte";
 import { pdfMode } from "./modes.ts";
-import { addFiles, clearMerge, clearSplit, files, mergeFiles, splitFile } from "./pdf.ts";
+import {
+  addFiles,
+  clearMerge,
+  clearP2i,
+  clearSplit,
+  files,
+  mergeFiles,
+  p2iProgress,
+  splitFile,
+} from "./pdf.ts";
 import { clearLock, lockFile } from "./protect.ts";
 import { clearSign } from "./sign.svelte.ts";
 import { activePage, routeOpen } from "#lib/shared/nav.ts";
@@ -38,6 +47,7 @@ afterEach(async () => {
   files.set([]);
   clearMerge();
   clearSplit();
+  clearP2i();
   clearLock();
   clearSign();
   vi.clearAllMocks();
@@ -164,4 +174,26 @@ it("a locked PDF says what to do about it before any job runs", async () => {
   expect(document.querySelector(".notice.error")?.textContent).toContain(
     "This PDF asks for a password. Remove it first in Password.",
   );
+});
+
+it("comes back to a running conversion with its pages and its range", async () => {
+  answers = { pdf_page_preview: { image: "", pageCount: 9 }, pdf_page_thumbnails: [] };
+  await enter("pdfToImages", "/menu.pdf");
+  document.querySelectorAll<HTMLButtonElement>(".segment")[1].click();
+  await settle();
+  const from = document.querySelector<HTMLInputElement>("input[type=number]")!;
+  from.value = "5";
+  from.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  vi.mocked(invoke).mockReturnValue(new Promise(() => {})); // the engine is busy with the job
+  main().click();
+  await settle();
+  p2iProgress.set({ current: 1, total: 5 });
+
+  await unmount(instance); // off to another section, and back
+  instance = mount(PdfPage, { target: document.body });
+  await settle();
+  const pages = [...document.querySelectorAll<HTMLElement>("li[data-page]")];
+  expect(pages.map((p) => p.dataset.page)).toEqual(["5", "6", "7", "8", "9"]);
+  expect(document.body.textContent).not.toContain("Opening the pages");
 });

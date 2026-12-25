@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { flushSync, mount, unmount } from "svelte";
+import { flushSync, mount, tick, unmount } from "svelte";
+import { get } from "svelte/store";
+import { invoke } from "@tauri-apps/api/core";
 
 import OptimizePanel from "./OptimizePanel.svelte";
-import { files } from "./pdf.ts";
+import { files, outputDir } from "./pdf.ts";
+import { savings } from "#lib/shared/savings.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -45,7 +48,7 @@ it("a batch where every PDF failed says why on each row and does not claim a res
     "The file is not a PDF or is damaged.",
   );
   expect(document.querySelector(".panel")?.textContent).toContain("None could be compressed");
-  expect(document.querySelector(".action-btn")?.textContent?.trim()).toBe("Other PDFs");
+  expect(document.querySelector(".action-btn")?.textContent?.trim()).toBe("Compress 1 PDF");
 });
 
 it("offers to compress only the PDFs that came in while the others were running", () => {
@@ -55,4 +58,31 @@ it("offers to compress only the PDFs that came in while the others were running"
   ]);
   render();
   expect(document.querySelector(".action-btn")?.textContent?.trim()).toBe("Compress 1 PDF");
+});
+
+it("lets the PDFs that failed be tried again, somewhere else, without repeating the others", async () => {
+  outputDir.set("/Volumes/Gone");
+  files.set([
+    { path: "/a.pdf", name: "a.pdf", status: "done", originalSize: 900, outputSize: 500 },
+    { path: "/b.pdf", name: "b.pdf", status: "error", error: "no such folder" },
+  ]);
+  render();
+  expect(document.querySelector("footer")?.textContent).toContain("Gone");
+  const main = document.querySelector<HTMLButtonElement>(".action-btn")!;
+  expect(main.textContent?.trim()).toBe("Compress 1 PDF");
+
+  vi.mocked(invoke).mockResolvedValue([
+    { input_path: "/b.pdf", output_path: "/b_p.pdf", original_size: 300, output_size: 200 },
+  ]);
+  main.click();
+  await vi.waitFor(() => expect(get(files).map((f) => f.status)).toEqual(["done", "done"]));
+  await tick();
+  expect(invoke).toHaveBeenLastCalledWith(
+    "process_pdfs",
+    expect.objectContaining({ paths: ["/b.pdf"] }),
+  );
+  // On screen the whole list; in the total of always, only what this run saved.
+  expect(document.querySelector(".figure")?.textContent?.trim()).toBe("500 B less");
+  expect(get(savings).totalSavedBytes).toBe(100);
+  outputDir.set(null);
 });

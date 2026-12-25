@@ -48,22 +48,28 @@
   let canRun = $derived(kind === "unlock" || (password !== "" && password === confirm));
   let wrong = $derived($lockError === "Wrong password");
 
-  function take([path]: string[]) {
-    if (!path) return;
+  function forget() {
     password = "";
     confirm = "";
-    setLockFile(path);
+    reveal = false;
+  }
+
+  // What was typed is for one PDF: another may come from outside, with this panel on screen.
+  let path = $derived($lockFile?.path);
+  $effect.pre(() => {
+    void path;
+    forget();
+  });
+
+  function take([path]: string[]) {
+    if (path) void setLockFile(path);
   }
 
   async function start() {
-    await lockPdf(kind, password, $resolvedOutputDir);
-    if ($lockResult) {
-      password = "";
-      confirm = "";
-      reveal = false;
-      activity.add({ type: "privacy", fileCount: 1, savedBytes: 0 });
-      savings.incrementOps(1);
-    }
+    if (!(await lockPdf(kind, password, $resolvedOutputDir))) return;
+    forget();
+    activity.add({ type: "privacy", fileCount: 1, savedBytes: 0 });
+    savings.incrementOps(1);
   }
 
   let go = $derived.by<Go | undefined>(() => {
@@ -74,7 +80,7 @@
       return {
         title: t("pdf.done"),
         headline: t(adding ? "pdf.protectDone" : "pdf.unlockDone"),
-        note: t(adding ? "pdf.notKept" : "pdf.unlockKept"),
+        note: t(adding ? "pdf.notKept" : "pdf.originalIntact"),
         stage: "done",
         again: { label: t("pdf.otherPdf"), onclick: clearLock },
         main: { label: t("pdf.show"), onclick: () => revealPdfOutput(result.outputPath) },
@@ -91,7 +97,7 @@
     return {
       title: t("pdf.modeProtect"),
       headline,
-      note: t(adding ? "pdf.protectKept" : "pdf.unlockKept"),
+      note: t(adding ? "pdf.protectKept" : "pdf.originalKept"),
       main: {
         label: t(adding ? "pdf.protectModeAdd" : "pdf.protectModeRemove"),
         onclick: start,

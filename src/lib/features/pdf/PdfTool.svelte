@@ -194,11 +194,6 @@
       0 6px 12px -8px rgba(11, 21, 18, 0.4);
   }
 
-  /* FileRow takes this button 8 px out in a narrow window, where the row cuts it. */
-  .tool :global(.file-row .actions .btn-quiet:last-child) {
-    margin-right: 0;
-  }
-
   /* Where the order counts, each row carries its number. */
   .ordered :global(.file-list) {
     counter-reset: row;
@@ -209,19 +204,18 @@
     counter-increment: row;
   }
 
-  /* Three buttons and a long name do not fit in a narrow window: it is the name that gives way. */
+  /* Three buttons take most of a narrow row: closer together, and the tile stays under none. */
   .ordered :global(.who) {
-    min-width: 0;
     overflow: hidden;
   }
 
   .ordered :global(.file-row .actions) {
-    flex-shrink: 0;
     gap: 0;
   }
 
   .ordered :global(.file-row .actions button) {
     padding-inline: 6px;
+    outline-offset: 0;
   }
 
   /* The first cannot go up nor the last down; the place stays, so the others do not move. */

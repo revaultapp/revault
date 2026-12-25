@@ -8,10 +8,11 @@
   import OutputFolderControl from "./OutputFolderControl.svelte";
   import PageGrid from "./PageGrid.svelte";
   import PdfTool, { type Go } from "./PdfTool.svelte";
-  import RangeFields, { readRange, type PageRange } from "./RangeFields.svelte";
+  import RangeFields, { readRange } from "./RangeFields.svelte";
   import Tell from "./Tell.svelte";
   import WrittenFiles from "./WrittenFiles.svelte";
   import { browse, plural, whereIs } from "./modes.ts";
+  import { p2iOpts as opts } from "./opts.svelte.ts";
   import { PdfPages } from "./pages.svelte.ts";
   import type { ThumbCache } from "./thumbs.svelte.ts";
   import {
@@ -28,18 +29,26 @@
     clearP2i,
     pdfToImages,
     cancelPdfToImages,
-    type PdfPagesMode,
   } from "./pdf.ts";
 
   interface Props {
-    /** Owned by PdfPage so the choices survive switching to another PDF mode and back. */
-    opts: PageRange & { pages: PdfPagesMode };
     thumbs: ThumbCache;
   }
-  let { opts = $bindable(), thumbs }: Props = $props();
+  let { thumbs }: Props = $props();
 
-  const pages = new PdfPages(() => $p2iFile?.path);
+  const pages = new PdfPages(
+    () => $p2iFile?.path,
+    () => $isRasterizing,
+  );
   let range = $derived(readRange(opts, pages.count));
+
+  // Back here during a job, the engine does not say how many pages there are until it ends.
+  let underWay = $derived.by(() => {
+    if (!$isRasterizing) return 0;
+    if (opts.pages === "all" || !range) return $p2iProgress?.total ?? 0;
+    const [from, to] = range;
+    return Array.from({ length: to - from + 1 }, (_, i) => ({ page: from + i, rotate: 0 }));
+  });
 
   let which = $derived([
     { id: "all", label: t("pdf.p2iPagesAll") },
@@ -126,9 +135,9 @@
         {/if}
       {/snippet}
       <PageGrid
-        pages={pages.count}
+        pages={pages.count || underWay}
         thumbs={pages.thumbs}
-        loading={!pages.count && !pages.error}
+        loading={!pages.count && !pages.error && !$isRasterizing}
         within={(opts.pages === "range" && range) || undefined}
       />
       {#snippet footer()}<OutputFolderControl />{/snippet}
@@ -149,7 +158,7 @@
           label={t("pdf.p2iPagesLabel")}
         />
         {#if $p2iFile && opts.pages === "range"}
-          <RangeFields bind:range={opts} count={pages.count} />
+          <RangeFields range={opts} count={pages.count} />
         {/if}
       </Card>
       <Card title={t("pdf.p2iFormatLabel")}>

@@ -13,9 +13,8 @@
   import SplitPanel from "./SplitPanel.svelte";
   import WordToPdfPanel from "./WordToPdfPanel.svelte";
   import { goToMode, pdfMode } from "./modes.ts";
-  import { imageFiles, p2iResults, type PdfPagesMode, type SplitKind } from "./pdf.ts";
+  import { imageFiles, p2iResults } from "./pdf.ts";
   import { setLockFile } from "./protect.ts";
-  import type { PageRange } from "./RangeFields.svelte";
   import { ThumbCache } from "./thumbs.svelte.ts";
 
   // `revault --action password <file.pdf>` (the MCP server's review_in_revault):
@@ -27,10 +26,7 @@
     }),
   );
 
-  // Per-mode UI state lives here, not in the panels, so it survives going from one mode to another
-  // (each panel unmounts when another one is on screen).
-  let splitOpts = $state<PageRange & { kind: SplitKind }>({ kind: "range", start: 1, end: null });
-  let p2iOpts = $state<PageRange & { pages: PdfPagesMode }>({ pages: "all", start: 1, end: null });
+  // Here, not in the panels, so they survive going from one job to another.
   const imageThumbs = new ThumbCache(() => $imageFiles.map((f) => f.path));
   // Lazily fetch a thumbnail for each rasterized output image.
   const p2iThumbs = new ThumbCache(() => $p2iResults);
@@ -47,9 +43,9 @@
 {:else if $pdfMode === "wordToPdf"}
   <WordToPdfPanel />
 {:else if $pdfMode === "split"}
-  <SplitPanel bind:opts={splitOpts} />
+  <SplitPanel />
 {:else if $pdfMode === "pdfToImages"}
-  <PdfToImagesPanel bind:opts={p2iOpts} thumbs={p2iThumbs} />
+  <PdfToImagesPanel thumbs={p2iThumbs} />
 {:else if $pdfMode === "organize"}
   <OrganizePanel />
 {:else if $pdfMode === "sign"}

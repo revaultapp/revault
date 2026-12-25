@@ -429,19 +429,22 @@ export async function pdfToImages(
   }
 }
 
+/** Runs the PDFs on the list that are not done; returns their paths. */
 export async function processPdfs(
   outDir: string | null,
   strip: boolean,
   compress: boolean,
   compressImgs: boolean,
-) {
+): Promise<Set<string>> {
   isProcessing.set(true);
-  // What an earlier run finished leaves the list: it would be written, and counted, again.
+  // What an earlier run finished stays as it is: it would be written, and counted, again.
   files.update((curr) =>
-    curr.filter((f) => f.status !== "done").map((f) => ({ ...f, status: "processing" as const })),
+    curr.map((f) => (f.status === "done" ? f : { ...f, status: "processing", error: undefined })),
   );
+  const paths = get(files)
+    .filter((f) => f.status === "processing")
+    .map((f) => f.path);
   try {
-    const paths = get(files).map((f) => f.path);
     const results = await invoke<PdfResult[]>("process_pdfs", {
       paths,
       outputDir: outDir,
@@ -473,4 +476,5 @@ export async function processPdfs(
   } finally {
     isProcessing.set(false);
   }
+  return new Set(paths);
 }

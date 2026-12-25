@@ -121,4 +121,34 @@ describe("ProtectPanel", () => {
     flushSync();
     expect(target.querySelector<HTMLInputElement>("#pdf-password")!.value).toBe("");
   });
+
+  it("starts clean for a PDF that comes from outside, and keeps the last one's result off it", async () => {
+    let finish!: (r: unknown) => void;
+    mockInvoke.mockImplementation((command) =>
+      command === "protect_pdf" ? new Promise((ok) => (finish = ok)) : Promise.resolve([1200]),
+    );
+    const target = render();
+    const fields = () => [...target.querySelectorAll<HTMLInputElement>("input")];
+    for (const f of fields()) type(f, "s3cret");
+    action(target).click();
+    flushSync();
+
+    void setLockFile("/docs/other.pdf");
+    flushSync();
+    expect(fields().map((f) => f.value)).toEqual(["", ""]);
+    finish({ output_path: "/docs/contract_protected.pdf", output_size: 9, page_count: 3 });
+    await tick();
+    await tick();
+    flushSync();
+    expect(target.textContent).toContain("other.pdf");
+    expect(target.textContent).not.toContain("contract_protected.pdf");
+    expect(target.textContent).toContain("Type a password");
+  });
+
+  it("does not say that the original asks for a password: it may only forbid printing", () => {
+    const target = render();
+    removeKind(target).click();
+    flushSync();
+    expect(target.querySelector(".tray")?.textContent).toContain("The original is not touched.");
+  });
 });

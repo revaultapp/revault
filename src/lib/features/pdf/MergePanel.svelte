@@ -98,7 +98,7 @@
     {:else if $mergeFiles.length > 0}
       <Tell
         title={t("pdf.nameTitle")}
-        text={t("pdf.nameText")}
+        text="{t('pdf.nameText')} {t('pdf.ifTaken')}"
         path={$mergeFiles[0].name.replace(/\.pdf$/i, "_merged.pdf")}
       />
       <Card title={t("pdf.orderTitle")} hint={t("pdf.orderText")} />

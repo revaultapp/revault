@@ -9,10 +9,11 @@
   import OutputFolderControl from "./OutputFolderControl.svelte";
   import PageGrid from "./PageGrid.svelte";
   import PdfTool, { type Go } from "./PdfTool.svelte";
-  import RangeFields, { readRange, type PageRange } from "./RangeFields.svelte";
+  import RangeFields, { readRange } from "./RangeFields.svelte";
   import Tell from "./Tell.svelte";
   import WrittenFiles from "./WrittenFiles.svelte";
   import { browse, plural, whereIs } from "./modes.ts";
+  import { splitOpts as opts } from "./opts.svelte.ts";
   import { PdfPages } from "./pages.svelte.ts";
   import {
     resolvedOutputDir,
@@ -24,16 +25,12 @@
     setSplitFile,
     clearSplit,
     splitPdf,
-    type SplitKind,
   } from "./pdf.ts";
 
-  interface Props {
-    /** Owned by PdfPage so the choice survives switching to another PDF mode and back. */
-    opts: PageRange & { kind: SplitKind };
-  }
-  let { opts = $bindable() }: Props = $props();
-
-  const pages = new PdfPages(() => $splitFile?.path);
+  const pages = new PdfPages(
+    () => $splitFile?.path,
+    () => $isSplitting,
+  );
   let range = $derived(readRange(opts, pages.count));
 
   let kinds = $derived([
@@ -124,7 +121,7 @@
       <PageGrid
         pages={pages.count}
         thumbs={pages.thumbs}
-        loading={!pages.count && !pages.error}
+        loading={!pages.count && !pages.error && !$isSplitting}
         within={(opts.kind === "range" && range) || undefined}
       />
       {#snippet footer()}<OutputFolderControl />{/snippet}
@@ -148,7 +145,7 @@
       </Card>
       {#if $splitFile && opts.kind === "range"}
         <Card title={t("pdf.whichPages")}>
-          <RangeFields bind:range={opts} count={pages.count} />
+          <RangeFields range={opts} count={pages.count} />
         </Card>
       {/if}
     {/if}
