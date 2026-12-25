@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { flushSync, mount, tick, unmount } from "svelte";
+import { get } from "svelte/store";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import PdfPage from "./PdfPage.svelte";
+import { pdfMode } from "./modes.ts";
+import { addFiles, clearMerge, clearSplit, files, mergeFiles, splitFile } from "./pdf.ts";
+import { clearLock, lockFile } from "./protect.ts";
+import { clearSign } from "./sign.svelte.ts";
+import { activePage, routeOpen } from "#lib/shared/nav.ts";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn().mockResolvedValue(() => {}) }),
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+// jsdom has no Web Animations API; animate:flip only needs a cancellable handle.
+Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
+Element.prototype.getAnimations ??= () => [];
+
+let instance: ReturnType<typeof mount>;
+let answers: Record<string, unknown>;
+
+beforeEach(() => {
+  answers = { get_file_sizes: [1000, 2000] };
+  vi.mocked(invoke).mockImplementation(async (command) => answers[command]);
+  instance = mount(PdfPage, { target: document.body });
+  flushSync();
+});
+
+afterEach(async () => {
+  await unmount(instance);
+  document.body.replaceChildren();
+  pdfMode.set(null);
+  files.set([]);
+  clearMerge();
+  clearSplit();
+  clearLock();
+  clearSign();
+  vi.clearAllMocks();
+});
+
+const button = (text: string) =>
+  [...document.querySelectorAll("button")].find((b) =>
+    [b.textContent?.trim(), b.getAttribute("aria-label")].includes(text),
+  )!;
+const main = () => document.querySelector<HTMLButtonElement>(".action-btn")!;
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await tick();
+  flushSync();
+};
+const heading = () => document.getElementById("pdf-mode");
+async function enter(mode: string, ...paths: string[]) {
+  document.getElementById(`pdf-${mode}`)!.click();
+  await settle();
+  vi.mocked(open).mockResolvedValueOnce(paths as never);
+  main().click();
+  await settle();
+}
+
+it("goes into a job and back, and the keyboard goes along", async () => {
+  document.getElementById("pdf-merge")!.click();
+  await settle();
+  expect(document.activeElement).toBe(heading());
+  expect(heading()?.textContent).toBe("Merge");
+
+  button("Back to PDF").click();
+  await settle();
+  expect(document.activeElement).toBe(document.getElementById("pdf-merge"));
+});
+
+it("says on the cover that a list is waiting, and goes on with it", async () => {
+  await addFiles(["/a.pdf", "/b.pdf"]); // what Home does with the PDFs dropped there
+  await settle();
+  expect(document.querySelector(".panel")?.textContent).toContain("2 PDFs are waiting for you");
+
+  main().click();
+  await settle();
+  expect(heading()?.textContent).toBe("Compress");
+  expect(document.querySelectorAll(".file-row")).toHaveLength(2);
+});
+
+it("opens Password with the PDF that comes from outside, from any job", async () => {
+  document.getElementById("pdf-merge")!.click();
+  await settle();
+  routeOpen({ action: "password", files: ["/docs/locked.pdf"], folders: [] });
+  await settle();
+  expect(get(activePage)).toBe("pdf");
+  expect(heading()?.textContent).toBe("Password");
+  expect(get(lockFile)?.path).toBe("/docs/locked.pdf");
+});
+
+it("takes only the files a job can open", async () => {
+  await enter("merge", "/a.pdf", "/photo.jpg", "/B.PDF");
+  expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/B.PDF"]);
+});
+
+it("keeps the focus on the buttons that move a file, also at the ends", async () => {
+  await enter("merge", "/a.pdf", "/b.pdf", "/c.pdf");
+  button("Move up c.pdf").focus();
+  button("Move up c.pdf").click();
+  await settle();
+  expect(get(mergeFiles).map((f) => f.name)).toEqual(["a.pdf", "c.pdf", "b.pdf"]);
+  expect(document.activeElement).toBe(button("Move up c.pdf"));
+
+  button("Move up c.pdf").click();
+  await settle();
+  expect(document.activeElement).toBe(button("Move down c.pdf"));
+});
+
+it("does not lose the keyboard when what it was on goes away", async () => {
+  await enter("merge", "/a.pdf", "/b.pdf");
+  button("Remove b.pdf from the list").focus();
+  button("Remove b.pdf from the list").click();
+  await settle();
+  expect(document.activeElement).toBe(heading());
+});
+
+it("splits the whole PDF unless told otherwise, and leaves the field alone while it is rewritten", async () => {
+  answers = { pdf_page_preview: { image: "", pageCount: 24 }, pdf_page_thumbnails: [] };
+  await enter("split", "/long.pdf");
+  const [from, to] = document.querySelectorAll<HTMLInputElement>("input[type=number]");
+  const type = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  };
+  expect([from.value, to.value]).toEqual(["1", "24"]);
+
+  type(to, "");
+  expect(to.value).toBe("");
+  expect(main().disabled).toBe(true);
+  type(to, "30");
+  expect(document.querySelector("[role=alert]")?.textContent).toBe("From 1 to 24");
+  expect(main().disabled).toBe(true);
+  type(from, "5");
+  type(to, "3");
+  expect(document.querySelector("[role=alert]")?.textContent).toBe(
+    "The last page has to come after",
+  );
+  type(to, "12");
+  expect(document.querySelector(".headline")?.textContent?.trim()).toBe("8 pages in a new PDF");
+
+  answers.split_pdf = ["/long_pages_5-12.pdf"];
+  main().click();
+  await settle();
+  expect(invoke).toHaveBeenCalledWith(
+    "split_pdf",
+    expect.objectContaining({ mode: "range", start: 5, end: 12 }),
+  );
+  expect(document.querySelector("[role=status]")?.textContent).toBe("Done Your PDF, split");
+  expect(get(splitFile)?.path).toBe("/long.pdf");
+});
+
+it("a locked PDF says what to do about it before any job runs", async () => {
+  vi.mocked(invoke).mockRejectedValue({
+    kind: "failed",
+    message: "This PDF is password-protected — unlock it before converting",
+  });
+  await enter("split", "/locked.pdf");
+  expect(document.querySelector(".notice.error")?.textContent).toContain(
+    "This PDF asks for a password. Remove it first in Password.",
+  );
+});

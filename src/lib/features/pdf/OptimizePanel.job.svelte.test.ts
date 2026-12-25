@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import OptimizePanel from "./OptimizePanel.svelte";
 import { files, isProcessing } from "./pdf.ts";
 import { history } from "#lib/shared/history.ts";
+import { savings } from "#lib/shared/savings.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -47,7 +48,7 @@ it("a finished batch joins the latest jobs, without the files that failed", asyn
   );
   const target = document.createElement("div");
   document.body.append(target);
-  instance = mount(OptimizePanel, { target, props: { revealError: "", onprivacy: () => {} } });
+  instance = mount(OptimizePanel, { target });
   flushSync();
 
   target.querySelector<HTMLButtonElement>(".action-btn")!.click();
@@ -60,5 +61,8 @@ it("a finished batch joins the latest jobs, without the files that failed", asyn
     original: 200,
     saved: 10,
   });
-  expect(target.textContent).toContain("10 B");
+  expect(target.querySelector(".figure")?.textContent?.trim()).toBe("10 B less");
+  expect(target.querySelector("[role=status]")?.textContent).toContain("10 B less");
+  // One PDF grew: the total of always counts what the screen says, not only the ones that shrank.
+  expect(get(savings).totalSavedBytes).toBe(10);
 });

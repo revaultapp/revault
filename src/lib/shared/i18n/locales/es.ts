@@ -691,8 +691,8 @@ export const es: Dictionary = {
     pageOf: "Página {current} de {total}",
     previous: "Anterior",
     next: "Siguiente",
-    signPrevPage: "Anterior página",
-    signNextPage: "Siguiente página",
+    signPrevPage: "Página anterior",
+    signNextPage: "Página siguiente",
     signPreviewAlt: "Página {page}",
     signBoxAriaLabel:
       "Posición de la firma. Muévela con las flechas; con Mayús, en pasos más grandes.",

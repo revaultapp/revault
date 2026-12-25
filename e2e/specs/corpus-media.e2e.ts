@@ -12,6 +12,7 @@ import {
   freshApp,
   goTo,
   pdfText,
+  pdfMode,
   pick,
   run,
   sha256,
@@ -30,7 +31,6 @@ import {
   gpsTags,
   pages,
   probe,
-  runBatch,
   stage,
   tagsFound,
   timed,
@@ -57,6 +57,12 @@ async function video(mode: string, ...files: string[]) {
   await chooseMode(mode);
   await addFiles(...files);
   await $(".accordion-header").click();
+}
+
+/** Runs the PDFs on the list; the button for new ones comes when the last has ended, well or not. */
+async function compressPdfs() {
+  await $(".action-btn").click();
+  await $("button=Other PDFs").waitForExist({ timeout: 1_500_000 });
 }
 
 describe("customer corpus: video and documents, every option", () => {
@@ -197,9 +203,8 @@ describe("customer corpus: video and documents, every option", () => {
       const job = stage("documents/pdf", /^(?!corrupt|encrypted|protected).*\.pdf$/);
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Optimize");
       await addFiles(...job.inputs);
-      await timed(`pdf optimize ${job.inputs.length} files`, () => runBatch("processed"));
+      await timed(`pdf optimize ${job.inputs.length} files`, compressPdfs);
       const failed = await failedRows();
       expect(failed).toHaveLength(1); // a JPEG named .pdf
       expect(failed[0]).toContain("photo_named_as.pdf");
@@ -219,9 +224,8 @@ describe("customer corpus: video and documents, every option", () => {
       const job = stage("documents/pdf", /^(corrupt|encrypted|protected).*\.pdf$/);
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Optimize");
       await addFiles(...job.inputs);
-      await runBatch("processed");
+      await compressPdfs();
       expect(await failedRows()).toHaveLength(job.inputs.length);
       expect(fresh(job)).toEqual([]);
     });
@@ -230,13 +234,13 @@ describe("customer corpus: video and documents, every option", () => {
       const job = stage("documents/pdf", /^encrypted_aes256_password-view\.pdf$/);
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Password");
+      await pdfMode("protect");
       await addFiles(...job.inputs);
-      await $("aria/Remove password").click();
+      await $("button*=Remove password").click();
       await $("#pdf-password").setValue("not-the-password");
       await $(".action-btn").click();
-      await $(".error-card").waitForExist({ timeout: 30_000 });
-      expect((await $(".error-card").getText()).toLowerCase()).toContain("password");
+      await $("main [role=alert]").waitForExist({ timeout: 30_000 });
+      expect((await $("main [role=alert]").getText()).toLowerCase()).toContain("password");
       expect(readdirSync(job.dir)).toEqual(job.before);
 
       await $("#pdf-password").setValue("view");
@@ -253,9 +257,10 @@ describe("customer corpus: video and documents, every option", () => {
       await freshApp();
       await goTo("PDF");
 
-      await chooseMode("Organize");
+      await pdfMode("organize");
       await addFiles(w4);
-      await $("aria/Delete page 2").click();
+      await $('[aria-label="Page 2"]').click();
+      await $('[aria-label="Delete the page 2"]').click();
       let before = readdirSync(job.dir);
       await $(".action-btn").click();
       const organized = await waitForOutput(job.dir, before, 120_000);
@@ -264,11 +269,11 @@ describe("customer corpus: video and documents, every option", () => {
 
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Sign");
+      await pdfMode("sign");
       await addFiles(w4);
       await $("aria/Import image").click();
       await pick(signature);
-      await $("button=Choose image…").click();
+      await $("button=Choose image").click();
       await $(".action-btn").waitForEnabled();
       before = readdirSync(job.dir);
       await $(".action-btn").click();
@@ -283,7 +288,7 @@ describe("customer corpus: video and documents, every option", () => {
       const job = stage("documents/pdf", /^irs_w4_form\.pdf$/);
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Password");
+      await pdfMode("protect");
       await addFiles(job.inputs[0]);
       await $("#pdf-password").setValue("e2e-secret");
       await $("#pdf-password-confirm").setValue("e2e-secret");
@@ -306,9 +311,9 @@ describe("customer corpus: video and documents, every option", () => {
       const before = readdirSync(dir);
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Images → PDF");
+      await pdfMode("imagesToPdf");
       await addFiles(...inputs);
-      await $('[aria-label="Page size"]').$("button*=Fit image").click();
+      await $("button*=The image’s own").click();
       await $(".action-btn").click();
       const out = await waitForOutput(dir, before);
       run("qpdf", ["--warning-exit-0", "--check", out]);
@@ -323,11 +328,11 @@ describe("customer corpus: video and documents, every option", () => {
       const job = stage("documents/word", /^corrupt\.docx$/);
       await freshApp();
       await goTo("PDF");
-      await chooseMode("Word → PDF");
+      await pdfMode("wordToPdf");
       await addFiles(...job.inputs);
       await $(".action-btn").click();
-      await $(".error-card").waitForExist({ timeout: 60_000 });
-      expect((await $(".error-card").getText()).length).toBeGreaterThan(10);
+      await $("main [role=alert]").waitForExist({ timeout: 60_000 });
+      expect((await $("main [role=alert]").getText()).length).toBeGreaterThan(10);
       expect(readdirSync(job.dir)).toEqual(job.before);
     });
   });

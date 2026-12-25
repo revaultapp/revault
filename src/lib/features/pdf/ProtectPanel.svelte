@@ -1,20 +1,19 @@
 <script lang="ts">
-  import { Eye, EyeOff } from "@lucide/svelte";
-  import DropZone from "#lib/ui/DropZone.svelte";
   import Button from "#lib/ui/Button.svelte";
-  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import Card from "#lib/ui/Card.svelte";
+  import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import Notice from "#lib/ui/Notice.svelte";
   import { activity } from "#lib/shared/activity.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { savings } from "#lib/shared/savings.ts";
+  import { formatBytes } from "#lib/shared/utils.ts";
+  import FileCard from "./FileCard.svelte";
   import OutputFolderControl from "./OutputFolderControl.svelte";
-  import PdfToolView from "./PdfToolView.svelte";
-  import ResultCard from "./ResultCard.svelte";
-  import {
-    resolvedOutputDir,
-    revealPdfOutput,
-    PDF_SUPPORTED_EXTENSIONS,
-    PDF_SUPPORTED_RE,
-  } from "./pdf.ts";
+  import PdfTool, { type Go } from "./PdfTool.svelte";
+  import Tell from "./Tell.svelte";
+  import { baseName, browse, newPdfFigures, whereIs } from "./modes.ts";
+  import { resolvedOutputDir, revealPdfOutput } from "./pdf.ts";
   import {
     lockFile,
     isLocking,
@@ -25,7 +24,6 @@
     lockPdf,
     type LockKind,
   } from "./protect.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
 
   // Passwords stay in this component only: gone when it unmounts.
   let kind = $state<LockKind>("protect");
@@ -34,9 +32,13 @@
   let reveal = $state(false);
 
   let kinds = $derived([
-    { id: "protect", label: t("pdf.protectModeAdd") },
-    { id: "unlock", label: t("pdf.protectModeRemove") },
-  ] as const);
+    { value: "protect" as const, label: t("pdf.protectModeAdd"), hint: t("pdf.protectAddHint") },
+    {
+      value: "unlock" as const,
+      label: t("pdf.protectModeRemove"),
+      hint: t("pdf.protectRemoveHint"),
+    },
+  ]);
 
   // macOS Preview/PDFKit cannot open AES-256 files whose password is not ASCII
   // (pdfium and qpdf can), so warn before the user locks themselves out there.
@@ -44,173 +46,211 @@
   let mismatch = $derived(kind === "protect" && confirm !== "" && confirm !== password);
   // Unlock may run with an empty password: restriction-only PDFs open without one.
   let canRun = $derived(kind === "unlock" || (password !== "" && password === confirm));
-  // The commonest failure, localized here; other errors show as Rust words them.
-  let error = $derived(
-    $lockError === "Wrong password" ? t("pdf.protectWrongPassword") : $lockError,
-  );
+  let wrong = $derived($lockError === "Wrong password");
 
-  function handleAdd(paths: string[]) {
-    const valid = paths.filter((p) => PDF_SUPPORTED_RE.test(p));
-    if (valid.length > 0) setLockFile(valid[0]);
+  function take([path]: string[]) {
+    if (!path) return;
+    password = "";
+    confirm = "";
+    setLockFile(path);
   }
 
-  async function run() {
-    if (!canRun) return;
+  async function start() {
     await lockPdf(kind, password, $resolvedOutputDir);
     if ($lockResult) {
       password = "";
       confirm = "";
+      reveal = false;
       activity.add({ type: "privacy", fileCount: 1, savedBytes: 0 });
       savings.incrementOps(1);
     }
   }
+
+  let go = $derived.by<Go | undefined>(() => {
+    const result = $lockResult;
+    const adding = (result?.kind ?? kind) === "protect";
+    if (!$lockFile) return undefined;
+    if (result)
+      return {
+        title: t("pdf.done"),
+        headline: t(adding ? "pdf.protectDone" : "pdf.unlockDone"),
+        note: t(adding ? "pdf.notKept" : "pdf.unlockKept"),
+        stage: "done",
+        again: { label: t("pdf.otherPdf"), onclick: clearLock },
+        main: { label: t("pdf.show"), onclick: () => revealPdfOutput(result.outputPath) },
+      };
+    const headline = t(adding ? "pdf.protectLead" : "pdf.unlockLead");
+    if ($isLocking)
+      return {
+        title: t("pdf.savingPdf"),
+        headline,
+        part: null,
+        stage: "working",
+        main: { label: t("pdf.moment"), disabled: true },
+      };
+    return {
+      title: t("pdf.modeProtect"),
+      headline,
+      note: t(adding ? "pdf.protectKept" : "pdf.unlockKept"),
+      main: {
+        label: t(adding ? "pdf.protectModeAdd" : "pdf.protectModeRemove"),
+        onclick: start,
+        disabled: !canRun,
+      },
+    };
+  });
 </script>
 
-{#if !$lockFile}
-  <div class="mode-empty">
-    <DropZone
-      chooseLabel={t("dropZone.chooseFiles")}
-      onfiles={handleAdd}
-      dropTitle={t("pdf.dropTitleProtect")}
-      formatTags={["PDF"]}
-      acceptedExtensions={PDF_SUPPORTED_RE}
-      filePickerName={t("pdf.filePickerName")}
-      filePickerExtensions={[...PDF_SUPPORTED_EXTENSIONS]}
-    />
-  </div>
-{:else if $lockResult}
-  <ResultCard
-    title={$lockResult.outputPath.split(/[\\/]/).pop() ?? ""}
-    meta="{formatBytes($lockResult.outputSize)} · {$lockResult.pageCount === 1
-      ? t('pdf.pageCountOne', { count: $lockResult.pageCount })
-      : t('pdf.pageCountOther', { count: $lockResult.pageCount })}"
-    onreveal={() => revealPdfOutput($lockResult!.outputPath)}
-    againLabel={t("pdf.protectAnotherAction")}
-    onagain={clearLock}
-  />
-{:else}
-  <PdfToolView
-    title={$lockFile.name}
-    sub={kind === "protect" ? t("pdf.protectHint") : t("pdf.unlockHint")}
-    onclear={clearLock}
-    {error}
-  >
-    {#snippet controls()}
-      <div class="control-group">
-        <span class="label">{t("pdf.modeLabel")}</span>
-        <SegmentedControl
-          segments={kinds}
-          bind:selected={kind}
-          label={t("pdf.protectModeAriaLabel")}
-        />
+<PdfTool mode="protect" onfiles={take} {go} error={wrong ? null : $lockError}>
+  {#if $lockFile && $lockResult}
+    <section class="glass big">
+      <div class="well">
+        <h2>{t($lockResult.kind === "protect" ? "pdf.lockedTitle" : "pdf.unlockedTitle")}</h2>
+        <p>{t($lockResult.kind === "protect" ? "pdf.lockedText" : "pdf.unlockedText")}</p>
       </div>
-
-      <div class="control-group">
-        <label class="label" for="pdf-password">{t("pdf.passwordLabel")}</label>
-        <div class="password-row">
-          <input
+    </section>
+    {#if $lockResult.kind === "protect"}<Card
+        title={t("pdf.tryTitle")}
+        hint={t("pdf.tryText")}
+      />{/if}
+  {:else if $lockFile}
+    <FileCard
+      title={$lockFile.name}
+      sub={$lockFile.size === undefined ? undefined : formatBytes($lockFile.size)}
+    >
+      {#snippet actions()}
+        {#if !$isLocking}
+          <Button variant="ghost" onclick={async () => take(await browse("protect"))}>
+            {t("pdf.chooseOther")}
+          </Button>
+        {/if}
+      {/snippet}
+      <div class="well form" inert={$isLocking}>
+        <h3>{t(kind === "protect" ? "pdf.typeNewPassword" : "pdf.typeOldPassword")}</h3>
+        <div class="field">
+          <Field
+            label={t("pdf.passwordLabel")}
             id="pdf-password"
-            class="password-input"
             type={reveal ? "text" : "password"}
             autocomplete={kind === "protect" ? "new-password" : "off"}
+            autocapitalize="off"
             spellcheck="false"
-            aria-invalid={error ? "true" : undefined}
-            aria-describedby={nonAscii ? "pdf-password-ascii" : undefined}
+            error={wrong ? t("pdf.protectWrongPassword") : ""}
             bind:value={password}
           />
-          <button
-            type="button"
-            class="reveal-btn"
-            aria-label={reveal ? t("pdf.hidePassword") : t("pdf.showPassword")}
-            aria-pressed={reveal}
-            onclick={() => (reveal = !reveal)}
-          >
-            {#if reveal}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
-          </button>
         </div>
-        {#if nonAscii}
-          <span id="pdf-password-ascii" class="note">{t("pdf.protectNonAsciiNote")}</span>
+        {#if kind === "protect"}
+          <div class="field">
+            <Field
+              label={t("pdf.confirmPasswordLabel")}
+              id="pdf-password-confirm"
+              type={reveal ? "text" : "password"}
+              autocomplete="new-password"
+              autocapitalize="off"
+              spellcheck="false"
+              error={mismatch ? t("pdf.passwordMismatch") : ""}
+              bind:value={confirm}
+            />
+          </div>
         {/if}
+        <Button variant="ghost" aria-pressed={reveal} onclick={() => (reveal = !reveal)}>
+          {t(reveal ? "pdf.hidePassword" : "pdf.showPassword")}
+        </Button>
+        <!-- Already in the page, so a screen reader hears it when it comes up. -->
+        <div role="status">
+          {#if nonAscii}<Notice>{t("pdf.protectNonAsciiNote")}</Notice>{/if}
+        </div>
+        {#if kind === "unlock"}<p class="hint">{t("pdf.restrictHint")}</p>{/if}
       </div>
+      {#snippet footer()}<OutputFolderControl />{/snippet}
+    </FileCard>
+  {/if}
 
-      {#if kind === "protect"}
-        <div class="control-group">
-          <label class="label" for="pdf-password-confirm">{t("pdf.confirmPasswordLabel")}</label>
-          <input
-            id="pdf-password-confirm"
-            class="password-input"
-            type={reveal ? "text" : "password"}
-            autocomplete="new-password"
-            spellcheck="false"
-            aria-invalid={mismatch ? "true" : undefined}
-            aria-describedby={mismatch ? "pdf-password-mismatch" : undefined}
-            bind:value={confirm}
-          />
-        </div>
-        {#if mismatch}
-          <span id="pdf-password-mismatch" class="hint">{t("pdf.passwordMismatch")}</span>
-        {/if}
+  {#snippet settings()}
+    {#if $lockFile && $lockResult}
+      {@const { figure, detail } = newPdfFigures($lockResult)}
+      <Tell
+        title={t("pdf.whereOne")}
+        text="{whereIs($lockResult.outputPath, $lockFile.path)} {figure} {detail}."
+        path={baseName($lockResult.outputPath)}
+      />
+      {#if $lockResult.kind === "protect"}
+        <Tell title={t("pdf.stillOpenTitle")} text={t("pdf.stillOpenText")} />
       {/if}
-
-      <OutputFolderControl />
-
-      <Button class="action-btn" loading={$isLocking} disabled={!canRun} onclick={run}>
-        {kind === "protect" ? t("pdf.protectAction") : t("pdf.unlockAction")}
-      </Button>
-    {/snippet}
-  </PdfToolView>
-{/if}
+    {:else}
+      <Card grow>
+        <ChoiceGroup
+          label={t("pdf.whatToDo")}
+          options={kinds}
+          value={kind}
+          onchange={(k) => {
+            kind = k;
+            lockError.set(null);
+          }}
+        />
+      </Card>
+      <Card
+        title={t(kind === "protect" ? "pdf.noRecoverTitle" : "pdf.needTitle")}
+        hint={t(kind === "protect" ? "pdf.noRecoverText" : "pdf.needText")}
+      />
+    {/if}
+  {/snippet}
+</PdfTool>
 
 <style>
-  .mode-empty {
-    height: 100%;
-  }
-
-  .password-row {
+  .form {
     display: flex;
-    gap: 4px;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    min-height: 0;
+    padding: 26px 28px;
+    overflow: hidden auto;
   }
 
-  .password-input {
-    width: 180px;
-    padding: 6px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--bg-main);
-    color: var(--text-primary);
-    font-size: 13px;
+  h3 {
+    font-size: var(--text-h1);
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
   }
 
-  .password-input[aria-invalid="true"] {
-    border-color: var(--danger);
-  }
-
-  .reveal-btn {
-    display: flex;
-    align-items: center;
-    padding: 0 8px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-
-  .password-input:focus-visible,
-  .reveal-btn:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 1px;
-  }
-
-  .note {
-    max-width: 220px;
-    font-size: 11px;
-    color: var(--warning-text);
+  .field {
+    width: min(380px, 100%);
   }
 
   .hint {
-    font-size: 11px;
-    color: var(--danger);
-    align-self: center;
+    max-width: 26em;
+    margin-top: auto;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  .big {
+    display: flex;
+    flex: 1;
+    min-height: 220px;
+    padding: 10px;
+  }
+
+  .big div {
+    flex: 1;
+    padding: 18px 20px;
+  }
+
+  .big h2 {
+    max-width: 9em;
+    margin-bottom: 0.24em;
+    font-size: clamp(36px, 4.8vw, 60px);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .big p {
+    font-size: 17px;
+    text-wrap: pretty;
   }
 </style>

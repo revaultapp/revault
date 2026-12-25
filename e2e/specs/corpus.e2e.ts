@@ -9,8 +9,10 @@ import {
   chooseMode,
   freshApp,
   goTo,
+  pdfMode,
   pdfText,
   run,
+  setPages,
   sha256,
   waitForOutput,
   waitForOutputs,
@@ -289,11 +291,10 @@ describe("customer corpus", () => {
       await goTo("PDF");
     });
 
-    it("shrinks an image-heavy photo album with Compress images and keeps its 5 pages", async () => {
+    it("shrinks an image-heavy photo album with Shrink the images and keeps its 5 pages", async () => {
       const job = stage("documents/pdf", /^photo_album/);
-      await chooseMode("Optimize");
       await addFiles(...job.inputs);
-      await $("aria/Compress images").click(); // off by default (lossy): the photos are the bulk
+      await $('[role=switch][aria-label="Shrink the images"]').click(); // off by default (lossy): the photos are the bulk
       const out = await timed("pdf optimize, photo album", async () => {
         await $(".action-btn").click();
         return waitForOutput(job.dir, job.before, 600_000);
@@ -305,7 +306,7 @@ describe("customer corpus", () => {
 
     it("merges the W-4 form and the 12-page report into 17 pages", async () => {
       const job = stage("documents/pdf", /^(irs_w4_form|report_12_pages)\.pdf$/);
-      await chooseMode("Merge");
+      await pdfMode("merge");
       await addFiles(...job.inputs);
       await $(".action-btn").click();
       const out = await waitForOutput(job.dir, job.before);
@@ -315,10 +316,9 @@ describe("customer corpus", () => {
 
     it("splits pages 4 to 6 out of the report", async () => {
       const job = stage("documents/pdf", /^report_12_pages\.pdf$/);
-      await chooseMode("Split");
+      await pdfMode("split");
       await addFiles(...job.inputs);
-      await $('input[aria-label="To page"]').setValue(6);
-      await $('input[aria-label="From page"]').setValue(4);
+      await setPages(4, 6);
       await $(".action-btn").click();
       const out = await waitForOutput(job.dir, job.before);
       expect(pages(out)).toBe(3);
@@ -328,9 +328,9 @@ describe("customer corpus", () => {
 
     it("removes a known password", async () => {
       const job = stage("documents/pdf", /^protected_password-revault\.pdf$/);
-      await chooseMode("Password");
+      await pdfMode("protect");
       await addFiles(...job.inputs);
-      await $("aria/Remove password").click();
+      await $("button*=Remove password").click();
       await $("#pdf-password").setValue("revault");
       await $(".action-btn").click();
       const out = await waitForOutput(job.dir, job.before);
@@ -340,9 +340,9 @@ describe("customer corpus", () => {
 
     it("renders every page of a 3-page scan to an image", async () => {
       const job = stage("documents/pdf", /^scanned_image_only_3p\.pdf$/);
-      await chooseMode("PDF → Images");
+      await pdfMode("pdfToImages");
       await addFiles(...job.inputs);
-      await $(".action-btn").waitForEnabled(); // enabled once pdfium has read the page count
+      await $(".action-btn").waitForEnabled();
       await $(".action-btn").click();
       const outs = await waitForOutputs(job.dir, job.before, 3, 120_000);
       for (const f of outs) {
@@ -357,7 +357,7 @@ describe("customer corpus", () => {
       for (const docx of job.inputs) {
         await freshApp();
         await goTo("PDF");
-        await chooseMode("Word → PDF");
+        await pdfMode("wordToPdf");
         await addFiles(docx);
         const before = readdirSync(job.dir);
         await $(".action-btn").click();

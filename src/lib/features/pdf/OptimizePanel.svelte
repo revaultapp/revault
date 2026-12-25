@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { errorMessage, open } from "#lib/ipc/index.ts";
-  import { CircleCheck, CircleAlert, X, FolderOpen } from "@lucide/svelte";
-  import ToolShell from "#lib/ui/ToolShell.svelte";
-  import RunSummary from "#lib/ui/RunSummary.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import FileList from "#lib/ui/FileList.svelte";
+  import FileRow from "#lib/ui/FileRow.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
-  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { recordResult } from "#lib/shared/savings.ts";
+  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import OutputFolderControl from "./OutputFolderControl.svelte";
+  import PdfTool, { type Go } from "./PdfTool.svelte";
+  import Tell from "./Tell.svelte";
+  import { baseName, browse, inWords, plural, whereIs } from "./modes.ts";
   import {
     files,
     isProcessing,
@@ -21,239 +25,215 @@
     clearFiles,
     processPdfs,
     revealPdfOutput,
-    PDF_SUPPORTED_EXTENSIONS,
-    PDF_SUPPORTED_RE,
     type PdfFile,
   } from "./pdf.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
 
-  interface Props {
-    /** Owned by PdfPage so it survives switching to another PDF mode and back. */
-    revealError: string;
-    onprivacy: (count: number) => void;
-  }
-  let { revealError = $bindable(), onprivacy }: Props = $props();
+  let finished = $derived(!$isProcessing && $files.length > 0 && $summary.pending === 0);
+  let first = $derived($files.find((f) => f.outputPath));
+  let total = $derived($files.reduce((acc, f) => acc + (f.originalSize ?? 0), 0));
 
-  async function browseFiles() {
-    const selected = await open({
-      multiple: true,
-      filters: [{ name: t("pdf.filePickerName"), extensions: [...PDF_SUPPORTED_EXTENSIONS] }],
-    });
-    if (selected) handleAddFiles(Array.isArray(selected) ? selected : [selected]);
-  }
-
-  function handleAddFiles(paths: string[]) {
-    addFiles(paths.filter((p) => PDF_SUPPORTED_RE.test(p)));
-  }
-
-  async function startProcess() {
-    if ($files.length === 0) return;
-    revealError = "";
+  async function start() {
     await processPdfs($resolvedOutputDir, $stripMetadata, $compressStreams, $compressImages);
-    const doneCount = $summary.done;
-    if (doneCount > 0) {
-      let originalBytes = 0;
-      let compressedBytes = 0;
-      const savedBytes = $files.reduce((acc, f) => {
-        if (f.status === "done" && f.originalSize && f.outputSize) {
-          originalBytes += f.originalSize;
-          compressedBytes += f.outputSize;
-          return acc + Math.max(0, f.originalSize - f.outputSize);
-        }
-        return acc;
-      }, 0);
-      activity.add({ type: "compress", fileCount: doneCount, savedBytes });
-      const paths = $files.filter((f) => f.status === "done").map((f) => f.path);
-      recordResult("pdf", doneCount, originalBytes, compressedBytes, savedBytes, paths);
-      if ($stripMetadata) onprivacy(doneCount);
+    const done = $files.filter((f) => f.status === "done");
+    if (done.length === 0) return;
+    const sum = (key: "originalSize" | "outputSize") =>
+      done.reduce((acc, f) => acc + (f[key] ?? 0), 0);
+    // The net of the batch, as this screen says it: a PDF that grew takes from the ones that shrank.
+    const savedBytes = $summary.savedBytes;
+    activity.add({ type: "compress", fileCount: done.length, savedBytes });
+    recordResult(
+      "pdf",
+      done.length,
+      sum("originalSize"),
+      sum("outputSize"),
+      savedBytes,
+      done.map((f) => f.path),
+    );
+  }
+
+  /** "−78%"; the bytes when the share rounds to nothing, as in "−2.3 KB". */
+  function change({ originalSize: from = 0, outputSize: to = 0 }: PdfFile) {
+    if (from === to) return t("pdf.noChange");
+    const share = Math.round((Math.abs(to - from) / from) * 100);
+    return (
+      (to < from ? "−" : "+") +
+      (share > 0 ? formatPercent(share) : formatBytes(Math.abs(to - from)))
+    );
+  }
+
+  let result = $derived.by<Partial<Go>>(() => {
+    if ($summary.done === 0) return { headline: t("pdf.noneDone") };
+    if ($summary.savedBytes === 0) return { headline: t("pdf.alreadyLight") };
+    const [figure, unit] = formatBytes($summary.savedBytes).split(" ");
+    const now = $files.reduce((acc, f) => acc + (f.outputSize ?? 0), 0);
+    const before = now + $summary.savedBytes;
+    return {
+      figure,
+      unit: t("pdf.less", { unit }),
+      detail: t("pdf.fromTo", { from: formatBytes(before), to: formatBytes(now) }),
+      part: now / before,
+    };
+  });
+
+  let go = $derived.by<Go | undefined>(() => {
+    const count = $files.length;
+    if (count === 0) return undefined;
+    if ($isProcessing)
+      return {
+        title: t("pdf.compressing"),
+        headline: plural("pdfs", count),
+        part: null,
+        stage: "working",
+        main: { label: t("pdf.moment"), disabled: true },
+      };
+    if (finished) {
+      const again = { label: t("pdf.otherPdfs"), onclick: clearFiles };
+      return {
+        title: t("pdf.done"),
+        ...result,
+        note: t("pdf.originalsIntact"),
+        stage: "done",
+        ...(first
+          ? {
+              again,
+              main: {
+                label: t("common.showFiles"),
+                onclick: () => revealPdfOutput(first.outputPath!),
+              },
+            }
+          : { main: again }),
+      };
     }
-  }
-
-  // revealItemInDir (granted by opener:default), not openPath, which the capability does not grant.
-  async function openOutputFolder() {
-    const output = $files.find((f) => f.outputPath)?.outputPath;
-    if (!output) return;
-    revealError = "";
-    try {
-      await revealPdfOutput(output);
-    } catch (e) {
-      revealError = errorMessage(e);
-    }
-  }
-
-  let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
-  );
-
-  let headerText = $derived(
-    $summary.done > 0 || $summary.failed > 0
-      ? t("pdf.headerDone", { done: $summary.done, total: $files.length }) +
-          ($summary.failed > 0 ? t("common.failedSuffix", { count: $summary.failed }) : "")
-      : $files.length === 1
-        ? t("pdf.pdfsSelectedOne", { count: $files.length })
-        : t("pdf.pdfsSelectedOther", { count: $files.length }),
-  );
-
-  function sizeDelta(file: PdfFile): string {
-    const orig = file.originalSize;
-    const out = file.outputSize;
-    if (!orig || !out) return "";
-    const saved = orig - out;
-    const pct = Math.round((Math.abs(saved) / orig) * 100);
-    // Under half a percent the share rounds to 0: give the bytes, as the result card does.
-    const change = pct > 0 ? formatPercent(pct) : formatBytes(Math.abs(saved));
-    if (saved > 0)
-      return t("pdf.sizeDeltaSmaller", {
-        orig: formatBytes(orig),
-        out: formatBytes(out),
-        pct: change,
-      });
-    if (saved < 0)
-      return t("pdf.sizeDeltaLarger", {
-        orig: formatBytes(orig),
-        out: formatBytes(out),
-        pct: change,
-      });
-    return t("pdf.sizeDeltaNoChange", { orig: formatBytes(orig), out: formatBytes(out) });
-  }
+    return {
+      title: t("pdf.compressTitle"),
+      headline: plural("lighter", count),
+      note: t("pdf.originalsKept"),
+      main: { label: plural("compress", count), onclick: start },
+    };
+  });
 </script>
 
-<ToolShell
-  files={$files}
-  isProcessing={$isProcessing}
-  {targetPct}
-  progressLabel="{$summary.done + $summary.failed} of {$files.length} files"
-  onfiles={handleAddFiles}
-  onbrowse={browseFiles}
-  onclear={clearFiles}
-  dropZoneAcceptedExtensions={PDF_SUPPORTED_RE}
-  dropZoneFilePickerName={t("pdf.filePickerName")}
-  dropZoneFilePickerExtensions={[...PDF_SUPPORTED_EXTENSIONS]}
-  dropZoneTitle={t("pdf.dropZoneTitleOptimize")}
-  dropZoneChooseLabel={t("dropZone.chooseFiles")}
-  dropZoneFormatTags={["PDF"]}
-  placeholderIcon="image"
-  actionLabel={t("pdf.processAction")}
-  onaction={startProcess}
-  {headerText}
->
-  {#snippet runSummary()}
-    {#if $summary.done > 0}
-      <RunSummary
-        label={$summary.savedBytes > 0 ? t("common.savedLabel") : t("compress.alreadyOptimal")}
-        amount={$summary.savedBytes > 0 ? formatBytes($summary.savedBytes) : undefined}
-        detail={t("common.originalsKept")}
-        actionLabel={t("pdf.openOutputFolder")}
-        onaction={openOutputFolder}
-      />
-      {#if revealError}<span class="reveal-error" role="alert">{revealError}</span>{/if}
-    {/if}
-  {/snippet}
+{#snippet saveTo()}<OutputFolderControl />{/snippet}
 
-  {#snippet fileDetail(file)}
-    {#if file.status === "processing"}
-      {t("pdf.processingLabel")}
-    {:else if file.status === "error"}
-      {file.error}
-    {:else if file.status === "done"}
-      <span class="size-delta">{sizeDelta(file)}</span>
-    {:else}
-      {t("pdf.readyLabel")}
-    {/if}
-  {/snippet}
+<PdfTool mode="optimize" onfiles={addFiles} {go}>
+  <FileList title={plural("pdfs", $files.length)} footer={finished ? undefined : saveTo}>
+    {#snippet sub()}
+      {#if finished}
+        {$stripMetadata && $summary.done > 0
+          ? plural("hiddenRemoved", $summary.done)
+          : t("pdf.done")}{$summary.failed > 0
+          ? t("common.failedSuffix", { count: $summary.failed })
+          : ""}
+      {:else if total > 0}
+        {t("common.totalSize", { size: formatBytes(total) })}
+      {/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if !$isProcessing && !finished}
+        <Button variant="quiet" onclick={clearFiles}>{t("pdf.clearAction")}</Button>
+        <Button variant="ghost" onclick={async () => addFiles(await browse("optimize"))}>
+          {t("pdf.addMoreAction")}
+        </Button>
+      {/if}
+    {/snippet}
 
-  {#snippet fileStatus(file)}
-    {#if file.status === "done"}
-      <div class="done-actions">
+    {#each $files as file (file.path)}
+      <FileRow
+        name={file.name}
+        failed={file.status === "error"}
+        detail={file.status === "error" ? reason : undefined}
+        actions={file.outputPath || file.status === "pending" ? rest : undefined}
+      >
+        {#if file.status === "done"}{change(file)}{:else if file.originalSize}{formatBytes(
+            file.originalSize,
+          )}{/if}
+      </FileRow>
+      {#snippet reason()}{inWords(file.error ?? "")}{/snippet}
+      {#snippet rest()}
         {#if file.outputPath}
-          <button
-            class="btn-icon reveal-btn"
-            aria-label={t("pdf.revealAction")}
+          <span>
+            {t("pdf.fromTo", {
+              from: formatBytes(file.originalSize ?? 0),
+              to: formatBytes(file.outputSize ?? 0),
+            })}
+          </span>
+          <Button
+            variant="quiet"
+            aria-label={t("pdf.revealNamedAriaLabel", { name: baseName(file.outputPath) })}
             onclick={() => revealPdfOutput(file.outputPath!)}
           >
-            <FolderOpen size={16} />
-          </button>
+            {t("pdf.show")}
+          </Button>
+        {:else}
+          <Button
+            variant="quiet"
+            aria-label={t("pdf.removeFileAriaLabel", { name: file.name })}
+            onclick={() => removeFile(file.path)}
+          >
+            {t("pdf.remove")}
+          </Button>
         {/if}
-        <CircleCheck size={18} />
-      </div>
-    {:else if file.status === "error"}
-      <CircleAlert size={18} />
+      {/snippet}
+    {/each}
+  </FileList>
+
+  {#snippet settings()}
+    {#if finished && first}
+      <Tell
+        title={t("pdf.whereOther")}
+        text={whereIs(first.outputPath!, first.path, "Ending")}
+        path={baseName(first.outputPath!)}
+      />
+      <Tell
+        title={t("pdf.withSettings")}
+        text="{t($compressStreams ? 'pdf.fileCompacted' : 'pdf.fileSame')} {t(
+          $compressImages ? 'pdf.imagesSmaller' : 'pdf.imagesSame',
+        )}"
+      />
     {:else}
-      <button
-        class="btn-icon"
-        onclick={() => removeFile(file.path)}
-        aria-label={t("common.removeFileAriaLabel", { name: file.name })}
-      >
-        <X size={16} />
-      </button>
+      <Card title={t("pdf.whatToDo")} grow>
+        <ul class="options" inert={$isProcessing}>
+          <li>
+            <span>{t("pdf.stripMetadataLabel")}</span>
+            <ToggleSwitch bind:checked={$stripMetadata} label={t("pdf.stripMetadataLabel")} />
+          </li>
+          <li>
+            <span>{t("pdf.compressStreamsLabel")}</span>
+            <ToggleSwitch bind:checked={$compressStreams} label={t("pdf.compressStreamsLabel")} />
+          </li>
+          <li>
+            <span>{t("pdf.compressImagesLabel")}</span>
+            <ToggleSwitch bind:checked={$compressImages} label={t("pdf.compressImagesLabel")} />
+          </li>
+        </ul>
+        <p class="hint">{t("pdf.imagesHint")}</p>
+      </Card>
+      <Card title={t("pdf.hiddenTitle")} hint={t("pdf.hiddenText")} />
     {/if}
   {/snippet}
-
-  <div class="control-group">
-    <span class="label">{t("pdf.optionsLabel")}</span>
-    <div class="pdf-options">
-      <label>
-        <ToggleSwitch bind:checked={$stripMetadata} label={t("pdf.stripMetadataLabel")} />
-        {t("pdf.stripMetadataLabel")}
-      </label>
-      <label>
-        <ToggleSwitch bind:checked={$compressStreams} label={t("pdf.compressStreamsLabel")} />
-        {t("pdf.compressStreamsLabel")}
-      </label>
-      <label>
-        <ToggleSwitch bind:checked={$compressImages} label={t("pdf.compressImagesLabel")} />
-        {t("pdf.compressImagesLabel")} <span class="toggle-hint">{t("pdf.lossyHint")}</span>
-      </label>
-    </div>
-  </div>
-  <OutputFolderControl />
-</ToolShell>
+</PdfTool>
 
 <style>
-  .pdf-options {
+  .options {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 8px;
+    justify-content: space-evenly;
+    list-style: none;
   }
 
-  .pdf-options label {
+  li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    color: var(--text-secondary);
-    cursor: pointer;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
   }
 
-  .size-delta {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .reveal-error {
-    font-size: 12px;
-    color: var(--danger-text);
-  }
-
-  .toggle-hint {
-    font-size: 11px;
+  .hint {
     color: var(--text-muted);
-    margin-left: 4px;
-  }
-
-  .done-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .done-actions .reveal-btn {
-    padding: 4px;
-    border-radius: 4px;
-    color: var(--text-muted);
-    transition: color var(--duration-normal) var(--ease-out);
-  }
-
-  .done-actions .reveal-btn:hover {
-    color: var(--accent);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    text-wrap: pretty;
   }
 </style>

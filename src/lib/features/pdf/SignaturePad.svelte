@@ -1,12 +1,15 @@
 <script lang="ts">
+  import Button from "#lib/ui/Button.svelte";
   import { InkPad, type Point } from "./sign.svelte.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   interface Props {
     /** Called after each stroke with the trimmed ink as a PNG data URL, or null when cleared. */
     onchange: (sig: { url: string; aspect: number } | null) => void;
+    /** The signature in use, shown until a new one is drawn: the pad comes and goes with the PDF. */
+    kept: { url: string } | null;
   }
-  let { onchange }: Props = $props();
+  let { onchange, kept }: Props = $props();
 
   const pad = new InkPad();
   let canvas: HTMLCanvasElement;
@@ -81,55 +84,52 @@
     {onpointerup}
     onpointercancel={onpointerup}
   ></canvas>
-  <div class="pad-footer">
-    <span class="hint">{t("pdf.signPadHint")}</span>
-    <button type="button" class="btn-ghost" disabled={pad.empty} onclick={clear}>
-      {t("pdf.signClear")}
-    </button>
-  </div>
+  {#if pad.empty && kept}<img src={kept.url} alt="" draggable="false" />{/if}
+  <Button variant="ghost" size="sm" disabled={pad.empty && !kept} onclick={clear}>
+    {t("pdf.signClear")}
+  </Button>
 </div>
 
 <style>
   .pad {
+    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    flex: 1;
+    min-height: 118px;
   }
 
+  /* Paper, in both themes: the ink is dark. */
   canvas {
+    flex: 1;
     width: 100%;
-    height: 140px;
-    background: #fff;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-sm);
+    height: 100%;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(160deg, #fff, #eef4f1);
+    box-shadow: var(--well-shadow);
     cursor: crosshair;
     touch-action: none;
   }
 
-  .pad-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+  :global([data-theme="dark"]) canvas {
+    background: linear-gradient(160deg, #c3cec8, #aab8b1);
   }
 
-  .hint {
-    font-size: 11px;
-    color: var(--text-muted);
+  img {
+    position: absolute;
+    inset: 12px;
+    width: calc(100% - 24px);
+    height: calc(100% - 24px);
+    object-fit: contain;
+    pointer-events: none;
   }
 
-  .btn-ghost {
-    padding: 4px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    background: none;
-    cursor: pointer;
+  .pad :global(button) {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
   }
 
-  .btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .pad :global(button:disabled) {
+    visibility: hidden;
   }
 </style>

@@ -692,7 +692,7 @@ export const pt: Dictionary = {
     pageOf: "Página {current} de {total}",
     previous: "Anterior",
     next: "Próxima",
-    signPrevPage: "Anterior página",
+    signPrevPage: "Página anterior",
     signNextPage: "Próxima página",
     signPreviewAlt: "Página {page}",
     signBoxAriaLabel: "Posição da assinatura. Mova com as setas; com Shift, em passos maiores.",

@@ -31,6 +31,8 @@ function type(input: HTMLInputElement, value: string) {
   flushSync();
 }
 
+const removeKind = (target: HTMLElement) =>
+  target.querySelectorAll<HTMLButtonElement>("[role=radio]")[1];
 const action = (target: HTMLElement) => target.querySelector<HTMLButtonElement>(".action-btn")!;
 
 describe("ProtectPanel", () => {
@@ -38,19 +40,19 @@ describe("ProtectPanel", () => {
     const target = render();
     const password = target.querySelector<HTMLInputElement>("#pdf-password")!;
     const confirm = target.querySelector<HTMLInputElement>("#pdf-password-confirm")!;
-    expect(target.querySelector("label[for=pdf-password]")).not.toBeNull();
+    expect(password.labels?.[0]?.textContent).toContain("Password");
     expect(action(target).disabled).toBe(true);
 
     type(password, "s3cret");
     type(confirm, "s3cre");
     expect(confirm.getAttribute("aria-invalid")).toBe("true");
-    expect(target.querySelector("#pdf-password-mismatch")).not.toBeNull();
+    expect(target.querySelector("[role=alert]")?.textContent).toBe("The passwords don’t match");
     expect(action(target).disabled).toBe(true);
 
     type(confirm, "s3cret");
     expect(action(target).disabled).toBe(false);
 
-    const toggle = target.querySelector<HTMLButtonElement>(".reveal-btn")!;
+    const toggle = target.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
     expect(password.type).toBe("password");
     toggle.click();
     flushSync();
@@ -60,12 +62,13 @@ describe("ProtectPanel", () => {
   });
 
   it("shows a wrong password as an alert and keeps what was typed", async () => {
-    mockInvoke.mockRejectedValueOnce({ kind: "failed", message: "Wrong password" });
+    mockInvoke.mockImplementation((command) =>
+      command === "unlock_pdf"
+        ? Promise.reject({ kind: "failed", message: "Wrong password" })
+        : Promise.resolve([1200]),
+    );
     const target = render();
-    const unlock = [...target.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Remove password"),
-    )!;
-    unlock.click();
+    removeKind(target).click();
     flushSync();
     const password = target.querySelector<HTMLInputElement>("#pdf-password")!;
     type(password, "nope");
@@ -82,20 +85,40 @@ describe("ProtectPanel", () => {
   it("warns that Apple Preview may not open a non-ASCII password, only when adding one", () => {
     const target = render();
     const password = target.querySelector<HTMLInputElement>("#pdf-password")!;
-    const note = () => target.querySelector("#pdf-password-ascii");
+    const note = () => target.querySelector(".form .notice");
 
     type(password, "plain-ascii 123!");
     expect(note()).toBeNull();
-    expect(password.hasAttribute("aria-describedby")).toBe(false);
 
     type(password, "contraseña");
-    expect(note()?.textContent).toContain("Apple Preview");
-    expect(password.getAttribute("aria-describedby")).toBe("pdf-password-ascii");
+    expect(note()?.textContent).toContain("Preview");
+    expect(note()?.closest("[role=status]")).not.toBeNull();
 
-    [...target.querySelectorAll("button")]
-      .find((b) => b.textContent?.includes("Remove password"))!
-      .click();
+    removeKind(target).click();
     flushSync();
     expect(note()).toBeNull();
+  });
+
+  it("forgets the password once the copy is written, and never stores it", async () => {
+    mockInvoke.mockImplementation(async (command) =>
+      command === "protect_pdf"
+        ? { output_path: "/docs/contract_protected.pdf", output_size: 1200, page_count: 3 }
+        : [1200],
+    );
+    const target = render();
+    expect(target.textContent).toContain("It can’t be recovered");
+    type(target.querySelector<HTMLInputElement>("#pdf-password")!, "s3cret-word");
+    type(target.querySelector<HTMLInputElement>("#pdf-password-confirm")!, "s3cret-word");
+    action(target).click();
+    await vi.waitFor(() => expect(target.textContent).toContain("contract_protected.pdf"));
+
+    expect(JSON.stringify({ ...localStorage })).not.toContain("s3cret-word");
+    expect(document.documentElement.outerHTML).not.toContain("s3cret-word");
+    [...target.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim() === "Another PDF")!
+      .click();
+    setLockFile("/docs/other.pdf");
+    flushSync();
+    expect(target.querySelector<HTMLInputElement>("#pdf-password")!.value).toBe("");
   });
 });

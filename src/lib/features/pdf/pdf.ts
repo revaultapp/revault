@@ -70,10 +70,27 @@ export const summary = derived(files, ($f) => {
   };
 });
 
-export function addFiles(paths: string[]) {
-  files.update((curr) =>
-    addUniqueByPath(curr, paths, (path, name) => ({ path, name, status: "pending" as const })),
-  );
+/** Adds PDFs to the list that is waiting; one that is finished gives way to a new list. */
+export async function addFiles(paths: string[]) {
+  files.update((curr) => {
+    const waiting = curr.some((f) => f.status === "pending" || f.status === "processing");
+    return addUniqueByPath(waiting ? curr : [], paths, (path, name) => ({
+      path,
+      name,
+      status: "pending" as const,
+    }));
+  });
+  const unsized = get(files).filter((f) => f.originalSize === undefined);
+  if (unsized.length === 0) return;
+  try {
+    const bytes = await invoke<number[]>("get_file_sizes", { paths: unsized.map((f) => f.path) });
+    const sizes = new Map(unsized.map((f, i) => [f.path, bytes[i]]));
+    files.update((curr) =>
+      curr.map((f) => ({ ...f, originalSize: f.originalSize ?? sizes.get(f.path) })),
+    );
+  } catch {
+    // The rows go without a size.
+  }
 }
 
 export function removeFile(path: string) {
@@ -85,7 +102,17 @@ export function clearFiles() {
   isProcessing.set(false);
 }
 
-export const revealPdfOutput = (path: string) => revealItemInDir(path);
+/** Why the file manager did not open. */
+export const revealError = writable<string | null>(null);
+
+export async function revealPdfOutput(path: string) {
+  revealError.set(null);
+  try {
+    await revealItemInDir(path);
+  } catch (e) {
+    revealError.set(errorMessage(e));
+  }
+}
 
 // --- Merge: N ordered PDFs -> 1 output ---
 
@@ -409,7 +436,10 @@ export async function processPdfs(
   compressImgs: boolean,
 ) {
   isProcessing.set(true);
-  files.update((curr) => curr.map((f) => ({ ...f, status: "processing" as const })));
+  // What an earlier run finished leaves the list: it would be written, and counted, again.
+  files.update((curr) =>
+    curr.filter((f) => f.status !== "done").map((f) => ({ ...f, status: "processing" as const })),
+  );
   try {
     const paths = get(files).map((f) => f.path);
     const results = await invoke<PdfResult[]>("process_pdfs", {
@@ -436,7 +466,9 @@ export async function processPdfs(
     );
   } catch (e) {
     files.update((curr) =>
-      curr.map((f) => ({ ...f, status: "error" as const, error: errorMessage(e) })),
+      curr.map((f) =>
+        f.status === "processing" ? { ...f, status: "error", error: errorMessage(e) } : f,
+      ),
     );
   } finally {
     isProcessing.set(false);

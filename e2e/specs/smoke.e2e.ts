@@ -18,25 +18,22 @@ describe("smoke", () => {
     expect(seen.size).toBe(7);
   });
 
-  // The 10-mode PDF grid is the widest control in the app; longer labels push it
-  // past the content area at the 900px minWidth (tauri.conf.json).
-  it("fits the PDF mode grid inside the content area at the minimum width in every locale", async () => {
+  // The longest names are here, in half a column: at the 900px minWidth (tauri.conf.json) one
+  // could be cut, or push its card out.
+  it("fits the names of the PDF jobs in their cards at the minimum width in every locale", async () => {
     await browser.setWindowSize(900, 600);
     for (const locale of ["en", "es", "fr", "de", "pt"]) {
       await browser.execute((l) => localStorage.setItem("revault:locale", l), locale);
       await reload();
       await goTo("PDF");
-      await $(".mode-header .segmented-control").waitForExist();
-      const overflow = await browser.execute(() => {
-        const main = document.querySelector("main")!;
-        const grid = document
-          .querySelector(".mode-header .segmented-control")!
-          .getBoundingClientRect();
-        const box = main.getBoundingClientRect();
-        const pad = parseFloat(getComputedStyle(main).paddingLeft);
-        return Math.max(box.left + pad - grid.left, grid.right - (box.right - pad));
+      await $("#pdf-ocr").waitForExist();
+      const cut = await browser.execute(() => {
+        const right = document.querySelector("main")!.getBoundingClientRect().right;
+        return [...document.querySelectorAll('main button[id^="pdf-"]')]
+          .filter((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > right)
+          .map((e) => e.id);
       });
-      expect(overflow).toBeLessThanOrEqual(0);
+      expect(cut).toEqual([]);
     }
     await browser.execute(() => localStorage.setItem("revault:locale", "en"));
     await reload();

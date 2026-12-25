@@ -1,6 +1,6 @@
 import { tick } from "svelte";
 import { writable } from "svelte/store";
-import { errorMessage, open } from "#lib/ipc/index.ts";
+import { open } from "#lib/ipc/index.ts";
 import { t } from "#lib/shared/locale.svelte.ts";
 import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
 import { formatBytes } from "#lib/shared/utils.ts";
@@ -10,6 +10,7 @@ import {
   PDF_SUPPORTED_RE,
   WORD_SUPPORTED_EXTENSIONS,
   WORD_SUPPORTED_RE,
+  revealError,
   type MergeResultInfo,
 } from "./pdf.ts";
 
@@ -30,6 +31,7 @@ export const pdfMode = writable<PdfMode | null>(null);
 
 /** Goes to a job, or back to the cover (null), with the focus where the person was heading. */
 export async function goToMode(mode: PdfMode | null, from?: PdfMode) {
+  revealError.set(null);
   pdfMode.set(mode);
   await tick();
   document.getElementById(mode ? "pdf-mode" : `pdf-${from}`)?.focus();
@@ -54,7 +56,11 @@ export function accepts(mode: PdfMode): {
   if (mode === "imagesToPdf")
     return { re: IMAGE_EXTENSIONS_RE, extensions: IMAGE_EXTENSIONS, name: "signImageFilter" };
   if (mode === "wordToPdf")
-    return { re: WORD_SUPPORTED_RE, extensions: WORD_SUPPORTED_EXTENSIONS, name: "wordFilePickerName" };
+    return {
+      re: WORD_SUPPORTED_RE,
+      extensions: WORD_SUPPORTED_EXTENSIONS,
+      name: "wordFilePickerName",
+    };
   if (mode === "ocr") return { re: OCR_RE, extensions: OCR_EXTENSIONS, name: "ocrFilePickerName" };
   return PDF;
 }
@@ -79,7 +85,9 @@ const folderOf = (path: string) => path.slice(0, -baseName(path).length);
 export function whereIs(output: string, input: string, ending = "") {
   const folder = folderOf(output);
   if (folder === folderOf(input)) return t(`pdf.whereSame${ending}`);
-  return t(`pdf.whereFolder${ending}`, { folder: baseName(folder.replace(/[\\/]$/, "")) || folder });
+  return t(`pdf.whereFolder${ending}`, {
+    folder: baseName(folder.replace(/[\\/]$/, "")) || folder,
+  });
 }
 
 /** "31" and "pages, 9.6 MB", for the green panel. */
@@ -90,7 +98,7 @@ export const newPdfFigures = (r: MergeResultInfo) => ({
 
 // What Rust answers for the failures a person can do something about (`pdf::PASSWORD_PROTECTED`,
 // `pdf::DAMAGED`, `pdf::render`, `pdf::protect`, `pdf::searchable`, `ocr`).
-const KNOWN: [string, string][] = [
+export const KNOWN: [string, string][] = [
   ["This PDF is password-protected — unlock it first", "errorLocked"],
   ["This PDF is password-protected — unlock it before converting", "errorLocked"],
   ["This PDF is not password-protected", "errorNotLocked"],
@@ -103,7 +111,3 @@ const KNOWN: [string, string][] = [
 /** A failure in the person's language if it is a known one; the engine's own words if not. */
 export const inWords = (message: string) =>
   KNOWN.reduce((words, [engine, key]) => words.replace(engine, () => t(`pdf.${key}`)), message);
-
-/** Why the file manager did not open; shown over the job. */
-export const revealError = writable<string | null>(null);
-export { errorMessage };
