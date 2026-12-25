@@ -206,12 +206,6 @@
     gap: 4px;
   }
 
-  .dialog-actions :global(button) {
-    padding-block: 6px;
-    line-height: 1.25;
-    white-space: normal;
-  }
-
   .dialog-actions:not(:empty) {
     margin-top: 12px;
   }

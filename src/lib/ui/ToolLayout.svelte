@@ -57,6 +57,7 @@
   .both {
     display: grid;
     grid-template-rows: minmax(0, 438fr) minmax(min-content, 334fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* Out by 16 px and back in, so the shadows are not cut where it scrolls. */

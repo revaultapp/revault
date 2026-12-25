@@ -6,8 +6,11 @@
   import Seal from "#lib/ui/Seal.svelte";
 
   let {
+    counts = {},
     notice,
   }: {
+    /** How many files wait in a page, by its id: beside its name, and read with it. */
+    counts?: Partial<Record<string, number>>;
     /** News the person can act on (a new version): over Settings, so it never covers a button. */
     notice?: Snippet;
   } = $props();
@@ -30,6 +33,7 @@
     onclick={() => activePage.set(id)}
   >
     {label}
+    {#if counts[id]}<b>{counts[id]}</b>{/if}
   </button>
 {/snippet}
 
@@ -93,11 +97,22 @@
   .nav-item {
     position: relative;
     z-index: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     height: clamp(40px, 7vh, 70px);
     padding: 0 14px;
     color: var(--text-secondary);
     font-size: var(--text-lg);
     text-align: left;
+  }
+
+  b {
+    color: var(--accent-text);
+    font-size: var(--text-xs);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
   }
 
   .nav-item::before {
