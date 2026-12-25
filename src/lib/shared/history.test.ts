@@ -90,7 +90,13 @@ describe("history store", () => {
   it("falls back to fresh state on corrupt JSON", async () => {
     localStorage.setItem(STORAGE_KEY, "{not-json");
     const { history } = await freshHistory();
-    expect(get(history)).toEqual({ v: 1, months: {}, lastScan: null });
+    expect(get(history)).toEqual({
+      v: 1,
+      months: {},
+      lastScan: null,
+      jobs: [],
+      duplicates: null,
+    });
   });
 
   it("falls back to fresh state on version mismatch", async () => {
@@ -135,5 +141,71 @@ describe("history store", () => {
     expect(get(history).lastScan).toEqual(scan);
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
     expect(raw.lastScan.total).toBe(5000);
+  });
+
+  it("names a job after the folder its files share, on any system, and only then", async () => {
+    const { history } = await freshHistory();
+    const folderOf = (...paths: string[]) => {
+      history.recordJob("img", paths, 100, 60);
+      return get(history).jobs[0].folder;
+    };
+    expect(folderOf("/pics/Wedding/a.jpg", "/pics/Wedding/b.jpg")).toBe("Wedding");
+    expect(folderOf("C:\\pics\\Wedding\\a.jpg")).toBe("Wedding");
+    // Same name, different folders: saying "Wedding" would hide one of them.
+    expect(folderOf("/2025/Wedding/a.jpg", "/2026/Wedding/b.jpg")).toBeNull();
+    expect(get(history).jobs[0].files).toBe(2);
+    expect(folderOf("/a.jpg")).toBeNull();
+  });
+
+  it("keeps the last 4 jobs, newest first, until they are cleared", async () => {
+    const { history } = await freshHistory();
+    history.recordSavings("img", 1000, 400);
+    for (let i = 1; i <= 6; i++) history.recordJob("pdf", [`/f${i}/a.pdf`], 100, i);
+    history.recordJob("img", [], 100, 50);
+    history.recordJob("img", ["/x/empty.jpg"], NaN, 0);
+    expect(get(history).jobs.map((j) => j.folder)).toEqual(["f6", "f5", "f4", "f3"]);
+    expect(get(history).jobs[0]).toEqual({
+      ts: Date.now(),
+      kind: "pdf",
+      folder: "f6",
+      files: 1,
+      original: 100,
+      saved: 6,
+    });
+
+    history.clearJobs();
+    expect(localStorage.getItem(STORAGE_KEY)).not.toContain("f6");
+    expect(Object.keys(get(history).months)).toHaveLength(1);
+  });
+
+  it("reads what older versions stored, and drops only the damaged parts", async () => {
+    const bucket = { img: 5, vid: 0, pdf: 0, orig: 9, comp: 4, ops: 1, protected: 0 };
+    const stored = { v: 1, months: { "2026-05": bucket }, lastScan: null };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    const older = await freshHistory();
+    expect(get(older.history)).toEqual({ ...stored, jobs: [], duplicates: null });
+
+    const job = { ts: 1, kind: "img", folder: null, files: 2, original: 9, saved: -3 };
+    const damaged = {
+      ...stored,
+      jobs: [null, { ...job, kind: "exe" }, { ...job, folder: 7 }, { ...job, saved: "5" }, job],
+      duplicates: { ts: 1, mode: "exact", copies: -1, bytes: 5, old: false },
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(damaged));
+    const mended = await freshHistory();
+    expect(get(mended.history)).toEqual({ ...stored, jobs: [job], duplicates: null });
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, jobs: "x", duplicates: "x" }));
+    const odd = await freshHistory();
+    expect(get(odd.history)).toEqual({ ...stored, jobs: [], duplicates: null });
+  });
+
+  it("a figure of duplicates is an old one after the app restarts", async () => {
+    const first = await freshHistory();
+    const left = { ts: 1, mode: "exact" as const, copies: 3, bytes: 90, old: false };
+    first.history.setDuplicates(left);
+    expect(get(first.history).duplicates).toEqual(left);
+    const second = await freshHistory();
+    expect(get(second.history).duplicates).toEqual({ ...left, old: true });
   });
 });
