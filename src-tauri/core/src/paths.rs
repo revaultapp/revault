@@ -975,6 +975,8 @@ mod tests {
             .arg("paths::tests::a_process_that_writes_until_killed")
             .env("REVAULT_TEST_SESSION", dir)
             .env("REVAULT_TEST_ROLE", role)
+            // Linux: the Trash is in here, on the same disk as the file.
+            .env("XDG_DATA_HOME", dir.join("data"))
             .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap();
@@ -1267,7 +1269,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn only_the_disk_of_the_trash_counts() {
-        assert!(is_on_the_disk_of_the_trash(&dirs::data_dir().unwrap()));
+        let trash = dirs::data_dir().unwrap();
+        let nearest = trash.ancestors().find(|p| p.exists()).unwrap();
+        assert!(is_on_the_disk_of_the_trash(nearest));
         assert!(!is_on_the_disk_of_the_trash(Path::new("/dev/null")));
         // Linux: another disk where anybody may write.
         assert!(!is_on_the_disk_of_the_trash(Path::new("/dev/shm")));
