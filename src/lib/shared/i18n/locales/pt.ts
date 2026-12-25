@@ -48,19 +48,19 @@ export const pt: Dictionary = {
   },
   updates: {
     availableTitle: "Atualização disponível",
-    availableDescription: "O ReVault {version} está pronto para baixar.",
-    availableAnnouncement: "Atualização disponível: ReVault {version}.",
+    availableDescription: "O Revault {version} está pronto para baixar.",
+    availableAnnouncement: "Atualização disponível: Revault {version}.",
     readyTitle: "Atualização pronta",
-    readyDescription: "O ReVault {version} foi baixado e será instalado ao reiniciar.",
-    restartErrorTitle: "Não foi possível reiniciar o ReVault",
+    readyDescription: "O Revault {version} foi baixado e será instalado ao reiniciar.",
+    restartErrorTitle: "Não foi possível reiniciar o Revault",
     restartErrorDescription: "A atualização está instalada. Tente reiniciar novamente.",
     installingTitle: "Instalando atualização",
     installingDescription:
-      "O ReVault {version} está sendo instalado e reiniciará quando estiver pronto.",
-    installErrorTitle: "Não foi possível instalar o ReVault",
+      "O Revault {version} está sendo instalado e reiniciará quando estiver pronto.",
+    installErrorTitle: "Não foi possível instalar o Revault",
     installErrorDescription:
       "A atualização foi baixada, mas não pôde ser instalada. Sua versão atual não mudou.",
-    errorTitle: "Não foi possível atualizar o ReVault",
+    errorTitle: "Não foi possível atualizar o Revault",
     errorDescription: "A atualização não foi instalada. Sua versão atual não mudou.",
     updateNow: "Atualizar agora",
     later: "Mais tarde",
@@ -651,7 +651,6 @@ export const pt: Dictionary = {
     navPdf: "PDF",
     navSettings: "Configurações",
     primaryNavAriaLabel: "Principal",
-    savedLabel: "recuperados",
   },
   topBar: {
     dashboardTitle: "Início",
@@ -661,12 +660,6 @@ export const pt: Dictionary = {
     videoTitle: "Vídeo",
     pdfTitle: "PDF",
     settingsTitle: "Configurações",
-  },
-  windowControls: {
-    minimizeAriaLabel: "Minimizar",
-    maximizeAriaLabel: "Maximizar",
-    restoreAriaLabel: "Restaurar",
-    closeAriaLabel: "Fechar",
   },
   dropZone: {
     dropTitle: "Arraste fotos para cá",

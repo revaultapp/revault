@@ -73,7 +73,6 @@
 {#if !$p2iFile}
   <div class="mode-empty">
     <DropZone
-      kind="pdf"
       chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleP2iAdd}
       dropTitle={t("pdf.dropTitlePdfToImages")}

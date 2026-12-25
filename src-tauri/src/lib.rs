@@ -52,13 +52,11 @@ pub fn run() {
                 .collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             queue(_app.handle(), revault_core::open::from_args(&args, &cwd));
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            // The e2e window starts hidden so it stays out of sight on a macOS desktop;
+            // under xvfb it must be shown, or GTK never resizes or lays it out.
+            #[cfg(all(feature = "e2e", any(target_os = "windows", target_os = "linux")))]
             {
                 if let Some(window) = _app.get_webview_window("main") {
-                    window.set_decorations(false)?;
-                    // The e2e window starts hidden so it stays out of sight on a macOS desktop;
-                    // under xvfb it must be shown, or GTK never resizes or lays it out.
-                    #[cfg(feature = "e2e")]
                     window.show()?;
                 }
             }

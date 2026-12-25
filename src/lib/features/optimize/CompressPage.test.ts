@@ -52,14 +52,14 @@ describe("CompressPage clarity", () => {
     return target;
   }
 
-  it("offers quality as three explained choices the arrow keys move through", () => {
+  it("offers quality as three choices the arrow keys move through, and explains the chosen one", () => {
     qualityPreset.set("Balanced");
     files.set([{ path: "/a.jpg", name: "a.jpg", size: 100, status: "pending" }]);
     const target = render();
     const radios = [...target.querySelectorAll<HTMLButtonElement>("[role=radio]")];
-    expect(radios.map((r) => r.querySelector("b")?.textContent)).toEqual([
+    expect(radios.map((r) => r.textContent?.trim())).toEqual([
       "High quality",
-      "Balanced",
+      "Balanced The best mix of size and quality.",
       "Smallest",
     ]);
     radios[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));

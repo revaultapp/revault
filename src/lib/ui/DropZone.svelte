@@ -2,17 +2,13 @@
   import type { Snippet } from "svelte";
   import { getCurrentWebviewWindow, open } from "#lib/ipc/index.ts";
   import { onMount } from "svelte";
-  import { fade } from "svelte/transition";
-  import { prefersReducedMotion } from "svelte/motion";
-  import Art from "./Art.svelte";
   import Button from "./Button.svelte";
-  import Seal from "./Seal.svelte";
+  import Notice from "./Notice.svelte";
   import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let {
     onfiles,
-    kind = "",
     acceptedExtensions = IMAGE_EXTENSIONS_RE,
     formatTags = [
       t("common.formatJpeg"),
@@ -31,10 +27,10 @@
     chooseLabel = t("dropZone.choosePhotos"),
     onrejectedfiles,
     extra,
+    button = true,
+    facts,
   }: {
     onfiles: (paths: string[]) => void;
-    /** The illustration's scene (Art kinds: compress, convert, resize, privacy, ...). */
-    kind?: string;
     acceptedExtensions?: RegExp;
     formatTags?: string[];
     filePickerName?: string;
@@ -45,12 +41,14 @@
     onrejectedfiles?: (paths: string[]) => void;
     /** What the tool looks for, under the sentence (Privacy's where/what/when). */
     extra?: Snippet;
+    /** Off when the green panel has the button that opens the picker. */
+    button?: boolean;
+    /** What to know first, as [name, sentence]; without it, the formats and the local note. */
+    facts?: [string, string][];
   } = $props();
 
   let isDragging = $state(false);
-  let isDropped = $state(false);
   let isInvalid = $state(false);
-  let dropTimer: ReturnType<typeof setTimeout>;
   let invalidTimer: ReturnType<typeof setTimeout>;
 
   onMount(() => {
@@ -70,12 +68,7 @@
           isInvalid = false;
           clearTimeout(invalidTimer);
           onfiles(paths);
-          isDropped = true;
-          clearTimeout(dropTimer);
-          dropTimer = setTimeout(() => (isDropped = false), 600);
         } else {
-          isDropped = false;
-          clearTimeout(dropTimer);
           isInvalid = true;
           clearTimeout(invalidTimer);
           invalidTimer = setTimeout(() => (isInvalid = false), 3000);
@@ -100,124 +93,100 @@
 </script>
 
 <!-- The whole card takes a drop; the button is the keyboard and click path. -->
-<div class="drop" class:dragging={isDragging} class:dropped={isDropped} class:invalid={isInvalid}>
-  <div class="drop-art"><Art {kind} /></div>
-  <h2 class="drop-title">{dropTitle}</h2>
-  <p class="drop-sub">{dropSub}</p>
-  {#if extra}{@render extra()}{/if}
-  <div class="pick">
-    <Button size="lg" class="drop-pick" onclick={browseFiles}>{chooseLabel}</Button>
-  </div>
-  <p class="formats">{t("dropZone.formats", { list: formatTags.join(", ") })}</p>
-  <p class="local"><Seal size={14} />{t("dropZone.localNote")}</p>
-  <p class="invalid-msg" role="alert">
-    {#if isInvalid}
-      <span transition:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
-        {t("dropZone.formatNotSupported")}
-      </span>
+<div class="drop glass" class:dragging={isDragging}>
+  <div class="slot well">
+    <div>
+      <h2 class="drop-title">{dropTitle}</h2>
+      <p class="drop-sub">{dropSub}</p>
+      {@render extra?.()}
+      {#if button}
+        <div class="pick"><Button size="lg" onclick={browseFiles}>{chooseLabel}</Button></div>
+      {/if}
+    </div>
+    {#if isInvalid}<Notice error>{t("dropZone.formatNotSupported")}</Notice>{/if}
+    {#if facts}
+      <dl>
+        {#each facts as [name, sentence] (name)}
+          <div>
+            <dt>{name}</dt>
+            <dd>{sentence}</dd>
+          </div>
+        {/each}
+      </dl>
+    {:else}
+      <div class="small">
+        <p>{t("dropZone.formats", { list: formatTags.join(", ") })}</p>
+        <p>{t("dropZone.localNote")}</p>
+      </div>
     {/if}
-  </p>
+  </div>
 </div>
 
 <style>
   .drop {
-    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .slot {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: min(640px, 100%);
-    min-height: 100%;
-    margin: 0 auto;
-    padding: 32px 40px 40px;
-    border: 1px solid var(--glass-edge);
-    border-radius: var(--radius-xl);
-    background: var(--bg-card);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: var(--glass-blur);
-    text-align: center;
-    transition:
-      transform var(--duration-normal) var(--ease-out),
-      border-color var(--duration-normal) var(--ease-out),
-      box-shadow var(--duration-normal) var(--ease-out);
+    justify-content: space-between;
+    gap: 16px;
+    height: 100%;
+    padding: 18px 20px;
+    overflow: hidden auto;
   }
 
-  .drop.dragging {
-    border-color: var(--accent);
+  .dragging .slot {
     box-shadow:
-      var(--glass-shadow),
-      0 0 0 4px var(--accent-subtle);
-    transform: scale(1.01);
-  }
-
-  .drop.invalid {
-    border-color: var(--danger);
-  }
-
-  .drop-art {
-    width: 240px;
-    height: 160px;
-    margin-bottom: 8px;
+      var(--well-shadow),
+      inset 0 0 0 3px var(--accent-text);
   }
 
   .drop-title {
-    max-width: 480px;
-    color: var(--text-primary);
-    font-size: 24px;
-    font-weight: 800;
-    line-height: 1.2;
-    letter-spacing: -0.03em;
+    max-width: 9em;
+    margin-bottom: 0.24em;
+    font-size: clamp(36px, 4.8vw, 60px);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
     text-wrap: balance;
   }
 
   .drop-sub {
-    max-width: 500px;
-    color: var(--text-secondary);
-    font-size: 15px;
+    font-size: 17px;
     text-wrap: pretty;
   }
 
   .pick {
-    margin-top: 12px;
+    margin-top: 20px;
   }
 
-  .formats {
-    margin-top: 4px;
-    color: var(--text-muted);
-    font-size: 12px;
+  dl {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 24px;
   }
 
-  .local {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .invalid-msg {
-    position: absolute;
-    bottom: 12px;
-    color: var(--danger-text);
-    font-size: 13px;
+  dt {
     font-weight: 600;
   }
 
-  @media (max-height: 700px) {
-    .drop {
-      padding: 20px 32px 28px;
-    }
+  dd,
+  .small {
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
 
-    .drop-art {
-      width: 180px;
-      height: 120px;
-      margin-bottom: 0;
-    }
-
-    .drop-title {
-      font-size: 20px;
+  @media (max-width: 1080px) {
+    dl {
+      grid-auto-flow: row;
+      gap: 10px;
     }
   }
 </style>

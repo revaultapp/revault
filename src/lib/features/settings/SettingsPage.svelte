@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { LucideIcon } from "@lucide/svelte";
   import { ArrowDownToLine, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { theme } from "./theme.ts";
   import type { Theme } from "./theme.ts";
@@ -18,8 +17,6 @@
   import { updates } from "#lib/features/updates/updates.ts";
   import type { Locale } from "#lib/shared/i18n/index.ts";
   import {
-    AppearanceDarkIcon,
-    AppearanceLightIcon,
     AppearanceSystemIcon,
     ImageDefaultsIcon,
     LanguageIcon,
@@ -73,17 +70,14 @@
     {
       id: "light",
       label: t("settings.themeLight"),
-      icon: AppearanceLightIcon as unknown as LucideIcon,
     },
     {
       id: "dark",
       label: t("settings.themeDark"),
-      icon: AppearanceDarkIcon as unknown as LucideIcon,
     },
     {
       id: "system",
       label: t("settings.themeSystem"),
-      icon: AppearanceSystemIcon as unknown as LucideIcon,
     },
   ] as const);
 

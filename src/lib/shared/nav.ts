@@ -3,6 +3,12 @@ import type { OpenRequest } from "#lib/ipc/index.ts";
 import { IMAGE_EXTENSIONS_RE, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
 
 export const activePage = writable("dashboard");
+/**
+ * Pages already on the new design. They bring their own heading and tool selector, so the shell
+ * gives them the whole height, without the TopBar. A page adds itself here when it is redesigned;
+ * the TopBar and this list go with the last one.
+ */
+export const redesigned = new Set<string>();
 export const activeTool = writable<"compress" | "convert" | "resize">("compress");
 
 interface PendingOpen {

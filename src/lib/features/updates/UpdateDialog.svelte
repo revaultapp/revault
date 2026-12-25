@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { ArrowDownToLine, Clock3, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { openUrl } from "#lib/ipc/index.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -72,16 +71,6 @@
     aria-labelledby="update-dialog-title"
     aria-describedby="update-dialog-description"
   >
-    <div class="dialog-icon" aria-hidden="true">
-      {#if $updateStatus === "readyToRestart" || $updateStatus === "installing"}
-        <RotateCcw size={20} strokeWidth={1.8} />
-      {:else if isDownloadError || isInstallError}
-        <RefreshCw size={20} strokeWidth={1.8} />
-      {:else}
-        <ArrowDownToLine size={20} strokeWidth={1.8} />
-      {/if}
-    </div>
-
     <div class="dialog-copy">
       <h2 id="update-dialog-title">{title}</h2>
       <p id="update-dialog-description">
@@ -133,33 +122,17 @@
 
     <div class="dialog-actions">
       {#if $updateStatus === "available"}
-        <Button variant="ghost" size="sm" onclick={postpone}>
-          <Clock3 size={16} strokeWidth={2} />
-          {t("updates.later")}
-        </Button>
-        <Button variant="primary" size="sm" onclick={updates.download}>
-          <ArrowDownToLine size={16} strokeWidth={2} />
-          {t("updates.updateNow")}
-        </Button>
-      {:else if isDownloadError}
-        <Button variant="ghost" size="sm" onclick={openReleasePage}>
-          {t("updates.downloadManually")}
-        </Button>
-        <Button variant="primary" size="sm" onclick={updates.download}>
-          <RefreshCw size={16} strokeWidth={2} />
+        <Button onclick={updates.download}>{t("updates.updateNow")}</Button>
+        <Button variant="quiet" size="sm" onclick={postpone}>{t("updates.later")}</Button>
+      {:else if isDownloadError || isInstallError}
+        <Button onclick={isInstallError ? updates.restart : updates.download}>
           {t("updates.tryAgain")}
         </Button>
-      {:else if isInstallError}
-        <Button variant="ghost" size="sm" onclick={openReleasePage}>
+        <Button variant="quiet" size="sm" onclick={openReleasePage}>
           {t("updates.downloadManually")}
-        </Button>
-        <Button variant="primary" size="sm" onclick={updates.restart}>
-          <RefreshCw size={16} strokeWidth={2} />
-          {t("updates.tryAgain")}
         </Button>
       {:else if $updateStatus === "readyToRestart"}
-        <Button variant="primary" size="sm" onclick={updates.restart}>
-          <RotateCcw size={16} strokeWidth={2} />
+        <Button onclick={updates.restart}>
           {isRestartError ? t("updates.tryAgain") : t("updates.restart")}
         </Button>
       {/if}
@@ -168,134 +141,88 @@
 {/if}
 
 <style>
+  /* At the foot of its place in the menu; too tall for it, it scrolls from its title. */
   .update-dialog {
-    position: fixed;
-    right: 20px;
-    bottom: 20px;
-    z-index: 8;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px;
-    width: min(400px, calc(100vw - 40px));
-    padding: 16px;
-    border: 1px solid var(--border);
+    margin: auto 0 6px;
+    padding: 14px;
     border-radius: var(--radius-lg);
-    background: var(--bg-solid);
-    box-shadow: var(--shadow-lg);
-    animation: dialog-in var(--duration-slow) var(--ease-out);
-  }
-
-  .dialog-icon {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    color: var(--accent-text);
-    background: var(--accent-subtle);
-  }
-
-  .dialog-copy {
-    min-width: 0;
+    background: var(--lift);
+    box-shadow: var(--lift-shadow);
+    font-size: 14px;
+    line-height: 1.35;
   }
 
   .dialog-copy h2 {
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
-    color: var(--text-primary);
+    margin-bottom: 4px;
+    font-size: var(--text-base);
+    font-weight: 600;
   }
 
   .dialog-copy p {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--text-muted);
+    text-wrap: pretty;
   }
 
   .release-notes {
     display: -webkit-box;
     overflow: hidden;
-    max-height: 60px;
-    line-height: 1.6;
+    margin-top: 4px;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
   }
 
-  .progress-block {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 12px;
-  }
-
   .progress-track {
-    position: relative;
-    height: 4px;
+    height: 8px;
+    margin: 10px 0 6px;
     overflow: hidden;
-    border-radius: var(--radius-sm);
-    background: var(--navy-bg);
+    border-radius: 4px;
+    background: var(--well);
+    box-shadow: var(--well-shadow);
   }
 
   .progress-fill {
-    position: absolute;
-    inset: 0;
+    display: block;
+    width: calc(var(--progress) * 1%);
+    height: 100%;
     border-radius: inherit;
-    background: var(--accent);
-    transform: scaleX(calc(var(--progress) / 100));
-    transform-origin: left;
-    transition: transform var(--duration-normal) var(--ease-out);
+    background: var(--gem);
   }
 
   .progress-track--indeterminate .progress-fill {
-    transform: translateX(-70%) scaleX(0.3);
-    animation: progress-indeterminate 1s var(--ease-in-out) infinite;
+    width: 100%;
+    animation: breathe 1.6s ease-in-out infinite alternate;
   }
 
   .progress-copy {
-    font-size: 11px;
     font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
   }
 
   .dialog-actions {
-    display: flex;
-    grid-column: 1 / -1;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
+    display: grid;
+    gap: 4px;
   }
 
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+  .dialog-actions:not(:empty) {
+    margin-top: 12px;
   }
 
-  @keyframes dialog-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
+  /* In the smallest window the menu has 180 px for it. */
+  @media (max-height: 700px) {
+    .update-dialog {
+      padding-block: 10px;
     }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 
-  @keyframes progress-indeterminate {
-    from {
-      transform: translateX(-70%) scaleX(0.3);
+    .release-notes {
+      display: none;
     }
-    to {
-      transform: translateX(230%) scaleX(0.3);
+
+    .dialog-copy h2 {
+      margin-bottom: 0;
+    }
+
+    .dialog-actions:not(:empty) {
+      gap: 0;
+      margin-top: 6px;
     }
   }
 </style>

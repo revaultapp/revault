@@ -1,16 +1,4 @@
 <script lang="ts">
-  import {
-    Minimize2,
-    Combine,
-    Scissors,
-    Images,
-    FileImage,
-    FileText,
-    LayoutGrid,
-    Signature,
-    LockKeyhole,
-    ScanText,
-  } from "@lucide/svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
   import PrivacyToast from "#lib/ui/PrivacyToast.svelte";
   import OptimizePanel from "./OptimizePanel.svelte";
@@ -35,16 +23,16 @@
   let toastTimer: ReturnType<typeof setTimeout>;
 
   let modes = $derived([
-    { id: "optimize", label: t("pdf.modeOptimize"), icon: Minimize2 },
-    { id: "merge", label: t("pdf.modeMerge"), icon: Combine },
-    { id: "split", label: t("pdf.modeSplit"), icon: Scissors },
-    { id: "imagesToPdf", label: t("pdf.modeImagesToPdf"), icon: Images },
-    { id: "wordToPdf", label: t("pdf.modeWordToPdf"), icon: FileText },
-    { id: "pdfToImages", label: t("pdf.modePdfToImages"), icon: FileImage },
-    { id: "organize", label: t("pdf.modeOrganize"), icon: LayoutGrid },
-    { id: "sign", label: t("pdf.modeSign"), icon: Signature },
-    { id: "protect", label: t("pdf.modeProtect"), icon: LockKeyhole },
-    { id: "ocr", label: t("pdf.modeOcr"), icon: ScanText },
+    { id: "optimize", label: t("pdf.modeOptimize") },
+    { id: "merge", label: t("pdf.modeMerge") },
+    { id: "split", label: t("pdf.modeSplit") },
+    { id: "imagesToPdf", label: t("pdf.modeImagesToPdf") },
+    { id: "wordToPdf", label: t("pdf.modeWordToPdf") },
+    { id: "pdfToImages", label: t("pdf.modePdfToImages") },
+    { id: "organize", label: t("pdf.modeOrganize") },
+    { id: "sign", label: t("pdf.modeSign") },
+    { id: "protect", label: t("pdf.modeProtect") },
+    { id: "ocr", label: t("pdf.modeOcr") },
   ] as const);
 
   let mode = $state<(typeof modes)[number]["id"]>("optimize");

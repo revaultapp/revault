@@ -23,8 +23,8 @@ Mandatory for every session and agent in this repo. On the maintainer's machine,
 - Frontend: Svelte 5 runes, TypeScript, SvelteKit 3 SPA/static adapter, Vite 8. Kit config lives in the `sveltekit()` plugin call in `vite.config.js` (there is no `svelte.config.js`).
 - Backend: Rust. Business logic belongs in Rust, not TypeScript.
 - Package manager: `pnpm` only.
-- Font: Plus Jakarta Sans.
-- Icons: the app's own SVGs, never stock icons or emoji. The duotone sets are `src/lib/ui/icons/` (sidebar) and `src/lib/features/settings/icons/` (Settings): a complete primary stroke plus a non-essential `--icon-duo` fill layer. The `@lucide/svelte` icons still in the code are being replaced: add no new ones. If a change needs a new pictogram, stop and ask the owner.
+- Font: the system's own on macOS, the bundled Inter (`@fontsource-variable/inter`, with its optical sizes) elsewhere (`--font`).
+- Icons: the new design has none: words only, plus the logo shield once in the menu. The pages not yet redesigned still use the app's own SVGs. The duotone sets are `src/lib/ui/icons/` and `src/lib/features/settings/icons/` (Settings): a complete primary stroke plus a non-essential `--icon-duo` fill layer. The `@lucide/svelte` icons still in the code are being replaced: add no new ones. If a change needs a new pictogram, stop and ask the owner.
 
 ## Commands
 
@@ -95,8 +95,9 @@ Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, 
 - `src/routes/+page.svelte`: manual page switch based on `activePage`.
 - `src/lib/ipc/`: the only code that imports `@tauri-apps/*`. `ipc/boundary.test.ts` fails the test run if any other non-test source file does.
 - `src/lib/features/<feature>/`: page, panels, store and tests of one feature (`dashboard`, `optimize`, `duplicates`, `privacy`, `video`, `pdf`, `settings`, `updates`).
-- `src/lib/ui/`: reusable components (Button, DropZone, ToolShell, icons, ...).
-- `src/lib/shell/`: app chrome (Sidebar, TopBar, WindowControls).
+- `src/lib/ui/`: reusable components. A screen of the new design is a `ToolLayout` with a `SegmentedControl tools`, a `FileList` of `FileRow` (or a `DropZone`), one `Card` per setting (`ChoiceGroup`, `ValueButton`, `Field`, `Slider`, `ToggleSwitch`) and one `ActionPanel` (with a `Meter`); `Notice` and `Dialog` for the rest. `ToolShell`, `Deck`, `RunSummary` and `ProgressRing` serve the pages not yet redesigned.
+- A redesigned page adds its id to `redesigned` in `src/lib/shared/nav.ts`: the shell then drops the TopBar and gives it the whole height.
+- `src/lib/shell/`: app chrome (Sidebar, TopBar). The window's bar and buttons are the system's; on macOS its three buttons lie over the menu (`titleBarStyle: Overlay`), and only there the page has drag regions.
 - `src/lib/shared/`: i18n, locale, navigation, history, savings, utils, types. `ui/`, `shell/` and `shared/` do not import from `features/`.
 - Import from `src/lib` with the `#lib` subpath alias (`package.json` `imports`) and the real file extension, e.g. `#lib/shared/nav.ts`, `#lib/shared/i18n/index.ts`. SvelteKit 3 no longer provides `$lib`.
 - Routing is manual via `src/lib/shared/nav.ts`, not SvelteKit file routes.
@@ -125,25 +126,27 @@ Current sidebar pages:
 - PDF Tools: metadata stripping, stream compression with embedded image re-encoding, merge/split (combine PDFs, extract page ranges), images to PDF, Word (.docx) to PDF (in-process `jubarte-render`, zip-bomb and size checks in `pdf::from_docx`), PDF to images, Organize (rotate/reorder/delete pages, `_organized`), Sign (drawn or imported visual signature, not a PKI signature, `_signed`), and Password (add AES-256 / remove a known password, `_protected` / `_unlocked`). The ten modes (with Text (OCR)) sit in a 5×2 grid in `PdfPage`.
 - Home (`features/dashboard/DashboardPage.svelte`): one hero figure (space recovered, or a welcome on first run), three task cards (Optimize, Privacy, Duplicates), Video/PDF shortcuts and the folder scan (stacked bar by file type, the only gradient button). Covered by `DashboardPage.test.ts`.
 - Settings: theme (light/dark/system), language selector, default output folder, global processing defaults (image preset, video preset, video privacy — `null` = remember last use; non-null values seed the tool stores at init AND propagate to them live, wired via `persistedWithGlobalDefault` in `utils.ts`; persisted values are guarded by try/catch + allowlist validators), a static zero-telemetry statement, and the app version injected from `package.json` via `__APP_VERSION__` (Vite `define`).
-- Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/shared/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `shared/i18n/index.ts` + `shared/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Plus Jakarta Sans has no CJK coverage.
+- Localization: UI shipped in English, Spanish, French, German, and Brazilian Portuguese (`src/lib/shared/i18n/locales/`). Add a locale by creating `<xx>.ts` (annotate `: Dictionary` for compile-time key parity) and wiring it in `shared/i18n/index.ts` + `shared/locale.svelte.ts`; `locale.test.ts` enforces key parity across every registered locale. zh-Hans (and then ja) deferred pending a CJK font fallback — Inter has no CJK coverage.
 - OCR: PDF page mode "Text (OCR)": scanned PDF → `_searchable.pdf` (invisible Occulta text layer, `pdf::searchable`) and image → copyable text / `.txt`. Text detection runs multithreaded on the rayon pool (tract `multithread-mm`). Models download on first use (`tools::ocr_models`); tests that need them are `#[ignore]` (`REVAULT_OCR_MODELS`, filled by `cargo run -p revault-core --example fetch_ocr_models -- <dir>`), run in CI on ubuntu.
 - Removed/deferred scope: organize/rename, collage, watermark, cloud.
 
 ## Design Tokens
 
-Source of truth is `src/app.css`. The look is "Luz": glass over a green/teal aurora, dark sidebar in both themes.
+Source of truth is `src/app.css`: glass cards over a wall of light, with one green panel per screen, in both themes. The tokens under "only what the pages not yet redesigned still use" go with those pages.
 
-- Accent: `--accent: #10D87A`; text in accent colour uses `--accent-text`, ink on the accent uses `--text-on-accent`. The main button is `--primary-bg` with `--primary-shadow` (the lit halo), via `ui/Button.svelte`.
-- Page: `--shell-bg` (the aurora, painted on the shell) over `--bg-main` (`#e9f0ed` light, `#070b0a` dark).
-- Surfaces: `--bg-card` is translucent glass; floating layers (dialogs, toasts, popovers) use the opaque `--bg-solid`. `--glass-edge`, `--glass-shadow`, `--glass-blur`.
-- `backdrop-filter: var(--glass-blur)` only on a few large still surfaces (Home hero, drop card, side panel, sidebar), never on a scrolling list (WebKitGTK cost).
+- Surfaces are the global classes `.glass` (a card), `.glass.still` (no blur: any card with a list or that scrolls), `.glass.lit` (the green panel: it changes the tokens for whatever is inside) and `.well` (a hollow where you choose, write or drop). Floating layers use the opaque `--bg-solid`.
+- `--lift` is the chosen option and the plain button; `--gem` is what is on; `--surface-2` a quiet block.
+- The main button is `--primary-bg` with `--text-on-accent`, via `ui/Button.svelte`. Text in the accent colour, and the focus ring, use `--accent-text`.
+- Page: `--shell-bg` (the wall); `--mist` is the same wall as it looks through the glass, for `.still` and for the pages with text straight on it.
+- Never a `backdrop-filter` on a scrolling list (WebKitGTK cost), and write its value out instead of using a variable (some WebKit versions drop it).
 - `@media (prefers-reduced-transparency: reduce)` swaps glass for solid cards, a flat page and no blur.
-- Contrast: `src/contrast.test.ts` checks every text token on the page and on glass composited over the aurora's brightest points, in both themes.
-- Chrome/sidebar: `--chrome-bg: #0b100e`, `--sidebar-bg`, `--chrome-text-*`.
+- Errors have words and a line around them, not a colour.
+- Contrast: `src/contrast.test.ts` checks every text token on every surface over every stop of `--mist`, in both themes.
+- Type sizes: `--text-xs` (13 px) to `--text-figure` (50 px); body is 15 px.
 - Illustrations and the logo shield: `ui/Art.svelte` (every spot illustration) and `ui/Seal.svelte`, painted by the `--art-*` tokens.
 - App icon: `src-tauri/icons/*` (including the macOS 26 `AppIcon.icon` in `bundle.icon`), `static/favicon.png` and the README banner are generated from the SVG masters in `design/icon-2026-12/` (README there); regenerate them, don't edit the PNGs. `Seal.svelte` draws the same shield paths.
 - Radius tokens: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`.
-- Animation tokens: `--duration-fast`, `--duration-normal`, `--duration-slow`, `--ease-out`.
+- Animation tokens: `--duration-fast`, `--duration-normal`, `--ease-out`.
 
 ## MCP Server
 

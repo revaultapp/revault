@@ -1,7 +1,6 @@
 <script lang="ts">
   import { fly, fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
-  import { Shield } from "@lucide/svelte";
   import { prefersReducedMotion } from "svelte/motion";
 
   interface Props {
@@ -23,8 +22,7 @@
       in:fly={{ y: 10, duration: dur, easing: cubicOut }}
       out:fade={{ duration: durOut }}
     >
-      <Shield size={14} strokeWidth={2} />
-      <span>{message}</span>
+      {message}
     </div>
   {/if}
 </div>
@@ -32,24 +30,17 @@
 <style>
   .privacy-chip {
     position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    border-radius: 20px;
-    background: var(--bg-solid);
-    border: 1px solid color-mix(in oklch, var(--accent) 25%, transparent);
-    box-shadow:
-      0 4px 20px rgba(0, 0, 0, 0.2),
-      0 0 0 1px color-mix(in oklch, var(--accent) 10%, transparent);
-    color: var(--accent-text);
-    font-size: 13px;
-    font-weight: 600;
-    pointer-events: none;
+    bottom: 28px;
+    left: calc(50% + 118px);
     z-index: 100;
+    padding: 10px 18px;
+    border-radius: 20px;
+    background: var(--primary-bg);
+    box-shadow: 0 16px 40px -14px rgba(0, 0, 0, 0.6);
+    color: var(--text-on-accent);
+    font-weight: 600;
     white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
   }
 </style>

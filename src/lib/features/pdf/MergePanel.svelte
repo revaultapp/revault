@@ -53,7 +53,6 @@
 {#if $mergeFiles.length === 0}
   <div class="mode-empty">
     <DropZone
-      kind="pdf"
       chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleMergeAdd}
       dropTitle={t("pdf.dropTitleMerge")}

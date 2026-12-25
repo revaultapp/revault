@@ -247,7 +247,6 @@
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
-  dropZoneKind="convert"
   dropZoneTitle={t("convert.dropTitle")}
   dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={$files.length > 1 ? t("convert.actionButtonAll") : t("convert.actionButton")}

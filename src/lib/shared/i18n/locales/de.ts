@@ -48,18 +48,18 @@ export const de: Dictionary = {
   },
   updates: {
     availableTitle: "Update verfügbar",
-    availableDescription: "ReVault {version} kann heruntergeladen werden.",
-    availableAnnouncement: "Update verfügbar: ReVault {version}.",
+    availableDescription: "Revault {version} kann heruntergeladen werden.",
+    availableAnnouncement: "Update verfügbar: Revault {version}.",
     readyTitle: "Update bereit",
-    readyDescription: "ReVault {version} wurde heruntergeladen und wird beim Neustart installiert.",
-    restartErrorTitle: "ReVault konnte nicht neu gestartet werden",
+    readyDescription: "Revault {version} wurde heruntergeladen und wird beim Neustart installiert.",
+    restartErrorTitle: "Revault konnte nicht neu gestartet werden",
     restartErrorDescription: "Das Update ist installiert. Versuche den Neustart erneut.",
     installingTitle: "Update wird installiert",
-    installingDescription: "ReVault {version} wird installiert und anschließend neu gestartet.",
-    installErrorTitle: "ReVault konnte nicht installiert werden",
+    installingDescription: "Revault {version} wird installiert und anschließend neu gestartet.",
+    installErrorTitle: "Revault konnte nicht installiert werden",
     installErrorDescription:
       "Das Update wurde heruntergeladen, konnte aber nicht installiert werden. Deine aktuelle Version bleibt unverändert.",
-    errorTitle: "ReVault konnte nicht aktualisiert werden",
+    errorTitle: "Revault konnte nicht aktualisiert werden",
     errorDescription:
       "Das Update wurde nicht installiert. Deine aktuelle Version bleibt unverändert.",
     updateNow: "Jetzt aktualisieren",
@@ -660,7 +660,6 @@ export const de: Dictionary = {
     navPdf: "PDF",
     navSettings: "Einstellungen",
     primaryNavAriaLabel: "Hauptnavigation",
-    savedLabel: "zurückgewonnen",
   },
   topBar: {
     dashboardTitle: "Start",
@@ -670,12 +669,6 @@ export const de: Dictionary = {
     videoTitle: "Video",
     pdfTitle: "PDF",
     settingsTitle: "Einstellungen",
-  },
-  windowControls: {
-    minimizeAriaLabel: "Minimieren",
-    maximizeAriaLabel: "Maximieren",
-    restoreAriaLabel: "Wiederherstellen",
-    closeAriaLabel: "Schließen",
   },
   dropZone: {
     dropTitle: "Fotos hierher ziehen",

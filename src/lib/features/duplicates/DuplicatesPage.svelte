@@ -208,7 +208,6 @@
           options={modes}
           value={$scanMode}
           onchange={setMode}
-          row
         />
       </div>
       <div class="pick">

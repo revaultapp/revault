@@ -15,7 +15,6 @@
 </script>
 
 <script lang="ts">
-  import { Cloud } from "@lucide/svelte";
   import { cloudFolders } from "#lib/ipc/index.ts";
   import Button from "./Button.svelte";
 
@@ -49,7 +48,6 @@
           disabled={pending !== null}
           onclick={() => pick(folder.path)}
         >
-          <Cloud size={14} aria-hidden="true" />
           {folder.label}
         </Button>
       {/each}

@@ -62,7 +62,6 @@
 {#if !$splitFile}
   <div class="mode-empty">
     <DropZone
-      kind="pdf"
       chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleSplitAdd}
       dropTitle={t("pdf.dropTitleSplit")}

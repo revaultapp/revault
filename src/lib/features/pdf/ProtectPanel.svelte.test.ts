@@ -5,14 +5,6 @@ import ProtectPanel from "./ProtectPanel.svelte";
 import { clearLock, setLockFile } from "./protect.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-// SegmentedControl measures itself; jsdom has no ResizeObserver.
-vi.stubGlobal(
-  "ResizeObserver",
-  class {
-    observe() {}
-    disconnect() {}
-  },
-);
 
 const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 const instances: ReturnType<typeof mount>[] = [];

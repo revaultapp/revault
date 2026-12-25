@@ -31,10 +31,13 @@ describe("ChoiceGroup", () => {
       target.querySelector(".group-label")?.id,
     );
     expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+    const hints = () => [...target.querySelectorAll("small")].map((s) => s.textContent);
+    expect(hints()).toEqual(["second"]);
 
     radios[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     flushSync();
     expect(props.value).toBe("c");
+    expect(hints()).toEqual(["third"]);
     expect(document.activeElement).toBe(radios[2]);
     expect(radios[2].getAttribute("aria-checked")).toBe("true");
 

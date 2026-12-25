@@ -48,19 +48,19 @@ export const fr: Dictionary = {
   },
   updates: {
     availableTitle: "Mise à jour disponible",
-    availableDescription: "ReVault {version} est prêt à être téléchargé.",
-    availableAnnouncement: "Mise à jour disponible : ReVault {version}.",
+    availableDescription: "Revault {version} est prêt à être téléchargé.",
+    availableAnnouncement: "Mise à jour disponible : Revault {version}.",
     readyTitle: "Mise à jour prête",
-    readyDescription: "ReVault {version} est téléchargé et sera installé au redémarrage.",
-    restartErrorTitle: "Impossible de redémarrer ReVault",
+    readyDescription: "Revault {version} est téléchargé et sera installé au redémarrage.",
+    restartErrorTitle: "Impossible de redémarrer Revault",
     restartErrorDescription: "La mise à jour est installée. Essayez de redémarrer à nouveau.",
     installingTitle: "Installation de la mise à jour",
     installingDescription:
-      "ReVault {version} est en cours d’installation. L’application redémarrera dès que possible.",
-    installErrorTitle: "Impossible d’installer ReVault",
+      "Revault {version} est en cours d’installation. L’application redémarrera dès que possible.",
+    installErrorTitle: "Impossible d’installer Revault",
     installErrorDescription:
       "La mise à jour a été téléchargée, mais n’a pas pu être installée. Votre version actuelle reste inchangée.",
-    errorTitle: "Impossible de mettre ReVault à jour",
+    errorTitle: "Impossible de mettre Revault à jour",
     errorDescription:
       "La mise à jour n’a pas été installée. Votre version actuelle reste inchangée.",
     updateNow: "Mettre à jour",
@@ -663,7 +663,6 @@ export const fr: Dictionary = {
     navPdf: "PDF",
     navSettings: "Paramètres",
     primaryNavAriaLabel: "Principal",
-    savedLabel: "récupérés",
   },
   topBar: {
     dashboardTitle: "Accueil",
@@ -673,12 +672,6 @@ export const fr: Dictionary = {
     videoTitle: "Vidéo",
     pdfTitle: "PDF",
     settingsTitle: "Paramètres",
-  },
-  windowControls: {
-    minimizeAriaLabel: "Réduire",
-    maximizeAriaLabel: "Agrandir",
-    restoreAriaLabel: "Restaurer",
-    closeAriaLabel: "Fermer",
   },
   dropZone: {
     dropTitle: "Déposez des photos ici",

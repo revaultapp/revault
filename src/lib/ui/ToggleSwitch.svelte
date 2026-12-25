@@ -16,28 +16,37 @@
 
 <style>
   .toggle {
-    width: 44px;
-    height: 24px;
-    border-radius: 12px;
-    background: var(--toggle-off);
     position: relative;
-    transition: background var(--duration-normal) var(--ease-out);
     flex-shrink: 0;
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+    background: var(--well);
+    box-shadow:
+      var(--well-shadow),
+      inset 0 0 0 1px var(--ring);
+  }
+
+  .toggle::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
   }
 
   .toggle.on {
-    background: var(--accent);
+    background: var(--gem);
+    box-shadow: var(--gem-shadow);
   }
 
   .knob {
     position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 20px;
-    height: 20px;
-    border-radius: 10px;
-    background: var(--knob-fill);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(11, 21, 18, 0.4);
     transition: transform var(--duration-normal) var(--ease-out);
   }
 
