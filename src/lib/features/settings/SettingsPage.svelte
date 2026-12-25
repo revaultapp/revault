@@ -278,7 +278,7 @@
       title={t("settings.privacyTitle")}
       headline={t("settings.privacyHeadline")}
       detail={t("settings.privacyDetail")}
-      note={blocked ? t("settings.updateBusy") : version.text}
+      note={blocked ? t("updates.busy") : version.text}
     >
       {#snippet actions()}
         <Button bind:el={updateButton} disabled={blocked || !version.run} onclick={runVersion}>
