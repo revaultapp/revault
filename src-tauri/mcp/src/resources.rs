@@ -31,6 +31,14 @@ pub(crate) fn list() -> Vec<Resource> {
     ]
 }
 
+// The operating system decodes HEIC and AVIF, and Linux has nothing for it (core's `image::heic`).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const IMAGE_READ: &[&str] = &[
+    "jpeg", "png", "webp", "avif", "heic", "tiff", "bmp", "gif", "jxl",
+];
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const IMAGE_READ: &[&str] = &["jpeg", "png", "webp", "tiff", "bmp", "gif", "jxl"];
+
 pub(crate) fn read(server: &ReVault, uri: &str) -> Option<ReadResourceResult> {
     let contents = match uri {
         CAPABILITIES => {
@@ -51,7 +59,7 @@ pub(crate) fn read(server: &ReVault, uri: &str) -> Option<ReadResourceResult> {
                     "pdfium": engines::pdfium_dir().is_ok(),
                 },
                 "image_formats": {
-                    "read": ["jpeg", "png", "webp", "avif", "heic", "tiff", "bmp", "gif", "jxl"],
+                    "read": IMAGE_READ,
                     "write": ["jpeg", "png", "webp", "avif"],
                 },
                 "never": ["delete", "overwrite", "network", "download", "ask for a password"],

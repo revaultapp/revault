@@ -375,7 +375,7 @@ export const en = {
     unlockHeroTitle: "Video compression, unlocked",
     ffmpegNeedLine1: "ReVault needs FFmpeg to compress videos.",
     ffmpegNeedLine2: "One download. Works offline forever.",
-    trustPrivate: "Private — downloaded directly from FFmpeg.org",
+    trustPrivate: "Private — your videos never leave this computer",
     trustOffline: "Only once — works without internet after that",
     trustIndustry: "Industry standard — used by YouTube and Netflix",
     downloadErrorMessage: "Couldn't download. Check your connection and try again.",

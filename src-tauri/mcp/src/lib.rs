@@ -50,6 +50,11 @@ pub fn main(args: &[OsString], version: &'static str) -> i32 {
                     .map_err(|e| format!("--log {}: {e}", path.display()))
             })
             .transpose()?;
+        // Read-only writes nothing, not even this.
+        if let (false, Some(dir)) = (args.read_only, dirs::data_local_dir()) {
+            // The same folder as the app (`app_local_data_dir`), so that each sees the other running.
+            paths::join_session(&dir.join("com.revault.desktop"), false);
+        }
         let roots = args.roots;
         let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
         eprintln!(

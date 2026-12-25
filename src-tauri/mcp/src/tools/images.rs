@@ -243,6 +243,7 @@ impl ReVault {
     }
 
     /// Make images smaller in their own format (JPEG, PNG, WebP, AVIF; HEIC becomes WebP).
+    /// HEIC and AVIF files are read on macOS and Windows, not on Linux.
     /// Use it to save space or before sharing. Writes new files with a `_compressed` suffix
     /// and returns the bytes saved per file; originals are never changed.
     #[tool(annotations(
@@ -260,7 +261,8 @@ impl ReVault {
         self.encode(p, None, ct).await
     }
 
-    /// Convert images to JPEG, PNG, WebP or AVIF (HEIC, TIFF, BMP and JPEG XL are read too).
+    /// Convert images to JPEG, PNG, WebP or AVIF (TIFF, BMP and JPEG XL are read too, and HEIC and
+    /// AVIF on macOS and Windows, not on Linux).
     /// Use it when a site or app needs a given format. Writes new files with a `_converted`
     /// suffix; originals are never changed.
     #[tool(annotations(

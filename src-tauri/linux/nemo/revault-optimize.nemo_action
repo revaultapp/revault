@@ -3,4 +3,4 @@ Name=Optimize with ReVault
 Exec=revault --action optimize %F
 Icon-Name=revault
 Selection=notnone
-Mimetypes=image/*;video/*;
+Mimetypes=image/jpeg;image/png;image/webp;image/tiff;image/bmp;image/jxl;video/*;
