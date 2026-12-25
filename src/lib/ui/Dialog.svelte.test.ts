@@ -23,6 +23,7 @@ describe("Dialog", () => {
       props: {
         title: "Move 3 copies to the Trash?",
         onclose,
+        children: createRawSnippet(() => ({ render: () => "<p>You can get them back.</p>" })),
         actions: createRawSnippet(() => ({ render: () => "<button>Cancel</button>" })),
       },
     });
@@ -32,6 +33,9 @@ describe("Dialog", () => {
     expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe(
       "Move 3 copies to the Trash?",
     );
+    expect(
+      document.getElementById(dialog.getAttribute("aria-describedby")!)?.textContent?.trim(),
+    ).toBe("You can get them back.");
     dialog.querySelector("button")!.focus();
 
     // What the browser does on Escape.

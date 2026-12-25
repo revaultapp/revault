@@ -36,7 +36,7 @@
     {#if title}<h2 {id}>{title}</h2>{/if}
     {#if figure}
       <p class="figure">
-        {figure}{#if unit}<small>{unit}</small>{/if}
+        {figure}{#if unit}<small>{" "}{unit}</small>{/if}
       </p>
     {/if}
     {#if headline}
@@ -86,7 +86,6 @@
   }
 
   small {
-    margin-left: 0.14em;
     color: var(--text-muted);
     font-size: 0.46em;
     font-weight: 600;
