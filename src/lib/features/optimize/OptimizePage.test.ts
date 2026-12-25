@@ -174,6 +174,42 @@ describe("compress", () => {
     expect(panel()).toContain("From 412 MB to 98.9 MB");
   });
 
+  it("warns only of photos that would grow, not of those that stay the same", async () => {
+    vi.useFakeTimers();
+    const sample = (compressed_size: number) => ({
+      original_size: 100,
+      compressed_size,
+      may_increase: compressed_size >= 100,
+    });
+    let samples = [sample(100), sample(50)];
+    vi.mocked(invoke).mockImplementation((async (command: string) =>
+      command === "preview_compress"
+        ? { total_original_bytes: 200, sample_results: samples }
+        : []) as never);
+    compress.files.set([photo("a.jpg"), photo("b.jpg")]);
+    render("compress");
+    await vi.advanceTimersByTimeAsync(300);
+    flushSync();
+    expect(panel()).toContain("−25 %");
+    expect(panel()).not.toContain("may grow");
+
+    samples = [sample(120), sample(50)];
+    compress.qualityPreset.set("HighQuality");
+    flushSync();
+    await vi.advanceTimersByTimeAsync(300);
+    flushSync();
+    expect(panel()).toContain("1 file may grow");
+    compress.qualityPreset.set("Balanced");
+  });
+
+  it("does not promise the smallest format: Automatic keeps the photo's own", () => {
+    compress.format.set(null);
+    render("compress");
+    expect(document.querySelector(".settings")!.textContent).toContain(
+      "The photo’s own, if possible",
+    );
+  });
+
   it("estimates nothing for a list that waits behind another tool", async () => {
     vi.useFakeTimers();
     compress.files.set([photo("a.jpg")]);
@@ -294,6 +330,20 @@ describe("convert", () => {
     flushSync();
     expect(panel()).toContain("Your copies are ready");
     expect(rows()[0]).toContain("From JPEG to WebP");
+    expect(document.body.textContent).toContain("with a name that ends like this:");
+  });
+
+  it("does not give one ending for the names when there are several networks", async () => {
+    convert.files.set([photo("a.jpg")]);
+    convert.selectedPlatforms.set(["youtube", "tiktok"]);
+    render("convert");
+    answerBatch();
+    document.querySelector<HTMLButtonElement>(".social-export-btn")!.click();
+    await vi.waitFor(() => expect(get(convert.phase)).toBe("done"));
+    flushSync();
+    expect(document.body.textContent).toContain(
+      "In the same folder, one per network. For example:",
+    );
   });
 
   it("recommends JPEG for HEIC photos until it is chosen or dismissed", () => {
@@ -341,6 +391,27 @@ describe("resize", () => {
   });
 });
 
+it.each([
+  { window: "low", matches: true, place: "first" },
+  { window: "roomy", matches: false, place: "last" },
+])("a $window window has Remove location $place among the settings", ({ matches, place }) => {
+  const real = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    ...real(query),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    matches: matches && query.includes("max-height"),
+  })) as never;
+  try {
+    render("compress");
+    const cards = [...document.querySelectorAll(".settings > .card")];
+    const at = cards.findIndex((c) => c.querySelector("[role=switch]"));
+    expect(at).toBe(place === "first" ? 0 : cards.length - 1);
+  } finally {
+    window.matchMedia = real;
+  }
+});
+
 describe.each(["compress", "convert", "resize"] as const)("%s, from end to end", (tool) => {
   const store = STORES[tool];
   const add = (...names: string[]) => store.files.set(names.map((n) => photo(n)) as never);
@@ -363,6 +434,55 @@ describe.each(["compress", "convert", "resize"] as const)("%s, from end to end",
     flushSync();
     expect(paths()).toEqual([]);
     expect(button("Choose photos")).toBeDefined();
+  });
+
+  it("runs the finished photos again with other settings, the failed one too", async () => {
+    add("a.jpg", "b.jpg");
+    render(tool);
+    answerBatch({ "/trip/b.jpg": { error: "the disk is full" } });
+    await run();
+    expect(document.querySelector(".settings [role=switch]")).toBeNull();
+
+    button("With other settings")!.click();
+    flushSync();
+    expect(paths()).toEqual(["/trip/a.jpg", "/trip/b.jpg"]);
+    expect(document.querySelector(".settings [role=switch]")).not.toBeNull();
+    expect(button("Add more")).toBeDefined();
+    // As if they had never run: no result, no error, no file to show.
+    expect(document.querySelector(".file-row.failed")).toBeNull();
+    expect(button("Show files")).toBeUndefined();
+
+    answerBatch();
+    await run();
+    const sent = vi.mocked(invoke).mock.calls.filter(([c]) => c === COMMANDS[tool]);
+    expect(sent.at(-1)![1]).toMatchObject({ paths: ["/trip/a.jpg", "/trip/b.jpg"] });
+    expect(text(document.querySelector(".files h2"))).toBe("2 photos");
+  });
+
+  it("still shows the files of a run that a cancel cut short", async () => {
+    store.files.set([
+      photo("a.jpg", { status: "error", error: "damaged", outputPath: "/trip/old.jpg" }),
+      photo("b.jpg", { status: "done", outputSize: 1, outputPath: "/trip/b_new.jpg" }),
+      photo("c.jpg", { status: "cancelled" }),
+    ] as never);
+    render(tool);
+    expect(document.querySelector(".action-btn")).not.toBeNull();
+    expect(button("Show files")!.classList).toContain("btn-ghost");
+    button("Show files")!.click();
+    expect(revealItemInDir).toHaveBeenLastCalledWith("/trip/b_new.jpg");
+  });
+
+  it("leaves behind the word on a wrong format when the tool changes", async () => {
+    const other = tool === "compress" ? "convert" : "compress";
+    add("a.jpg");
+    STORES[other].files.set([photo("z.jpg")] as never);
+    render(tool);
+    await dropFiles("/trip/notes.txt");
+    const alert = () => document.querySelector(".files [role=alert]");
+    expect(alert()).not.toBeNull();
+    activeTool.set(other);
+    flushSync();
+    expect(alert()).toBeNull();
   });
 
   it("adds the photos dropped on the list, and says which formats work for the rest", async () => {

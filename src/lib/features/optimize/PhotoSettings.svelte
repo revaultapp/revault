@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import Card from "#lib/ui/Card.svelte";
   import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
@@ -9,21 +10,25 @@
   import { targetFormat } from "./convert.ts";
   import SizeCard from "./SizeCard.svelte";
 
+  // ToolLayout's low window, where the settings scroll: the one that protects goes first there, in
+  // the page itself and not with CSS, so the keyboard follows the same order.
+  const low = new MediaQuery("(max-height: 787px), (max-width: 1080px)");
+
   const qualities = $derived([
     {
       value: "HighQuality" as const,
       label: t("common.qualityHighQuality"),
-      hint: t("tools.qualityHigh"),
+      hint: t("compress.qualityHigh"),
     },
     {
       value: "Balanced" as const,
       label: t("common.qualityBalanced"),
-      hint: t("tools.qualityBalanced"),
+      hint: t("compress.qualityBalanced"),
     },
     {
       value: "Smallest" as const,
       label: t("common.qualitySmallest"),
-      hint: t("tools.qualitySmallest"),
+      hint: t("compress.qualitySmallest"),
     },
   ]);
   const formats = $derived([
@@ -41,6 +46,10 @@
     ...formats.map(({ value, label }) => ({ value, label })),
   ]);
 </script>
+
+{#snippet place()}
+  <Card title={t("tools.removeLocation")} hint={t("tools.removeLocationHint")} control={location} />
+{/snippet}
 
 {#snippet quality()}
   <ValueButton
@@ -64,6 +73,7 @@
   <ToggleSwitch bind:checked={$stripGps} label={t("tools.removeLocation")} />
 {/snippet}
 
+{#if low.current}{@render place()}{/if}
 {#if $activeTool === "compress"}
   <Card grow>
     <ChoiceGroup
@@ -101,4 +111,4 @@
     control={quality}
   />
 {/if}
-<Card title={t("tools.removeLocation")} hint={t("tools.removeLocationHint")} control={location} />
+{#if !low.current}{@render place()}{/if}

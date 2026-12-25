@@ -15,14 +15,12 @@ import {
   defaultImagePreset,
   isQualityPreset,
 } from "#lib/features/settings/settings.ts";
-import { photoBatch, photoPhase, type PhotoFile } from "./photoBatch.ts";
+import { photoBatch, photoPhase, photoSummary, unrun, type PhotoFile } from "./photoBatch.ts";
 
-export type FileStatus = "pending" | "compressing" | "done" | "error" | "cancelled";
 export type OutputFormat = "Jpeg" | "Png" | "Webp" | "Avif";
 export type QualityPreset = "Smallest" | "Balanced" | "HighQuality";
 
 export interface CompressFile extends PhotoFile {
-  status: FileStatus;
   alreadyOptimal?: boolean;
 }
 
@@ -39,7 +37,6 @@ export interface PreviewResult {
   input_path: string;
   original_size: number;
   compressed_size: number;
-  may_increase: boolean;
   error: string | null;
 }
 
@@ -49,10 +46,8 @@ export interface PreviewResponse {
 }
 
 export interface SavingsEstimate {
-  estimatedSavedBytes: number;
   sampleRatio: number;
   filesMayIncrease: number;
-  sampleSize: number;
   totalOriginalBytes: number;
 }
 
@@ -83,16 +78,15 @@ export const phase = photoPhase(files, isCompressing);
 export const isEstimating = writable(false);
 export const stripGps = persisted<boolean>("compress_strip_gps", false, isBoolean);
 
-export const summary = derived(files, ($files) => {
-  const done = $files.filter((f) => f.status === "done");
-  const failed = $files.filter((f) => f.status === "error");
-  const pending = $files.filter((f) => f.status === "pending" || f.status === "compressing");
-  const savedBytes = Math.max(
+export const summary = derived(files, ($files) => ({
+  ...photoSummary($files),
+  savedBytes: Math.max(
     0,
-    done.reduce((acc, f) => acc + (f.size - (f.outputSize ?? f.size)), 0),
-  );
-  return { done: done.length, failed: failed.length, pending: pending.length, savedBytes };
-});
+    $files
+      .filter((f) => f.status === "done")
+      .reduce((acc, f) => acc + (f.size - (f.outputSize ?? f.size)), 0),
+  ),
+}));
 
 export async function addFiles(paths: string[]) {
   let newPaths: string[] = [];
@@ -121,7 +115,7 @@ export async function addFiles(paths: string[]) {
       }),
     );
   } catch {
-    // sizes stay at 0: the row falls back to "Ready"
+    // sizes stay at 0: the row says none
   }
 }
 
@@ -168,21 +162,15 @@ export async function estimateSavings(
       if (r.error) continue;
       sampleOriginal += r.original_size;
       sampleCompressed += r.compressed_size;
-      if (r.may_increase) filesMayIncrease++;
+      if (r.compressed_size > r.original_size) filesMayIncrease++;
       validResults++;
     }
 
     if (validResults === 0) return null;
 
-    const sampleRatio = sampleCompressed / sampleOriginal;
-    const estimatedCompressed = Math.round(total_original_bytes * sampleRatio);
-    const estimatedSavedBytes = total_original_bytes - estimatedCompressed;
-
     return {
-      estimatedSavedBytes,
-      sampleRatio,
+      sampleRatio: sampleCompressed / sampleOriginal,
       filesMayIncrease,
-      sampleSize: validResults,
       totalOriginalBytes: total_original_bytes,
     };
   } catch {
@@ -217,11 +205,13 @@ export const estimate = derived<
   },
 );
 
+export const again = () => files.update((all) => all.map(unrun));
+
 export async function start() {
   const paths = get(files).map((f) => f.path);
   if (paths.length === 0) return;
   isCompressing.set(true);
-  files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
+  again();
   try {
     const results = await batch.run<CompressionResult>("compress_images", paths, {
       qualityPreset: get(qualityPreset),

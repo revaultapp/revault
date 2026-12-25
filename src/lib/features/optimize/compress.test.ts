@@ -104,14 +104,13 @@ describe("compress store", () => {
       const result = get(summary);
       expect(result.done).toBe(0);
       expect(result.failed).toBe(0);
-      expect(result.pending).toBe(0);
       expect(result.savedBytes).toBe(0);
     });
 
     it("counts done, failed, and pending files correctly", () => {
       files.set([
         { path: "/a.jpg", name: "a.jpg", status: "pending", size: 100 },
-        { path: "/b.jpg", name: "b.jpg", status: "compressing", size: 100 },
+        { path: "/b.jpg", name: "b.jpg", status: "pending", size: 100 },
         { path: "/c.jpg", name: "c.jpg", status: "done", size: 100, outputSize: 60 },
         { path: "/d.jpg", name: "d.jpg", status: "error", size: 100 },
       ]);
@@ -119,7 +118,6 @@ describe("compress store", () => {
       const result = get(summary);
       expect(result.done).toBe(1);
       expect(result.failed).toBe(1);
-      expect(result.pending).toBe(2); // pending + compressing
     });
 
     it("calculates savedBytes for done files", () => {

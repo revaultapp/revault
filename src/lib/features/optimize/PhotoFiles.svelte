@@ -62,6 +62,12 @@
     };
   });
 
+  // It was about the other tool's list.
+  $effect(() => {
+    void store;
+    rejected = false;
+  });
+
   // The button just pressed often goes away with its phase or its row: the heading takes the focus.
   let heading = $state<HTMLElement>();
   $effect(() => {
@@ -124,7 +130,7 @@
       }}
       sub={sub ? subtitle : undefined}
       {notice}
-      actions={$phase === "ready" ? listActions : undefined}
+      actions={$phase === "ready" ? listActions : $phase === "done" ? doneActions : undefined}
       footer={$phase === "ready" ? folder : undefined}
     >
       {#each $files as file (file.path)}
@@ -188,6 +194,10 @@
 {#snippet listActions()}
   <Button variant="quiet" onclick={store.clearFiles}>{t("toolShell.clear")}</Button>
   <Button variant="ghost" onclick={onbrowse}>{t("toolShell.addMore")}</Button>
+{/snippet}
+
+{#snippet doneActions()}
+  <Button variant="quiet" onclick={store.again}>{t("tools.again")}</Button>
 {/snippet}
 
 {#snippet folder()}

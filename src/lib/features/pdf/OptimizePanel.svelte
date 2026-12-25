@@ -140,7 +140,7 @@
   {#snippet runSummary()}
     {#if $summary.done > 0}
       <RunSummary
-        label={$summary.savedBytes > 0 ? t("common.savedLabel") : t("compress.alreadyOptimal")}
+        label={$summary.savedBytes > 0 ? t("common.savedLabel") : t("pdf.alreadyOptimal")}
         amount={$summary.savedBytes > 0 ? formatBytes($summary.savedBytes) : undefined}
         detail={t("common.originalsKept")}
         actionLabel={t("pdf.openOutputFolder")}

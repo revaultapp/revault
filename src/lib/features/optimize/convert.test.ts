@@ -94,7 +94,7 @@ describe("convert store", () => {
     it("counts done, failed, and pending correctly", () => {
       store.files.set([
         { path: "/a.jpg", name: "a.jpg", size: 100, status: "pending", sourceFormat: "JPG" },
-        { path: "/b.jpg", name: "b.jpg", size: 100, status: "converting", sourceFormat: "JPG" },
+        { path: "/b.jpg", name: "b.jpg", size: 100, status: "pending", sourceFormat: "JPG" },
         {
           path: "/c.jpg",
           name: "c.jpg",
@@ -108,7 +108,6 @@ describe("convert store", () => {
       const s = get(store.summary);
       expect(s.done).toBe(1);
       expect(s.failed).toBe(1);
-      expect(s.pending).toBe(2);
     });
   });
 

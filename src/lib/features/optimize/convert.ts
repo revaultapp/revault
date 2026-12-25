@@ -6,13 +6,11 @@ import { isLinux } from "#lib/shared/platform.ts";
 import { recordResult, savings } from "#lib/shared/savings.ts";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 import { qualityPreset, stripGps } from "./compress.ts";
-import { photoBatch, photoPhase, type PhotoFile } from "./photoBatch.ts";
+import { photoBatch, photoPhase, photoSummary, unrun, type PhotoFile } from "./photoBatch.ts";
 
-export type FileStatus = "pending" | "converting" | "done" | "error" | "cancelled";
 export type TargetFormat = "Jpeg" | "Png" | "Webp" | "Avif";
 
 export interface ConvertFile extends PhotoFile {
-  status: FileStatus;
   sourceFormat: string;
 }
 
@@ -64,11 +62,7 @@ export const showHeicNotice = derived(
     $files.some((f) => /\.(heic|heif)$/i.test(f.path)),
 );
 
-export const summary = derived(files, ($files) => ({
-  done: $files.filter((f) => f.status === "done").length,
-  failed: $files.filter((f) => f.status === "error").length,
-  pending: $files.filter((f) => f.status === "pending" || f.status === "converting").length,
-}));
+export const summary = derived(files, photoSummary);
 
 export async function addFiles(paths: string[]) {
   let newPaths: string[] = [];
@@ -117,11 +111,13 @@ export function clearFiles() {
   heicBannerDismissed.set(false);
 }
 
+export const again = () => files.update((all) => all.map(unrun));
+
 export async function start() {
   const paths = get(files).map((f) => f.path);
   if (paths.length === 0) return;
   isConverting.set(true);
-  files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
+  again();
   try {
     const results = await batch.run<ConversionResult>("convert_images", paths, {
       format: get(targetFormat),
@@ -177,7 +173,7 @@ export async function startSocialExport() {
   };
   batch.begin(paths.length, { ...settings, networks: platforms.length });
   try {
-    files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
+    again();
     // The last copy of each photo that got one: a photo counts once, however many platforms.
     const written: SocialCopy[] = [];
     // Photo by photo, so a cancel leaves the finished ones with every platform they need.

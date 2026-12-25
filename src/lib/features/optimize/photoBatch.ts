@@ -23,6 +23,7 @@ export interface BatchArgs {
 /** One photo of any of the three lists. */
 export interface PhotoFile extends BaseFile {
   size: number;
+  status: "pending" | "done" | "error" | "cancelled";
   outputPath?: string;
   outputSize?: number;
   error?: string;
@@ -39,8 +40,24 @@ export interface PhotoStore {
   addFiles(paths: string[]): void;
   removeFile(path: string): void;
   clearFiles(): void;
+  /** Back to before any run, to choose again: the failed ones too. */
+  again(): void;
   start(): void;
 }
+
+/** A photo as it was before any run. */
+export const unrun = <F extends PhotoFile>(file: F): F => ({
+  ...file,
+  status: "pending",
+  outputPath: undefined,
+  outputSize: undefined,
+  error: undefined,
+});
+
+export const photoSummary = ($files: PhotoFile[]) => ({
+  done: $files.filter((f) => f.status === "done").length,
+  failed: $files.filter((f) => f.status === "error").length,
+});
 
 /** `done` only when every photo has finished: after a cancel, or with new ones, there is work left. */
 export type Phase = "empty" | "ready" | "working" | "done";

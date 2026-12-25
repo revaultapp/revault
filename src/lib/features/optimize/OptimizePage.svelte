@@ -70,7 +70,7 @@
     revealError = "";
   });
   async function showFiles() {
-    const output = $files.find((f) => f.outputPath)?.outputPath;
+    const output = $files.find((f) => f.status === "done")?.outputPath;
     if (!output) return;
     revealError = "";
     try {
@@ -151,6 +151,14 @@
       .filter(Boolean)
       .join(" "),
   );
+
+  const where = $derived.by(() => {
+    const folder = lastPart($asked.outputDir);
+    // Each network writes its own ending.
+    const several = Number($asked.networks) > 1;
+    if (folder) return t(several ? "convert.copiesInFolder" : "tools.whereFolder", { folder });
+    return t(several ? "convert.copiesBeside" : "tools.whereBeside");
+  });
 
   // --- The green panel, by phase.
 
@@ -377,9 +385,7 @@
       {#if $phase === "done"}
         <TellCard
           title={many("tools.where", {}, $summary.done)}
-          text={$asked.outputDir
-            ? t("tools.whereFolder", { folder: lastPart($asked.outputDir) ?? "" })
-            : t("tools.whereBeside")}
+          text={where}
           path={lastPart($files.find((f) => f.outputPath)?.outputPath)}
         />
       {/if}
@@ -406,6 +412,9 @@
         {#if $phase === "empty"}
           <Button class="pick-btn" onclick={browse}>{t("dropZone.choosePhotos")}</Button>
         {:else if $phase === "ready"}
+          {#if $summary.done > 0}
+            <Button variant="ghost" onclick={showFiles}>{t("common.showFiles")}</Button>
+          {/if}
           <Button
             class="action-btn"
             disabled={$activeTool === "resize" && !$dimensionsValid}
