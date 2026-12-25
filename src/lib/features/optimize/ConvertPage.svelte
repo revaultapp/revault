@@ -158,22 +158,18 @@
     convertBatch.begin(filesToProcess.length);
     try {
       files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
+      // The last copy of each photo that got one: a photo counts once, however many platforms.
+      const written: ResizeResult[] = [];
       // Photo by photo, so a cancel leaves the finished ones with every platform they need.
       for (const [index, file] of filesToProcess.entries()) {
+        let copy: ResizeResult | undefined;
+        let error: string | undefined;
         for (const platformId of platforms) {
           const platform = socialPlatforms.find((p) => p.id === platformId);
           if (!platform) continue;
-          if ($cancelling) {
-            files.update((all) =>
-              all.map((f) => (f.path === file.path ? { ...f, status: "cancelled" as const } : f)),
-            );
-            break;
-          }
-          files.update((all) =>
-            all.map((f) => (f.path === file.path ? { ...f, status: "converting" as const } : f)),
-          );
+          if ($cancelling) break;
           try {
-            const results = await invoke<ResizeResult[]>("resize_images", {
+            const [result] = await invoke<ResizeResult[]>("resize_images", {
               tool: "Convert",
               paths: [file.path],
               width: platform.width,
@@ -184,42 +180,37 @@
               stripGps: $stripGps,
               suffix: `_${platform.id}`,
             });
-            const result = results[0];
-            files.update((all) =>
-              all.map((f) => {
-                if (f.path !== file.path) return f;
-                if (!result && $cancelling) return { ...f, status: "cancelled" as const };
-                if (!result)
-                  return { ...f, status: "error" as const, error: t("convert.noResult") };
-                if (result.error) return { ...f, status: "error" as const, error: result.error };
-                return {
-                  ...f,
-                  status: "done" as const,
-                  outputPath: result.output_path,
-                  outputSize: result.resized_size,
-                  size: result.original_size,
-                };
-              }),
-            );
+            if (result?.error) error ??= result.error;
+            else if (result) copy = result;
+            else if (!$cancelling) error ??= t("convert.noResult");
           } catch (err) {
-            files.update((all) =>
-              all.map((f) =>
-                f.path === file.path
-                  ? { ...f, status: "error" as const, error: errorMessage(err) }
-                  : f,
-              ),
-            );
+            error ??= errorMessage(err);
           }
         }
+        if (copy) written.push(copy);
+        // One verdict from all the platforms: a failure always shows, "cancelled" means no copy.
+        files.update((all) =>
+          all.map((f) => {
+            if (f.path !== file.path) return f;
+            if (error !== undefined) return { ...f, status: "error" as const, error };
+            if (!copy) return { ...f, status: "cancelled" as const };
+            return {
+              ...f,
+              status: "done" as const,
+              outputPath: copy.output_path,
+              outputSize: copy.resized_size,
+              size: copy.original_size,
+            };
+          }),
+        );
         progress.set({ current: index + 1, total: filesToProcess.length });
       }
-      const doneFiles = $files.filter((f) => f.status === "done");
-      if (doneFiles.length > 0) {
-        const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
-        const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.outputSize ?? f.size), 0);
+      if (written.length > 0) {
+        const originalBytes = written.reduce((acc, r) => acc + r.original_size, 0);
+        const compressedBytes = written.reduce((acc, r) => acc + r.resized_size, 0);
         const savedBytes = originalBytes - compressedBytes;
-        recordResult("img", doneFiles.length, originalBytes, compressedBytes);
-        activity.add({ type: "convert", fileCount: doneFiles.length, savedBytes });
+        recordResult("img", written.length, originalBytes, compressedBytes);
+        activity.add({ type: "convert", fileCount: written.length, savedBytes });
       }
     } finally {
       isConverting.set(false);

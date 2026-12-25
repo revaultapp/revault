@@ -9,6 +9,8 @@ import ResizePage from "./ResizePage.svelte";
 import * as compress from "./compress.ts";
 import * as convert from "./convert.ts";
 import * as resize from "./resize.ts";
+import { activity } from "#lib/shared/activity.ts";
+import { savings } from "#lib/shared/savings.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
 
 const event = vi.hoisted(() => ({ emit: (_payload: unknown) => {} }));
@@ -148,6 +150,39 @@ describe("export for social media", () => {
     sent[2].answer([result("/b.jpg")]);
     await vi.waitFor(() => expect(get(convert.isConverting)).toBe(false));
     expect(sent).toHaveLength(3);
-    expect(get(convert.files).map((f) => f.status)).toEqual(["done", "cancelled", "cancelled"]);
+    expect(get(convert.files).map((f) => f.status)).toEqual(["done", "done", "cancelled"]);
+  });
+
+  // One photo, YouTube then TikTok: `null` is a copy the cancel left undone in the backend.
+  it.each([
+    { name: "a cancel after a written copy", errors: [""], status: "done", counted: 1 },
+    { name: "a cancel after a failure", errors: ["disk full"], status: "error", counted: 0 },
+    { name: "a cancel before any copy", errors: [null], status: "cancelled", counted: 0 },
+    { name: "a failure, then a copy", errors: ["disk full", ""], status: "error", counted: 1 },
+    { name: "a copy, then a failure", errors: ["", "disk full"], status: "error", counted: 1 },
+  ])("tells a photo's row from all its platforms: $name", async ({ errors, status, counted }) => {
+    convert.files.set(list.slice(0, 1));
+    convert.selectedPlatforms.set(["youtube", "tiktok"]);
+    const before = get(savings);
+    const activities = get(activity);
+    render(ConvertPage as Component);
+    click(".social-export-btn");
+    for (const [i, error] of errors.entries()) {
+      await nextCall(i + 1);
+      if (errors.length === 1) cancelButton().click();
+      sent[i].answer(error === null ? [] : [result("/a.jpg", error || null)]);
+    }
+    await vi.waitFor(() => expect(get(convert.isConverting)).toBe(false));
+    flushSync();
+
+    expect(sent).toHaveLength(errors.length);
+    expect(get(convert.files)[0].status).toBe(status);
+    const row = target.querySelector(".file-row")!;
+    expect(row.textContent!.includes("disk full")).toBe(status === "error");
+    expect(row.textContent!.includes("Cancelled")).toBe(status === "cancelled");
+    expect(row.querySelector(".compare-btn") !== null).toBe(status === "done");
+    expect(get(savings).operationsCount - before.operationsCount).toBe(counted);
+    expect(get(savings).totalSavedBytes - before.totalSavedBytes).toBe(counted * 60);
+    expect(get(activity) !== activities).toBe(counted === 1);
   });
 });
