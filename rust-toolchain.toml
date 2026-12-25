@@ -1,5 +1,6 @@
-# Latest stable, not a pinned version: CI installs stable and separately checks
-# the MSRV (rust-version in src-tauri/Cargo.toml) with `cargo +1.94 check`.
+# Pinned, so a release is built with the compiler CI tested. Every workflow that
+# builds the app installs this version. CI checks the MSRV (rust-version in
+# src-tauri/Cargo.toml) separately with `cargo +1.94 check`.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
