@@ -4,7 +4,7 @@ import { get, type Readable } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
-import { activeTool } from "#lib/shared/nav.ts";
+import { activeTool, clearDropNews, dropNews } from "#lib/shared/nav.ts";
 import OptimizePage from "./OptimizePage.svelte";
 import * as compress from "./compress.ts";
 import * as convert from "./convert.ts";
@@ -114,6 +114,32 @@ describe("the tool selector", () => {
     expect(document.activeElement?.isConnected).toBe(true);
     expect(text(document.activeElement)).toBe("Convert");
     expect(panel()).toContain("Change the format of your photos");
+  });
+});
+
+describe("what comes from Home", () => {
+  it("offers to analyze a folder on the empty Compress, and nowhere else", () => {
+    render("compress");
+    const scan = () => document.body.textContent!.includes("Analyze a folder");
+    expect(scan()).toBe(true);
+    activeTool.set("resize");
+    flushSync();
+    expect(scan()).toBe(false);
+    compress.files.set([photo("a.jpg")]);
+    activeTool.set("compress");
+    flushSync();
+    expect(scan()).toBe(false);
+  });
+
+  it("says over the list what waits in other pages after a drop on Home", () => {
+    dropNews.set({ video: 2, pdf: 0, unopened: [] });
+    compress.files.set([photo("a.jpg")]);
+    render("compress");
+    const notice = () => document.querySelector(".files .notice");
+    expect(text(notice())).toContain("2 videos are waiting for you in Video.");
+    clearDropNews();
+    flushSync();
+    expect(notice()).toBeNull();
   });
 });
 

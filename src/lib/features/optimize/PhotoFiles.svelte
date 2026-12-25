@@ -103,16 +103,18 @@
 </script>
 
 {#if $phase === "empty"}
-  <DropZone
-    onfiles={onadd}
-    dropTitle={t("tools.dropTitle")}
-    dropSub={t("tools.dropSub")}
-    button={false}
-    facts={[
-      [t("tools.formatsTitle"), formats],
-      [t("tools.untouchedTitle"), t("tools.untouched")],
-    ]}
-  />
+  <div class="photo-files">
+    <DropZone
+      onfiles={onadd}
+      dropTitle={t("tools.dropTitle")}
+      dropSub={t("tools.dropSub")}
+      button={false}
+      facts={[
+        [t("tools.formatsTitle"), formats],
+        [t("tools.untouchedTitle"), t("tools.untouched")],
+      ]}
+    />
+  </div>
 {:else}
   <div class="photo-files" class:dragging>
     <FileList

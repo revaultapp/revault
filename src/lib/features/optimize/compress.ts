@@ -258,7 +258,8 @@ export async function start() {
     const doneFiles = get(files).filter((f) => f.status === "done");
     const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
     const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.outputSize ?? f.size), 0);
-    recordResult("img", done, originalBytes, compressedBytes, savedBytes);
+    const paths = doneFiles.map((f) => f.path);
+    recordResult("img", done, originalBytes, compressedBytes, savedBytes, paths);
     activity.add({ type: "compress", fileCount: done, savedBytes });
   }
   isCompressing.set(false);

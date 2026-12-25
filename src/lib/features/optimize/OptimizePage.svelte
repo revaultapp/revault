@@ -2,8 +2,11 @@
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { errorMessage, open, revealItemInDir } from "#lib/ipc/index.ts";
+  import DropNote from "#lib/features/dashboard/DropNote.svelte";
+  import FolderScan from "#lib/features/dashboard/FolderScan.svelte";
   import ActionPanel from "#lib/ui/ActionPanel.svelte";
   import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
   import Meter from "#lib/ui/Meter.svelte";
   import Notice from "#lib/ui/Notice.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
@@ -11,7 +14,7 @@
   import { t } from "#lib/shared/locale.svelte.ts";
   import { activeTool, onOpen } from "#lib/shared/nav.ts";
   import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
-  import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
+  import { formatBytes, formatCount, formatPercent } from "#lib/shared/utils.ts";
   import * as compress from "./compress.ts";
   import * as convert from "./convert.ts";
   import type { Phase, PhotoFile, PhotoStore } from "./photoBatch.ts";
@@ -88,7 +91,7 @@
 
   /** One of the two sentences of a key, by the number of photos. */
   const many = (key: string, params: Record<string, string> = {}, count = $files.length) =>
-    t(`${key}${count === 1 ? "One" : "Other"}`, { count, ...params });
+    t(`${key}${count === 1 ? "One" : "Other"}`, { count: formatCount(count), ...params });
 
   const heading = $derived.by(() => {
     const { done, failed } = $summary;
@@ -96,8 +99,10 @@
       return many("common.photos");
     const total = $files.length;
     const made =
-      done + failed === total ? many("tools.made", {}, done) : t("tools.madeOf", { done, total });
-    return failed ? t("tools.withFailed", { made, failed }) : made;
+      done + failed === total
+        ? many("tools.made", {}, done)
+        : t("tools.madeOf", { done: formatCount(done), total: formatCount(total) });
+    return failed ? t("tools.withFailed", { made, failed: formatCount(failed) }) : made;
   });
 
   /** The folder the photos come from, when it is one. */
@@ -224,8 +229,8 @@
       const { current, total } = $progress;
       return {
         title: t(`${tool}.working`),
-        figure: `${current}`,
-        unit: t("tools.ofTotal", { total }),
+        figure: formatCount(current),
+        unit: t("tools.ofTotal", { total: formatCount(total) }),
         detail: t("tools.photosDone"),
         part: current > 0 ? current / total : null,
       };
@@ -292,8 +297,10 @@
 
 <p class="visually-hidden" role="status">{announcement}</p>
 
-{#snippet heicNotice()}
-  {#if $activeTool === "convert" && $phase === "ready" && $showHeicNotice}
+{#snippet notice()}
+  {#if $activeTool === "compress"}
+    <DropNote />
+  {:else if $activeTool === "convert" && $phase === "ready" && $showHeicNotice}
     <Notice>
       {t("convert.heicNotice")}
       {#snippet action()}
@@ -336,11 +343,13 @@
     title={heading}
     {sub}
     {row}
-    notice={heicNotice}
+    {notice}
     onadd={(paths) => add(paths)}
     onbrowse={browse}
   />
-  {#if $phase === "ready" && $activeTool === "convert"}
+  {#if $phase === "empty" && $activeTool === "compress"}
+    <Card><FolderScan /></Card>
+  {:else if $phase === "ready" && $activeTool === "convert"}
     <SizesCard
       title={t("convert.socialLabel")}
       hint={t("convert.socialHint")}

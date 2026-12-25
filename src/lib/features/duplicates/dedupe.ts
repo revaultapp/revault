@@ -1,5 +1,6 @@
 import { writable, get } from "svelte/store";
 import { cancellable, errorMessage, withListener } from "#lib/ipc/index.ts";
+import { history } from "#lib/shared/history.ts";
 import { oneOf, persisted } from "#lib/shared/utils.ts";
 
 export interface DuplicateFile {
@@ -60,6 +61,33 @@ export const isMovingToTrash = writable(false);
 let scanRequestId = 0;
 // One per scan: a new scan may start before a cancelled one has ended.
 let scanJob = cancellable("cancel_dedupe_scan");
+let searchedAt = 0;
+
+/** Tells Home what is left of this search. */
+function recordLeft() {
+  const left = copiesToTrash(get(duplicateGroups), get(deletedPaths));
+  // "None left" would be a guess when part of the folder was not looked at.
+  const unseen = get(unreadable) + get(notDownloaded) + get(skippedLibraries);
+  if (left.length === 0 && unseen > 0) return history.setDuplicates(null);
+  history.setDuplicates({
+    ts: searchedAt,
+    mode: get(scanMode),
+    copies: left.length,
+    bytes: left.reduce((acc, f) => acc + f.size, 0),
+    old: get(scanError) !== null,
+  });
+}
+
+deletedPaths.subscribe((gone) => {
+  if (gone.size === 0) return;
+  // A move that ends after its search was cleared: nothing left to count it against.
+  if (get(duplicateGroups).length === 0) history.setDuplicates(null);
+  else recordLeft();
+});
+// A copy that could not be moved may no longer be there.
+scanError.subscribe((error) => {
+  if (error !== null) history.markDuplicatesOld();
+});
 
 export function setMode(m: "exact" | "similar") {
   scanMode.set(m);
@@ -69,6 +97,7 @@ export function setMode(m: "exact" | "similar") {
 export async function scanForDuplicates(paths: string[], recursive = true) {
   const requestId = ++scanRequestId;
   const job = (scanJob = cancellable("cancel_dedupe_scan"));
+  history.markDuplicatesOld();
   isScanning.set(true);
   duplicateGroups.set([]);
   totalFound.set(0);
@@ -103,6 +132,8 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     skippedLibraries.set(result.skipped_libraries);
     unreadable.set(result.errors.length);
     scanComplete.set(true);
+    searchedAt = Date.now();
+    recordLeft();
   } catch (err) {
     if (requestId !== scanRequestId) return;
     scanError.set(errorMessage(err));
@@ -126,6 +157,7 @@ export function clearResults() {
   // The backend refuses a new scan while one runs, so stop it rather than just ignoring its result.
   if (get(isScanning)) void cancelScan();
   scanRequestId++;
+  history.markDuplicatesOld();
   isScanning.set(false);
   duplicateGroups.set([]);
   totalFound.set(0);
