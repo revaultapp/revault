@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   duplicateGroups,
   isScanning,
+  moveToTrash,
   scanError,
   scanProgress,
   scanComplete,
@@ -301,6 +302,23 @@ describe("dedupe store", () => {
     expect(copiesToTrash(groups, deleted).map((f) => f.path)).toEqual(["a-copy", "b-copy2"]);
     expect(freedBytes(groups, deleted)).toBe(7);
     expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(62);
+  });
+});
+
+describe("moveToTrash", () => {
+  it("sends only copies still on screen: never a keeper, one already gone or an unknown path", async () => {
+    const file = (path: string) => ({ path, size: 1, modified: 0 });
+    clearResults();
+    duplicateGroups.set([
+      { hash: "a", distance: 0, max_distance: 0, files: ["keep", "copy", "gone"].map(file) },
+    ]);
+    deletedPaths.set(new Set(["gone"]));
+    mockInvoke.mockReset();
+    mockInvoke.mockResolvedValue([{ path: "copy", success: true }]);
+    await moveToTrash(["keep", "copy", "gone", "/elsewhere"]);
+    await moveToTrash(["keep"]);
+    expect(mockInvoke.mock.calls).toEqual([["delete_files", { paths: ["copy"] }]]);
+    expect(get(deletedPaths)).toEqual(new Set(["gone", "copy"]));
   });
 });
 
