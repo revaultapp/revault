@@ -112,16 +112,34 @@
     background: var(--surface-2);
   }
 
+  /* Two buttons that do not fit side by side go one over the other. */
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
   .actions :global(button) {
+    flex-shrink: 1;
     min-height: 44px;
   }
 
   .actions :global(.btn-primary) {
     flex: 1;
+  }
+
+  /* A low or narrow window needs the room for the settings over it. */
+  @media (max-height: 787px), (max-width: 1080px) {
+    .figure {
+      font-size: 44px;
+    }
+
+    .headline {
+      font-size: 26px;
+    }
+
+    .actions :global(button) {
+      padding-inline: 8px;
+    }
   }
 </style>
