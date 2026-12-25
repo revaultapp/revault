@@ -14,13 +14,9 @@ on:
     paths:
       - .github/workflows/real-use.yml
       - e2e/real-use.e2e.ts
-  # TEMPORARY, removed before the pull request
-  push:
-    branches: [ci/real-use-windows-linux]
 
 permissions:
   contents: read
-  actions: read # TEMPORARY
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,7 +29,6 @@ defaults:
 jobs:
   # Named like the job in installer-dry-run.yml, whose Rust cache on main it reads.
   bundle:
-    if: false # TEMPORARY
     strategy:
       fail-fast: false
       matrix:
@@ -101,8 +96,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installer-${{ runner.os }}
-          run-id: 51771757951 # TEMPORARY
-          github-token: ${{ github.token }} # TEMPORARY
 
       - name: Install (Linux)
         if: runner.os == 'Linux'
@@ -146,6 +139,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item shots -ItemType Directory | Out-Null
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force # 1024x768 cuts the window
           $app = Start-Process $env:APP -PassThru
           Start-Sleep 45
           magick screenshot: shots/installed.png
@@ -206,7 +200,8 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           choco install -y --no-progress qpdf exiftool
-          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' # 1024x768 cuts the window
+          # The machine starts at 1024x768, smaller than the window.
+          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
 
       # The corpus script keeps the pins (URL, SHA-256, licence) and the download function: this
       # runs its `fetch` on the few files used here (about 100 MB), the photos that show up in the
@@ -250,12 +245,6 @@ jobs:
 
       - name: Build the e2e app
         run: pnpm e2e:build
-
-      - name: TEMPORARY probe
-        if: runner.os == 'Linux'
-        run: |
-          getent ahosts johnvansickle.com
-          for _ in 1 2; do curl -sv -m 100 -o /dev/null -w '%{http_code} %{speed_download} %{time_connect} %{time_total}\n' https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-6.0.1-amd64-static.tar.xz 2>&1 | tail -25 || true; done
 
       # On Linux the screen is exactly the window, for the screenshots and the recording.
       - name: Use the app

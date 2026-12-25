@@ -105,7 +105,7 @@ describe("a person's first sitting with ReVault", () => {
   });
 
   after(async () => {
-    if (recorder?.exitCode !== null) return;
+    if (!recorder || recorder.exitCode !== null || recorder.signalCode) return; // none, or it died
     const closed = new Promise((done) => recorder!.once("close", done));
     recorder.stdin!.end("q"); // lets ffmpeg write the end of the file
     await closed;
@@ -118,6 +118,8 @@ describe("a person's first sitting with ReVault", () => {
 
   it("installs FFmpeg from the Video page", async () => {
     expect(hasTool("ffmpeg")).toBe(false); // or the app would use that one and never ask
+    // From here on the checks (ffprobe) and the recording use what the button installs.
+    process.env.PATH = APP_DATA + path.delimiter + process.env.PATH;
     await goTo("Video");
     await $(".btn-download").waitForExist();
     await shot("video-before-ffmpeg");
@@ -145,8 +147,6 @@ describe("a person's first sitting with ReVault", () => {
       throw new Error(`FFmpeg did not install. Reason on a second try: ${again}`);
     }
 
-    // From here on the checks (ffprobe) and the recording use what the button installed.
-    process.env.PATH = APP_DATA + path.delimiter + process.env.PATH;
     expect(hasTool("ffmpeg") && hasTool("ffprobe")).toBe(true);
     const screen = WINDOWS
       ? ["-f", "gdigrab", "-framerate", "5", "-i", "desktop"]
