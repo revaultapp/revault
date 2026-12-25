@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # TEMPORARY
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,6 +33,7 @@ defaults:
 jobs:
   # Named like the job in installer-dry-run.yml, whose Rust cache on main it reads.
   bundle:
+    if: false # TEMPORARY
     strategy:
       fail-fast: false
       matrix:
@@ -99,12 +101,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installer-${{ runner.os }}
+          run-id: 51771757951 # TEMPORARY
+          github-token: ${{ github.token }} # TEMPORARY
 
       - name: Install (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ./*.deb
+          sudo apt-get install -y ./deb/*.deb
           sudo apt-get install -y xvfb dbus x11-utils imagemagick
           echo "APP=$(command -v revault)" >> "$GITHUB_ENV"
 
@@ -112,7 +116,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $setup = Start-Process (Get-Item *-setup.exe) /S -Wait -PassThru
+          $setup = Start-Process (Get-Item nsis/*-setup.exe) /S -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "the installer exited with $($setup.ExitCode)" }
           $app = Get-Item "$env:LOCALAPPDATA\ReVault\revault.exe"
           "APP=$($app.FullName -replace '\\', '/')" >> $env:GITHUB_ENV
@@ -200,7 +204,9 @@ jobs:
 
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
-        run: choco install -y --no-progress qpdf exiftool
+        run: |
+          choco install -y --no-progress qpdf exiftool
+          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' # 1024x768 cuts the window
 
       # The corpus script keeps the pins (URL, SHA-256, licence) and the download function: this
       # runs its `fetch` on the few files used here (about 100 MB), the photos that show up in the
@@ -244,6 +250,12 @@ jobs:
 
       - name: Build the e2e app
         run: pnpm e2e:build
+
+      - name: TEMPORARY probe
+        if: runner.os == 'Linux'
+        run: |
+          getent ahosts johnvansickle.com
+          for _ in 1 2; do curl -sv -m 100 -o /dev/null -w '%{http_code} %{speed_download} %{time_connect} %{time_total}\n' https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-6.0.1-amd64-static.tar.xz 2>&1 | tail -25 || true; done
 
       # On Linux the screen is exactly the window, for the screenshots and the recording.
       - name: Use the app
