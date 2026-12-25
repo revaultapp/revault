@@ -248,7 +248,7 @@ export const es: Dictionary = {
     exactTitle: "Copias exactas",
     exactDesc: "El mismo archivo guardado más de una vez. Se pueden quitar sin miedo.",
     similarTitle: "Fotos parecidas",
-    similarDesc: "Ráfagas, ediciones y versiones de otro tamaño. Revísalas antes.",
+    similarDesc: "Versiones de otro tamaño, recomprimidas o un poco recortadas. Revísalas antes.",
     chooseFolder: "Elegir carpeta",
     scanning: "Buscando fotos repetidas…",
     progress: "{current} de {total} fotos revisadas",
