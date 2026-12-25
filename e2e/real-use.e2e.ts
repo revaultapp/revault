@@ -244,10 +244,7 @@ describe("a person's first sitting with ReVault", () => {
     expect(shownSize(out)).toBe("1280x1002");
   });
 
-  // No HEIC decoder on Linux, and Windows needs Microsoft's extension, which these machines lack.
-  // BUG (HEIC on Windows): the row reads "failed to decode HEIC: The component initialization has
-  // failed. (0x88982F8B)". Only 0xC00D5212 gets the message that names the HEVC Video Extensions
-  // (core/src/image/heic.rs). Expected until that is fixed: then ask for "HEVC Video Extensions".
+  // No HEIC decoder on Linux, and Windows needs Microsoft's extensions, which these machines lack.
   it("says why it cannot open a HEIC photo, and writes nothing", async () => {
     const job = use("libheif/example.heic");
     await goTo("Optimize");
@@ -257,7 +254,9 @@ describe("a person's first sitting with ReVault", () => {
     await row.waitForExist({ timeout: 60_000 });
     await shot("heic-refused");
     expect(await row.getText()).toContain(
-      WINDOWS ? "failed to decode HEIC" : "HEIC and AVIF decoding is not supported",
+      WINDOWS
+        ? "install HEIF Image Extension and HEVC Video Extensions from the Microsoft Store"
+        : "ReVault can't open HEIC or AVIF photos on Linux. Save the photo as JPEG or PNG where it came from, and use that copy",
     );
     expect(readdirSync(job.dir)).toEqual(job.before);
   });
