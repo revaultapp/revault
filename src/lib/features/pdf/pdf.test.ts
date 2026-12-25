@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { get } from "svelte/store";
 import { vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   files,
   isProcessing,
@@ -44,6 +45,7 @@ import {
   setP2iFile,
   clearP2i,
   pdfToImages,
+  cancelPdfToImages,
   wordFile,
   isConvertingWord,
   wordResult,
@@ -498,6 +500,26 @@ describe("pdf store", () => {
       expect(get(p2iError)).toBeNull();
       expect(get(p2iResults)).toEqual([]);
       expect(get(isRasterizing)).toBe(false);
+    });
+
+    it("a cancel before the job reaches the backend stops it, and it can start again", async () => {
+      setP2iFile("/docs/report.pdf");
+      mockInvoke.mockResolvedValue([]);
+      const start = () => pdfToImages("all", undefined, undefined, null);
+      const started = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === "pdf_to_images").length;
+      let listening!: (unlisten: () => void) => void;
+      vi.mocked(listen).mockReturnValueOnce(new Promise((resolve) => (listening = resolve)));
+
+      const job = start();
+      await cancelPdfToImages();
+      listening(() => {});
+      await job;
+      expect(started()).toBe(0);
+      expect(get(p2iError)).toBeNull();
+      expect(get(isRasterizing)).toBe(false);
+
+      await start();
+      expect(started()).toBe(1);
     });
 
     it("is a no-op when no file is set", async () => {

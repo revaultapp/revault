@@ -1,5 +1,6 @@
 // The app's single Tauri boundary: nothing outside src/lib/ipc/ may import
 // @tauri-apps/* (enforced by boundary.test.ts).
+import { get, writable } from "svelte/store";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
@@ -76,6 +77,37 @@ export async function withListener<T, P>(
   } finally {
     unlisten?.();
   }
+}
+
+/**
+ * The Cancel of jobs that run one at a time, obeyed at any moment. Rust can only stop a job it
+ * already knows: one not sent yet is never sent, and one the cancel overtook gets it again.
+ */
+export function cancellable(cancelCommand: string, cancelArgs?: Record<string, unknown>) {
+  /** Set by `cancel` until `begin`. */
+  const cancelling = writable(false);
+  const sendCancel = () => invoke<void>(cancelCommand, cancelArgs).catch(() => {});
+
+  return {
+    cancelling,
+    begin: () => cancelling.set(false),
+    cancel() {
+      cancelling.set(true);
+      return sendCancel();
+    },
+    /** Sends a job. Rejects as cancelled, without sending it, after a `cancel`. */
+    async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+      if (get(cancelling)) throw { kind: "cancelled" } satisfies IpcError;
+      const again = setInterval(() => {
+        if (get(cancelling)) void sendCancel();
+      }, 250);
+      try {
+        return await invoke<T>(command, args);
+      } finally {
+        clearInterval(again);
+      }
+    },
+  };
 }
 
 /** Paths the OS file manager sent (right-click verbs, Open With), validated in Rust (`revault_core::open`). */

@@ -76,6 +76,9 @@ Imports use the `#lib/*` alias (`package.json` `imports`).
   `Error::Cancelled`, never with a message string. The photo batches (Optimize, Convert,
   Resize) keep what they finished, so a cancelled one answers `Ok` with those photos;
   the ones the cancel left out are missing from the list.
+- Rust can only stop a job it has already registered, so the frontend sends every job that has a
+  Cancel through `cancellable` (`ipc/`): it never sends one cancelled before that, and repeats a
+  cancel that got to Rust before its job.
 - Every command returns `Result<T, revault_core::Error>`; the other families
   convert at the boundary (`?`, `.map_err(Error::from)`). On the wire it is
   `{"kind":"cancelled"}` or `{"kind":"failed","message":"..."}`, read in the

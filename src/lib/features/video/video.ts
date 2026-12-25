@@ -1,12 +1,12 @@
 import { writable, derived, get } from "svelte/store";
 import type { Readable } from "svelte/store";
 import {
+  cancellable,
   errorMessage,
   invoke,
   isCancelled,
   revealItemInDir,
   withListener,
-  type IpcError,
 } from "#lib/ipc/index.ts";
 import { onDemandDownload, type DownloadProgress } from "#lib/shared/download.ts";
 import { activity } from "#lib/shared/activity.ts";
@@ -219,14 +219,8 @@ export function resetVideoFilesToIdle(): void {
   );
 }
 
-// Catches a cancel that lands while the backend has no job to stop: between two files, or before a
-// job's progress listener is attached. One flag is enough: the page runs one cancellable job at a time.
-let cancelRequested = false;
-
-async function invokeUnlessCancelled<T>(command: string, args: Record<string, unknown>) {
-  if (cancelRequested) throw { kind: "cancelled" } satisfies IpcError;
-  return invoke<T>(command, args);
-}
+const compressJob = cancellable("cancel_video_compress");
+export const cancelCompression = compressJob.cancel;
 
 export async function compressVideoFile(
   file: VideoFile,
@@ -254,7 +248,7 @@ export async function compressVideoFile(
         );
       },
       () =>
-        invokeUnlessCancelled<VideoCompressionResult>("compress_video", {
+        compressJob.invoke<VideoCompressionResult>("compress_video", {
           input: file.path,
           preset,
           outputDir: outputDir ?? null,
@@ -301,24 +295,15 @@ export async function compressVideoFile(
 }
 
 export async function compressPendingVideos(): Promise<void> {
-  cancelRequested = false;
+  compressJob.begin();
   isCompressing.set(true);
   try {
     for (const file of get(videoFiles).filter((f) => f.status === "idle")) {
-      if (cancelRequested) break;
+      if (get(compressJob.cancelling)) break;
       await compressVideoFile(file, get(videoPreset), get(resolvedVideoOutputDir));
     }
   } finally {
     isCompressing.set(false);
-  }
-}
-
-export async function cancelCompression(): Promise<void> {
-  cancelRequested = true;
-  try {
-    await invoke("cancel_video_compress");
-  } catch {
-    // best-effort cancel — process may have already exited
   }
 }
 
@@ -432,13 +417,16 @@ export async function refreshGifSizeEstimate(): Promise<void> {
   }
 }
 
+const gifJob = cancellable("cancel_gif_export");
+export const cancelGifExport = gifJob.cancel;
+
 export async function exportGif(file: VideoFile): Promise<void> {
   const settings = get(gifSettings);
   const clampedEnd = clampGifEnd(settings);
   const inputPath = file.path;
   const outputDir = get(resolvedVideoOutputDir);
 
-  cancelRequested = false;
+  gifJob.begin();
   gifState.set("generating");
   gifError.set(null);
   gifResult.set(null);
@@ -456,7 +444,7 @@ export async function exportGif(file: VideoFile): Promise<void> {
         }
       },
       () =>
-        invokeUnlessCancelled<GifResult>("export_gif", {
+        gifJob.invoke<GifResult>("export_gif", {
           inputPath,
           outputDir,
           options: {
@@ -483,15 +471,6 @@ export async function exportGif(file: VideoFile): Promise<void> {
       gifState.set("error");
       gifError.set(errorMessage(e));
     }
-  }
-}
-
-export async function cancelGifExport(): Promise<void> {
-  cancelRequested = true;
-  try {
-    await invoke("cancel_gif_export");
-  } catch {
-    // best-effort cancel — process may have already exited
   }
 }
 
@@ -580,10 +559,13 @@ export const audioResult = writable<AudioExtractResult | null>(null);
 export const audioError = writable<string | null>(null);
 export const audioProgress = writable<number>(0);
 
+const audioJob = cancellable("cancel_audio_extract");
+export const cancelAudioExtract = audioJob.cancel;
+
 export async function extractAudioFile(file: VideoFile): Promise<void> {
   const settings = get(audioSettings);
 
-  cancelRequested = false;
+  audioJob.begin();
   audioState.set("extracting");
   audioError.set(null);
   audioResult.set(null);
@@ -597,7 +579,7 @@ export async function extractAudioFile(file: VideoFile): Promise<void> {
         audioProgress.set(Math.round(p.percent));
       },
       () =>
-        invokeUnlessCancelled<AudioExtractResult>("extract_audio", {
+        audioJob.invoke<AudioExtractResult>("extract_audio", {
           input: file.path,
           outputDir: get(resolvedVideoOutputDir),
           format: settings.format,
@@ -621,15 +603,6 @@ export async function extractAudioFile(file: VideoFile): Promise<void> {
       audioState.set("error");
       audioError.set(errorMessage(e));
     }
-  }
-}
-
-export async function cancelAudioExtract(): Promise<void> {
-  cancelRequested = true;
-  try {
-    await invoke("cancel_audio_extract");
-  } catch {
-    // best-effort cancel — process may have already exited
   }
 }
 

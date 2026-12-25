@@ -1,5 +1,5 @@
 import { writable, get } from "svelte/store";
-import { errorMessage, invoke, withListener } from "#lib/ipc/index.ts";
+import { cancellable, errorMessage, withListener } from "#lib/ipc/index.ts";
 import { oneOf, persisted } from "#lib/shared/utils.ts";
 
 export interface DuplicateFile {
@@ -58,6 +58,8 @@ export const deletedPaths = writable<Set<string>>(new Set());
 export const isMovingToTrash = writable(false);
 
 let scanRequestId = 0;
+// One per scan: a new scan may start before a cancelled one has ended.
+let scanJob = cancellable("cancel_dedupe_scan");
 
 export function setMode(m: "exact" | "similar") {
   scanMode.set(m);
@@ -66,6 +68,7 @@ export function setMode(m: "exact" | "similar") {
 
 export async function scanForDuplicates(paths: string[], recursive = true) {
   const requestId = ++scanRequestId;
+  const job = (scanJob = cancellable("cancel_dedupe_scan"));
   isScanning.set(true);
   duplicateGroups.set([]);
   totalFound.set(0);
@@ -85,7 +88,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
         scanProgress.set(p);
       },
       () =>
-        invoke<FindDuplicatesResult>("find_duplicates", {
+        job.invoke<FindDuplicatesResult>("find_duplicates", {
           paths,
           recursive,
           mode: get(scanMode),
@@ -116,11 +119,7 @@ export async function cancelScan() {
   scanRequestId++;
   isScanning.set(false);
   scanProgress.set(null);
-  try {
-    await invoke("cancel_dedupe_scan");
-  } catch (err) {
-    scanError.set(errorMessage(err));
-  }
+  await scanJob.cancel();
 }
 
 export function clearResults() {

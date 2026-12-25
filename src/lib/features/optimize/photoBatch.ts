@@ -1,5 +1,5 @@
-import { get, writable } from "svelte/store";
-import { invoke, withListener } from "#lib/ipc/index.ts";
+import { writable } from "svelte/store";
+import { cancellable, isCancelled, withListener } from "#lib/ipc/index.ts";
 
 /** Mirrors Rust's `PhotoTool`: the page a batch belongs to. */
 export type PhotoTool = "Compress" | "Convert" | "Resize";
@@ -13,19 +13,11 @@ export interface BatchProgress {
 /** Progress and Cancel of one page's photo batches. */
 export function photoBatch(tool: PhotoTool) {
   const progress = writable({ current: 0, total: 0 });
-  /** Set by Cancel until the next batch begins; the photos being encoded still finish. */
-  const cancelling = writable(false);
-
-  const sendCancel = () => invoke("cancel_photo_batch", { tool }).catch(() => {});
+  const job = cancellable("cancel_photo_batch", { tool });
 
   function begin(total: number) {
-    cancelling.set(false);
+    job.begin();
     progress.set({ current: 0, total });
-  }
-
-  function cancel() {
-    cancelling.set(true);
-    return sendCancel();
   }
 
   /** Runs a batch command. Answers each photo's result by path, `null` for one the cancel left undone. */
@@ -38,18 +30,16 @@ export function photoBatch(tool: PhotoTool) {
     const results = await withListener<T[], BatchProgress>(
       "photo-batch-progress",
       (p) => {
-        if (p.tool !== tool) return;
-        progress.set(p);
-        // Rust still reports after a cancel only for the last photos, or if the cancel got there
-        // before the batch did and found nothing to stop.
-        if (get(cancelling)) void sendCancel();
+        if (p.tool === tool) progress.set(p);
       },
-      // Cancelled while the listener was being attached: there is no batch to stop yet.
-      async () => (get(cancelling) ? [] : invoke<T[]>(command, { paths, ...args })),
-    );
+      () => job.invoke<T[]>(command, { paths, ...args }),
+    ).catch((e) => {
+      if (isCancelled(e)) return []; // cancelled before it was sent: no photo was touched
+      throw e;
+    });
     const done = new Map(results.map((r) => [r.input_path, r]));
     return new Map(paths.map((path) => [path, done.get(path) ?? null]));
   }
 
-  return { progress, cancelling, begin, cancel, run };
+  return { progress, cancelling: job.cancelling, begin, cancel: job.cancel, run };
 }
