@@ -377,7 +377,7 @@ export const pt: Dictionary = {
     unlockHeroTitle: "Compressão de vídeo, desbloqueada",
     ffmpegNeedLine1: "O ReVault precisa do FFmpeg para comprimir vídeos.",
     ffmpegNeedLine2: "Um único download. Funciona offline para sempre.",
-    trustPrivate: "Privado — baixado diretamente do FFmpeg.org",
+    trustPrivate: "Privado — seus vídeos nunca saem deste computador",
     trustOffline: "Só uma vez — depois funciona sem internet",
     trustIndustry: "Padrão da indústria — usado por YouTube e Netflix",
     downloadErrorMessage: "Não foi possível baixar. Verifique sua conexão e tente novamente.",
