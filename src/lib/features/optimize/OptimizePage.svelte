@@ -154,7 +154,7 @@
 
   const where = $derived.by(() => {
     const folder = lastPart($asked.outputDir);
-    // Each network writes its own ending.
+    // Each network writes its own copy.
     const several = Number($asked.networks) > 1;
     if (folder) return t(several ? "convert.copiesInFolder" : "tools.whereFolder", { folder });
     return t(several ? "convert.copiesBeside" : "tools.whereBeside");

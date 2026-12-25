@@ -138,7 +138,7 @@ describe("what comes from Home", () => {
   });
 
   it("says over the list what waits in other pages after a drop on Home", () => {
-    dropNews.set({ video: 2, pdf: 0, unopened: [] });
+    dropNews.set({ video: ["/a.mov", "/b.mov"], pdf: [], unopened: [] });
     compress.files.set([photo("a.jpg")]);
     render("compress");
     const notice = () => document.querySelector(".files .notice");
@@ -330,7 +330,9 @@ describe("convert", () => {
     flushSync();
     expect(panel()).toContain("Your copies are ready");
     expect(rows()[0]).toContain("From JPEG to WebP");
-    expect(document.body.textContent).toContain("with a name that ends like this:");
+    expect(document.body.textContent).toContain(
+      "In the same folder, with a new name. For example:",
+    );
   });
 
   it("does not give one ending for the names when there are several networks", async () => {
