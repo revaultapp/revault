@@ -977,26 +977,30 @@ mod tests {
     #[test]
     fn the_next_start_moves_what_a_killed_process_left_to_the_trash() {
         let (_guard, dir) = real_tempdir();
+        let mut discarded = Vec::new();
         for role in ["app", "mcp"] {
             let killed = start(role, &dir);
             let leftover = killed.1.clone();
             drop(killed);
             assert!(leftover.exists(), "a kill leaves the file behind");
 
-            drop(start("mcp", &dir));
+            let server = start("mcp", &dir).1.clone();
             assert!(leftover.exists(), "the MCP server touches nothing");
 
-            let _app = start("app", &dir);
+            let app = start("app", &dir).1.clone();
             assert!(!leftover.exists(), "{role}: {}", leftover.display());
-
-            // Cleans up, and proves the file was moved, not deleted (see the test of
-            // `delete_one`: a terminal may be denied, only a missing file is a failure).
-            #[cfg(target_os = "macos")]
-            {
-                let trash = dirs::home_dir().unwrap().join(".Trash");
-                let missing = fs::remove_file(trash.join(leftover.file_name().unwrap()))
+            assert!(!server.exists() && app.exists());
+            discarded.extend([leftover, server]);
+            fs::remove_file(app).unwrap();
+        }
+        // Cleans up, and proves the files were moved, not deleted (see the test of
+        // `delete_one`: a terminal may be denied, only a missing file is a failure).
+        if cfg!(target_os = "macos") {
+            let trash = dirs::home_dir().unwrap().join(".Trash");
+            for path in discarded {
+                let missing = fs::remove_file(trash.join(path.file_name().unwrap()))
                     .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-                assert!(!missing, "the file is not in the Trash");
+                assert!(!missing, "not in the Trash: {}", path.display());
             }
         }
     }
