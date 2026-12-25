@@ -64,11 +64,12 @@
     justify-content: center;
     gap: 8px;
     min-height: 36px;
-    padding: 0 16px;
+    padding: 6px 16px;
     border-radius: 22px;
     font-size: var(--text-base);
     font-weight: 600;
-    white-space: nowrap;
+    /* One line, unless its place is narrower than the label: German and French ones are long. */
+    line-height: 1.25;
   }
 
   /* 44 px to press, whatever the height it shows. */
@@ -100,7 +101,7 @@
   }
 
   .btn-quiet {
-    padding: 0 10px;
+    padding-inline: 10px;
     color: var(--text-muted);
     font-weight: 500;
   }
@@ -122,7 +123,7 @@
 
   .btn-sm {
     min-height: 32px;
-    padding: 0 12px;
+    padding-inline: 12px;
   }
 
   .btn-lg {

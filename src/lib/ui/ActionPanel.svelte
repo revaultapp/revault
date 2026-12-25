@@ -36,7 +36,7 @@
     {#if title}<h2 {id}>{title}</h2>{/if}
     {#if figure}
       <p class="figure">
-        {figure}{#if unit}<small>{unit}</small>{/if}
+        {figure}{#if unit}<small>{" "}{unit}</small>{/if}
       </p>
     {/if}
     {#if headline}
@@ -86,7 +86,6 @@
   }
 
   small {
-    margin-left: 0.14em;
     color: var(--text-muted);
     font-size: 0.46em;
     font-weight: 600;
@@ -113,16 +112,34 @@
     background: var(--surface-2);
   }
 
+  /* Two buttons that do not fit side by side go one over the other. */
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
   .actions :global(button) {
+    flex-shrink: 1;
     min-height: 44px;
   }
 
   .actions :global(.btn-primary) {
     flex: 1;
+  }
+
+  /* A low or narrow window needs the room for the settings over it. */
+  @media (max-height: 787px), (max-width: 1080px) {
+    .figure {
+      font-size: 44px;
+    }
+
+    .headline {
+      font-size: 26px;
+    }
+
+    .actions :global(button) {
+      padding-inline: 8px;
+    }
   }
 </style>

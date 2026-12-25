@@ -38,6 +38,7 @@
     flex: 1;
     align-items: center;
     gap: 14px;
+    min-width: 0;
   }
 
   input {

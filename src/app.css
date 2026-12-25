@@ -505,6 +505,21 @@ button {
   border: 0;
 }
 
+/* Out of sight until the keyboard gets to it. */
+.skip-link {
+  position: absolute;
+  z-index: 20;
+  padding: 8px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--primary-bg);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
 /* Something is going on and the app cannot say how much is left. */
 @keyframes breathe {
   to {
@@ -520,5 +535,58 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* High contrast on Windows takes away shadows and gradients, which draw every edge here. Edges come
+   back as lines, and what is chosen, on or picked takes the system's own colours. */
+@media (forced-colors: active) {
+  .glass,
+  .well,
+  dialog,
+  .notice.error,
+  .btn-primary,
+  .btn-ghost,
+  .toggle {
+    border: 1px solid !important;
+  }
+
+  .well.invalid {
+    border-width: 3px !important;
+  }
+
+  .glass::before,
+  .nav-item::before {
+    display: none;
+  }
+
+  [role="radio"][aria-checked="true"],
+  [role="option"][aria-selected="true"],
+  .nav-item[aria-current],
+  [aria-pressed="true"],
+  .toggle.on {
+    outline-color: CanvasText;
+    background: Highlight !important;
+    color: HighlightText !important;
+    forced-color-adjust: none;
+  }
+
+  :is([role="radio"], [role="option"], [aria-pressed]) :is(small, span) {
+    color: inherit !important;
+  }
+
+  .knob {
+    background: ButtonText !important;
+    forced-color-adjust: none;
+  }
+
+  .toggle.on .knob {
+    background: HighlightText !important;
+  }
+
+  input[type="range"],
+  input[type="range"]::-webkit-slider-runnable-track,
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: auto !important;
   }
 }

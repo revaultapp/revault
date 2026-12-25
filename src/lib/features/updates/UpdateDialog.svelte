@@ -54,6 +54,8 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    // The Escape that closes a dialog or a sheet reaches the window too.
+    if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
     if (event.key === "Escape" && visible && $updateStatus === "available") postpone();
   }
 </script>
@@ -73,7 +75,7 @@
   >
     <div class="dialog-copy">
       <h2 id="update-dialog-title">{title}</h2>
-      <p id="update-dialog-description">
+      <p id="update-dialog-description" class:error={isError}>
         {#if isRestartError}
           {t("updates.restartErrorDescription")}
         {:else if isInstallError}
@@ -197,8 +199,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The menu is narrow: a long label takes two lines. */
   .dialog-actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
 
@@ -214,6 +218,12 @@
 
     .release-notes {
       display: none;
+    }
+
+    /* A failure has two ways out, and both have to be in sight. Still read by a screen reader. */
+    .error {
+      position: absolute;
+      clip-path: inset(50%);
     }
 
     .dialog-copy h2 {

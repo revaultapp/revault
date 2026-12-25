@@ -74,6 +74,7 @@ export const fr: Dictionary = {
   },
   common: {
     skipToContent: "Aller au contenu principal",
+    skipList: "Passer la liste",
     imagesSelectedOne: "{count} image sélectionnée",
     imagesSelectedOther: "{count} images sélectionnées",
     failedSuffix: " · {count} en erreur",
