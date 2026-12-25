@@ -3,7 +3,7 @@
 // Trash and Cancel, and Settings defaults reaching the tools. Runs only with REVAULT_TEST_MEDIA.
 import { $, $$, browser, expect } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, statSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   APP_BINARY,
@@ -204,7 +204,8 @@ describe("customer corpus: photos, every option", () => {
 
   it("moves every exact copy to the Trash, keeps one photo per group and never a library file", async () => {
     const want = expected().duplicates;
-    const lib = path.join(workDir(), "free-up-space");
+    // The app answers with real paths, and macOS's temp folder (/var/...) is a link to /private/var.
+    const lib = path.join(realpathSync(workDir()), "free-up-space");
     cpSync(corpus("free-up-space"), lib, { recursive: true });
     const guarded = [
       "Fotos.photoslibrary/originals/0/0A1B2C3D-IMG_0001.jpg",
