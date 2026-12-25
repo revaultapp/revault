@@ -58,8 +58,18 @@ let shots = 0;
 async function shot(name: string) {
   await browser.pause(1000); // entrance animations
   const file = path.join(SHOTS, `${String(++shots).padStart(2, "0")}-${name}.png`);
-  if (WINDOWS) await browser.saveScreenshot(file);
-  else run("import", ["-window", "root", file]);
+  if (WINDOWS) {
+    await browser.saveScreenshot(file);
+    return;
+  }
+  // A blank window has one colour, a painted page thousands. The first paint can take seconds.
+  await browser.waitUntil(
+    () => {
+      run("import", ["-window", "root", file]);
+      return Number(run("identify", ["-format", "%k", file])) > 1000;
+    },
+    { timeout: 30_000, interval: 1000, timeoutMsg: `the window stayed blank (${name})` },
+  );
 }
 
 /** Copies the real files into a fresh folder, as the person's own. */
