@@ -136,7 +136,7 @@
         {#snippet detail()}{words.detail}{/snippet}
         {#snippet atEnd()}{end}{/snippet}
         {#snippet actions()}
-          {#if words.rest}<span>{words.rest}</span>{/if}
+          {#if words.rest}<span><span class="from">{words.from}</span>{words.rest}</span>{/if}
           {#if words.compare}
             <Button
               variant="quiet"
@@ -218,11 +218,6 @@
     display: flex;
     flex: 1;
     min-height: 0;
-  }
-
-  /* It takes the focus only so that it is not lost: there is nothing to press. */
-  .photo-files :global(h2:focus) {
-    outline: none;
   }
 
   .dragging :global(.file-list) {

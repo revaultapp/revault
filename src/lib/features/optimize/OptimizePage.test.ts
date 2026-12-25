@@ -4,6 +4,7 @@ import { get, type Readable } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
+import { dictionaries } from "#lib/shared/i18n/index.ts";
 import { activeTool, clearDropNews, dropNews } from "#lib/shared/nav.ts";
 import OptimizePage from "./OptimizePage.svelte";
 import * as compress from "./compress.ts";
@@ -102,6 +103,11 @@ async function run() {
   await vi.waitFor(() => expect(document.querySelector(".cancel-btn")).toBeNull());
   flushSync();
 }
+
+it("a sentence of a change ends with the new value in every language, for the narrow rows", () => {
+  for (const dictionary of Object.values(dictionaries))
+    expect(dictionary.tools.fromTo).toMatch(/ \{to\}$/);
+});
 
 describe("the tool selector", () => {
   it("keeps the focus while the arrows change the tool under it", () => {
