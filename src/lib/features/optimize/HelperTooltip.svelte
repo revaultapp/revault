@@ -12,6 +12,16 @@
 
   let buttonEl = $state<HTMLButtonElement | null>(null);
   let tooltipEl = $state<HTMLDivElement | null>(null);
+  let hovered = $state(false);
+  let focused = $state(false);
+  let shown = $derived(hovered || focused);
+
+  // Lives in <body>: the panel's backdrop-filter makes it the containing block of fixed children, so
+  // the tooltip landed far outside the panel, which grew a horizontal scrollbar for it.
+  function toBody(el: HTMLElement) {
+    document.body.append(el);
+    return () => el.remove();
+  }
 
   function getPosition(): { top: number; left: number } | null {
     if (!buttonEl || !tooltipEl) return null;
@@ -39,7 +49,7 @@
   }
 
   $effect(() => {
-    if (tooltipEl) {
+    if (tooltipEl && shown) {
       const pos = getPosition();
       if (pos) {
         tooltipEl.style.top = `${pos.top}px`;
@@ -57,11 +67,24 @@
     class="helper-btn"
     aria-label={t("common.moreInfo")}
     aria-describedby={tooltipId}
+    onmouseenter={() => (hovered = true)}
+    onmouseleave={() => (hovered = false)}
+    onfocus={() => (focused = true)}
+    onblur={() => (focused = false)}
   >
     <Info size={16} />
   </button>
 
-  <div bind:this={tooltipEl} id={tooltipId} class="helper-tooltip" role="tooltip">{tip}</div>
+  <div
+    bind:this={tooltipEl}
+    {@attach toBody}
+    id={tooltipId}
+    class="helper-tooltip"
+    class:shown
+    role="tooltip"
+  >
+    {tip}
+  </div>
 </span>
 
 <style>
@@ -98,6 +121,8 @@
 
   .helper-tooltip {
     position: fixed;
+    top: 0;
+    left: 0;
     background: var(--bg-solid);
     color: var(--text-primary);
     font-size: 12px;
@@ -117,8 +142,7 @@
       visibility var(--duration-normal) var(--ease-out);
   }
 
-  .helper-tooltip-wrap:hover .helper-tooltip,
-  .helper-btn:focus + .helper-tooltip {
+  .helper-tooltip.shown {
     opacity: 1;
     visibility: visible;
   }
