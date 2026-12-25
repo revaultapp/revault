@@ -229,10 +229,7 @@
     if ($isScanning) searched = true;
   });
   function focusResults(el: HTMLElement) {
-    if (!searched) return;
-    // Words, not a control: no ring around them.
-    el.style.outline = "none";
-    el.focus();
+    if (searched) el.focus();
   }
 
   onMount(() => {
