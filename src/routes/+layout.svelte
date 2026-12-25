@@ -3,6 +3,7 @@
   import { isTauri, onOpenRequests } from "#lib/ipc/index.ts";
   import { activePage, redesigned, routeOpen } from "#lib/shared/nav.ts";
   import { isMac } from "#lib/shared/platform.ts";
+  import { keepScrollbar } from "#lib/shared/scrollbar.ts";
   import "@fontsource-variable/inter/opsz.css";
   import "../app.css";
   import { updates } from "#lib/features/updates/updates.ts";
@@ -58,6 +59,7 @@
       class="content-area"
       tabindex="-1"
       data-tauri-drag-region={isMac && ownFrame ? "" : undefined}
+      {@attach keepScrollbar}
     >
       {@render children()}
     </main>

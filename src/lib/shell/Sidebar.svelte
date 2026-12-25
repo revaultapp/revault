@@ -3,6 +3,7 @@
   import { activePage } from "#lib/shared/nav.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { isMac } from "#lib/shared/platform.ts";
+  import { keepScrollbar } from "#lib/shared/scrollbar.ts";
   import Seal from "#lib/ui/Seal.svelte";
 
   let {
@@ -40,7 +41,7 @@
 <!-- On macOS the window's three buttons sit in the room over the logo, and the card drags the
      window. Windows and Linux have the system's own title bar. -->
 <aside class="glass sidebar" class:mac={isMac} data-tauri-drag-region={isMac ? "deep" : undefined}>
-  <div class="scroll">
+  <div class="scroll" {@attach keepScrollbar}>
     <span class="logo"><Seal size={21} />Revault</span>
 
     <nav aria-label={t("sidebar.primaryNavAriaLabel")}>
@@ -113,6 +114,10 @@
     font-size: var(--text-xs);
     font-weight: 650;
     font-variant-numeric: tabular-nums;
+  }
+
+  .nav-item:is(:hover, [aria-current]) b {
+    color: inherit;
   }
 
   .nav-item::before {

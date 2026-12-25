@@ -60,6 +60,9 @@ it.each([
     [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label)!;
   const description = () => document.getElementById("update-dialog-description")!;
   expect(button().disabled).toBe(false);
+  expect(description().classList.contains("error")).toBe(
+    status === "error" || operation === "restart",
+  );
 
   isMovingToTrash.set(true);
   flushSync();
