@@ -6,19 +6,22 @@
     label,
     options,
     value,
+    placeholder,
     onchange,
   }: {
     /** What is being chosen ("Format"): read with the value, and as the sheet's name. */
     label: string;
     options: { value: V; label: string; hint?: string }[];
-    value: V;
+    /** null while nothing is chosen: the button says `placeholder`. */
+    value: V | null;
+    placeholder?: string;
     onchange: (value: V) => void;
   } = $props();
 
   let button = $state<HTMLButtonElement>();
   let sheet = $state<HTMLDialogElement>();
   let open = $state(false);
-  let current = $derived(options.find((o) => o.value === value));
+  let text = $derived(options.find((o) => o.value === value)?.label ?? placeholder);
 
   // A modal <dialog>: it sits over everything whatever card or list the button is in, takes the
   // focus, closes with Escape and gives the focus back.
@@ -31,7 +34,11 @@
     const below = at.bottom + 8;
     sheet.style.left = `${Math.max(16, at.right - width)}px`;
     sheet.style.top = `${below + height > innerHeight - 16 ? Math.max(16, at.top - 8 - height) : below}px`;
-    sheet.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    const chosen = Math.max(
+      0,
+      options.findIndex((o) => o.value === value),
+    );
+    sheet.querySelectorAll<HTMLElement>("[role=option]")[chosen]?.focus();
   }
 
   function choose(next: V) {
@@ -52,10 +59,10 @@
   bind:el={button}
   aria-haspopup="listbox"
   aria-expanded={open}
-  aria-label="{label}: {current?.label}"
+  aria-label="{label}: {text}"
   onclick={show}
 >
-  {current?.label}
+  {text}
 </Button>
 
 <!-- A press outside the sheet lands on the dialog itself, its backdrop. -->

@@ -35,6 +35,29 @@ const options = () => [...document.querySelectorAll<HTMLButtonElement>("[role=op
 const key = (el: Element, k: string) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 
+it("ValueButton: with nothing chosen it says what to do, and opens on the first option", async () => {
+  await unmount(instance!);
+  const props = $state({
+    label: "Look in",
+    placeholder: "Choose folder",
+    value: null as string | null,
+    onchange: (v: string) => (props.value = v),
+    options: [
+      { value: "disk", label: "On this computer" },
+      { value: "icloud", label: "iCloud Drive" },
+    ],
+  });
+  instance = mount(ValueButton, { target: document.body, props });
+  flushSync();
+  expect(button().textContent?.trim()).toBe("Choose folder");
+  expect(button().getAttribute("aria-label")).toBe("Look in: Choose folder");
+  button().click();
+  expect(document.activeElement).toBe(options()[0]);
+  options()[1].click();
+  flushSync();
+  expect(button().textContent?.trim()).toBe("iCloud Drive");
+});
+
 describe("ValueButton", () => {
   it("says what it is for and its value, and opens on the chosen option", () => {
     expect(button().getAttribute("aria-label")).toBe("Format: Automatic");
