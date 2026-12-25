@@ -17,7 +17,10 @@ import {
   wastedBytes,
   copiesToTrash,
   freedBytes,
+  deletedPaths,
+  setMode,
 } from "./dedupe";
+import { history } from "#lib/shared/history.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -280,5 +283,103 @@ describe("dedupe store", () => {
     expect(copiesToTrash(groups, deleted).map((f) => f.path)).toEqual(["a-copy", "b-copy2"]);
     expect(freedBytes(groups, deleted)).toBe(7);
     expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(62);
+  });
+});
+
+describe("the copies left that Home shows", () => {
+  const file = (path: string, size: number) => ({ path, size, modified: 0 });
+  const found = {
+    groups: [
+      {
+        hash: "a",
+        distance: 0,
+        max_distance: 0,
+        files: [file("keep", 50), file("copy1", 40), file("copy2", 30)],
+      },
+    ],
+    total_scanned: 3,
+    errors: [] as string[],
+    not_downloaded: 0,
+    skipped_libraries: 0,
+  };
+  const left = () => get(history).duplicates;
+  const search = (result: unknown = found) => {
+    mockInvoke.mockResolvedValueOnce(result);
+    return scanForDuplicates(["/pics"]);
+  };
+
+  beforeEach(() => {
+    clearResults();
+    history.setDuplicates(null);
+    mockInvoke.mockReset();
+    mockListen.mockReset();
+    mockListen.mockResolvedValue(() => {});
+  });
+
+  it("follows the search and every copy that goes to the Trash, and keeps the search's date", async () => {
+    const before = Date.now();
+    await search();
+    expect(left()).toMatchObject({ mode: "exact", copies: 2, bytes: 70, old: false });
+    const { ts } = left()!;
+    expect(ts).toBeGreaterThanOrEqual(before);
+
+    deletedPaths.set(new Set(["copy1"]));
+    expect(left()).toEqual({ ts, mode: "exact", copies: 1, bytes: 30, old: false });
+    deletedPaths.set(new Set(["copy1", "copy2"]));
+    expect(left()).toMatchObject({ copies: 0, bytes: 0, old: false });
+  });
+
+  it("says which kind of search it was", async () => {
+    setMode("similar");
+    await search();
+    expect(left()?.mode).toBe("similar");
+    setMode("exact");
+    expect(left()).toMatchObject({ mode: "similar", old: true });
+  });
+
+  it("turns old when another search starts, and stays so if that one fails", async () => {
+    await search();
+    mockInvoke.mockRejectedValueOnce({ kind: "failed", message: "no" });
+    const next = scanForDuplicates(["/other"]);
+    expect(left()).toMatchObject({ copies: 2, old: true });
+    await next;
+    expect(left()).toMatchObject({ copies: 2, old: true });
+
+    await search({ ...found, groups: [] });
+    expect(left()).toMatchObject({ copies: 0, old: false });
+  });
+
+  it("turns old when a copy could not be moved, even if others move later", async () => {
+    await search();
+    scanError.set("No such file");
+    expect(left()).toMatchObject({ copies: 2, old: true });
+    deletedPaths.set(new Set(["copy2"]));
+    expect(left()).toMatchObject({ copies: 1, old: true });
+  });
+
+  it.each([
+    { errors: ["/pics/locked: Permission denied"] },
+    { not_downloaded: 2 },
+    { skipped_libraries: 1 },
+  ])(
+    "says nothing rather than none when part of the folder was not looked at: %o",
+    async (part) => {
+      await search({ ...found, ...part, groups: [] });
+      expect(left()).toBeNull();
+
+      await search({ ...found, ...part });
+      expect(left()).toMatchObject({ copies: 2, old: false });
+      deletedPaths.set(new Set(["copy1", "copy2"]));
+      expect(left()).toBeNull();
+      deletedPaths.set(new Set());
+    },
+  );
+
+  it("says nothing when a move ends after its search was cleared", async () => {
+    await search();
+    clearResults();
+    expect(left()).toMatchObject({ copies: 2, old: true });
+    deletedPaths.set(new Set(["copy1"]));
+    expect(left()).toBeNull();
   });
 });
