@@ -1,5 +1,6 @@
 import { writable, derived, get } from "svelte/store";
 import {
+  cancellable,
   errorMessage,
   invoke,
   isCancelled,
@@ -353,6 +354,9 @@ export function clearP2i() {
   isRasterizing.set(false);
 }
 
+const p2iJob = cancellable("cancel_pdf_to_images");
+export const cancelPdfToImages = p2iJob.cancel;
+
 export async function pdfToImages(
   pagesMode: PdfPagesMode,
   start: number | undefined,
@@ -361,6 +365,7 @@ export async function pdfToImages(
 ) {
   const input = get(p2iFile);
   if (!input) return;
+  p2iJob.begin();
   isRasterizing.set(true);
   p2iError.set(null);
   p2iResults.set([]);
@@ -371,7 +376,7 @@ export async function pdfToImages(
       "pdf-rasterize-progress",
       (p) => p2iProgress.set(p),
       () =>
-        invoke<string[]>("pdf_to_images", {
+        p2iJob.invoke<string[]>("pdf_to_images", {
           input: input.path,
           pagesMode,
           start,
@@ -394,14 +399,6 @@ export async function pdfToImages(
     }
   } finally {
     isRasterizing.set(false);
-  }
-}
-
-export async function cancelPdfToImages() {
-  try {
-    await invoke("cancel_pdf_to_images");
-  } catch {
-    // best-effort cancel — the process may have already finished
   }
 }
 

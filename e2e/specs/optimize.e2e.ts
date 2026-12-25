@@ -76,7 +76,9 @@ describe("optimize", () => {
       await goTo("Optimize");
       await chooseMode("Convert");
       await addFiles(...inputs);
-      await $("button=AVIF").click();
+      // Not AVIF: a cancel lets the photos being encoded finish, and in this unoptimized build that
+      // took 40 to 100 s when Cancel came after the first ones were decoded.
+      await $("button=WebP").click();
       await $(".action-btn").click();
       const cancel = $(".progress-wrap").$("button");
       await cancel.waitForExist();
@@ -89,7 +91,7 @@ describe("optimize", () => {
       expect(cancelled).toBeGreaterThan(0);
       const outputs = readdirSync(dir).filter((name) => !before.includes(name));
       expect(outputs).toHaveLength(60 - cancelled);
-      expect(outputs.every((name) => name.endsWith("_converted.avif"))).toBe(true);
+      expect(outputs.every((name) => name.endsWith("_converted.webp"))).toBe(true);
     });
 
     it("resizes a JPEG down to the typed width and height", async () => {

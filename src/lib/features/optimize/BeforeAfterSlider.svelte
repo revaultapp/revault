@@ -117,13 +117,17 @@
         alt={t("beforeAfterSlider.processedAlt")}
         class="slider-img"
         draggable="false"
-        style="clip-path: inset(0 {100 - position}% 0 0);"
+        style="clip-path: inset(0 0 0 {position}%);"
       />
       <div class="slider-divider" style="left: {position}%;">
         <div class="slider-handle"></div>
       </div>
-      <span class="slider-label left">{formatBytes(beforeSize)}</span>
-      <span class="slider-label right">{formatBytes(afterSize)}</span>
+      <span class="slider-label left">
+        {t("beforeAfterSlider.originalAlt")}, {formatBytes(beforeSize)}
+      </span>
+      <span class="slider-label right">
+        {t("beforeAfterSlider.processedAlt")}, {formatBytes(afterSize)}
+      </span>
     </div>
   </div>
 </div>

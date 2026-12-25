@@ -167,7 +167,7 @@ describe("dedupe store", () => {
 
     await cancelScan();
 
-    expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan");
+    expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan", undefined);
     expect(get(isScanning)).toBe(false);
 
     resolveScan({
@@ -189,6 +189,24 @@ describe("dedupe store", () => {
 
     expect(get(duplicateGroups)).toEqual([]);
     expect(get(totalFound)).toBe(0);
+  });
+
+  it("a cancel before the scan reaches the backend stops it, and the next one runs", async () => {
+    const started = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === "find_duplicates").length;
+    mockInvoke.mockResolvedValue({ groups: [], total_scanned: 0, errors: [] });
+    let listening!: (unlisten: () => void) => void;
+    mockListen.mockReturnValueOnce(new Promise((resolve) => (listening = resolve)));
+
+    const cancelled = scanForDuplicates(["/some/folder"]);
+    await cancelScan();
+    // The next scan may begin while the cancelled one still waits for its listener.
+    const next = scanForDuplicates(["/some/folder"]);
+    listening(() => {});
+    await Promise.all([cancelled, next]);
+
+    expect(started()).toBe(1);
+    expect(get(scanError)).toBeNull();
+    expect(get(scanComplete)).toBe(true);
   });
 
   it("ignores stale scan results after clearResults", async () => {
@@ -233,7 +251,7 @@ describe("dedupe store", () => {
     await Promise.resolve();
     clearResults();
 
-    expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan");
+    expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan", undefined);
     expect(get(isScanning)).toBe(false);
   });
 
