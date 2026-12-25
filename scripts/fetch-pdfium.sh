@@ -7,20 +7,20 @@
 # Usage: scripts/fetch-pdfium.sh [mac-arm64|mac-x64|win-x64|linux-x64]
 #   (no argument: auto-detect the current host)
 #
-# Pinned release: bblanchon/pdfium-binaries chromium/7947 (immutable release).
+# Pinned release: bblanchon/pdfium-binaries chromium/8218 (immutable release).
 # Hashes below were computed locally over the downloaded archive bytes on
-# 2026-07-17 — never trust a checksum file published alongside the asset.
+# 2026-12-25 — never trust a checksum file published alongside the asset.
 set -euo pipefail
 
-RELEASE_TAG="chromium/7947"
+RELEASE_TAG="chromium/8218"
 BASE_URL="https://github.com/bblanchon/pdfium-binaries/releases/download/${RELEASE_TAG}"
 
 sha_for() {
   case "$1" in
-    mac-arm64) echo "aa9739354fc7bc8f200f3f3c9532bd5233298203051e094820272ccd9c997a77" ;;
-    mac-x64)   echo "16d7a263b9e2f550d230ce81637697381b0ce898f2e3a22c7316594b15199d87" ;;
-    win-x64)   echo "75df6802fc090ad7c76ccc29ed80c3fcb1a375c775bbf8e522189174647b101f" ;;
-    linux-x64) echo "f73d69d309fe1f33cc7269dcc99be31ec44e1cf608e31d7e2fcc6545fc2f9323" ;;
+    mac-arm64) echo "2252fbdd084c6691da6b53629c2c512fcbe04cd20baae1eae3c4fb573e59f18f" ;;
+    mac-x64)   echo "29112f4f2ea351b8285ca62dacbcbd825f184f914cbe8486b1de4a4c85013082" ;;
+    win-x64)   echo "b2618ee0062c49b784d42457f8ec9a7fa600f2068f3a3da29abed81966eae6ec" ;;
+    linux-x64) echo "56a043d7a70a28d990a6dad6a72c84f7587d41c5ed763c830da58e06e3fcbc3b" ;;
     *) echo "unknown target: $1" >&2; exit 1 ;;
   esac
 }
