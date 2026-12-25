@@ -17,7 +17,6 @@ describe("UpdateDialog accessibility contract", () => {
   it("announces state changes and errors, not every downloaded byte", () => {
     expect(source).toMatch(/role="alert"/);
     expect(source).not.toMatch(/class="dialog-copy"[^>]*aria-live/);
-    expect(settingsSource).not.toMatch(/class="version-copy"[^>]*aria-live/);
   });
 
   it("only handles Escape while the dialog is visible", () => {

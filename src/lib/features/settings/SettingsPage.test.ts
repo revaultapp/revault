@@ -213,6 +213,8 @@ it("a new version: one button to download it, retry and restart", async () => {
   button("Try again").click();
   flushSync();
   expect(panel()).toContain("Downloading: 41 MB of 96 MB");
+  // Read out at every tick, it would never stop talking.
+  expect(said()).not.toContain("41 MB");
   finish();
   await settle();
 
@@ -245,4 +247,19 @@ it("while a job runs, the update button is off and says why", async () => {
   flushSync();
   expect(button("Update now").disabled).toBe(true);
   expect(panel()).toContain(why);
+});
+
+it("installed but not restarted: says so and offers to try again", async () => {
+  const restart = vi
+    .fn<UpdateAdapter["restart"]>()
+    .mockRejectedValueOnce(Object.assign(new Error("no"), { operation: "restart" }));
+  updates.setAdapter(adapter({ check: async () => ({ version: "9.9.9" }), restart }));
+  for (const name of ["Check for updates", "Update now", "Restart to update"]) {
+    button(name).click();
+    await settle();
+  }
+  expect(panel()).toContain("The update is installed. Try restarting again.");
+  button("Try again").click();
+  await settle();
+  expect(restart).toHaveBeenCalledTimes(2);
 });

@@ -170,6 +170,9 @@
       };
     }
     if (status === "readyToRestart") {
+      if ($updateErrorOperation === "restart") {
+        return { text: t("updates.restartErrorDescription"), label: retry, run: updates.restart };
+      }
       return {
         text: t("settings.updateReady", next),
         label: t("updates.restart"),
