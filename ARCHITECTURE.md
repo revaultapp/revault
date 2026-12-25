@@ -174,8 +174,9 @@ issue #262).
   `core/src/pdf/render.rs`); the `Pdfium` instance never leaves it, callers
   send it work over a channel through `on_render_thread`. Rendering is
   serialized, which is fine for one user-driven job at a time.
-- `pdfium-render` is capped `>=0.9.3, <0.9.7`: 0.9.7 segfaults in the
-  real-render test against the pinned pdfium binary. Raising the cap
+- `pdfium-render` is capped `>=0.9.3, <0.9.7`: in 0.9.7 and 0.9.8
+  `Pdfium::new` initializes pdfium only with `thread_safe` on, so without it
+  the first PDF opened segfaults, whatever the pdfium binary. Raising the cap
   requires the ignored real-render test to pass (run in CI on Ubuntu).
 
 ### JPEG XL is decode-only

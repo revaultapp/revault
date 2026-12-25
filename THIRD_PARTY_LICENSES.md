@@ -128,7 +128,7 @@ binary (unlike the Rust crates below).
 | Field       | Value |
 |-------------|-------|
 | Upstream    | https://pdfium.googlesource.com/pdfium/ (Google) |
-| Binaries    | https://github.com/bblanchon/pdfium-binaries (release `chromium/7947`) |
+| Binaries    | https://github.com/bblanchon/pdfium-binaries (release `chromium/8218`) |
 | License     | **BSD-3-Clause** (PDFium core) / **Apache-2.0** |
 | Integration | Bundled dynamic library, loaded at runtime via the `pdfium-render` crate for the "PDF → Images" feature |
 
@@ -145,10 +145,11 @@ alongside it. The library is loaded on demand through `Pdfium::bind_to_library`.
 The pdfium binary statically incorporates several third-party libraries. Their
 license notices ship alongside the library in
 `src-tauri/resources/pdfium/licenses/` (bundled into the app) and cover:
-FreeType, ICU, HarfBuzz (via ICU), libjpeg-turbo, OpenJPEG, libpng, libtiff,
-lcms, zlib, Abseil, AGG 2.3, fast_float, simdutf, and llvm-libc — all under
-permissive (BSD/MIT/zlib/FTL-style) licenses. The complete texts are in that
-directory and are distributed verbatim with every build.
+FreeType, ICU, HarfBuzz, libjpeg-turbo, OpenJPEG, lcms, zlib, Abseil, AGG 2.3,
+Brotli, Dragonbox, fast_float, Highway, libyuv, simdutf, llvm-libc, and the Rust
+standard library — all under permissive (BSD/MIT/Apache-2.0/Boost/zlib/FTL-style)
+licenses. The complete texts are in that directory and are distributed verbatim
+with every build.
 
 ---
 
