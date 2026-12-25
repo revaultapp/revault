@@ -2,8 +2,8 @@ use super::blocking;
 use revault_core::Error;
 
 #[tauri::command]
-pub async fn generate_thumbnail(path: String) -> Result<String, Error> {
-    blocking(move || revault_core::image::io::generate_thumbnail(&path, 80)).await
+pub async fn generate_thumbnail(path: String, size: Option<u32>) -> Result<String, Error> {
+    blocking(move || revault_core::image::io::generate_thumbnail(&path, size.unwrap_or(80))).await
 }
 
 #[tauri::command]

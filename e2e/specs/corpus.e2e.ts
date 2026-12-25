@@ -141,8 +141,10 @@ describe("customer corpus", () => {
         scanInUi(library(), "Exact copies"),
       );
       expect(shown.groups).toBe(want.exactGroups);
-      expect(shown.summary).toContain(`${want.exactFiles - want.exactGroups} copies take up`);
-      expect(shown.summary).toContain("2 photo libraries skipped");
+      const copies = (want.exactFiles - want.exactGroups).toLocaleString("en");
+      expect(shown.summary).toContain(`in ${copies} photos`);
+      await $("button*=See details").click();
+      expect(await $(".settings dl").getText()).toMatch(/Libraries of other apps\s+2/);
 
       const result = await findDuplicates(library(), "exact");
       const listed = result.groups.flatMap((g) => g.files.map((f) => f.path.normalize("NFC")));

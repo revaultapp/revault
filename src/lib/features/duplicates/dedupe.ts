@@ -1,7 +1,8 @@
-import { writable, get } from "svelte/store";
-import { cancellable, errorMessage, withListener } from "#lib/ipc/index.ts";
+import { derived, writable, get } from "svelte/store";
+import { cancellable, errorMessage, invoke, withListener } from "#lib/ipc/index.ts";
 import { history } from "#lib/shared/history.ts";
-import { oneOf, persisted } from "#lib/shared/utils.ts";
+import { t } from "#lib/shared/locale.svelte.ts";
+import { formatCount, oneOf, persisted } from "#lib/shared/utils.ts";
 
 export interface DuplicateFile {
   path: string;
@@ -41,6 +42,8 @@ export const scanMode = persisted<"exact" | "similar">(
 export const duplicateGroups = writable<DuplicateGroup[]>([]);
 export const isScanning = writable(false);
 export const totalFound = writable(0);
+// Photos the last scan looked at.
+export const totalScanned = writable(0);
 export const scanError = writable<string | null>(null);
 export const scanProgress = writable<ScanProgress | null>(null);
 // True only after a scan finished successfully: lets the UI tell "no duplicates" from "not scanned / cancelled".
@@ -55,8 +58,11 @@ export const unreadable = writable(0);
 export const selectedFolders = writable<string[]>([]);
 // Copies moved to the Trash since the last search, one by one or all at once.
 export const deletedPaths = writable<Set<string>>(new Set());
-// The bulk move to the Trash is running. An update waits for it (updates.ts).
-export const isMovingToTrash = writable(false);
+// The copies on their way to the Trash right now. An update waits for them (updates.ts).
+export const moving = writable<string[]>([]);
+export const isMovingToTrash = derived(moving, (paths) => paths.length > 0);
+// The warning about a copy that could not be moved is put away. `scanError` stays: Home's figure is old.
+export const errorRead = writable(false);
 
 let scanRequestId = 0;
 let searchedAt = 0;
@@ -101,6 +107,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
   isScanning.set(true);
   duplicateGroups.set([]);
   totalFound.set(0);
+  totalScanned.set(0);
   scanError.set(null);
   scanProgress.set(null);
   scanComplete.set(false);
@@ -128,6 +135,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
     const total = result.groups.reduce((acc, g) => acc + g.files.length - 1, 0);
     duplicateGroups.set(result.groups);
     totalFound.set(total);
+    totalScanned.set(result.total_scanned);
     notDownloaded.set(result.not_downloaded);
     skippedLibraries.set(result.skipped_libraries);
     unreadable.set(result.errors.length);
@@ -161,6 +169,7 @@ export function clearResults() {
   isScanning.set(false);
   duplicateGroups.set([]);
   totalFound.set(0);
+  totalScanned.set(0);
   scanError.set(null);
   scanProgress.set(null);
   scanComplete.set(false);
@@ -170,6 +179,45 @@ export function clearResults() {
   selectedFolders.set([]);
   deletedPaths.set(new Set());
 }
+
+/**
+ * Moves copies to the Trash, one or all. Only what the results still show as a copy goes: never a
+ * group's keeper. The backend also refuses files inside another app's photo library (#128).
+ */
+export async function moveToTrash(paths: string[]) {
+  const copies = new Set(copiesToTrash(get(duplicateGroups), get(deletedPaths)).map((f) => f.path));
+  const targets = paths.filter((p) => copies.has(p));
+  if (targets.length === 0 || get(isMovingToTrash)) return;
+  const fail = (message: string) => {
+    errorRead.set(false);
+    scanError.set(message);
+  };
+  moving.set(targets);
+  try {
+    const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
+      "delete_files",
+      { paths: targets },
+    );
+    const moved = results.filter((r) => r.success).map((r) => r.path);
+    if (moved.length > 0) deletedPaths.update((gone) => new Set([...gone, ...moved]));
+    const failed = results.filter((r) => !r.success);
+    if (failed.length > 0)
+      fail(
+        t(failed.length === 1 ? "analyze.moveFailedOne" : "analyze.moveFailedOther", {
+          count: formatCount(failed.length),
+          name: baseName(failed[0].path),
+          error: failed[0].error ?? "",
+        }),
+      );
+  } catch (e) {
+    fail(errorMessage(e));
+  } finally {
+    moving.set([]);
+  }
+}
+
+/** The last part of a path, or the path itself for a disk ("C:\\", "/"). */
+export const baseName = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
 
 /** Bytes reclaimable in a group: every copy not deleted yet. */
 export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number {

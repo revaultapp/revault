@@ -98,6 +98,10 @@ export function formatBytes(bytes: number, locale: string = getLocale()): string
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(i) }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
 }
 
+/** A whole number, thousands always apart: Spanish would write "8410 de 19.340" side by side. */
+export const formatCount = (n: number): string =>
+  new Intl.NumberFormat(getLocale(), { useGrouping: "always" }).format(n);
+
 /** A share in points (63 = 63 %), spaced and signed the way the locale writes it: "63%", "63 %". */
 export function formatPercent(points: number, locale: string = getLocale()): string {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(
