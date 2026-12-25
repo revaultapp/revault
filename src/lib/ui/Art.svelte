@@ -2,7 +2,6 @@
   // ReVault's spot illustrations: one set of scenes built from the app's own shapes (photo cards,
   // the shield, the hidden-data tags), painted through the --art-* tokens in app.css.
   // Every illustration in the app goes through this component, so the set can be swapped in one place.
-  import { isMac } from "#lib/shared/platform.ts";
   import Seal from "./Seal.svelte";
 
   let {
@@ -36,19 +35,14 @@
   ];
 </script>
 
-<!-- WebKit has no CSS filter inside an SVG (webkit.org/b/246106), so the glow is a gradient. macOS
-     keeps the plain disc it has always shown. -->
+<!-- WebKit has no CSS filter inside an SVG (webkit.org/b/246106), so the glow is a gradient. -->
 {#snippet halo(cx: number, cy: number, r: number)}
-  {#if isMac}
-    <circle class="halo" {cx} {cy} {r} />
-  {:else}
-    <radialGradient id="{uid}-halo" gradientUnits="userSpaceOnUse" {cx} {cy} r={r + 42}>
-      {#each GLOW as [d, opacity] (d)}
-        <stop class="halo" offset={(r + d) / (r + 42)} stop-opacity={opacity} />
-      {/each}
-    </radialGradient>
-    <circle {cx} {cy} r={r + 42} fill="url(#{uid}-halo)" />
-  {/if}
+  <radialGradient id="{uid}-halo" gradientUnits="userSpaceOnUse" {cx} {cy} r={r + 42}>
+    {#each GLOW as [d, opacity] (d)}
+      <stop class="halo" offset={(r + d) / (r + 42)} stop-opacity={opacity} />
+    {/each}
+  </radialGradient>
+  <circle {cx} {cy} r={r + 42} fill="url(#{uid}-halo)" />
 {/snippet}
 
 {#snippet photo(id: string, x: number, y: number, w: number, h: number, tone: string, rot = 0)}
@@ -258,7 +252,6 @@
   }
 
   .halo {
-    fill: var(--art-halo);
     stop-color: var(--art-halo);
   }
 
@@ -359,7 +352,6 @@
   }
 
   .quiet .halo {
-    fill: rgba(16, 216, 122, 0.18);
     stop-color: rgba(16, 216, 122, 0.18);
   }
 </style>

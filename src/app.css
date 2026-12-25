@@ -229,13 +229,6 @@
   --hero-fill: linear-gradient(180deg, #ffffff 35%, #9df3c8);
 }
 
-/* macOS only (no other engine has this font keyword): its number arrows and slider stay as they are. */
-@supports (font: -apple-system-body) {
-  [data-theme="dark"] :is(input, textarea) {
-    color-scheme: light;
-  }
-}
-
 /* No transparency: solid surfaces, a flat page and no blur. Same layout, same contrast. */
 @media (prefers-reduced-transparency: reduce) {
   :root {
