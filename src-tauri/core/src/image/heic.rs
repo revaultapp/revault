@@ -204,13 +204,26 @@ fn windows_error(code: u32, error: &dyn std::fmt::Display, input_path: &str) -> 
     )
 }
 
-/// WIC also answers "component not found" for a file that is no image at all.
+/// Whether the file declares itself a HEIF or AVIF picture: WIC also answers "component not
+/// found" for a video or a text file with this extension. MP4 and MOV start with `ftyp` too, so
+/// the brands decide (https://mp4ra.org/registered-types/brands).
 #[cfg(any(target_os = "windows", test))]
 fn is_heif(path: &str) -> bool {
     use std::io::Read;
-    let mut head = [0u8; 8];
-    std::fs::File::open(path).is_ok_and(|mut f| f.read_exact(&mut head).is_ok())
-        && head.ends_with(b"ftyp")
+    const BRANDS: [&[u8; 4]; 13] = [
+        b"mif1", b"mif2", b"msf1", b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm",
+        b"hevs", b"avif", b"avis",
+    ];
+    let mut head = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| f.take(256).read_to_end(&mut head));
+    let ([size, kind, brands @ ..], _) = head.as_chunks::<4>() else {
+        return false;
+    };
+    // The box is its size, `ftyp`, the major brand, a version and the compatible brands.
+    let mut brands = brands
+        .iter()
+        .take((u32::from_be_bytes(*size) as usize / 4).saturating_sub(2));
+    read.is_ok() && kind == b"ftyp" && brands.any(|b| BRANDS.contains(&b))
 }
 
 /// Straight-alpha RGBA pixels as an image, or plain RGB when none of them is transparent,
@@ -276,7 +289,17 @@ mod windows_error_tests {
             );
         }
         let dir = tempfile::tempdir().unwrap();
-        for (name, bytes) in [("empty.heic", &b""[..]), ("text.heic", b"not a photo")] {
+        for (name, bytes) in [
+            ("empty.heic", &b""[..]),
+            ("text.heic", b"not a photo"),
+            ("cut.heic", b"\0\0\0\x24ftyp"),
+            // The HEIF brand after the box is somebody else's data.
+            (
+                "mp4.heic",
+                b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41\0\0\0\x08heic",
+            ),
+            ("mov.heic", b"\0\0\0\x14ftypqt  \0\0\0\0qt  \0\0\0\x08wide"),
+        ] {
             let path = dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
             let said = windows_error(0x88982F50, &"not found", path.to_str().unwrap());
