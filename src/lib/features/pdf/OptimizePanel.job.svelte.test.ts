@@ -22,16 +22,20 @@ afterEach(async () => {
 });
 
 it("a finished batch joins the latest jobs, without the files that failed", async () => {
-  const result = (input_path: string, error: string | null = null) => ({
+  const result = (input_path: string, output_size: number, error: string | null = null) => ({
     input_path,
     output_path: `${input_path}.out`,
     original_size: 100,
-    output_size: 40,
+    output_size,
     error,
   });
   vi.mocked(invoke).mockImplementation(async (command) =>
     command === "process_pdfs"
-      ? [result("/Flat/a.pdf"), result("/Flat/b.pdf"), result("/Other/c.pdf", "damaged")]
+      ? [
+          result("/Flat/a.pdf", 40),
+          result("/Flat/b.pdf", 150),
+          result("/Other/c.pdf", 0, "damaged"),
+        ]
       : [],
   );
   files.set(
@@ -54,6 +58,7 @@ it("a finished batch joins the latest jobs, without the files that failed", asyn
     folder: "Flat",
     files: 2,
     original: 200,
-    saved: 120,
+    saved: 10,
   });
+  expect(target.textContent).toContain("10 B");
 });

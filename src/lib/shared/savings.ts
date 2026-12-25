@@ -102,7 +102,7 @@ export { createSavingsStore };
  * One finished Compress/Convert/PDF batch: all-time totals (Dashboard KPIs,
  * Sidebar badge) plus the monthly history. `saved` defaults to the net delta;
  * callers that clamp per file pass their own. With `paths`, the source files,
- * the batch also joins the latest jobs.
+ * the batch also joins the latest jobs, with its net delta: what its own page says.
  */
 export function recordResult(
   kind: SavingsKind,
@@ -117,7 +117,7 @@ export function recordResult(
   savings.addCompressedBytes(compressed);
   savings.add(saved);
   history.recordSavings(kind, original, compressed, saved);
-  history.recordJob(kind, paths, original, saved);
+  history.recordJob(kind, paths, original, original - compressed);
 }
 
 /**

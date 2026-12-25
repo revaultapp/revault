@@ -139,7 +139,10 @@ describe("recordResult", () => {
     recordResult("vid", 1, 1000, 600);
     expect(get(history).jobs).toEqual([]);
     recordResult("img", 2, 1000, 600, 450, ["/Leo/a.jpg", "/Leo/b.jpg"]);
-    expect(get(history).jobs).toMatchObject([{ folder: "Leo", original: 1000, saved: 450 }]);
+    // 450 is what the total takes, file by file; the job says what the batch did, as its page does.
+    expect(get(history).jobs).toMatchObject([{ folder: "Leo", original: 1000, saved: 400 }]);
+    recordResult("img", 1, 10, 40, 0, ["/Leo/a.jpg"]);
+    expect(get(history).jobs[0]).toMatchObject({ original: 10, saved: -30 });
   });
 });
 
