@@ -143,12 +143,14 @@ export const videoPreviewSummary: Readable<{
   totalSaved: number;
   savingsPct: number;
 }> = derived([videoFiles, videoPreviews], ([$files, $previews]) => {
-  const filesTotal = $files.length;
+  // An estimate is a promise about a run to come: finished and failed videos have none.
+  const waiting = $files.filter((f) => f.status === "idle");
+  const filesTotal = waiting.length;
   let filesReady = 0;
   let totalOriginal = 0;
   let totalEstimated = 0;
 
-  for (const file of $files) {
+  for (const file of waiting) {
     const state = $previews.get(file.path);
     if (state?.status === "ready") {
       filesReady++;
