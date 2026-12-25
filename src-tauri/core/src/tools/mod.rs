@@ -5,7 +5,8 @@ pub mod ocr_models;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::mpsc::{sync_channel, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 /// `Command::new` that opens no console window on Windows: the release app
 /// is a GUI-subsystem exe, so a console child (ffprobe, gifski) would flash
@@ -46,11 +47,13 @@ fn check_sha256(bytes: &[u8], expected: &str) -> Result<(), crate::Error> {
 /// ureq waits for ever by default.
 const NO_ANSWER: Duration = Duration::from_secs(30);
 const ATTEMPTS: u64 = 3;
+/// How often a wait looks at the cancel flag.
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
 
 /// The one download path for every pinned tool (FFmpeg, gifski, OCR models):
-/// reads `url` into memory, refusing more than `max_bytes`, stops between
-/// chunks when `cancelled` is set, and only returns bytes whose SHA-256 is
-/// `sha256`. `progress(received, content_length)` gets 0 for an unknown length.
+/// reads `url` into memory, refusing more than `max_bytes`, stops as soon as
+/// `cancelled` is set, and only returns bytes whose SHA-256 is `sha256`.
+/// `progress(received, content_length)` gets 0 for an unknown length.
 /// A connection that fails, is cut or goes silent is tried again from the first
 /// byte; anything the server did answer (an HTTP error, a wrong hash) is final.
 pub(crate) fn fetch_verified(
@@ -69,8 +72,15 @@ pub(crate) fn fetch_verified(
                 return Ok(bytes);
             }
             Ok(None) => return Err(crate::Error::Cancelled),
+            Err(_) if cancelled.load(Ordering::SeqCst) => return Err(crate::Error::Cancelled),
             Err(Io(_) | Timeout(_) | HostNotFound | ConnectionFailed) if attempt < ATTEMPTS => {
-                std::thread::sleep(Duration::from_secs(attempt));
+                let failed = Instant::now();
+                while failed.elapsed() < Duration::from_secs(attempt) {
+                    if cancelled.load(Ordering::SeqCst) {
+                        return Err(crate::Error::Cancelled);
+                    }
+                    std::thread::sleep(CANCEL_CHECK);
+                }
                 attempt += 1;
             }
             Err(e) => return Err(format!("Download failed: {e}").into()),
@@ -88,6 +98,38 @@ fn fetch(
     if cancelled.load(Ordering::SeqCst) {
         return Ok(None);
     }
+    // On a thread of its own, because nothing can interrupt a connection being opened or a read.
+    // After a cancel it is left behind, and ends at its next chunk or at its time limit.
+    let (chunks, received) = sync_channel(1);
+    let url = url.to_owned();
+    std::thread::spawn(move || {
+        if let Err(e) = receive(&url, max_bytes, |chunk| chunks.send(Ok(chunk)).is_ok()) {
+            let _ = chunks.send(Err(e));
+        }
+    });
+    let mut bytes = Vec::new();
+    loop {
+        if cancelled.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        match received.recv_timeout(CANCEL_CHECK) {
+            Ok(chunk) => {
+                let (chunk, total) = chunk?;
+                bytes.extend_from_slice(&chunk);
+                progress(bytes.len() as u64, total);
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(Some(bytes)),
+        }
+    }
+}
+
+/// Hands every chunk of `url`, with the content length, to `wanted` until it says no.
+fn receive(
+    url: &str,
+    max_bytes: u64,
+    wanted: impl Fn((Vec<u8>, u64)) -> bool,
+) -> Result<(), ureq::Error> {
     let resp = ureq::get(url)
         .config()
         .timeout_connect(Some(NO_ANSWER))
@@ -100,18 +142,12 @@ fn fetch(
         .into_with_config()
         .limit(max_bytes)
         .reader();
-    let mut bytes = Vec::with_capacity(total.min(max_bytes) as usize);
     let mut chunk = vec![0u8; 64 * 1024];
     loop {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
         let n = reader.read(&mut chunk)?;
-        if n == 0 {
-            return Ok(Some(bytes));
+        if n == 0 || !wanted((chunk[..n].to_vec(), total)) {
+            return Ok(());
         }
-        bytes.extend_from_slice(&chunk[..n]);
-        progress(bytes.len() as u64, total);
     }
 }
 
@@ -196,14 +232,45 @@ mod tests {
         }
     }
 
+    /// Every wait of a download, on a server that never sends the rest.
     #[test]
-    fn a_cancelled_download_is_not_tried_again() {
-        let cancelled = AtomicBool::new(false);
-        let cut = ok(&[7u8; 4096])[..1000].to_vec();
-        let url = serve(vec![cut, ok(b"never asked for")]);
-        let got = fetch_verified(&url, "0", 4096, &cancelled, |_, _| {
-            cancelled.store(true, Ordering::SeqCst);
+    fn cancel_ends_a_silent_download_at_once() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let silent = format!("http://{}/tool", listener.local_addr().unwrap());
+        // Nobody listens here: the attempts fail at once, and the cancel lands in the pause.
+        let refused = serve(vec![]);
+        for url in [silent, refused] {
+            let cancelled = AtomicBool::new(false);
+            let start = Instant::now();
+            let got = std::thread::scope(|s| {
+                s.spawn(|| {
+                    std::thread::sleep(Duration::from_millis(300));
+                    cancelled.store(true, Ordering::SeqCst);
+                });
+                fetch_verified(&url, "0", 4096, &cancelled, |_, _| {})
+            });
+            assert_eq!(got.unwrap_err(), crate::Error::Cancelled, "{url}");
+            assert!(start.elapsed() < Duration::from_secs(1), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_slow_download_that_keeps_coming_is_not_cut() {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/tool", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            // Once only: a second attempt would find the port closed.
+            let (mut conn, _) = listener.accept().unwrap();
+            drop(listener);
+            let _ = conn.read(&mut [0u8; 1024]);
+            for part in ["HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n", "sl", "ow"] {
+                std::thread::sleep(CANCEL_CHECK * 3);
+                let _ = conn.write_all(part.as_bytes());
+            }
         });
-        assert_eq!(got.unwrap_err(), crate::Error::Cancelled);
+        let never = AtomicBool::new(false);
+        let got = fetch_verified(&url, &sha256_hex(b"slow"), 4096, &never, |_, _| {});
+        assert_eq!(got.unwrap(), b"slow");
     }
 }
