@@ -3,7 +3,8 @@ name: Real use
 # Uses the app on Linux and Windows the way a person does. `installed`: the real installer on a
 # clean machine, where the app must open and stay open and `revault mcp` must answer (the release
 # build has no WebDriver, so nothing is clicked there). `driven`: the e2e build with real photos,
-# videos and PDFs through every tool (e2e/real-use.e2e.ts). Both leave screenshots. No Mac, on
+# videos and PDFs through every tool but Text (OCR), whose specs already run on both systems (the
+# full list is in e2e/real-use.e2e.ts). Both leave screenshots. No Mac, on
 # purpose: those runners are few, and corpus-e2e.yml covers macOS.
 on:
   workflow_dispatch:
@@ -188,18 +189,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # exiftool and qpdf check the outputs. No ffmpeg: the app has to bring its own.
+      # exiftool, qpdf and poppler check the outputs. No ffmpeg: the app has to bring its own.
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
         run: |
           printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-retries
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm xvfb dbus imagemagick libimage-exiftool-perl qpdf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm xvfb dbus imagemagick libimage-exiftool-perl qpdf poppler-utils
 
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
         run: |
-          choco install -y --no-progress qpdf exiftool
+          rm "$(command -v pdftotext)" # Git's own xpdf one, first on PATH (as in ci.yml)
+          choco install -y --no-progress qpdf exiftool poppler
           # The machine starts at 1024x768, smaller than the window.
           powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
 

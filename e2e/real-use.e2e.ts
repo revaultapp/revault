@@ -1,6 +1,8 @@
 // The app used the way a person uses it, in one sitting: FFmpeg and gifski come from the app's own
 // download buttons, the photos, videos and PDFs are real ones, and every written file is opened
-// with another tool. Outside specs/ on purpose, so `pnpm e2e` never runs it: only
+// with another tool. Driven: Optimize (Compress, Convert, Resize), Privacy, Duplicates (Similar),
+// Video (Compress, Trim, Audio, GIF), every PDF mode but Text (OCR), the theme in Settings, and a
+// look at each page in both themes. Outside specs/ on purpose, so `pnpm e2e` never runs it: only
 // .github/workflows/real-use.yml does, on Linux and Windows, with the files it downloads in
 // REVAULT_TEST_MEDIA. Leaves a screenshot of every step and a screen recording in REVAULT_SHOTS.
 import { $, $$, browser, expect } from "@wdio/globals";
@@ -9,12 +11,14 @@ import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
+  FIXTURES,
   addFiles,
   chooseMode,
   copyInto,
   freshApp,
   goTo,
   hasTool,
+  pdfText,
   pick,
   reload,
   run,
@@ -43,13 +47,23 @@ const APP_DATA = path.join(
   WINDOWS ? process.env.APPDATA! : path.join(homedir(), ".local/share"),
   "com.revault.desktop",
 );
-const PAGES = ["Home", "Optimize", "Duplicates", "Privacy", "Video", "PDF", "Settings"];
+/** Every sidebar page and a text that only that page shows. */
+const PAGES = {
+  Home: "Pick a task",
+  Optimize: "Drop photos to make them smaller",
+  Duplicates: "Choose a folder. We show you the copies",
+  Privacy: "Remove location and other hidden details",
+  Video: "Drop videos here",
+  PDF: "Drop PDFs here",
+  Settings: "Default output folder",
+};
 
 const JEEP = "wikimedia/jeep_gps_samsung.jpg";
 const SUNRISE = "nasa/ksc_sunrise_canon5d4.jpg";
 const SCAN_PNG = "wikimedia/looters_scan_page.png";
 const SCAN_PDF = "wikimedia/birds_insects_6p_scan.pdf";
 const FORM_PDF = "irs/fw4_text_form.pdf";
+const FORM_PAGES = 5;
 const PIXEL = "pixel9_h264_1080p_rotated_gps.mp4";
 const IPHONE = "iphone7plus_h264_1080p_gps.mov";
 
@@ -82,6 +96,8 @@ function own(...files: string[]) {
 /** What the file is by its content, not its name. */
 const fileType = (file: string) => exif(file, "FileType")["File:FileType"];
 const streams = (file: string) => probe(file).streams as Stream[];
+/** How many images a PDF holds, by poppler. */
+const images = (pdf: string) => run("pdfimages", ["-list", pdf]).trim().split("\n").length - 2;
 const seconds = (file: string) => Number(probe(file).format.duration);
 /** The input an output was made from: the tools only add to the name. */
 const sourceOf = (out: string, inputs: string[]) =>
@@ -122,7 +138,7 @@ describe("a person's first sitting with ReVault", () => {
   });
 
   it("opens on a welcome", async () => {
-    await expect($("aside .nav-item[aria-current=page]")).toHaveText("Home");
+    await expect($("main")).toHaveText(expect.stringContaining("Your files, lighter and yours"));
     await shot("first-run-home");
   });
 
@@ -396,6 +412,7 @@ describe("a person's first sitting with ReVault", () => {
     const out = await waitForOutput(job.dir, job.before, 120_000);
     await shot("pdf-optimize-done");
     expect(pages(out)).toBe(6);
+    expect(images(out)).toBe(images(job.inputs[0]));
     expect(statSync(out).size).toBeLessThan(statSync(job.inputs[0]).size);
   });
 
@@ -407,7 +424,58 @@ describe("a person's first sitting with ReVault", () => {
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before, 120_000);
     await shot("pdf-merge-done");
-    expect(pages(out)).toBe(pages(job.inputs[0]) + 6);
+    expect(pages(out)).toBe(FORM_PAGES + 6);
+    expect(pdfText(out, 1)).toBe(pdfText(job.inputs[0], 1));
+    expect(images(out)).toBe(images(job.inputs[0]) + images(job.inputs[1]));
+  });
+
+  it("splits two pages out of a tax form", async () => {
+    const job = use(FORM_PDF);
+    await goTo("PDF");
+    await chooseMode("Split");
+    await addFiles(...job.inputs);
+    await $('input[aria-label="To page"]').setValue(3);
+    await $('input[aria-label="From page"]').setValue(2);
+    await $(".action-btn").click();
+    const out = await waitForOutput(job.dir, job.before);
+    await shot("pdf-split-done");
+    expect(pages(out)).toBe(2);
+    expect(pdfText(out, 1)).toBe(pdfText(job.inputs[0], 2));
+    expect(pdfText(out, 2)).toBe(pdfText(job.inputs[0], 3));
+  });
+
+  it("takes a page out of a tax form", async () => {
+    const job = use(FORM_PDF);
+    await goTo("PDF");
+    await chooseMode("Organize");
+    await addFiles(...job.inputs);
+    await $("aria/Delete page 3").waitForExist({ timeout: 60_000 }); // the page thumbnails
+    await shot("pdf-organize-pages");
+    await $("aria/Delete page 3").click();
+    await $(".action-btn").click();
+    const out = await waitForOutput(job.dir, job.before);
+    await shot("pdf-organize-done");
+    expect(pages(out)).toBe(FORM_PAGES - 1);
+    expect(pdfText(out, 2)).toBe(pdfText(job.inputs[0], 2));
+    expect(pdfText(out, 3)).toBe(pdfText(job.inputs[0], 4));
+  });
+
+  it("signs a tax form with a picture of a signature", async () => {
+    const job = use(FORM_PDF);
+    await goTo("PDF");
+    await chooseMode("Sign");
+    await addFiles(...job.inputs);
+    await $("aria/Import image").click();
+    await pick(path.join(FIXTURES, "portrait_orientation6.png"));
+    await $("button=Choose image…").click();
+    await $(".action-btn").waitForEnabled();
+    await shot("pdf-sign-placed");
+    await $(".action-btn").click();
+    const out = await waitForOutput(job.dir, job.before);
+    await shot("pdf-sign-done");
+    expect(pages(out)).toBe(FORM_PAGES);
+    expect(pdfText(out, 1)).toBe(pdfText(job.inputs[0], 1));
+    expect(images(out)).toBeGreaterThan(images(job.inputs[0]));
   });
 
   it("locks a tax form with a password", async () => {
@@ -421,7 +489,7 @@ describe("a person's first sitting with ReVault", () => {
     const out = await waitForOutput(job.dir, job.before);
     await shot("pdf-password-done");
     expect(() => pages(out)).toThrow(/password/);
-    expect(pages(out, "--password=correct horse")).toBe(pages(job.inputs[0]));
+    expect(pages(out, "--password=correct horse")).toBe(FORM_PAGES);
   });
 
   it("turns the pages of a scan into photos", async () => {
@@ -433,6 +501,19 @@ describe("a person's first sitting with ReVault", () => {
     const outputs = await waitForOutputs(job.dir, job.before, 6, 120_000);
     await shot("pdf-images-done");
     for (const out of outputs) expect(fileType(out)).toBe("JPEG");
+    expect(new Set(outputs.map(sha256)).size).toBe(6); // blank pages would all be the same file
+  });
+
+  it("puts two photos in a PDF", async () => {
+    const job = use(JEEP, "real/food/roasted_coffee_beans.jpg");
+    await goTo("PDF");
+    await chooseMode("Images → PDF");
+    await addFiles(...job.inputs);
+    await $(".action-btn").click();
+    const out = await waitForOutput(job.dir, job.before, 120_000);
+    await shot("images-to-pdf-done");
+    expect(pages(out)).toBe(2);
+    expect(images(out)).toBe(2);
   });
 
   it("turns a Word document into a PDF", async () => {
@@ -443,15 +524,20 @@ describe("a person's first sitting with ReVault", () => {
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before, 120_000);
     await shot("word-to-pdf-done");
-    expect(pages(out)).toBeGreaterThan(0);
+    expect(pages(out)).toBe(2);
+    expect(pdfText(out, 1)).toContain("This is page 1");
+    expect(pdfText(out, 2)).toContain("This is page two");
   });
 
   for (const theme of ["Light", "Dark"]) {
     it(`shows every page in ${theme}`, async () => {
       await goTo("Settings");
       await $(`aria/${theme}`).click();
-      for (const page of PAGES) {
+      if (theme === "Dark") await expect($("html")).toHaveAttribute("data-theme", "dark");
+      else await expect($("html")).not.toHaveAttribute("data-theme");
+      for (const [page, text] of Object.entries(PAGES)) {
         await goTo(page);
+        await expect($("main")).toHaveText(expect.stringContaining(text));
         await shot(`${theme.toLowerCase()}-${page.toLowerCase()}`);
       }
     });
