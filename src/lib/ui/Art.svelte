@@ -2,6 +2,7 @@
   // ReVault's spot illustrations: one set of scenes built from the app's own shapes (photo cards,
   // the shield, the hidden-data tags), painted through the --art-* tokens in app.css.
   // Every illustration in the app goes through this component, so the set can be swapped in one place.
+  import { isMac } from "#lib/shared/platform.ts";
   import Seal from "./Seal.svelte";
 
   let {
@@ -18,7 +19,37 @@
     "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M16 2v4 M8 2v4 M3 10h18";
   const SPARK =
     "M0 -9 C1.2 -2.4 2.4 -1.2 9 0 C2.4 1.2 1.2 2.4 0 9 C-1.2 2.4 -2.4 1.2 -9 0 C-2.4 -1.2 -1.2 -2.4 0 -9Z";
+
+  // A disc blurred by 14px, sampled from its edge outwards: [distance to the edge, opacity].
+  const GLOW = [
+    [-42, 1],
+    [-28, 0.97],
+    [-21, 0.917],
+    [-14, 0.815],
+    [-7, 0.656],
+    [0, 0.462],
+    [7, 0.278],
+    [14, 0.139],
+    [21, 0.057],
+    [28, 0.019],
+    [42, 0],
+  ];
 </script>
+
+<!-- WebKit has no CSS filter inside an SVG (webkit.org/b/246106), so the glow is a gradient. macOS
+     keeps the plain disc it has always shown. -->
+{#snippet halo(cx: number, cy: number, r: number)}
+  {#if isMac}
+    <circle class="halo" {cx} {cy} {r} />
+  {:else}
+    <radialGradient id="{uid}-halo" gradientUnits="userSpaceOnUse" {cx} {cy} r={r + 42}>
+      {#each GLOW as [d, opacity] (d)}
+        <stop class="halo" offset={(r + d) / (r + 42)} stop-opacity={opacity} />
+      {/each}
+    </radialGradient>
+    <circle {cx} {cy} r={r + 42} fill="url(#{uid}-halo)" />
+  {/if}
+{/snippet}
 
 {#snippet photo(id: string, x: number, y: number, w: number, h: number, tone: string, rot = 0)}
   {@const p = Math.max(5, Math.round(w * 0.07))}
@@ -62,7 +93,7 @@
 <div class="art" data-kind={kind}>
   {#if kind === "optimize" || kind === "compress" || kind === "convert" || kind === "resize"}
     <svg viewBox="0 0 240 160" aria-hidden="true">
-      <circle class="halo" cx="120" cy="84" r="74" />
+      {@render halo(120, 84, 74)}
       {@render photo("big", 18, 30, 116, 88, "a", -4)}
       <path class="arrow" d="M120 46 C150 24 182 30 192 58" />
       <path class="arrow-head" d="M184 54 L193 61 L197 50" />
@@ -86,7 +117,7 @@
     </svg>
   {:else if kind === "privacy"}
     <svg viewBox="0 0 240 160" aria-hidden="true">
-      <circle class="halo" cx="104" cy="84" r="72" />
+      {@render halo(104, 84, 72)}
       {@render photo("p", 34, 34, 120, 92, "b", -3)}
       <path class="leash" d="M150 56 C166 50 172 42 182 36" />
       <path class="leash" d="M154 82 C170 82 178 82 192 82" />
@@ -102,7 +133,7 @@
     </svg>
   {:else if kind === "duplicates" || kind === "nodup"}
     <svg viewBox="0 0 240 160" aria-hidden="true">
-      <circle class="halo" cx="120" cy="84" r="72" />
+      {@render halo(120, 84, 72)}
       {#if kind === "duplicates"}
         {@render photo("d1", 46, 40, 104, 78, "c", -10)}
         {@render photo("d2", 70, 34, 104, 78, "c", -1)}
@@ -123,7 +154,7 @@
     </svg>
   {:else if kind === "welcome" || kind === "hero"}
     <svg viewBox="0 0 240 160" aria-hidden="true" class:quiet={kind === "hero"}>
-      <circle class="halo big" cx="120" cy="80" r="78" />
+      {@render halo(120, 80, 78)}
       <circle class="orbit" cx="120" cy="80" r="62" />
       {#if kind === "welcome"}
         {@render photo("w1", 26, 26, 58, 44, "a", -8)}
@@ -139,7 +170,7 @@
     </svg>
   {:else if kind === "done"}
     <svg viewBox="0 0 120 120" aria-hidden="true">
-      <circle class="halo" cx="60" cy="62" r="50" />
+      {@render halo(60, 62, 50)}
       <circle class="stamp-ring" cx="60" cy="62" r="44" />
       <g transform="translate(33 30)"><Seal size={54} variant="check" glow /></g>
       {@render sparks([
@@ -167,7 +198,7 @@
     </svg>
   {:else}
     <svg viewBox="0 0 240 160" aria-hidden="true">
-      <circle class="halo" cx="120" cy="84" r="70" />
+      {@render halo(120, 84, 70)}
       {@render photo("g", 66, 36, 108, 82, "a", -3)}
     </svg>
   {/if}
@@ -228,7 +259,7 @@
 
   .halo {
     fill: var(--art-halo);
-    filter: blur(14px);
+    stop-color: var(--art-halo);
   }
 
   .orbit {
@@ -329,5 +360,6 @@
 
   .quiet .halo {
     fill: rgba(16, 216, 122, 0.18);
+    stop-color: rgba(16, 216, 122, 0.18);
   }
 </style>

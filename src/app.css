@@ -6,10 +6,11 @@
      aurora in light mode, dark glass over a green and teal aurora in dark.
      The sidebar stays dark glass in both themes. Contrast pairs (glass
      composited over the aurora's brightest point) live in src/contrast.test.ts. */
+  /* The last layer is opaque: at 6% alpha, WebKitGTK's 8-bit rounding turned it into rings. */
   --shell-bg:
     radial-gradient(1100px 640px at 82% -12%, rgba(16, 216, 122, 0.26), transparent 62%),
     radial-gradient(900px 620px at -4% 112%, rgba(56, 189, 248, 0.18), transparent 62%),
-    radial-gradient(600px 420px at 48% 58%, rgba(16, 216, 122, 0.06), transparent 70%), #e9f0ed;
+    radial-gradient(600px 420px at 48% 58%, color-mix(in srgb, #10d87a 6%, #e9f0ed), #e9f0ed 70%);
   --bg-main: #e9f0ed;
   /* Glass: translucent, lets the aurora through. Floating layers (dialogs,
      toasts, popovers) use --bg-solid instead, so nothing reads through them. */
@@ -150,7 +151,7 @@
   --shell-bg:
     radial-gradient(1100px 640px at 82% -14%, rgba(16, 216, 122, 0.24), transparent 60%),
     radial-gradient(900px 620px at -6% 112%, rgba(20, 184, 166, 0.16), transparent 62%),
-    radial-gradient(640px 420px at 52% 52%, rgba(16, 216, 122, 0.05), transparent 70%), #050908;
+    radial-gradient(640px 420px at 52% 52%, color-mix(in srgb, #10d87a 5%, #050908), #050908 70%);
   --bg-main: #070b0a;
   --bg-card: rgba(255, 255, 255, 0.045);
   --bg-solid: #111816;
