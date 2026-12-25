@@ -26,7 +26,6 @@
 
   --accent: #10d87a;
   --accent-subtle: rgba(16, 216, 122, 0.14);
-  --accent-hover: color-mix(in oklch, var(--accent) 85%, black);
   /* Accent as text: #10d87a is 1.9:1 on white; this tint clears AA on glass. */
   --accent-text: #06663a;
   /* Dark ink on the lit green: 11.6:1 on --accent. */

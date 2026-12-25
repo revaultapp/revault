@@ -44,7 +44,6 @@
     onaction: () => void;
     actionLoading?: boolean;
     actionDisabled?: boolean;
-    actionSuccess?: boolean;
     /** Stops the running job; pass it only while one that can be cancelled runs. */
     oncancel?: () => void;
     cancelLabel?: string;
@@ -77,7 +76,6 @@
     onaction,
     actionLoading = false,
     actionDisabled = false,
-    actionSuccess = false,
     oncancel,
     cancelLabel,
     headerText,
@@ -234,7 +232,6 @@
                 class="action-btn"
                 loading={actionLoading}
                 disabled={actionDisabled}
-                success={actionSuccess}
                 onclick={onaction}
               >
                 {actionLabel}

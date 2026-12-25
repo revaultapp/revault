@@ -1,17 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
-  import { scale } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
-  import { prefersReducedMotion } from "svelte/motion";
-  import { Check } from "@lucide/svelte";
 
   interface Props extends HTMLButtonAttributes {
     variant?: "primary" | "ghost";
     size?: "sm" | "md" | "lg";
     danger?: boolean;
     loading?: boolean;
-    success?: boolean;
     alignSelf?: string;
     /** Native element ref, for callers that need to manage focus. */
     el?: HTMLButtonElement;
@@ -23,7 +18,6 @@
     size = "md",
     danger = false,
     loading = false,
-    success = false,
     alignSelf,
     el = $bindable(),
     children,
@@ -38,7 +32,6 @@
       size === "md" ? "" : "btn-" + size,
       danger ? "btn-danger" : "",
       loading ? "btn-loading" : "",
-      success ? "btn-success" : "",
       extraClass ?? "",
     ]
       .filter(Boolean)
@@ -54,14 +47,6 @@
   {#if loading}
     <span class="btn-icon" aria-hidden="true">
       <span class="spinner"></span>
-    </span>
-  {:else if success}
-    <span
-      class="btn-icon"
-      in:scale={{ duration: prefersReducedMotion.current ? 0 : 280, start: 0.5, easing: cubicOut }}
-      aria-hidden="true"
-    >
-      <Check size={14} strokeWidth={2.5} />
     </span>
   {/if}
   {@render children()}
@@ -151,10 +136,6 @@
   .btn-primary.btn-loading {
     opacity: 0.75;
     cursor: wait;
-  }
-
-  .btn-primary.btn-success {
-    background: var(--accent-hover);
   }
 
   .btn-icon {
