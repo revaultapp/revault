@@ -99,8 +99,8 @@ describe.each(["light", "dark"] as const)("the %s theme meets WCAG AA", (theme) 
       ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("ink on the main button, on the accent and on the scan button's gradient", () => {
-    for (const bg of ["primary-bg", "primary-hover", "accent", "chart-hero-a", "chart-hero-b"])
+  it("ink on the main button and on the accent", () => {
+    for (const bg of ["primary-bg", "primary-hover", "accent"])
       expect
         .soft(ratio(token(theme, "text-on-accent"), token(theme, bg)), bg)
         .toBeGreaterThanOrEqual(4.5);

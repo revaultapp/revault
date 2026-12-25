@@ -13,10 +13,10 @@ export function sortFiles(paths: string[]) {
 /** Each file to the list of its tool, and the person to the first of them. Nothing starts there. */
 export function shareOut(paths: string[]) {
   const { photos, videos, pdfs, unopened } = sortFiles(paths);
-  // On top of what an earlier drop left waiting.
+  // On top of what an earlier drop left waiting; the same file twice is one, as in its list.
   dropNews.update((n) => ({
-    video: n.video + videos.length,
-    pdf: n.pdf + pdfs.length,
+    video: [...new Set([...n.video, ...videos])],
+    pdf: [...new Set([...n.pdf, ...pdfs])],
     unopened,
   }));
   addFiles(pdfs);

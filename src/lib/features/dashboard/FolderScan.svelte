@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { get } from "svelte/store";
   import { cloudFolders } from "#lib/ipc/index.ts";
   import Button from "#lib/ui/Button.svelte";
   import { skipNote } from "#lib/ui/CloudFolders.svelte";
@@ -45,6 +46,32 @@
       : t("home.scanCompleteEmpty");
   });
 
+  // Its button goes while it looks, so the focus waits on the heading, which stays.
+  let heading = $state<HTMLElement>();
+  let before = get(storage).scanState;
+  $effect(() => {
+    const now = $storage.scanState;
+    if (now === "scanning" && before !== "scanning") heading?.focus();
+    before = now;
+  });
+
+  let title = $derived.by(() => {
+    if ($storage.scanState === "scanning" || $storage.scanState === "error" || total === 0)
+      return t("home.scanTitle");
+    return folder ? t("home.scanMostIn", { folder }) : t("home.scanMost");
+  });
+  let line = $derived.by(() => {
+    if ($storage.scanState === "scanning") return t("home.scanning");
+    if (total > 0) return t("home.lastScan", { date, total: formatBytes(total) });
+    return $storage.scanState === "done"
+      ? `${t("home.scanCompleteEmpty")} ${left}`
+      : t("home.scanDesc");
+  });
+  let action = $derived.by(() => {
+    if (total > 0) return t("home.scanAgain");
+    return t($storage.scanState === "done" ? "home.scanEmptyAgain" : "home.chooseFolder");
+  });
+
   const percent = (bytes: number) => formatPercent(Math.round((bytes / total) * 100));
 </script>
 
@@ -70,8 +97,16 @@
 
 <!-- No card of its own: Home has it in a hollow, and Optimize in a card. -->
 <section class="scan" aria-labelledby={id}>
+  <header class:visually-hidden={$storage.scanState === "error"}>
+    <div>
+      <h2 {id} tabindex="-1" bind:this={heading}>{title}</h2>
+      <p>{line}</p>
+    </div>
+    {#if $storage.scanState !== "scanning" && $storage.scanState !== "error"}
+      {@render choose(action)}
+    {/if}
+  </header>
   {#if $storage.scanState === "error"}
-    <h2 {id} class="visually-hidden">{t("home.scanTitle")}</h2>
     <Notice error>
       {t("home.scanFailed")}
       {t("home.scanFailedWhy")}
@@ -80,21 +115,14 @@
       {/snippet}
     </Notice>
   {:else if $storage.scanState !== "scanning" && total > 0}
-    <header>
-      <div>
-        <h2 {id}>{folder ? t("home.scanMostIn", { folder }) : t("home.scanMost")}</h2>
-        <p>{t("home.lastScan", { date })}</p>
-      </div>
-      {@render choose(t("home.scanAgain"))}
-    </header>
+    <!-- Focusable, so the keyboard gets to the percentages too. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <ul
-      role="img"
-      aria-label={t("home.scanAria", {
-        total: formatBytes(total),
-        list: types.map((s) => `${s.label} ${percent(s.bytes)}`).join(", "),
-      })}
+      role="list"
+      tabindex="0"
+      aria-labelledby={id}
       style="grid-template-columns: {types
-        .map((s) => `minmax(66px, ${(s.bytes / total) * 100}fr)`)
+        .map((s) => `minmax(min-content, ${(s.bytes / total) * 100}fr)`)
         .join(' ')}"
     >
       {#each types as s (s.label)}
@@ -102,28 +130,13 @@
       {/each}
     </ul>
     {#if left}<p>{left}</p>{/if}
-  {:else}
-    <header>
-      <div>
-        <h2 {id}>{t("home.scanTitle")}</h2>
-        <p>
-          {#if $storage.scanState === "scanning"}{t("home.scanning")}
-          {:else if $storage.scanState === "done"}{t("home.scanCompleteEmpty")} {left}
-          {:else}{t("home.scanDesc")}{/if}
-        </p>
-      </div>
-      {#if $storage.scanState !== "scanning"}
-        {@render choose(
-          t($storage.scanState === "done" ? "home.scanEmptyAgain" : "home.chooseFolder"),
-        )}
-      {/if}
-    </header>
   {/if}
   <p class="visually-hidden" role="status">{announcement}</p>
 </section>
 
 <style>
   .scan {
+    container: scan / inline-size;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -141,6 +154,10 @@
     font-size: var(--text-base);
     font-weight: 600;
     overflow-wrap: anywhere;
+  }
+
+  h2:focus:not(:focus-visible) {
+    outline: none;
   }
 
   p {
@@ -189,8 +206,14 @@
   }
 
   @media (hover: hover) {
-    ul:not(:hover) b {
+    ul:not(:hover, :focus-visible) b {
       opacity: 0;
+    }
+  }
+
+  @container scan (max-width: 480px) {
+    b {
+      display: block;
     }
   }
 </style>

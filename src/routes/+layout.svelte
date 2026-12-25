@@ -49,7 +49,7 @@
 <!-- macOS has no title bar here: the edge around the menu and, with no TopBar, the strip around the
      cards move the window. A bare attribute takes only the presses on the element itself. -->
 <div class="shell" class:own-frame={ownFrame} data-tauri-drag-region={isMac ? "" : undefined}>
-  <Sidebar counts={{ video: $dropNews.video, pdf: $dropNews.pdf }}>
+  <Sidebar counts={{ video: $dropNews.video.length, pdf: $dropNews.pdf.length }}>
     {#snippet notice()}
       {#if $activePage === "dashboard"}<LatestJobs />{/if}
       <UpdateDialog />
