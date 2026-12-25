@@ -1,5 +1,5 @@
 import { writable } from "svelte/store";
-import { invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
+import { cancellable, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 
 export type DownloadStatus = "checking" | "needs_download" | "downloading" | "ready";
 
@@ -12,8 +12,16 @@ export interface DownloadProgress {
 
 const NO_PROGRESS: DownloadProgress = { downloaded: 0, total: 0, percent: 0 };
 
-/** Status, progress and actions of a component fetched on first use (FFmpeg, the OCR models). */
-export function onDemandDownload(check: string, download: string, progressEvent: string) {
+/**
+ * Status, progress and actions of a component fetched on first use (FFmpeg, the OCR models).
+ * `job` is the Cancel that stops the download, if there is one.
+ */
+export function onDemandDownload(
+  check: string,
+  download: string,
+  progressEvent: string,
+  job?: ReturnType<typeof cancellable>,
+) {
   const status = writable<DownloadStatus>("checking");
   const progress = writable<DownloadProgress>(NO_PROGRESS);
   return {
@@ -29,13 +37,14 @@ export function onDemandDownload(check: string, download: string, progressEvent:
     },
     /** Rejects on failure (not on cancel) so the download gate can show its error. */
     async download(): Promise<void> {
+      job?.begin();
       status.set("downloading");
       progress.set(NO_PROGRESS);
       try {
         await withListener<void, DownloadProgress>(
           progressEvent,
           (p) => progress.set(p),
-          () => invoke(download),
+          () => (job ?? { invoke }).invoke(download),
         );
         status.set("ready");
       } catch (e) {
