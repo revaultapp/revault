@@ -81,8 +81,8 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2

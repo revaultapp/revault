@@ -29,7 +29,7 @@ Every reporter whose issue led to a fix or translation in a release is thanked b
 You do not need this to report a bug, but it is how you test a fix on your fork.
 
 ### Prerequisites
-- [Rust](https://rustup.rs/) 1.94 or newer (latest stable recommended; `rust-toolchain.toml` selects stable)
+- [Rust](https://rustup.rs/), installed with rustup: it picks the version in `rust-toolchain.toml` (the code supports 1.94 or newer)
 - [Node.js](https://nodejs.org/) (v22.19+)
 - [pnpm](https://pnpm.io/) 11 (pinned in `package.json`; a newer pnpm switches to it automatically)
 - Platform-specific Tauri dependencies: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/). On Debian or Ubuntu, CI installs:

@@ -43,10 +43,8 @@ jobs:
         # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -211,8 +209,8 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -310,8 +308,8 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -373,10 +371,8 @@ jobs:
     steps: &platform-test-steps
       - uses: actions/checkout@v7
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
