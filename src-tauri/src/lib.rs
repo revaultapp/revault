@@ -89,6 +89,7 @@ pub fn run() {
             commands::video::cancel_video_compress,
             commands::video::check_ffmpeg,
             commands::video::download_ffmpeg,
+            commands::photo_batch::cancel_photo_batch,
             commands::pdf::process_pdfs,
             commands::pdf::merge_pdfs,
             commands::pdf::split_pdf,

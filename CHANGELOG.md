@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Faster image, PDF and OCR work**: AVIF encodes 1.4-10x faster at the same size (within 3%) and quality; PNG optimization is 20-30x faster on Balanced and High quality (libdeflate, 0.3-4% larger), while Smallest keeps the slow Zopfli pass; thumbnails decode JPEGs at reduced size (1.3-1.7x faster, a third of the memory); PDF Optimize resizes large images 1.6x faster with a third less memory; OCR finds text on a page about 3x faster. On Windows, JPEG encode is now 1.5x and decode 2x faster (SIMD was off there), and PDF Optimize now uses the same JPEG encoder as macOS and Linux, so its files come out smaller (a photo album: 1.0 MB instead of 1.8 MB)
 - **Transparent pictures on JPEG get a white background**: JPEG cannot store transparency, and clear areas used to come out black (or show colours hidden under them) with hard edges. Optimize, Convert, Resize and thumbnails now blend them over white, as Images to PDF already did
+- **App icon**: the shield is slightly larger
 
 ### Fixed
 - **Move to Trash on macOS**: Duplicates no longer asks for permission to control Finder, and no longer waits for ever when nobody answers that prompt. Files still go to the Trash and can be dragged back out, but Finder may not offer "Put Back" for them
@@ -28,6 +29,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A BMP that declares transparency but never fills it in is read as a normal picture; Images to PDF turned it into a blank white page
 - Transparency in HEIC and AVIF pictures is kept in PNG, WebP and AVIF output (macOS; on Windows only when Microsoft's HEIF extension hands the transparency over)
 - A TIFF with the LZW compression used before 1992, or with damaged LZW data, now says what is wrong and to save it again in another app, instead of "invalid code in LZW stream"
+- **Location left in trimmed camcorder videos**: AVCHD cameras (.mts, .m2ts) write the GPS position, date and camera model inside the video stream itself, where Trim's lossless copy kept them even with a privacy mode on. Now "Location only" keeps just the date and camera there, "Recommended" just the date, and "Maximum" nothing, in Trim and when Compress keeps the original streams; picture and sound do not change. H.264 inside a .wmv file cannot be cleaned this way, so with a privacy mode on Trim asks to compress it instead
+- **A file saved while a batch runs is no longer overwritten**: Privacy, Optimize, Convert, Resize and the PDF Optimize mode pick their output names when a batch starts, and replaced any file that took one of those names before its turn. That file is now kept and its row shows an error. A read-only photo, or one locked in Finder, can now be cleaned, and no longer leaves a locked copy with its location behind
+- **FFmpeg installs on Linux**: the download in the Video page always ended in "Couldn't download. Check your connection and try again." there. On every system, a download that is cut short no longer counts as installed: Video offers it again, and an FFmpeg that already works is left alone until the new one is complete
+- **Portrait videos**: Balanced and Smallest limit the short side, so a 1080x1920 video stays 1080x1920 in Balanced instead of 608x1080
+- **iPhone videos with spatial audio**: they now compress, without the spatial track, which FFmpeg cannot read, and Extract audio takes the first track it can read. If it can read none, both stop with an error
+- **Videos named .MP4 or .MOV**: when Compress keeps the original with "No changes", it is an exact copy, subtitles included
+- **Date and camera lost from videos**: Compress, Trim and Extract audio keep the recording date and the camera model with "No changes" and "Location only", as they promise, and "No changes" also keeps the location iPhones write. Compressing an AVCHD camcorder video keeps its recording date too, except in "Maximum"
+- **Cancel and progress in Video**: Cancel and the percentage now show while a video, an audio extract or a GIF export runs, and a Cancel pressed right after starting is no longer ignored
+- Images: files whose names differ only in case no longer clash in a batch, a `.jpeg` no longer comes out larger than the original, and the file's real format is used when its extension is wrong. Resize, and Convert to WebP or AVIF, refuse an animated PNG or WebP instead of turning it into a still. The savings estimate for PNGs no longer runs the slow Smallest compression
+- A TIFF whose colours are stored already multiplied by the transparency ("premultiplied") no longer gets dark edges in Optimize, Convert, Resize, thumbnails and Images to PDF
+- Text (OCR) reads black text on a transparent background, such as a logo saved as PNG; it could answer "No text was found in this image"
+- PDF Password protects PDFs that Word, Acrobat and many other programs write in compressed form; it stopped with "Protecting this PDF failed a safety check — nothing was written"
+- Merging PDFs keeps the fonts, crop and rotation that pages inherit; a failed split no longer leaves pages behind, and splitting a long PDF into single pages is much faster
+- Duplicates says how many items it could not read; updates wait for every PDF job; photo lists with thousands of files no longer freeze for minutes; the Home scan counts JPG and JPEG together
 
 ### Fixed
 - **Cancel in the last phase of a GIF export**: pressing Cancel while the GIF file was being finished did nothing and the file was saved anyway; now the export stops and leaves no file

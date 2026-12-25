@@ -168,7 +168,7 @@ impl ReVault {
         ct: CancellationToken,
     ) -> Result<Json<BatchOutput>, String> {
         let jail = self.jail.clone();
-        self.job(ct, move |_| {
+        self.job(ct, move |cancel| {
             let files = jail.images(&p.paths, p.recursive)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
             let suffix = match format {
@@ -182,13 +182,15 @@ impl ReVault {
                     Ok(plan.output(f, dir, suffix, format.ext()))
                 }));
             }
-            let results = compress::compress_batch(
+            let results = compress::compress_batch_with_progress_and_cancel(
                 &files,
                 p.preset.core(),
                 format.map(Format::core),
                 output_dir.as_deref(),
                 suffix,
                 p.strip_gps,
+                |_, _| {},
+                cancel,
             );
             Ok(BatchOutput::new(
                 results
@@ -293,7 +295,7 @@ impl ReVault {
         ct: CancellationToken,
     ) -> Result<Json<BatchOutput>, String> {
         let jail = self.jail.clone();
-        self.job(ct, move |_| {
+        self.job(ct, move |cancel| {
             let files = jail.images(&p.paths, p.recursive)?;
             let output_dir = jail.output_dir(p.output_dir.as_deref())?;
             if p.dry_run {
@@ -307,7 +309,7 @@ impl ReVault {
                 FitMode::Fit => resize::ResizeMode::Shrink,
                 FitMode::Exact => resize::ResizeMode::Exact,
             };
-            let results = resize::resize_batch(
+            let results = resize::resize_batch_with_progress_and_cancel(
                 &files,
                 p.width,
                 p.height,
@@ -316,6 +318,8 @@ impl ReVault {
                 output_dir.as_deref(),
                 p.strip_gps,
                 None,
+                |_, _| {},
+                cancel,
             );
             Ok(BatchOutput::new(
                 results

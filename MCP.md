@@ -92,7 +92,8 @@ official Rust SDK, rmcp **3.16**.
   output schema, and structured results with the same JSON as text.
 - Tools that write return `resource_link` entries (`file://`) for the new files, up to 20.
 - Long tools (video, GIF, PDF to images, searchable PDF, duplicates) send progress when
-  the client asks for it, and stop when the client cancels.
+  the client asks for it, and stop when the client cancels. Compress, convert and resize
+  stop too, after the images being encoded; the files already written stay.
 - Errors a model can fix come back as tool results with `isError: true`.
 - The server has a name, title, description, website and icon (ReVault's logo, embedded
   so nothing is fetched).
