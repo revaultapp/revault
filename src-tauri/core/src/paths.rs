@@ -17,6 +17,7 @@ pub(crate) fn validate_input_path(input: &str, allow_dirs: bool) -> Result<PathB
     } else if !canonical.is_file() {
         return Err(format!("not a regular file: {}", canonical.display()));
     }
+    spare(&canonical);
     Ok(canonical)
 }
 
@@ -81,6 +82,18 @@ pub fn join_session(data_dir: &Path, sweeps: bool) {
     }
 }
 
+/// A leftover that the person gives to the app is a photo or a video like any other: no job of
+/// this process sweeps it.
+fn spare(input: &Path) {
+    if let Some(session) = SESSION
+        .get()
+        .filter(|s| s.made_by_the_dead(input).is_some())
+    {
+        let mut spared = session.spared.lock().unwrap_or_else(|e| e.into_inner());
+        spared.insert(input.to_path_buf());
+    }
+}
+
 /// Every process keeps `running.lock` locked (shared) while it lives, and the system lets go
 /// when it dies, however it dies. A process that finds nobody else starts a new generation, a
 /// random number it adds to the file, so every generation before the last one is dead.
@@ -91,6 +104,7 @@ struct Session {
     dead: Vec<u64>,
     sweeps: bool,
     swept: Mutex<HashMap<PathBuf, Instant>>,
+    spared: Mutex<HashSet<PathBuf>>,
     _lock: File,
 }
 
@@ -103,7 +117,8 @@ fn parse_generation(text: &str) -> Option<u64> {
     (format_generation(generation) == text).then_some(generation)
 }
 
-/// A number that a copy of the file does not keep.
+/// A number that a copy of the file does not keep. On Windows some copy and backup tools do
+/// keep it, the creation date: then the copy still knows the generations of the original.
 fn file_id(file: &File) -> std::io::Result<u64> {
     let meta = file.metadata()?;
     #[cfg(unix)]
@@ -161,8 +176,17 @@ impl Session {
             dead,
             sweeps,
             swept: Mutex::default(),
+            spared: Mutex::default(),
             _lock: lock,
         })
+    }
+
+    /// When `path` was made, if a dead process of this computer made it.
+    fn made_by_the_dead(&self, path: &Path) -> Option<SystemTime> {
+        let (generation, made, ext) = parse_temporary_name(path)?;
+        let ours = self.dead.contains(&generation?)
+            && TEMP_EXTENSIONS.contains(&ext.to_lowercase().as_str());
+        ours.then_some(made)
     }
 
     /// Calls `discard` for what dead processes left in `dir`, a folder a job is about to write
@@ -194,14 +218,9 @@ impl Session {
         let is_old = |t: SystemTime| t.elapsed().is_ok_and(|age| age > ABANDONED_AFTER);
         for entry in std::fs::read_dir(&real).into_iter().flatten().flatten() {
             let path = entry.path();
-            let Some((Some(generation), made, ext)) = parse_temporary_name(&path) else {
+            let Some(made) = self.made_by_the_dead(&path) else {
                 continue;
             };
-            if !self.dead.contains(&generation)
-                || !TEMP_EXTENSIONS.contains(&ext.to_lowercase().as_str())
-            {
-                continue;
-            }
             // The lock is the proof; this is for an ffmpeg that outlived the app. The date of
             // the file says when it last wrote, but photos and PDFs are given the date of the
             // original, so the time in the name must be old too.
@@ -209,46 +228,39 @@ impl Session {
             let abandoned = path
                 .symlink_metadata()
                 .is_ok_and(|m| m.is_file() && m.modified().is_ok_and(is_old) && is_old(made));
-            if abandoned {
+            let spared = self.spared.lock().unwrap_or_else(|e| e.into_inner());
+            if abandoned && !spared.contains(&path) {
                 discard(&path);
             }
         }
     }
 }
 
+#[cfg(not(test))]
+use crate::dedupe::move_to_trash;
+#[cfg(test)]
+use tests::move_to_trash;
+
 /// To the Trash, never for good: a mistake here can be undone. Without a Trash the file stays.
 fn discard(leftover: &Path) {
     #[cfg(unix)]
-    if cfg!(target_os = "linux") && !has_trash_on_its_disk(leftover) {
+    if cfg!(target_os = "linux") && !is_on_the_disk_of_the_trash(leftover) {
         return;
     }
     // On its own thread: on Windows the call sets COM up in a way the HEIC decoder refuses.
     std::thread::scope(|scope| {
-        let _ = scope
-            .spawn(|| crate::dedupe::move_to_trash(leftover))
-            .join();
+        let _ = scope.spawn(|| move_to_trash(leftover)).join();
     });
 }
 
-/// On Linux the `trash` crate copies a file to the home disk, gigabytes perhaps, when it cannot
-/// make a Trash at the root of the file's own disk.
+/// Whether `path` is on the disk of the person's own Trash. On any other the `trash` crate may
+/// copy the file there, gigabytes perhaps: on Linux it does when it cannot make a second Trash.
 #[cfg(unix)]
-fn has_trash_on_its_disk(path: &Path) -> bool {
+fn is_on_the_disk_of_the_trash(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    let check = || {
-        let disk = path.metadata().ok()?.dev();
-        let home = dirs::home_dir()?.metadata().ok()?;
-        let on_disk = |p: &&Path| p.metadata().is_ok_and(|m| m.dev() == disk);
-        let root = path.ancestors().take_while(on_disk).last()?;
-        let top = root.metadata().ok()?;
-        Some(
-            home.dev() == disk
-                || top.uid() == home.uid()
-                || top.mode() & 0o002 != 0
-                || root.join(format!(".Trash-{}", home.uid())).is_dir(),
-        )
-    };
-    check().unwrap_or(false)
+    let disk = |p: &Path| p.metadata().map(|m| m.dev()).ok();
+    disk(path).is_some()
+        && disk(path) == dirs::data_dir().and_then(|trash| trash.ancestors().find_map(disk))
 }
 
 /// Builds a hidden sibling path (`.{stem}.revault-tmp-{generation}-{pid}-{nonce}-{n}.{ext}`, the
@@ -434,6 +446,8 @@ pub(crate) fn output_path(
     else {
         return Err(format!("invalid file name: {}", input.display()));
     };
+    // A batch names every output before its first job starts, and sweeps.
+    let _ = input.canonicalize().map(|input| spare(&input));
     let dir = resolve_output_dir(output_dir, parent)?;
     Ok(first_available_path(
         &dir.join(format!("{stem}{suffix}.{ext}")),
@@ -904,6 +918,16 @@ mod tests {
         install_temp_output(temp, &final_path, "output").unwrap();
     }
 
+    /// The person's own Trash is not for tests: only a GitHub runner's is used.
+    pub(super) fn move_to_trash(path: &Path) -> Result<(), String> {
+        if std::env::var_os("GITHUB_ACTIONS").is_some() {
+            return crate::dedupe::move_to_trash(path).map_err(|e| e.to_string());
+        }
+        let trash = path.ancestors().nth(2).unwrap().join("trash");
+        fs::create_dir_all(&trash).unwrap();
+        fs::rename(path, trash.join(path.file_name().unwrap())).map_err(|e| e.to_string())
+    }
+
     /// One process of the app or of the MCP server, for `start`. On its own it checks nothing.
     #[test]
     fn a_process_that_writes_until_killed() {
@@ -911,8 +935,22 @@ mod tests {
             return;
         };
         let dir = Path::new(&dir);
-        let is_app = std::env::var("REVAULT_TEST_ROLE").unwrap() == "app";
-        join_session(&dir.join("data"), is_app);
+        let role = std::env::var("REVAULT_TEST_ROLE").unwrap();
+        join_session(&dir.join("data"), role != "mcp");
+        // What a page, or the start of a batch, does with every file dropped on it.
+        for file in fs::read_dir(dir.join("videos")).unwrap().flatten() {
+            match role.as_str() {
+                "app given it" => drop(validate_input_path(file.path().to_str().unwrap(), false)),
+                "app with a batch" => drop(output_path(
+                    &file.path(),
+                    None,
+                    "_x",
+                    "mp4",
+                    &mut HashSet::new(),
+                )),
+                _ => {}
+            }
+        }
         let output = dir.join("videos/clip.mp4");
         let temp = temporary_output_path(&output, "Output", "video", "mp4").unwrap();
         fs::write(&temp, b"half a video").unwrap();
@@ -993,15 +1031,19 @@ mod tests {
             discarded.extend([leftover, server]);
             fs::remove_file(app).unwrap();
         }
-        // Cleans up, and proves the files were moved, not deleted (see the test of
-        // `delete_one`: a terminal may be denied, only a missing file is a failure).
-        if cfg!(target_os = "macos") {
-            let trash = dirs::home_dir().unwrap().join(".Trash");
-            for path in discarded {
-                let missing = fs::remove_file(trash.join(path.file_name().unwrap()))
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-                assert!(!missing, "not in the Trash: {}", path.display());
-            }
+        if std::env::var_os("GITHUB_ACTIONS").is_none() {
+            let trash = |path: &PathBuf| dir.join("trash").join(path.file_name().unwrap());
+            assert!(discarded.iter().all(|path| trash(path).exists()));
+        }
+    }
+
+    #[test]
+    fn a_leftover_the_person_gives_to_the_app_is_not_swept_by_its_job() {
+        for role in ["app given it", "app with a batch"] {
+            let (_guard, dir) = real_tempdir();
+            let leftover = start("app", &dir).1.clone();
+            let _app = start(role, &dir);
+            assert!(leftover.exists(), "{role}");
         }
     }
 
@@ -1224,8 +1266,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_disk_of_the_system_has_no_trash() {
-        assert!(has_trash_on_its_disk(&dirs::home_dir().unwrap()));
-        assert!(!has_trash_on_its_disk(Path::new("/dev/null")));
+    fn only_the_disk_of_the_trash_counts() {
+        assert!(is_on_the_disk_of_the_trash(&dirs::data_dir().unwrap()));
+        assert!(!is_on_the_disk_of_the_trash(Path::new("/dev/null")));
+        // Linux: another disk where anybody may write.
+        assert!(!is_on_the_disk_of_the_trash(Path::new("/dev/shm")));
     }
 }
