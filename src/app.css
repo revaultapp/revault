@@ -1,4 +1,7 @@
 :root {
+  /* Scrollbars and native controls follow the theme (theme.ts resolves "system" to data-theme). */
+  color-scheme: light;
+
   /* Luz: the vault, lit from within. Frosted white glass over a mint and sky
      aurora in light mode, dark glass over a green and teal aurora in dark.
      The sidebar stays dark glass in both themes. Contrast pairs (glass
@@ -143,6 +146,8 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+
   --shell-bg:
     radial-gradient(1100px 640px at 82% -14%, rgba(16, 216, 122, 0.24), transparent 60%),
     radial-gradient(900px 620px at -6% 112%, rgba(20, 184, 166, 0.16), transparent 62%),
@@ -222,6 +227,13 @@
   --art-spark: #c8ffe2;
   --hero-ink: transparent;
   --hero-fill: linear-gradient(180deg, #ffffff 35%, #9df3c8);
+}
+
+/* macOS only (no other engine has this font keyword): its number arrows and slider stay as they are. */
+@supports (font: -apple-system-body) {
+  [data-theme="dark"] :is(input, textarea) {
+    color-scheme: light;
+  }
 }
 
 /* No transparency: solid surfaces, a flat page and no blur. Same layout, same contrast. */
