@@ -153,13 +153,12 @@
       {#snippet reason()}{inWords(file.error ?? "")}{/snippet}
       {#snippet rest()}
         {#if file.outputPath}
-          <span class="from-to">
+          <span>
             {t("pdf.fromTo", {
               from: formatBytes(file.originalSize ?? 0),
               to: formatBytes(file.outputSize ?? 0),
             })}
           </span>
-          <span class="to">{formatBytes(file.outputSize ?? 0)}</span>
           <Button
             variant="quiet"
             aria-label={t("pdf.revealNamedAriaLabel", { name: baseName(file.outputPath) })}
@@ -231,21 +230,6 @@
     justify-content: space-between;
     gap: 12px;
     min-height: 44px;
-  }
-
-  /* A narrow row has room only for where the size ends. */
-  .to {
-    display: none;
-  }
-
-  @media (max-width: 1080px) {
-    .from-to {
-      display: none;
-    }
-
-    .to {
-      display: inline;
-    }
   }
 
   .hint {

@@ -177,7 +177,8 @@
   }
 
   h2 {
-    border-radius: var(--radius-sm);
+    /* It takes the focus on the way in, to be read; there is nothing to press. */
+    outline: none;
     font-size: var(--text-lg);
     font-weight: 650;
   }

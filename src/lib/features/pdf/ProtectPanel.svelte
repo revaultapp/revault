@@ -240,7 +240,7 @@
   }
 
   .big h2 {
-    max-width: 9em;
+    max-width: 7.6em;
     margin-bottom: 0.24em;
     font-size: clamp(36px, 4.8vw, 60px);
     font-weight: 650;
