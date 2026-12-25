@@ -158,7 +158,6 @@
       const text =
         total > 0
           ? t("settings.updateDownloadingProgress", {
-              ...next,
               downloaded: formatBytes(downloaded),
               total: formatBytes(total),
             })

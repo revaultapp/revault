@@ -37,7 +37,7 @@ export const fr: Dictionary = {
     updateAvailable: "La {version} est prête à télécharger",
     updateChecking: "Recherche d’une nouvelle version",
     updateDownloading: "Téléchargement de la {version}",
-    updateDownloadingProgress: "Téléchargement de la {version} : {downloaded} sur {total}",
+    updateDownloadingProgress: "Téléchargement : {downloaded} sur {total}",
     updateInstalling: "Installation de la {version}",
     updateReady: "La {version} s’installe au redémarrage",
     updateUpToDate: "Revault est à jour",

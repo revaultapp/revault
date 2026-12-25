@@ -34,7 +34,7 @@ export const en = {
     updateAvailable: "{version} is ready to download",
     updateChecking: "Looking for a new version",
     updateDownloading: "Downloading {version}",
-    updateDownloadingProgress: "Downloading {version}: {downloaded} of {total}",
+    updateDownloadingProgress: "Downloading: {downloaded} of {total}",
     updateInstalling: "Installing {version}",
     updateReady: "{version} installs when you restart",
     updateUpToDate: "Revault is up to date",

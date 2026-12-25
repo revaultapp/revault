@@ -36,7 +36,7 @@ export const pt: Dictionary = {
     updateAvailable: "A {version} está pronta para baixar",
     updateChecking: "Buscando uma versão nova",
     updateDownloading: "Baixando a {version}",
-    updateDownloadingProgress: "Baixando a {version}: {downloaded} de {total}",
+    updateDownloadingProgress: "Baixando: {downloaded} de {total}",
     updateInstalling: "Instalando a {version}",
     updateReady: "A {version} será instalada ao reiniciar",
     updateUpToDate: "O Revault está em dia",

@@ -196,7 +196,7 @@ it("a new version: one button to download it, retry and restart", async () => {
   });
   button("Try again").click();
   flushSync();
-  expect(panel()).toContain("Downloading 9.9.9: 41 MB of 96 MB");
+  expect(panel()).toContain("Downloading: 41 MB of 96 MB");
   finish();
   await settle();
 
