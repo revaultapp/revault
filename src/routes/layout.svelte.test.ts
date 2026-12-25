@@ -45,19 +45,32 @@ it("the menu is words, with the shield once, and marks where you are", () => {
   ]);
 });
 
-it("a redesigned page brings its own heading, so the shell shows none", () => {
-  expect(document.querySelector("h1")?.textContent).toBe("Home");
+it("a redesigned page has no bar over it, but keeps its name as the one h1", () => {
+  const h1 = () => [...document.querySelectorAll("h1")].map((h) => h.textContent);
+  expect(h1()).toEqual(["Home"]);
   redesigned.add("settings");
   activePage.set("settings");
   flushSync();
-  expect(document.querySelector("h1")).toBeNull();
+  expect(document.querySelector(".topbar")).toBeNull();
+  expect(h1()).toEqual(["Settings"]);
   activePage.set("video");
   flushSync();
-  expect(document.querySelector("h1")?.textContent).toBe("Video");
+  expect(document.querySelector(".topbar")).not.toBeNull();
+  expect(h1()).toEqual(["Video"]);
 });
 
 // Tauri draws the system's title bar unless `decorations` is off; macOS lays its three buttons
 // over the page, and only there the app drags the window itself.
+// Windows has the shortcuts built in; elsewhere Tauri's script asks for the permission.
+it("the page can be made bigger with the keyboard", () => {
+  const read = (file: string) => JSON.parse(readFileSync(`src-tauri/${file}`, "utf8"));
+  for (const file of ["tauri.conf.json", "tauri.e2e.conf.json"])
+    expect(read(file).app.windows[0].zoomHotkeysEnabled).toBe(true);
+  expect(read("capabilities/default.json").permissions).toContain(
+    "core:webview:allow-set-webview-zoom",
+  );
+});
+
 it("the window's buttons are the system's", () => {
   for (const file of ["tauri.conf.json", "tauri.e2e.conf.json"]) {
     const [window] = JSON.parse(readFileSync(`src-tauri/${file}`, "utf8")).app.windows;
@@ -65,6 +78,6 @@ it("the window's buttons are the system's", () => {
     expect(window.titleBarStyle).toBe("Overlay");
   }
   expect(readFileSync("src-tauri/src/lib.rs", "utf8")).not.toContain("set_decorations");
-  // jsdom is neither: no drag region in the page.
+  // jsdom is not a Mac: no drag region in the page.
   expect(document.querySelector("[data-tauri-drag-region]")).toBeNull();
 });

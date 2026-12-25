@@ -4,6 +4,13 @@
   import { isMac } from "#lib/shared/platform.ts";
   import { toolbar } from "#lib/shared/toolbar.svelte.ts";
 
+  let {
+    nameOnly = false,
+  }: {
+    /** A redesigned page draws its own top: only its name stays, for a screen reader. */
+    nameOnly?: boolean;
+  } = $props();
+
   // One line: the page's name. What the page does is said once, by the page itself.
   let titles: Record<string, string> = $derived({
     dashboard: t("topBar.dashboardTitle"),
@@ -14,16 +21,21 @@
     pdf: t("topBar.pdfTitle"),
     settings: t("topBar.settingsTitle"),
   });
+  let title = $derived(titles[$activePage] ?? titles.dashboard);
 </script>
 
-<!-- On macOS this strip is part of the window's title bar: "deep" lets any part of it drag the
+{#if nameOnly}
+  <h1 class="visually-hidden">{title}</h1>
+{:else}
+  <!-- On macOS this strip is part of the window's title bar: "deep" lets any part of it drag the
      window, while its buttons keep working (Tauri skips clickable elements). -->
-<header class="topbar" data-tauri-drag-region={isMac ? "deep" : undefined}>
-  <h1>{titles[$activePage] ?? titles.dashboard}</h1>
-  {#if toolbar.actions}
-    <div class="actions">{@render toolbar.actions()}</div>
-  {/if}
-</header>
+  <header class="topbar" data-tauri-drag-region={isMac ? "deep" : undefined}>
+    <h1>{title}</h1>
+    {#if toolbar.actions}
+      <div class="actions">{@render toolbar.actions()}</div>
+    {/if}
+  </header>
+{/if}
 
 <style>
   .topbar {
@@ -35,7 +47,7 @@
     padding: 0 28px;
   }
 
-  h1 {
+  .topbar h1 {
     flex: 1;
     min-width: 0;
     overflow: hidden;

@@ -12,6 +12,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 38, "y": 36 },
+        "zoomHotkeysEnabled": true,
         "shadow": true,
         "visible": false
       }
