@@ -284,6 +284,9 @@ describe("a person's first sitting with ReVault", () => {
     }
   });
 
+  // The four jeeps are one photo, but since #200 the app keeps the full-size one apart from the
+  // reductions Wikimedia made of it: in doubt, it does not offer to throw a photo away. If this
+  // goes red with "4 alike", the search got better: expect one group again.
   it("finds the copies of a photo and moves them to the trash", async () => {
     const { dir } = own(
       JEEP,
@@ -297,8 +300,8 @@ describe("a person's first sitting with ReVault", () => {
     await $("button*=Similar photos").click();
     await pick([dir]);
     await $(".intro .pick button").click();
-    await expect($(".group .g-count")).toHaveText("4 alike", { wait: 120_000 });
-    expect(await $$(".group").length).toBe(1);
+    await expect($(".group .g-count")).toHaveText("2 alike", { wait: 120_000 });
+    expect(await $$(".group .g-count").map((g) => g.getText())).toEqual(["2 alike", "2 alike"]);
     await shot("duplicates-found");
     await $(".move-all").click();
     await $(".confirm-move").click();
@@ -306,18 +309,15 @@ describe("a person's first sitting with ReVault", () => {
     await shot("duplicates-done");
 
     const left = readdirSync(dir);
-    expect(left).toHaveLength(3);
+    expect(left).toHaveLength(4);
     expect(left).toContain("clyde_the_bulldog.jpg");
     expect(left).toContain("roasted_coffee_beans.jpg");
-    // One of the two full-size photos stays; the smaller ones wait in the trash.
-    expect(
-      sha256(
-        path.join(
-          dir,
-          left.find((f) => f.startsWith("jeep"))!,
-        ),
-      ),
-    ).toBe(sha256(corpus(JEEP)));
+    // The larger reduction and one of the two full-size photos stay; the others wait in the trash.
+    expect(left).toContain("jeep_neardup_1280.jpg");
+    const fullSize = ["jeep_gps_samsung", "jeep_exact_copy"];
+    const kept = fullSize.find((f) => left.includes(`${f}.jpg`))!;
+    const moved = fullSize.find((f) => f !== kept)!;
+    expect(sha256(path.join(dir, `${kept}.jpg`))).toBe(sha256(corpus(JEEP)));
     const trash = WINDOWS
       ? run("powershell", [
           "-NoProfile",
@@ -325,7 +325,7 @@ describe("a person's first sitting with ReVault", () => {
           "(New-Object -ComObject Shell.Application).NameSpace(10).Items() | % Name",
         ])
       : readdirSync(path.join(homedir(), ".local/share/Trash/files")).join();
-    for (const f of ["jeep_neardup_1280", "jeep_neardup_960"]) expect(trash).toContain(f);
+    for (const f of [moved, "jeep_neardup_960"]) expect(trash).toContain(f);
   });
 
   it("switches to dark in Settings", async () => {
