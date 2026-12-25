@@ -15,6 +15,7 @@ on:
       - .github/workflows/corpus-e2e.yml
       - scripts/make-test-corpus.sh
       - e2e/**
+      - "!e2e/real-use.e2e.ts" # real-use.yml runs it
 
 permissions:
   contents: read

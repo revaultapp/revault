@@ -1,0 +1,268 @@
+name: Real use
+
+# Uses the app on Linux and Windows the way a person does. `installed`: the real installer on a
+# clean machine, where the app must open and stay open and `revault mcp` must answer (the release
+# build has no WebDriver, so nothing is clicked there). `driven`: the e2e build with real photos,
+# videos and PDFs through every tool but Text (OCR), whose specs already run on both systems (the
+# full list is in e2e/real-use.e2e.ts). Both leave screenshots. No Mac, on
+# purpose: those runners are few, and corpus-e2e.yml covers macOS.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 4 * * 1"
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/real-use.yml
+      - e2e/real-use.e2e.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Named like the job in installer-dry-run.yml, whose Rust cache on main it reads.
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: ubuntu-22.04, pdfium: linux-x64, installer: deb }
+          - { platform: windows-latest, pdfium: win-x64, installer: nsis }
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install system dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-retries
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+          workspaces: './src-tauri -> target'
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: bash scripts/fetch-pdfium.sh ${{ matrix.pdfium }}
+
+      # As installer-dry-run.yml builds it, but only the installer tried here.
+      - name: Build the installer
+        run: pnpm tauri build --bundles ${{ matrix.installer }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ runner.os }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+
+  # A machine that never built the app: whatever the installer forgets to bring is missing here.
+  installed:
+    needs: bundle
+    if: ${{ !cancelled() }} # one system's failed build does not hide the other
+    strategy:
+      fail-fast: false
+      matrix:
+        # Built on Ubuntu 22.04, installed on 24.04: the newer one most people have.
+        platform: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-${{ runner.os }}
+
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./deb/*.deb
+          sudo apt-get install -y xvfb dbus x11-utils imagemagick
+          echo "APP=$(command -v revault)" >> "$GITHUB_ENV"
+
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Start-Process (Get-Item nsis/*-setup.exe) /S -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "the installer exited with $($setup.ExitCode)" }
+          $app = Get-Item "$env:LOCALAPPDATA\ReVault\revault.exe"
+          "APP=$($app.FullName -replace '\\', '/')" >> $env:GITHUB_ENV
+
+      # The screen is exactly the window, so a blank page is a screenshot of a handful of colours.
+      - name: Open the app and leave it open (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir shots
+          cat > open.sh <<'SCRIPT'
+          set -euo pipefail
+          "$APP" & app=$!
+          sleep 45
+          kill -0 "$app" || { echo "::error::the app closed by itself"; exit 1; }
+          xwininfo -root -tree | grep -i '"revault"'
+          import -window root shots/installed.png
+          colours=$(identify -format %k shots/installed.png)
+          echo "$colours colours on screen"
+          test "$colours" -gt 1000 || { echo "::error::the window is blank"; exit 1; }
+          kill "$app"
+          SCRIPT
+          xvfb-run -a -s "-screen 0 1250x820x24" dbus-run-session -- bash open.sh
+
+      # The page is read as a screen reader would: a blank or crashed WebView2 has no "Optimize".
+      - name: Open the app and leave it open (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item shots -ItemType Directory | Out-Null
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force # 1024x768 cuts the window
+          $app = Start-Process $env:APP -PassThru
+          Start-Sleep 45
+          magick screenshot: shots/installed.png
+          $app.Refresh()
+          if ($app.HasExited) { throw "the app closed by itself with $($app.ExitCode)" }
+          "Window: '$($app.MainWindowTitle)', responding: $($app.Responding)"
+          if ($app.MainWindowTitle -ne 'ReVault' -or -not $app.Responding) { throw 'no working window' }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+          $named = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Optimize')
+          $found = $null
+          foreach ($try in 1..15) {
+            $found = $window.FindFirst('Descendants', $named)
+            if ($found) { break }
+            Start-Sleep 2
+          }
+          if (-not $found) { throw 'the window has no "Optimize": the page did not load' }
+          Stop-Process $app
+
+      - name: The installed app answers as an MCP server
+        run: |
+          mkdir photos && cp shots/installed.png photos/
+          inspect() { npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$APP" mcp --allow "$PWD/photos" "$@"; }
+          inspect --method tools/list | jq -e '[.tools[].name] | index("scan_folder")'
+          inspect --method tools/call --tool-name scan_folder --tool-arg "folder=$PWD/photos" \
+            | jq -e '.isError == false and .structuredContent.image_count == 1'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-installed-${{ runner.os }}
+          path: shots
+          retention-days: 30
+
+  driven:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # rust-key: the cache that ci.yml's e2e job for this system saves on main.
+          - { platform: ubuntu-22.04, pdfium: linux-x64, rust-key: e2e-e2e }
+          - { platform: windows-latest, pdfium: win-x64, rust-key: e2e-e2e-platform }
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # exiftool, qpdf and poppler check the outputs. No ffmpeg: the app has to bring its own.
+      - name: Install dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-retries
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev nasm xvfb dbus imagemagick libimage-exiftool-perl qpdf poppler-utils
+
+      - name: Install dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          rm "$(command -v pdftotext)" # Git's own xpdf one, first on PATH (as in ci.yml)
+          choco install -y --no-progress qpdf exiftool poppler
+          # The machine starts at 1024x768, smaller than the window.
+          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
+
+      # The corpus script keeps the pins (URL, SHA-256, licence) and the download function: this
+      # runs its `fetch` on the few files used here (about 100 MB), the photos that show up in the
+      # screenshots all public domain or MIT.
+      - name: Download real photos, videos and PDFs
+        run: |
+          S=scripts/make-test-corpus.sh SRC="$PWD/real-files"
+          export WORK="$PWD" # where `fetch` notes its sources
+          shasum() { sha256sum "$3"; } # Git Bash has no shasum on its PATH
+          eval "$(sed -n '/^fetch() {$/,/^}$/p; /^[WNP]=https/p' $S)"
+          eval "$(grep -E '^fetch (wikimedia/(jeep_|looters_|birds_)|nasa/ksc_sunrise_canon|irs/|libheif/example|apache-poi/SampleDoc)' $S)"
+          rows() { grep -E "^($1)[^[:space:]]*"$'\t' $S; }
+          while IFS=$'\t' read -r file sum url credit _; do
+            fetch "$file" "$sum" "$url" "$credit"
+          done < <(
+            rows 'pets/clyde_the_bulldog|food/roasted_coffee_beans|food/brioche_' | sed 's|^|real/|'
+            rows 'pixel9_h264_|pixel_hevc_10bit_hlg_|panasonic_avchd_|iphone7plus_h264_'
+          )
+          find "$SRC" -type f | sort
+          test "$(find "$SRC" -type f | wc -l)" -eq 16
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ${{ matrix.rust-key }}
+          save-if: false
+          workspaces: './src-tauri -> target'
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: bash scripts/fetch-pdfium.sh ${{ matrix.pdfium }}
+
+      - name: Build the e2e app
+        run: pnpm e2e:build
+
+      # On Linux the screen is exactly the window, for the screenshots and the recording.
+      - name: Use the app
+        env:
+          REVAULT_TEST_MEDIA: ${{ github.workspace }}/real-files
+          REVAULT_SHOTS: ${{ github.workspace }}/shots
+        run: |
+          use=(pnpm exec wdio run e2e/wdio.conf.ts --spec e2e/real-use.e2e.ts)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            use=(xvfb-run -a -s "-screen 0 1250x820x24" dbus-run-session -- "${use[@]}")
+          fi
+          "${use[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-driven-${{ runner.os }}
+          path: shots
+          retention-days: 30
