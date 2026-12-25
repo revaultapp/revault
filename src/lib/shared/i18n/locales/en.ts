@@ -41,6 +41,7 @@ export const en = {
     updateCheckFailed: "Couldn’t check. See if you are online.",
     updateDownloadFailed: "Couldn’t download {version}",
     updateInstallFailed: "Couldn’t install {version}",
+    updateBusy: "Available once the current job finishes.",
     updateWait: "One moment",
     checkForUpdates: "Check for updates",
   },

@@ -9,7 +9,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open }));
 import { setLocale } from "#lib/shared/locale.svelte.ts";
 import { updates } from "#lib/features/updates/updates.ts";
 import type { AvailableUpdate, UpdateAdapter } from "#lib/features/updates/updates.ts";
-import { qualityPreset } from "#lib/features/optimize/compress.ts";
+import { isCompressing, qualityPreset } from "#lib/features/optimize/compress.ts";
 import { videoPrivacyMode } from "#lib/features/video/video.ts";
 import {
   defaultImagePreset,
@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmount(instance);
   document.body.replaceChildren();
+  isCompressing.set(false);
   updates.status.set("idle");
   updates.pendingUpdate.set(null);
   updates.errorOperation.set(null);
@@ -206,4 +207,27 @@ it("a new version: one button to download it, retry and restart", async () => {
   button("Try again").click();
   await settle();
   expect(restart).toHaveBeenCalledTimes(2);
+});
+
+it("while a job runs, the update button is off and says why", async () => {
+  const check = vi.fn<UpdateAdapter["check"]>().mockResolvedValue({ version: "9.9.9" });
+  updates.setAdapter(adapter({ check }));
+  const why = "Available once the current job finishes.";
+
+  isCompressing.set(true);
+  flushSync();
+  expect(button("Check for updates").disabled).toBe(true);
+  expect(panel()).toContain(why);
+
+  isCompressing.set(false);
+  flushSync();
+  expect(panel()).not.toContain(why);
+  button("Check for updates").click();
+  await settle();
+  expect(check).toHaveBeenCalledOnce();
+
+  isCompressing.set(true);
+  flushSync();
+  expect(button("Update now").disabled).toBe(true);
+  expect(panel()).toContain(why);
 });

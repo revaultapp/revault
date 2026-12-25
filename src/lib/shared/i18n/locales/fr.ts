@@ -44,6 +44,7 @@ export const fr: Dictionary = {
     updateCheckFailed: "Recherche impossible. Vérifiez votre connexion.",
     updateDownloadFailed: "Impossible de télécharger la {version}",
     updateInstallFailed: "Impossible d’installer la {version}",
+    updateBusy: "Possible dès que la tâche en cours sera terminée.",
     updateWait: "Un instant",
     checkForUpdates: "Rechercher les mises à jour",
   },

@@ -13,7 +13,7 @@
   import { formatBytes } from "#lib/shared/utils.ts";
   import { browseOutputDir } from "#lib/ipc/index.ts";
   import { getLocale, setLocale, t } from "#lib/shared/locale.svelte.ts";
-  import { updates } from "#lib/features/updates/updates.ts";
+  import { isUpdateProcessing, updates } from "#lib/features/updates/updates.ts";
   import type { Locale } from "#lib/shared/i18n/index.ts";
   import ActionPanel from "#lib/ui/ActionPanel.svelte";
   import Button from "#lib/ui/Button.svelte";
@@ -201,6 +201,9 @@
       run: checkForUpdates,
     };
   });
+
+  // The update store does nothing while a job runs, so the button says so instead of failing silently.
+  let blocked = $derived($isUpdateProcessing && version.run !== undefined);
 </script>
 
 <ToolLayout>
@@ -272,10 +275,10 @@
       title={t("settings.privacyTitle")}
       headline={t("settings.privacyHeadline")}
       detail={t("settings.privacyDetail")}
-      note={version.text}
+      note={blocked ? t("settings.updateBusy") : version.text}
     >
       {#snippet actions()}
-        <Button bind:el={updateButton} disabled={!version.run} onclick={runVersion}>
+        <Button bind:el={updateButton} disabled={blocked || !version.run} onclick={runVersion}>
           {version.label}
         </Button>
       {/snippet}

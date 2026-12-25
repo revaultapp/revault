@@ -43,6 +43,7 @@ export const es: Dictionary = {
     updateCheckFailed: "No se pudo buscar. Mira si tienes internet.",
     updateDownloadFailed: "No se pudo descargar la {version}",
     updateInstallFailed: "No se pudo instalar la {version}",
+    updateBusy: "Podrás hacerlo cuando acabe el trabajo en marcha.",
     updateWait: "Un momento",
     checkForUpdates: "Buscar actualizaciones",
   },
