@@ -21,7 +21,7 @@
     new Intl.ListFormat(getLocale(), { type: "conjunction" }).format(items);
 
   let waiting = $derived.by(() => {
-    const { video, pdf } = $dropNews;
+    const [video, pdf] = [$dropNews.video.length, $dropNews.pdf.length];
     if (video + pdf === 0) return "";
     const files = [
       video && `${formatCount(video)} ${t(video === 1 ? "home.videosOne" : "home.videosOther")}`,

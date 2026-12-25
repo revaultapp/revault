@@ -3,6 +3,7 @@
   import { getCurrentWebviewWindow, isTauri, open } from "#lib/ipc/index.ts";
   import Button from "#lib/ui/Button.svelte";
   import { animatedNumber } from "#lib/ui/motion.ts";
+  import { isScanning } from "#lib/features/duplicates/dedupe.ts";
   import { history, protectedTotal } from "#lib/shared/history.ts";
   import { activePage, routeOpen } from "#lib/shared/nav.ts";
   import { savedUpTo, savings } from "#lib/shared/savings.ts";
@@ -32,7 +33,8 @@
   let thisMonth = $derived($savedUpTo[11]);
   let monthNote = $derived.by(() => {
     const [last, { total, date }] = [$savedUpTo[10], thisMonth];
-    if (total > 0 && last.upTo === 0) return t("home.firstMonth");
+    const usedBefore = Object.keys($history.months).some((key) => key < thisMonth.key);
+    if (total > 0 && last.upTo === 0 && !usedBefore) return t("home.firstMonth");
     const year = $savedUpTo.slice(11 - date.getMonth(), 11).map((m) => m.total);
     const best = Math.max(0, ...year);
     if (best > 0 && total >= best) return t("home.bestMonth");
@@ -48,10 +50,12 @@
     if (!copies) return "";
     const date = new Date(copies.ts);
     if (copies.copies === 0) {
-      return t("home.lastSearch", { date: say(date, { day: "numeric", month: "long" }) });
+      return t("home.noneLeft", { date: say(date, { day: "numeric", month: "long" }) });
     }
     if (copies.old) {
-      return t("home.copiesOld", { date: say(date, { day: "numeric", month: "short" }) });
+      return t(copies.mode === "similar" ? "home.similarOld" : "home.copiesOld", {
+        date: say(date, { day: "numeric", month: "short" }),
+      });
     }
     return t(copies.mode === "similar" ? "home.copiesSimilar" : "home.copiesLeft");
   });
@@ -98,6 +102,8 @@
   }
 
   async function searchFolder() {
+    // Duplicates runs one search at a time and would leave the new folder out: show that one.
+    if ($isScanning) return activePage.set("duplicates");
     const folder = await open({ directory: true });
     if (folder) routeOpen({ action: "dedupe", files: [], folders: [folder] });
   }
@@ -414,6 +420,14 @@
   @media (hover: hover) {
     .copies:not(:hover, :focus-within) .resting {
       opacity: 0;
+    }
+  }
+
+  /* A low card has room for what matters only. */
+  @container card (max-height: 172px) {
+    .drop p,
+    .resting {
+      display: none;
     }
   }
 

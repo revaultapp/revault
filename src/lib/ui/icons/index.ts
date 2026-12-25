@@ -10,9 +10,4 @@
 // activation (a compass without its needle is an empty ring). The only
 // stroke-less duo fills are ones whose outline the primary layer already
 // draws (the PDF dog-ear, the shield's evenodd-punched keyhole plate).
-export { default as OptimizeIcon } from "./OptimizeIcon.svelte";
-export { default as DuplicatesIcon } from "./DuplicatesIcon.svelte";
 export { default as PrivacyIcon } from "./PrivacyIcon.svelte";
-export { default as VideoIcon } from "./VideoIcon.svelte";
-export { default as PdfIcon } from "./PdfIcon.svelte";
-export { default as SavedIcon } from "./SavedIcon.svelte";

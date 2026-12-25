@@ -71,22 +71,54 @@ it("shows what takes the most space, the small types together, and what it did n
   document.querySelector("button")!.click();
   await settle();
   expect(text()).toContain("What takes the most space in Trip 2025");
-  expect(document.querySelector("[role=img]")?.getAttribute("aria-label")).toBe(
-    "Space by photo type, 210 B in total: HEIC 29%, JPG 24%, PNG 19%, TIFF 14%, Other 14%",
-  );
+  expect(text()).toMatch(/Last folder, \w+ \d+, 210 B/);
+  const list = document.querySelector<HTMLElement>("ul")!;
+  expect([...list.children].map((li) => li.textContent)).toEqual([
+    "HEIC 29%",
+    "JPG 24%",
+    "PNG 19%",
+    "TIFF 14%",
+    "Other 14%",
+  ]);
+  // The keyboard gets to the percentages, which rest until then.
+  expect(list.tabIndex).toBe(0);
   expect(text()).toContain("38 online-only items skipped");
 });
 
 it("says when the folder could not be read, in the person's words, and lets them try again", async () => {
-  await render([]);
+  await render([{ label: "Dropbox", path: "/me/Dropbox" }]);
   answer = () => Promise.reject({ kind: "failed", message: "Permission denied (os error 13)" });
   vi.mocked(open).mockResolvedValue("/locked");
-  document.querySelector("button")!.click();
+  document.querySelector<HTMLElement>("[role=option]")!.click();
   await settle();
   const alert = document.querySelector("[role=alert]");
   expect(alert?.textContent).toContain("Couldn’t read that folder.");
   expect(alert?.textContent).not.toContain("os error");
-  alert?.querySelector("button")!.click();
+  alert?.querySelector<HTMLElement>("[role=option]")!.click();
   await settle();
   expect(open).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the keyboard's place while it looks and when it ends, whichever way", async () => {
+  await render([]);
+  for (const outcome of ["resolve", "reject"] as const) {
+    let finish = () => {};
+    answer = () =>
+      new Promise((resolve, reject) => {
+        finish = () =>
+          outcome === "resolve"
+            ? resolve({ images: [], total_size: 0, skipped: 0, not_downloaded: 0 })
+            : reject({ kind: "failed", message: "no" });
+      });
+    vi.mocked(open).mockResolvedValueOnce("/me/Trip");
+    const button = document.querySelector("button")!;
+    button.focus();
+    button.click();
+    await settle();
+    expect(status()).toBe("Looking through the folder");
+    expect(document.activeElement?.tagName).toBe("H2");
+    finish();
+    await settle();
+    expect(document.activeElement?.tagName).toBe("H2");
+  }
 });

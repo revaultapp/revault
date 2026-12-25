@@ -21,6 +21,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 }));
 
 import DashboardPage from "./DashboardPage.svelte";
+import { isScanning } from "#lib/features/duplicates/dedupe.ts";
 import { files as pdfFiles } from "#lib/features/pdf/pdf.ts";
 import { history } from "#lib/shared/history.ts";
 import { activePage, activeTool, clearDropNews, dropNews, onOpen } from "#lib/shared/nav.ts";
@@ -99,7 +100,7 @@ describe("files dropped on Home", () => {
       li.textContent?.replace(/\s+/g, " ").trim(),
     );
     expect(kinds).toEqual(["2 photos To Optimize", "1 video To Video", "1 PDF To PDF"]);
-    expect(text(".over")).toContain("Revault doesn’t open “e.xlsx”. It is left where it was.");
+    expect(text(".over")).toContain("“e.xlsx” can’t be dropped here. It is left where it was.");
 
     drag.emit({ type: "leave" });
     await settle();
@@ -118,14 +119,18 @@ describe("files dropped on Home", () => {
     expect(queued("video")).toEqual({ files: ["/c.mov"], folders: [] });
     // Only in the list: nothing has started.
     expect(get(pdfFiles)).toEqual([{ path: "/d.pdf", name: "d.pdf", status: "pending" }]);
-    expect(get(dropNews)).toEqual({ video: 1, pdf: 1, unopened: ["/e.xlsx"] });
+    expect(get(dropNews)).toEqual({
+      video: ["/c.mov"],
+      pdf: ["/d.pdf"],
+      unopened: ["/e.xlsx"],
+    });
   });
 
   it("counts a second drop on top of what still waits from the first", async () => {
     drag.emit({ type: "drop", paths: ["/a.jpg", "/b.mov", "/c.mov"] });
     drag.emit({ type: "drop", paths: ["/d.jpg", "/e.mov"] });
     await settle();
-    expect(get(dropNews).video).toBe(3);
+    expect(get(dropNews).video).toHaveLength(3);
     expect(queued("video").files).toHaveLength(3);
   });
 
@@ -133,19 +138,27 @@ describe("files dropped on Home", () => {
     drag.emit({ type: "drop", paths: ["/d.pdf"] });
     await settle();
     expect(get(activePage)).toBe("pdf");
-    expect(get(dropNews).pdf).toBe(0);
+    expect(get(dropNews).pdf).toEqual([]);
   });
 
-  it("names what Revault does not open and stays on Home", async () => {
-    drag.emit({ type: "drop", paths: ["/x/Budget.xlsx"] });
+  // Word files and folders open in other pages: it speaks of the place, not of Revault.
+  it("names what does not go here and stays on Home", async () => {
+    drag.emit({ type: "drop", paths: ["/x/Contract.docx"] });
     await settle();
     expect(get(activePage)).toBe("dashboard");
     expect(text("[role=alert]")).toContain(
-      "Revault doesn’t open “Budget.xlsx”. Only photos, videos and PDFs.",
+      "“Contract.docx” can’t be dropped here. Only photos, videos and PDFs.",
     );
     button("Got it").click();
     await settle();
     expect(document.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("counts a file dropped twice once, as its list does", async () => {
+    for (let i = 0; i < 2; i++)
+      drag.emit({ type: "drop", paths: ["/a.jpg", "/b.mov", "/c.pdf", "/c.pdf"] });
+    await settle();
+    expect(get(dropNews)).toEqual({ video: ["/b.mov"], pdf: ["/c.pdf"], unopened: [] });
   });
 
   it("does the same with the files from the picker", async () => {
@@ -183,10 +196,27 @@ describe("repeated photos", () => {
     expect(button("Search")).toBeDefined();
   });
 
-  it("says when the last search found none", async () => {
+  it("keeps saying they are similar after a restart", async () => {
+    history.setDuplicates({ ...found, mode: "similar", old: true });
+    await settle();
+    expect(text(".copies")).toContain("9.4 GB similar, on Dec 24");
+  });
+
+  // Zero is also what stays after moving the copies found to the Trash.
+  it("says none is left, not that none was found", async () => {
     history.setDuplicates({ ...found, mode: "exact", copies: 0, bytes: 0 });
     await settle();
-    expect(text(".copies")).toContain("None in the last search, on December 24");
+    expect(text(".copies")).toContain("None left from the search on December 24");
+  });
+
+  it("only opens Duplicates while a search runs there, which would drop a new folder", async () => {
+    isScanning.set(true);
+    document.querySelector<HTMLButtonElement>(".copies button")!.click();
+    await settle();
+    isScanning.set(false);
+    expect(open).not.toHaveBeenCalled();
+    expect(get(activePage)).toBe("duplicates");
+    expect(queued("duplicates")).toBeUndefined();
   });
 });
 
@@ -208,6 +238,14 @@ describe("Home with something recovered", () => {
     expect(text("#total-title")).toBe("Space recovered");
     expect(text(".total")).toContain("in 3 files, adding up month by month");
     expect(text(".month")).toBe("This month 2 GB your first month");
+
+    // Used in October with nothing recovered: December is not the first month.
+    vi.setSystemTime(new Date(2026, 9, 15));
+    history.recordProtected(1);
+    vi.setSystemTime(new Date(2026, 11, 25, 12));
+    history.clearJobs();
+    await settle();
+    expect(text(".month")).toBe("This month 2 GB");
 
     save(10, 1);
     await settle();

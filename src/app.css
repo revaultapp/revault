@@ -118,7 +118,6 @@
   --text-muted: #46554f;
 
   --border: rgba(11, 21, 18, 0.12);
-  --border-strong: rgba(11, 21, 18, 0.24);
   /* The outline of a control that has no other edge, 3:1 on its card. */
   --ring: rgba(11, 21, 18, 0.52);
 
@@ -170,13 +169,6 @@
   --warning: #f5b23d;
   --warning-bg: rgba(245, 178, 61, 0.16);
   --warning-text: #69420a;
-  /* The scan CTA's gradient stops, the only gradient button (AGENTS.md), and its stacked bar. */
-  --chart-hero-a: #0a7f4b;
-  --chart-hero-b: #034d2e;
-  --chart-4: #15803d;
-  --bar-rest: rgba(10, 60, 40, 0.12);
-  --hero-ink: var(--text-primary);
-  --hero-fill: none;
   --cat-blue: #5b9dfb;
   --cat-violet: #b58cfb;
   --cat-amber: #f5b94d;
@@ -187,11 +179,6 @@
   --cat-amber-text: #7f5d22;
   --cat-pink-text: #a35265;
   --cat-cyan-text: #25747f;
-  --tint-optimize: rgba(16, 216, 122, 0.16);
-  --tint-privacy: rgba(56, 189, 248, 0.16);
-  --tint-duplicates: rgba(167, 139, 250, 0.18);
-  --tint-video: rgba(251, 113, 133, 0.16);
-  --tint-pdf: rgba(251, 191, 36, 0.18);
   --art-card: rgba(255, 255, 255, 0.78);
   --art-line: rgba(8, 90, 55, 0.45);
   --art-sky-a: #cdeef0;
@@ -201,7 +188,6 @@
   --art-hill-1: #3fd894;
   --art-hill-2: #a7ecc9;
   --art-halo: rgba(16, 216, 122, 0.22);
-  --art-orbit: rgba(8, 112, 63, 0.3);
   --art-arrow: rgba(8, 112, 63, 0.55);
   --art-accent: #06663a;
   --art-badge: rgba(255, 255, 255, 0.86);
@@ -314,7 +300,6 @@
   --text-muted: #b4c1ba;
 
   --border: rgba(233, 240, 237, 0.16);
-  --border-strong: rgba(233, 240, 237, 0.28);
   --ring: rgba(233, 240, 237, 0.5);
 
   --bg-card: rgba(208, 236, 223, 0.08);
@@ -325,20 +310,11 @@
   --danger-text: #ffb0b2;
   --warning-bg: rgba(245, 178, 61, 0.12);
   --warning-text: #fcd27a;
-  --chart-hero-a: #4fdfa3;
-  --chart-hero-b: #2cc886;
-  --chart-4: #2e9660;
-  --bar-rest: rgba(255, 255, 255, 0.08);
   --cat-blue-text: var(--cat-blue);
   --cat-violet-text: var(--cat-violet);
   --cat-amber-text: var(--cat-amber);
   --cat-pink-text: var(--cat-pink);
   --cat-cyan-text: var(--cat-cyan);
-  --tint-optimize: rgba(16, 216, 122, 0.14);
-  --tint-privacy: rgba(56, 189, 248, 0.14);
-  --tint-duplicates: rgba(167, 139, 250, 0.16);
-  --tint-video: rgba(251, 113, 133, 0.14);
-  --tint-pdf: rgba(251, 191, 36, 0.14);
   --art-card: rgba(255, 255, 255, 0.07);
   --art-line: rgba(190, 255, 224, 0.5);
   --art-sky-a: rgba(45, 212, 191, 0.2);
@@ -348,7 +324,6 @@
   --art-hill-1: rgba(16, 216, 122, 0.62);
   --art-hill-2: rgba(16, 216, 122, 0.28);
   --art-halo: rgba(16, 216, 122, 0.2);
-  --art-orbit: rgba(190, 255, 224, 0.22);
   --art-arrow: rgba(190, 255, 224, 0.6);
   --art-accent: #3ee496;
   --art-badge: rgba(255, 255, 255, 0.09);
