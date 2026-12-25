@@ -78,7 +78,7 @@
     flex: 1;
     align-items: center;
     gap: 12px;
-    min-width: 120px;
+    min-width: 0;
     text-align: left;
   }
 
@@ -138,19 +138,18 @@
       .actions {
       width: 0;
       margin-left: calc(var(--gap) * -1);
+      overflow: hidden;
       opacity: 0;
     }
   }
 
+  /* The name gives way, never these. */
+  .actions,
   .file-status {
     flex-shrink: 0;
   }
 
-  /* What does not fit is cut at its start, so the button stays. */
   .actions {
-    justify-content: flex-end;
-    min-width: 0;
-    overflow: hidden;
     transition: opacity var(--duration-normal);
   }
 
@@ -176,10 +175,6 @@
     .actions :global(.from) {
       display: none;
     }
-  }
-
-  .actions :global(:focus-visible) {
-    outline-offset: -3px;
   }
 
   .file-status :global(b) {
