@@ -319,6 +319,54 @@ describe("Duplicates", () => {
     );
   });
 
+  it("makes photos only near the view, four at a time, and lets them go when they leave it", async () => {
+    let seen!: (entries: { isIntersecting: boolean; target: Element }[]) => void;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof seen) {
+          seen = callback;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const files = (n: number) =>
+      Array.from({ length: 6 }, (_, i) => ({ path: `/p/${n}/${i}.jpg`, size: 1, modified: 0 }));
+    const groups = [1, 2, 3].map((n) => ({ ...group, hash: `${n}`, files: files(n) }));
+    backend(() => ({ ...found, groups }));
+    const target = mountPage();
+    await search(target);
+    const ready: (() => void)[] = [];
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockImplementation(
+      () => new Promise((resolve) => ready.push(() => resolve("data:,"))),
+    );
+    const asked = () =>
+      vi.mocked(invoke).mock.calls.map(([, args]) => (args as { path: string }).path);
+    const at = (n: number, isIntersecting: boolean) =>
+      seen([{ isIntersecting, target: target.querySelectorAll(".group")[n - 1] }]);
+    expect(asked()).toEqual([]);
+
+    at(1, true);
+    at(2, true);
+    expect(asked()).toEqual([0, 1, 2, 3].map((i) => `/p/1/${i}.jpg`));
+    // Group 1 leaves before its turn is over: what it still waited for is not made.
+    at(1, false);
+    while (ready.length > 0) {
+      ready.shift()!();
+      await settle();
+    }
+    expect(asked().slice(4)).toEqual(files(2).map((f) => f.path));
+    const photos = (n: number) => target.querySelectorAll(`.group:nth-child(${n}) img`).length;
+    expect([photos(1), photos(2), photos(3)]).toEqual([0, 6, 0]);
+    at(2, false);
+    flushSync();
+    expect(photos(2)).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
   it("cancels a search and is ready for another at once", async () => {
     vi.mocked(open).mockResolvedValue(["/pics"]);
     vi.mocked(invoke).mockImplementation((cmd: string) =>
