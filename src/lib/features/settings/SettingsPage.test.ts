@@ -143,7 +143,7 @@ it("theme and language apply at once", () => {
   expect(get(theme)).toBe("dark");
   button("Español").click();
   flushSync();
-  expect(document.querySelector("h1")!.textContent).toBe("Con qué se empieza");
+  expect(document.querySelector("h2")!.textContent).toBe("Con qué se empieza");
 });
 
 it("asking for updates: waits, says how it went and keeps the focus", async () => {

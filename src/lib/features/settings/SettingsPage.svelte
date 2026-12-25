@@ -206,13 +206,14 @@
 
 <ToolLayout>
   <section class="glass starts">
-    <h1>{t("settings.defaultsTitle")}</h1>
+    <h2>{t("settings.defaultsTitle")}</h2>
     <p>{t("settings.defaultsHint")}</p>
-    <ul class="well">
+    <!-- The role is for WebKit, which forgets that a list with no markers is one. -->
+    <ul class="well" role="list">
       {#each defaults as { id, label, options, value, set } (id)}
         <li>
           <div>
-            <h2>{label}</h2>
+            <h3>{label}</h3>
             <p>{options.find((o) => o.value === value)?.hint}</p>
           </div>
           <ValueButton {label} {options} {value} onchange={set} />
@@ -297,11 +298,11 @@
     padding: 22px 10px 10px;
   }
 
-  .starts > :is(h1, p) {
+  .starts > :is(h2, p) {
     padding: 0 14px;
   }
 
-  h1 {
+  .starts h2 {
     font-size: var(--text-h1);
     font-weight: 650;
     line-height: 1.2;
@@ -336,7 +337,7 @@
     border-top: 1px solid var(--border);
   }
 
-  li h2 {
+  h3 {
     font-size: var(--text-xl);
     font-weight: 650;
     line-height: 1.25;
