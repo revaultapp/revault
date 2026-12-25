@@ -67,16 +67,26 @@
     flex-direction: column;
     gap: 16px;
     min-height: 0;
-    margin: -16px;
-    padding: 16px;
+    margin: -16px -16px -18px;
+    padding: 16px 16px 18px;
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
     /* What the keyboard gets to stops clear of the edge that fades, with its error under it. */
     scroll-padding-block: 48px;
+    /* The edge that fades says there is more. With nothing more it falls on the padding. */
+    mask: linear-gradient(#000 calc(100% - 18px), transparent);
   }
 
-  /* It scrolls in a low window: no blur there. The edge that fades says there is more. */
+  /* It scrolls, and a mask would leave a blur with nothing to blur. */
+  .settings :global(.glass) {
+    background:
+      var(--glass),
+      var(--mist) fixed;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
   @media (max-height: 787px), (max-width: 1080px) {
     .both {
       grid-template-rows: minmax(0, 1fr) auto;
@@ -98,19 +108,6 @@
     .column + .column {
       position: sticky;
       top: 0;
-    }
-
-    .settings {
-      padding-bottom: 18px;
-      mask: linear-gradient(#000 calc(100% - 18px), transparent);
-    }
-
-    .settings :global(.glass) {
-      background:
-        var(--glass),
-        var(--mist) fixed;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
     }
   }
 
