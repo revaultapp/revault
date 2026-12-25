@@ -15,7 +15,6 @@
   import DuplicateGroupList from "./DuplicateGroupList.svelte";
   import {
     baseName,
-    cancelScan,
     clearResults,
     copiesToTrash,
     deletedPaths,
@@ -25,7 +24,7 @@
     isMovingToTrash,
     isScanning,
     moveToTrash,
-    moving,
+    movingCount,
     notDownloaded,
     scanComplete,
     scanError,
@@ -85,7 +84,10 @@
           [t("analyze.factTrash"), t("analyze.factTrashSub")],
         ],
       };
-    const all = view === "done" ? t("analyze.doneTitle") : t("analyze.noneTitle");
+    const all =
+      view === "done" && $selectedFolders.length === 1
+        ? t("analyze.doneTitle", { name: folder })
+        : t("analyze.noneTitle");
     const facts: [string, string][] = [];
     if (view === "done") {
       const gone = $deletedPaths.size;
@@ -142,15 +144,15 @@
             detail: t("analyze.scanUnit"),
           }),
           label: t("analyze.cancel"),
-          run: stopScan,
+          run: clearResults,
         };
       }
       case "results":
         // One copy on its way is not worth a new panel, unless it is the last one.
-        if ($moving.length > 0 && $moving.length === copies.length)
+        if ($isMovingToTrash && $movingCount === copies.length)
           return {
             title: t("analyze.movingTitle"),
-            figure: formatCount($moving.length),
+            figure: formatCount($movingCount),
             detail: t("analyze.movingTo"),
             label: t("analyze.movingButton"),
             run: () => {},
@@ -167,7 +169,8 @@
         };
       case "done":
         return {
-          title: folder,
+          // The drop zone names the folder, unless there are several or a part was not looked at.
+          title: unseen.length > 0 || $selectedFolders.length > 1 ? folder : t("analyze.done"),
           ...size(freedBytes($duplicateGroups, $deletedPaths)),
           detail: t("analyze.doneFree"),
           ...again,
@@ -271,11 +274,6 @@
     if ($totalFound > 0) activity.add({ type: "analyze", fileCount: $totalFound, savedBytes: 0 });
   }
 
-  async function stopScan() {
-    await cancelScan();
-    clearResults();
-  }
-
   async function moveAll() {
     confirming = false;
     await moveToTrash(copies.map((f) => f.path));
@@ -321,6 +319,7 @@
       acceptedExtensions={NOT_A_PHOTO}
       dropTitle={drop.title}
       dropSub={drop.sub}
+      rejectedText={t("analyze.dropPhoto")}
       facts={drop.facts}
       button={false}
     />
@@ -470,17 +469,6 @@
   /* No cloud app on this computer. */
   .synced:not(:has(:global(.cloud-folders))) {
     display: none;
-  }
-
-  .synced :global(.cloud-folders) {
-    justify-content: flex-start;
-  }
-
-  .synced :global(.caption) {
-    color: var(--text-primary);
-    font-size: var(--text-base);
-    font-weight: 600;
-    text-align: left;
   }
 
   .ghost {

@@ -1,4 +1,4 @@
-import { derived, writable, get } from "svelte/store";
+import { writable, get } from "svelte/store";
 import { cancellable, errorMessage, invoke, withListener } from "#lib/ipc/index.ts";
 import { history } from "#lib/shared/history.ts";
 import { t } from "#lib/shared/locale.svelte.ts";
@@ -58,9 +58,9 @@ export const unreadable = writable(0);
 export const selectedFolders = writable<string[]>([]);
 // Copies moved to the Trash since the last search, one by one or all at once.
 export const deletedPaths = writable<Set<string>>(new Set());
-// The copies on their way to the Trash right now. An update waits for them (updates.ts).
-export const moving = writable<string[]>([]);
-export const isMovingToTrash = derived(moving, (paths) => paths.length > 0);
+// Copies are on their way to the Trash, one or all. An update waits for them (updates.ts).
+export const isMovingToTrash = writable(false);
+export const movingCount = writable(0);
 // The warning about a copy that could not be moved is put away. `scanError` stays: Home's figure is old.
 export const errorRead = writable(false);
 
@@ -192,7 +192,8 @@ export async function moveToTrash(paths: string[]) {
     errorRead.set(false);
     scanError.set(message);
   };
-  moving.set(targets);
+  isMovingToTrash.set(true);
+  movingCount.set(targets.length);
   try {
     const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
       "delete_files",
@@ -212,7 +213,7 @@ export async function moveToTrash(paths: string[]) {
   } catch (e) {
     fail(errorMessage(e));
   } finally {
-    moving.set([]);
+    isMovingToTrash.set(false);
   }
 }
 

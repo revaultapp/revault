@@ -129,6 +129,7 @@ describe("Duplicates", () => {
     // The space comes back when the Trash is emptied, not before.
     expect(panel(target)).toContain("40 B free when you empty the Trash");
     expect(target.textContent).toContain("1 copy in the Trash");
+    expect(target.textContent).toContain("No copies left in pics");
     expect(target.querySelector("[role=status]")!.textContent).toContain("40 B free when");
   });
 
@@ -272,6 +273,7 @@ describe("Duplicates", () => {
         .map(([, args]) => (args as { paths: string[] }).paths);
     drop("/photo.JPG");
     await settle();
+    expect(target.querySelector("[role=alert]")?.textContent).toContain("Drop the folder it is in");
     expect(searched()).toEqual([]);
     drop("/Trip.2024", "/photo.jpg");
     await settle();
@@ -315,6 +317,23 @@ describe("Duplicates", () => {
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "find_duplicates")).toHaveLength(
       1,
     );
+  });
+
+  it("cancels a search and is ready for another at once", async () => {
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      cmd === "find_duplicates" ? new Promise(() => {}) : Promise.resolve([]),
+    );
+    const target = mountPage();
+    await search(target);
+    main(target).click();
+    flushSync();
+    expect(invoke).toHaveBeenCalledWith("cancel_dedupe_scan", undefined);
+    expect(panel(target)).toContain("Choose folder");
+
+    drop("/other");
+    await settle();
+    expect(panel(target)).toContain("Looking for repeated photos");
   });
 
   it("asks in place before moving one similar photo, and gives the focus back", async () => {

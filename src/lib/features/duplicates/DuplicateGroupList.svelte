@@ -123,7 +123,7 @@
     <p class="head">
       <b title={files[0].path}>{similar ? alike : kept}</b>
       <span class="rest">
-        {#if !similar}<span class="alike">{alike}, </span>{/if}{extra}
+        {#if !similar}<span class="alike">{alike},{" "}</span>{/if}{extra}
       </span>
     </p>
     <ul class="tiles">
@@ -281,10 +281,9 @@
     font-weight: 600;
   }
 
-  /* The same in both themes: it lies on a photo. */
   .keep {
     padding: 2px 9px;
-    background: #0a5c39;
+    background: var(--keep-bg);
     color: #fff;
   }
 
