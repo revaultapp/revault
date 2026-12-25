@@ -27,7 +27,7 @@ import {
   fresh,
   gpsTags,
   probe,
-  runBatch,
+  runPhotos,
   scanInUi,
   shownSize,
   stage,
@@ -92,9 +92,8 @@ describe("customer corpus: photos, every option", () => {
     await freshApp();
     await goTo("Optimize");
     await addFiles(...job.inputs);
-    await $("details.more summary").click();
     await $('[role=switch][aria-label="Remove location"]').click();
-    await runBatch("compressed");
+    await runPhotos();
     expect(await failedRows()).toEqual([]);
     const outputs = fresh(job);
     expect(outputs).toHaveLength(job.inputs.length);
@@ -117,7 +116,7 @@ describe("customer corpus: photos, every option", () => {
       await chooseMode("Convert");
       await addFiles(...job.inputs);
       await $(`button=${target}`).click();
-      await runBatch("converted");
+      await runPhotos();
       expect(await failedRows()).toEqual([]);
       const out = await waitForOutput(job.dir, job.before);
       expect(path.extname(out)).toBe(target === "PNG" ? ".png" : ".webp");
@@ -133,7 +132,7 @@ describe("customer corpus: photos, every option", () => {
     await chooseMode("Convert");
     await addFiles(...job.inputs);
     await $("button=WebP").click();
-    await runBatch("converted");
+    await runPhotos();
     const outputs = fresh(job);
     expect(outputs).toHaveLength(8);
     for (const out of outputs) {
@@ -151,8 +150,8 @@ describe("customer corpus: photos, every option", () => {
     await addFiles(...job.inputs, ...huge.inputs);
     await $("aria/Width").setValue(300);
     await $("aria/Height").setValue(300);
-    await expect($(".upscale-chip")).toHaveText(expect.stringContaining("1 will upscale"));
-    await timed("resize 10 photos, one of 47 MP", () => runBatch("resized"));
+    await expect($(".files header")).toHaveText(expect.stringContaining("1 will be enlarged"));
+    await timed("resize 10 photos, one of 47 MP", runPhotos);
     expect(await failedRows()).toEqual([]);
     for (const out of fresh(job)) {
       const o = Number(/orientation_(\d)/.exec(out)![1]);

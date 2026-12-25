@@ -112,7 +112,7 @@ describe("compress store", () => {
       files.set([
         { path: "/a.jpg", name: "a.jpg", status: "pending", size: 100 },
         { path: "/b.jpg", name: "b.jpg", status: "compressing", size: 100 },
-        { path: "/c.jpg", name: "c.jpg", status: "done", size: 100, compressedSize: 60 },
+        { path: "/c.jpg", name: "c.jpg", status: "done", size: 100, outputSize: 60 },
         { path: "/d.jpg", name: "d.jpg", status: "error", size: 100 },
       ]);
 
@@ -124,8 +124,8 @@ describe("compress store", () => {
 
     it("calculates savedBytes for done files", () => {
       files.set([
-        { path: "/a.jpg", name: "a.jpg", status: "done", size: 100, compressedSize: 60 },
-        { path: "/b.jpg", name: "b.jpg", status: "done", size: 200, compressedSize: 80 },
+        { path: "/a.jpg", name: "a.jpg", status: "done", size: 100, outputSize: 60 },
+        { path: "/b.jpg", name: "b.jpg", status: "done", size: 200, outputSize: 80 },
       ]);
 
       const result = get(summary);
@@ -133,7 +133,7 @@ describe("compress store", () => {
     });
 
     it("does not count negative savings (when compressed is larger)", () => {
-      files.set([{ path: "/a.jpg", name: "a.jpg", status: "done", size: 60, compressedSize: 100 }]);
+      files.set([{ path: "/a.jpg", name: "a.jpg", status: "done", size: 60, outputSize: 100 }]);
 
       const result = get(summary);
       // savedBytes is clamped to 0 — can't go negative

@@ -1,5 +1,7 @@
-import { writable } from "svelte/store";
+import { derived, writable, type Readable, type Writable } from "svelte/store";
 import { cancellable, isCancelled, withListener } from "#lib/ipc/index.ts";
+import type { BaseFile } from "#lib/shared/types.ts";
+import type { QualityPreset } from "./compress.ts";
 
 /** Mirrors Rust's `PhotoTool`: the page a batch belongs to. */
 export type PhotoTool = "Compress" | "Convert" | "Resize";
@@ -10,13 +12,57 @@ export interface BatchProgress {
   total: number;
 }
 
+/** What a batch was asked to do. The page's own settings can change while it runs. */
+export interface BatchArgs {
+  qualityPreset?: QualityPreset;
+  outputDir?: string | null;
+  stripGps?: boolean;
+  [more: string]: unknown;
+}
+
+/** One photo of any of the three lists. */
+export interface PhotoFile extends BaseFile {
+  size: number;
+  outputPath?: string;
+  outputSize?: number;
+  error?: string;
+}
+
+/** What the page needs from `compress.ts`, `convert.ts` and `resize.ts` alike. */
+export interface PhotoStore {
+  files: Readable<PhotoFile[]>;
+  phase: Readable<Phase>;
+  summary: Readable<{ done: number; failed: number }>;
+  batch: ReturnType<typeof photoBatch>;
+  outputDir: Writable<string | null>;
+  resolvedOutputDir: Readable<string | null>;
+  addFiles(paths: string[]): void;
+  removeFile(path: string): void;
+  clearFiles(): void;
+  start(): void;
+}
+
+/** `done` only when every photo has finished: after a cancel, or with new ones, there is work left. */
+export type Phase = "empty" | "ready" | "working" | "done";
+
+export const photoPhase = (files: Readable<BaseFile[]>, running: Readable<boolean>) =>
+  derived([files, running], ([$files, $running]): Phase => {
+    if ($running) return "working";
+    if ($files.length === 0) return "empty";
+    const finished = $files.every((f) => f.status === "done" || f.status === "error");
+    return finished && $files.some((f) => f.status === "done") ? "done" : "ready";
+  });
+
 /** Progress and Cancel of one page's photo batches. */
 export function photoBatch(tool: PhotoTool) {
   const progress = writable({ current: 0, total: 0 });
+  /** What the batch that runs, or the last one, was asked to do. */
+  const asked = writable<BatchArgs>({});
   const job = cancellable("cancel_photo_batch", { tool });
 
-  function begin(total: number) {
+  function begin(total: number, args: BatchArgs) {
     job.begin();
+    asked.set(args);
     progress.set({ current: 0, total });
   }
 
@@ -24,9 +70,9 @@ export function photoBatch(tool: PhotoTool) {
   async function run<T extends { input_path: string }>(
     command: string,
     paths: string[],
-    args: Record<string, unknown>,
+    args: BatchArgs,
   ): Promise<Map<string, T | null>> {
-    begin(paths.length);
+    begin(paths.length, args);
     const results = await withListener<T[], BatchProgress>(
       "photo-batch-progress",
       (p) => {
@@ -41,5 +87,5 @@ export function photoBatch(tool: PhotoTool) {
     return new Map(paths.map((path) => [path, done.get(path) ?? null]));
   }
 
-  return { ...job, progress, begin, run };
+  return { ...job, progress, asked, begin, run };
 }

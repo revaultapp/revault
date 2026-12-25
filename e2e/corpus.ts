@@ -80,6 +80,11 @@ export async function runBatch(verb: string) {
     timeoutMsg: `the batch never finished (${verb})`,
   });
 }
+/** The same on Optimize, where the results come with a button to see them. */
+export async function runPhotos() {
+  await $(".action-btn").click();
+  await $("button=Show files").waitForExist({ timeout: 1_500_000, interval: 1000 });
+}
 export const failedRows = async () =>
   Promise.all(await $$(".file-row.failed").map((r) => r.getText()));
 

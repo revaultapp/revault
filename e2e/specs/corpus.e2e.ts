@@ -28,7 +28,7 @@ import {
   gpsTags,
   pages,
   probe,
-  runBatch,
+  runPhotos,
   scanInUi,
   stage,
   timed,
@@ -44,7 +44,7 @@ describe("customer corpus", () => {
       const job = stage("photos/formats", IMAGES);
       await goTo("Optimize");
       await addFiles(...job.inputs);
-      await timed(`optimize ${job.inputs.length} formats`, () => runBatch("compressed"));
+      await timed(`optimize ${job.inputs.length} formats`, runPhotos);
       // The one refusal: an animated WebP would lose its frames, so it is not flattened.
       const failed = await failedRows();
       expect(failed).toHaveLength(1);
@@ -67,7 +67,7 @@ describe("customer corpus", () => {
       await freshApp();
       await goTo("Optimize");
       await addFiles(...job.inputs);
-      await runBatch("compressed");
+      await runPhotos();
       const outputs = fresh(job);
       expect(outputs).toHaveLength(8);
       for (const out of outputs) {
@@ -89,8 +89,8 @@ describe("customer corpus", () => {
       await goTo("Optimize");
       await chooseMode("Convert");
       await addFiles(...job.inputs);
-      await $("button=JPEG").click();
-      await timed(`convert ${job.inputs.length} formats to JPEG`, () => runBatch("converted"));
+      await $("button*=JPEG").click();
+      await timed(`convert ${job.inputs.length} formats to JPEG`, runPhotos);
       expect(await failedRows()).toEqual([]);
       const outputs = fresh(job);
       expect(outputs).toHaveLength(job.inputs.length);
@@ -104,7 +104,7 @@ describe("customer corpus", () => {
       await freshApp();
       await goTo("Optimize");
       await addFiles(...job.inputs);
-      await runBatch("compressed");
+      await runPhotos();
       const failed = (await failedRows()).join("\n");
       for (const f of ["empty_0_bytes.jpg", "text_named_as.png"]) expect(failed).toContain(f);
       const names = fresh(job).map((f) => path.basename(f).normalize("NFC"));
