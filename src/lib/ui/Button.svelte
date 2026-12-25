@@ -121,6 +121,16 @@
     background: linear-gradient(var(--surface-2) 0 0), var(--surface-2);
   }
 
+  /* On an opaque sheet there is no glass to lift it from. */
+  :global(:is(dialog, .notice.error)) .btn-ghost {
+    background: var(--surface-2);
+    box-shadow: none;
+  }
+
+  :global(:is(dialog, .notice.error)) .btn-ghost:hover {
+    background: linear-gradient(var(--surface-2) 0 0), var(--surface-2);
+  }
+
   .btn-sm {
     min-height: 32px;
     padding-inline: 12px;
@@ -133,7 +143,7 @@
   .btn-primary:disabled,
   .btn-ghost:disabled,
   .btn-quiet:disabled,
-  :global(.glass.lit) .btn-ghost:disabled {
+  :global(:is(.glass.lit, dialog, .notice.error)) .btn-ghost:disabled {
     background: none;
     box-shadow: inset 0 0 0 1px var(--border);
     color: var(--text-muted);

@@ -96,7 +96,7 @@ Tauri command modules mirror the app features: `compress`, `convert`, `dedupe`, 
 - `src/lib/ipc/`: the only code that imports `@tauri-apps/*`. `ipc/boundary.test.ts` fails the test run if any other non-test source file does.
 - `src/lib/features/<feature>/`: page, panels, store and tests of one feature (`dashboard`, `optimize`, `duplicates`, `privacy`, `video`, `pdf`, `settings`, `updates`).
 - `src/lib/ui/`: reusable components. A screen of the new design is a `ToolLayout` with a `SegmentedControl tools`, a `FileList` of `FileRow` (or a `DropZone`), one `Card` per setting (`ChoiceGroup`, `ValueButton`, `Field`, `Slider`, `ToggleSwitch`) and one `ActionPanel` (with a `Meter`); `Notice` and `Dialog` for the rest. `ToolShell`, `Deck`, `RunSummary` and `ProgressRing` serve the pages not yet redesigned.
-- A redesigned page adds its id to `redesigned` in `src/lib/shared/nav.ts`: the shell then drops the TopBar and gives it the whole height.
+- A redesigned page adds its id to `redesigned` in `src/lib/shared/nav.ts`: the shell then drops the TopBar, gives it the whole height and keeps its name as a hidden `h1`, so its own headings start at `h2`.
 - `src/lib/shell/`: app chrome (Sidebar, TopBar). The window's bar and buttons are the system's; on macOS its three buttons lie over the menu (`titleBarStyle: Overlay`), and only there the page has drag regions.
 - `src/lib/shared/`: i18n, locale, navigation, history, savings, utils, types. `ui/`, `shell/` and `shared/` do not import from `features/`.
 - Import from `src/lib` with the `#lib` subpath alias (`package.json` `imports`) and the real file extension, e.g. `#lib/shared/nav.ts`, `#lib/shared/i18n/index.ts`. SvelteKit 3 no longer provides `$lib`.

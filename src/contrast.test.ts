@@ -106,6 +106,10 @@ describe.each(["light", "dark"] as const)("the %s theme meets WCAG AA", (theme) 
         .toBeGreaterThanOrEqual(4.5);
   });
 
+  it("the tag of the photo that stays, over any photo", () => {
+    expect(ratio(parse("#fff"), token(theme, "keep-bg"))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("what is not text, 3:1: the focus ring, and the outline of a switch or a field", () => {
     expect(worst(token(theme, "accent-text"), [...wall, ...glass, ...well])).toBeGreaterThan(3);
     expect(worst(token(theme, "accent-text", true), stops(theme, "glass", true))).toBeGreaterThan(

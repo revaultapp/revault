@@ -70,6 +70,7 @@ export const es: Dictionary = {
     restart: "Reiniciar para actualizar",
     tryAgain: "Reintentar",
     downloadManually: "Descargar manualmente",
+    busy: "Podrás hacerlo cuando acabe el trabajo en marcha.",
   },
   common: {
     skipToContent: "Saltar al contenido principal",
@@ -788,7 +789,8 @@ export const es: Dictionary = {
     errorNoText: "No se ha encontrado texto en esta foto.",
   },
   cloud: {
-    caption: "O escanea una carpeta sincronizada",
+    caption: "O una carpeta que ya tienes sincronizada",
+    opening: "Abriendo {name}",
     scanAriaLabel: "Escanear tu carpeta de {name}",
     notDownloadedOne: "{count} elemento solo en línea omitido: no está descargado en este equipo",
     notDownloadedOther:

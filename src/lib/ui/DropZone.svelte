@@ -26,6 +26,7 @@
     dropSub = t("dropZone.dropSubtitle"),
     chooseLabel = t("dropZone.choosePhotos"),
     onrejectedfiles,
+    rejectedText = t("dropZone.formatNotSupported"),
     extra,
     button = true,
     facts,
@@ -39,6 +40,8 @@
     dropSub?: string;
     chooseLabel?: string;
     onrejectedfiles?: (paths: string[]) => void;
+    /** What the notice says when nothing that was dropped is for this page. */
+    rejectedText?: string;
     /** What the tool looks for, under the sentence (Privacy's where/what/when). */
     extra?: Snippet;
     /** Off when the green panel has the button that opens the picker. */
@@ -103,7 +106,7 @@
         <div class="pick"><Button size="lg" onclick={browseFiles}>{chooseLabel}</Button></div>
       {/if}
     </div>
-    {#if isInvalid}<Notice error>{t("dropZone.formatNotSupported")}</Notice>{/if}
+    {#if isInvalid}<Notice error>{rejectedText}</Notice>{/if}
     {#if facts}
       <dl>
         {#each facts as [name, sentence] (name)}
@@ -148,12 +151,14 @@
   }
 
   .drop-title {
-    max-width: 9em;
+    max-width: 7.6em;
     margin-bottom: 0.24em;
     font-size: clamp(36px, 4.8vw, 60px);
     font-weight: 650;
     line-height: 1.02;
     letter-spacing: -0.04em;
+    /* It can be a folder's name. */
+    overflow-wrap: anywhere;
     text-wrap: balance;
   }
 

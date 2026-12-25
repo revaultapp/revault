@@ -125,7 +125,7 @@
   }
 
   .actions :global(.btn-primary) {
-    flex: 1;
+    flex: 1 1 auto;
   }
 
   /* A low or narrow window needs the room for the settings over it. */
