@@ -182,22 +182,26 @@ export function clearResults() {
 
 /**
  * Moves copies to the Trash, one or all. Only what the results still show as a copy goes: never a
- * group's keeper. The backend also refuses files inside another app's photo library (#128).
+ * group's keeper, which goes along so that the backend looks again at both before it moves the
+ * copy. It also refuses files inside another app's photo library (#128).
  */
 export async function moveToTrash(paths: string[]) {
-  const copies = new Set(copiesToTrash(get(duplicateGroups), get(deletedPaths)).map((f) => f.path));
-  const targets = paths.filter((p) => copies.has(p));
-  if (targets.length === 0 || get(isMovingToTrash)) return;
+  const wanted = new Set(paths);
+  const gone = get(deletedPaths);
+  const copies = get(duplicateGroups).flatMap(({ files: [kept, ...rest] }) =>
+    rest.filter((f) => wanted.has(f.path) && !gone.has(f.path)).map((file) => ({ file, kept })),
+  );
+  if (copies.length === 0 || get(isMovingToTrash)) return;
   const fail = (message: string) => {
     errorRead.set(false);
     scanError.set(message);
   };
   isMovingToTrash.set(true);
-  movingCount.set(targets.length);
+  movingCount.set(copies.length);
   try {
     const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
       "delete_files",
-      { paths: targets },
+      { copies },
     );
     const moved = results.filter((r) => r.success).map((r) => r.path);
     if (moved.length > 0) deletedPaths.update((gone) => new Set([...gone, ...moved]));

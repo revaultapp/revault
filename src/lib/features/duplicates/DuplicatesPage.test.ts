@@ -76,6 +76,9 @@ const button = (target: HTMLElement, name: string) =>
     (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
   );
 
+const sent = (args: unknown) =>
+  (args as { copies: { file: { path: string } }[] }).copies.map((c) => c.file.path);
+
 /** Answers the search with `result` and every move with what `move` says of each path. */
 function backend(
   result: () => unknown = () => found,
@@ -84,8 +87,7 @@ function backend(
   vi.mocked(open).mockResolvedValue(["/pics"]);
   vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "find_duplicates") return result();
-    if (cmd === "delete_files")
-      return (args as { paths: string[] }).paths.map((path) => ({ path, ...move(path) }));
+    if (cmd === "delete_files") return sent(args).map((path) => ({ path, ...move(path) }));
     return cmd === "generate_thumbnail" ? "data:," : [];
   });
 }
@@ -93,7 +95,7 @@ const moves = () =>
   vi
     .mocked(invoke)
     .mock.calls.filter(([cmd]) => cmd === "delete_files")
-    .map(([, args]) => (args as { paths: string[] }).paths);
+    .map(([, args]) => sent(args));
 
 async function search(target: HTMLElement) {
   main(target).click();
@@ -130,6 +132,7 @@ describe("Duplicates", () => {
     expect(panel(target)).toContain("40 B free when you empty the Trash");
     expect(target.textContent).toContain("1 copy in the Trash");
     expect(target.textContent).toContain("No copies left in pics");
+    expect(target.textContent).toContain("One of each stayed");
     expect(target.querySelector("[role=status]")!.textContent).toContain("40 B free when");
   });
 
@@ -180,6 +183,7 @@ describe("Duplicates", () => {
     const alert = () => target.querySelector("[role=alert]");
     expect(alert()?.textContent).toContain("Couldn’t move copy.jpg: in use");
     expect(target.querySelectorAll(".tile")).toHaveLength(2);
+    expect(target.textContent).not.toContain("One of each stayed");
 
     button(target, "Got it")!.click();
     await settle();

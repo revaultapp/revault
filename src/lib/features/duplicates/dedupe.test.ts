@@ -317,7 +317,9 @@ describe("moveToTrash", () => {
     mockInvoke.mockResolvedValue([{ path: "copy", success: true }]);
     await moveToTrash(["keep", "copy", "gone", "/elsewhere"]);
     await moveToTrash(["keep"]);
-    expect(mockInvoke.mock.calls).toEqual([["delete_files", { paths: ["copy"] }]]);
+    // With the photo that stays, for the backend to look at both again.
+    const copies = [{ file: file("copy"), kept: file("keep") }];
+    expect(mockInvoke.mock.calls).toEqual([["delete_files", { copies }]]);
     expect(get(deletedPaths)).toEqual(new Set(["gone", "copy"]));
   });
 });
