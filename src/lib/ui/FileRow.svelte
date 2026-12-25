@@ -150,6 +150,11 @@
     outline-offset: -3px;
   }
 
+  .file-status :global(b) {
+    color: var(--text-primary);
+    font-weight: 650;
+  }
+
   /* The marks and icon buttons of the pages not yet redesigned. */
   .file-status :global(svg:not(button svg)) {
     color: var(--accent-text);

@@ -641,7 +641,8 @@ export const fr: Dictionary = {
     ocrPreparingTitle: "Préparation de la reconnaissance de texte…",
   },
   cloud: {
-    caption: "Ou analysez un dossier synchronisé",
+    caption: "Ou un dossier déjà synchronisé",
+    opening: "Ouverture de {name}",
     scanAriaLabel: "Analyser votre dossier {name}",
     notDownloadedOne:
       "{count} élément en ligne uniquement ignoré : non téléchargé sur cet ordinateur",

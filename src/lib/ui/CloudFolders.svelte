@@ -25,6 +25,7 @@
   let pending = $state<string | null>(null);
 
   async function pick(path: string) {
+    if (pending !== null) return;
     pending = path;
     try {
       await onpick(path);
@@ -39,16 +40,16 @@
     <div class="cloud-folders" role="group" aria-label={t("cloud.caption")}>
       <span class="caption" aria-hidden="true">{t("cloud.caption")}</span>
       {#each folders as folder (folder.path)}
+        {@const opening = pending === folder.path}
         <Button
           variant="ghost"
-          size="sm"
           title={folder.path}
-          aria-label={t("cloud.scanAriaLabel", { name: folder.label })}
-          loading={pending === folder.path}
-          disabled={pending !== null}
+          aria-label={opening ? undefined : t("cloud.scanAriaLabel", { name: folder.label })}
+          aria-disabled={pending !== null || undefined}
+          loading={opening}
           onclick={() => pick(folder.path)}
         >
-          {folder.label}
+          {opening ? t("cloud.opening", { name: folder.label }) : folder.label}
         </Button>
       {/each}
     </div>
@@ -60,14 +61,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 8px;
   }
 
   .caption {
     width: 100%;
-    text-align: center;
-    font-size: 12px;
-    color: var(--text-muted);
+    margin-bottom: 4px;
+    font-weight: 600;
   }
 </style>
