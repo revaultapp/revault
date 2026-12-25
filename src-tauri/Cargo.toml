@@ -58,6 +58,12 @@ objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSPasteboard"] }
 
+# Smaller installers. Never `panic = "abort"`: core turns panics on damaged files into errors (catch_unwind).
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+
 # tract runs the OCR models ~70x slower unoptimized; optimizing just its
 # crates keeps OCR usable in `tauri dev` and in the debug-built ignored tests.
 [profile.dev.package."tract-linalg"]

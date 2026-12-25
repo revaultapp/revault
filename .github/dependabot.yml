@@ -6,6 +6,15 @@ updates:
       interval: "monthly"
     open-pull-requests-limit: 3
 
+  # Three weeks, because most x.y.0 releases of Rust get a fix release. Dependabot does not apply
+  # it to Rust yet (dependabot/dependabot-core#16940): check the release date before merging.
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 21
+
   - package-ecosystem: "npm"
     directory: "/"
     schedule:

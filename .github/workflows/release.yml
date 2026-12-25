@@ -32,10 +32,8 @@ jobs:
         # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -119,10 +117,8 @@ jobs:
         # version switch). Setting `version:` here too errors on any mismatch.
         uses: pnpm/action-setup@v6
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Install Rust (the version in rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -150,9 +146,11 @@ jobs:
 
       # rav1e (AVIF encoder, asm feature) needs nasm >= 2.15 for x86_64
       # targets; the arm64 macOS runner cross-compiling x86_64 has none.
-      - name: Install nasm (macOS x86_64 cross-build)
+      - name: Install nasm and the Rust target (macOS x86_64 cross-build)
         if: contains(matrix.args, 'x86_64-apple-darwin')
-        run: brew install nasm
+        run: |
+          brew install nasm
+          rustup target add x86_64-apple-darwin
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@cargo-nextest
