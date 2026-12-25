@@ -233,16 +233,19 @@ A forced quit or a power cut in the middle of a job leaves its hidden
 `.{stem}.revault-tmp-…` file, which can be gigabytes, in the user's folder.
 
 - A list of pending files would be a record of people's files, which ReVault
-  does not keep. The name carries the proof instead: a random number for this
-  installation and a generation. `running.lock`, in the app's local data folder,
-  holds only those two numbers.
+  does not keep. The name carries the proof instead: the generation of the
+  process that made it, a random number. `running.lock`, in the app's local data
+  folder, holds those numbers and nothing about files.
 - Every process that writes, the app and `revault mcp`, keeps that file locked
   while it lives; the system releases it when the process dies. A process that
-  finds nobody else starts a new generation, so our number with another
-  generation is the work of a dead process (`Session` in `core/src/paths.rs`).
-- The app, never the MCP server, deletes those files when a job is about to
-  write in the same folder, and only if untouched for an hour. No other folder
-  is looked at, so a leftover stays until that folder is used again.
+  finds nobody else adds a new generation, so the ones before it are dead
+  (`Session` in `core/src/paths.rs`). In a copy of the file (a new computer set
+  up from a backup) the list starts empty: there they may be alive.
+- The app, never the MCP server, moves those files to the Trash when a job is
+  about to write in the same folder, and only if untouched for an hour. No other
+  folder is looked at, so a leftover stays until that folder is used again.
+- Folder scans, Duplicates and the MCP server never list a file with such a name
+  (`paths::is_temporary_output`), and no output can take one.
 
 ### MCP server in the app executable, stdio only
 

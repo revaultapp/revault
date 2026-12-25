@@ -600,7 +600,7 @@ pub struct DeleteResult {
 
 /// The only call into the `trash` crate. It never deletes for good: where the OS has no
 /// Trash for the file, the file stays and the error is returned.
-fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+pub(crate) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     #[cfg(target_os = "macos")]
     {
         // The default drives Finder over AppleScript, which blocks on the Automation prompt.

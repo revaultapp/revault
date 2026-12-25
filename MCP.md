@@ -117,7 +117,8 @@ official Rust SDK, rmcp **3.16**.
 - It never touches a path outside the `--allow` folders. Each path is resolved first,
   including `..` and symbolic links, so a link that points outside is refused.
   The one file it keeps elsewhere, and not with `--read-only`, is `running.lock` in the
-  app's own data folder: two numbers that say a ReVault is running, nothing about your files.
+  app's own data folder: it shows that a ReVault is running and holds random numbers,
+  nothing about your files.
 - It never enters photo libraries managed by another app (Photos, Lightroom,
   Capture One, Final Cut, iMovie), even inside an allowed folder.
 - It makes no network request and downloads nothing. The video tools use the FFmpeg
