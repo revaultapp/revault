@@ -24,6 +24,7 @@ export const en = {
     outputTitle: "Where to save",
     outputSame: "Same folder",
     outputOther: "Another folder",
+    outputChoose: "Choose folder",
     outputChange: "Choose another",
     outputSameHint: "Next to each original, unless you choose a folder in the tool.",
     outputOtherHint: "Everything goes to {folder}, unless you choose another in the tool.",

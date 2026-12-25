@@ -27,6 +27,7 @@ export const fr: Dictionary = {
     outputTitle: "Où enregistrer",
     outputSame: "Même dossier",
     outputOther: "Autre dossier",
+    outputChoose: "Choisir un dossier",
     outputChange: "En choisir un autre",
     outputSameHint: "À côté de chaque original, sauf si vous choisissez un dossier dans l’outil.",
     outputOtherHint: "Tout va dans {folder}, sauf si vous en choisissez un autre dans l’outil.",

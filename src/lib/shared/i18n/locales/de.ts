@@ -26,6 +26,7 @@ export const de: Dictionary = {
     outputTitle: "Speicherort",
     outputSame: "Gleicher Ordner",
     outputOther: "Anderer Ordner",
+    outputChoose: "Ordner wählen",
     outputChange: "Anderen wählen",
     outputSameHint: "Neben jedem Original, außer du wählst im Werkzeug einen Ordner.",
     outputOtherHint: "Alles kommt in {folder}, außer du wählst im Werkzeug einen anderen.",

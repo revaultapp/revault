@@ -278,6 +278,7 @@ describe("customer corpus: photos, every option", () => {
     await goTo("Settings");
     await pick(out); // a single-select dialog answers with one path
     await $('[aria-label="Where to save"]').$("button*=Another folder").click();
+    await $("button=Choose folder").click();
     for (const [name, value] of [
       ["Photos", "Smallest"],
       ["Video privacy", "Maximum"],

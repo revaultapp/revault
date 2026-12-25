@@ -110,6 +110,8 @@ it("explains what is chosen in each row", () => {
 it("another folder: asked for, kept, changed and undone", async () => {
   open.mockResolvedValueOnce("/Users/a/Light photos");
   button("Another folder").click();
+  flushSync();
+  button("Choose folder").click();
   await settle();
   expect(get(defaultOutputDir)).toBe("/Users/a/Light photos");
   expect(checked("Where to save")).toBe("Another folder");
@@ -127,16 +129,29 @@ it("another folder: asked for, kept, changed and undone", async () => {
   expect(said()).toContain("Next to each original");
 });
 
-it("a folder dialog closed without a folder leaves the choice, and the focus, where it was", async () => {
+it("another folder opens no dialog and stores nothing until one is chosen", async () => {
+  const hint = () => document.querySelector(".where p")!.textContent;
+  button("Same folder").focus();
+  button("Same folder").dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+  );
+  flushSync();
+  expect(open).not.toHaveBeenCalled();
+  expect(checked("Where to save")).toBe("Another folder");
+  // Still true: that is where files go.
+  expect(hint()).toContain("Next to each original");
+
   open.mockResolvedValueOnce(null);
-  button("Another folder").focus();
-  button("Another folder").click();
+  button("Choose folder").click();
   await settle();
   expect(open).toHaveBeenCalledOnce();
   expect(get(defaultOutputDir)).toBeNull();
+  expect(hint()).toContain("Next to each original");
+
+  await unmount(instance);
+  instance = mount(SettingsPage, { target: document.body });
+  flushSync();
   expect(checked("Where to save")).toBe("Same folder");
-  expect(document.activeElement).toBe(button("Same folder"));
-  expect(said()).toBe("");
 });
 
 it("theme and language apply at once", () => {

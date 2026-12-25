@@ -96,7 +96,9 @@
   // The controls say their own value; this says what changes away from the focus.
   let announcement = $state("");
 
-  let folderControl: HTMLElement | undefined = $state();
+  // Chosen but with no folder yet: nothing is stored, and files still go next to the originals.
+  let wantsOther = $state(false);
+  let where = $derived($defaultOutputDir || wantsOther ? "other" : "same");
   let folderHint = $derived(
     $defaultOutputDir
       ? t("settings.outputOtherHint", {
@@ -113,16 +115,11 @@
     announcement = folderHint;
   }
 
-  async function chooseWhere(id: string) {
-    if (id === "same") {
-      defaultOutputDir.set(null);
-      announcement = folderHint;
-    } else if (!$defaultOutputDir) {
-      await pickOutputDir();
-      // Without a folder the choice goes back, and the focus with it.
-      await tick();
-      folderControl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-    }
+  function chooseWhere(id: string) {
+    wantsOther = id === "other";
+    if (wantsOther) return;
+    defaultOutputDir.set(null);
+    announcement = folderHint;
   }
 
   // The check at startup is silent: its result shows only to who asked for one.
@@ -225,26 +222,29 @@
   </section>
 
   <section class="glass where">
-    <header>
-      <div>
-        <h2>{t("settings.outputTitle")}</h2>
-        <p>{folderHint}</p>
-      </div>
-      {#if $defaultOutputDir}
-        <Button variant="ghost" onclick={pickOutputDir}>{t("settings.outputChange")}</Button>
-      {/if}
-    </header>
-    <div class="folder" bind:this={folderControl}>
-      <!-- Bound to the store: a folder dialog closed without a folder leaves the choice as it was. -->
+    <div>
+      <h2>{t("settings.outputTitle")}</h2>
+      <p>{folderHint}</p>
+    </div>
+    <div class="folder">
       <SegmentedControl
         segments={[
           { id: "same", label: t("settings.outputSame") },
           { id: "other", label: t("settings.outputOther") },
         ]}
-        bind:selected={() => ($defaultOutputDir ? "other" : "same"), chooseWhere}
+        selected={where}
+        onselect={chooseWhere}
         label={t("settings.outputTitle")}
       />
     </div>
+    <!-- After the choice that brings it, for the keyboard; drawn over it, beside the title. -->
+    {#if where === "other"}
+      <div class="pick">
+        <Button variant="ghost" onclick={pickOutputDir}>
+          {$defaultOutputDir ? t("settings.outputChange") : t("settings.outputChoose")}
+        </Button>
+      </div>
+    {/if}
   </section>
 
   {#snippet settings()}
@@ -343,18 +343,14 @@
   }
 
   .where {
+    display: grid;
     flex: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 16px;
     padding: 22px 24px 24px;
   }
 
-  header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  header p {
+  .where p {
     overflow-wrap: anywhere;
   }
 
@@ -364,13 +360,21 @@
   }
 
   .folder {
+    grid-row: 2;
+    grid-column: 1 / -1;
     width: min(340px, 100%);
-    margin: 12px 0 0 -14px;
+    margin-left: -14px;
+  }
+
+  .pick {
+    grid-row: 1;
+    grid-column: 2;
   }
 
   @media (max-width: 1080px) {
-    header {
-      flex-wrap: wrap;
+    .pick {
+      grid-row: 3;
+      grid-column: 1 / -1;
     }
   }
 </style>

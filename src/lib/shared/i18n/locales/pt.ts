@@ -26,6 +26,7 @@ export const pt: Dictionary = {
     outputTitle: "Onde salvar",
     outputSame: "A mesma pasta",
     outputOther: "Outra pasta",
+    outputChoose: "Escolher pasta",
     outputChange: "Escolher outra",
     outputSameHint: "Ao lado de cada original, a menos que você escolha uma pasta na ferramenta.",
     outputOtherHint: "Tudo vai para {folder}, a menos que você escolha outra na ferramenta.",

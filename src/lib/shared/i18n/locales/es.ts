@@ -26,6 +26,7 @@ export const es: Dictionary = {
     outputTitle: "Dónde guardar",
     outputSame: "La misma carpeta",
     outputOther: "Otra carpeta",
+    outputChoose: "Elegir carpeta",
     outputChange: "Elegir otra",
     outputSameHint: "Al lado de cada original, si no eliges una carpeta en la herramienta.",
     outputOtherHint: "Todo va a {folder}, si no eliges otra en la herramienta.",
