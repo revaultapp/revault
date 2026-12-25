@@ -357,10 +357,23 @@ describe("the copies left that Home shows", () => {
     expect(left()).toMatchObject({ copies: 1, old: true });
   });
 
-  it("says nothing rather than none when part of the folder could not be read", async () => {
-    await search({ ...found, groups: [], errors: ["/pics/locked: Permission denied"] });
-    expect(left()).toBeNull();
-  });
+  it.each([
+    { errors: ["/pics/locked: Permission denied"] },
+    { not_downloaded: 2 },
+    { skipped_libraries: 1 },
+  ])(
+    "says nothing rather than none when part of the folder was not looked at: %o",
+    async (part) => {
+      await search({ ...found, ...part, groups: [] });
+      expect(left()).toBeNull();
+
+      await search({ ...found, ...part });
+      expect(left()).toMatchObject({ copies: 2, old: false });
+      deletedPaths.set(new Set(["copy1", "copy2"]));
+      expect(left()).toBeNull();
+      deletedPaths.set(new Set());
+    },
+  );
 
   it("says nothing when a move ends after its search was cleared", async () => {
     await search();

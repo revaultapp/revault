@@ -64,8 +64,9 @@ let searchedAt = 0;
 /** Tells Home what is left of this search. */
 function recordLeft() {
   const left = copiesToTrash(get(duplicateGroups), get(deletedPaths));
-  // "None left" would be a guess when part of the folder could not be read.
-  if (left.length === 0 && get(unreadable) > 0) return history.setDuplicates(null);
+  // "None left" would be a guess when part of the folder was not looked at.
+  const unseen = get(unreadable) + get(notDownloaded) + get(skippedLibraries);
+  if (left.length === 0 && unseen > 0) return history.setDuplicates(null);
   history.setDuplicates({
     ts: searchedAt,
     mode: get(scanMode),
