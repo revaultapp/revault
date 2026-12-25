@@ -11,10 +11,15 @@ use std::time::Duration;
 #[test]
 fn mcp_answers_initialize_and_tools_list_over_pipes() {
     let dir = tempfile::tempdir().unwrap();
+    // Not this machine's own app data folder, except on Windows, where no variable moves it.
+    let home = tempfile::tempdir().unwrap();
+    let data = home.path().join("Library/Application Support");
     let exe = as_installed(Path::new(env!("CARGO_BIN_EXE_revault")));
     let mut child = Command::new(&exe)
         .args(["mcp", "--allow"])
         .arg(dir.path())
+        .env("HOME", home.path())
+        .env("XDG_DATA_HOME", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -52,6 +57,13 @@ fn mcp_answers_initialize_and_tools_list_over_pipes() {
     let list = reply();
     let tools = list["result"]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|t| t["name"] == "scan_folder"), "{list}");
+
+    if cfg!(not(windows)) {
+        // From this file the app knows that a server may be writing (`paths::join_session`).
+        let lock = std::fs::File::open(data.join("com.revault.desktop/running.lock")).unwrap();
+        let held = matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock));
+        assert!(held, "the server holds its lock");
+    }
 
     drop(stdin);
     assert!(
