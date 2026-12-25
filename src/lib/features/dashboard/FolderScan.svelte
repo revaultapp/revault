@@ -61,6 +61,7 @@
     return folder ? t("home.scanMostIn", { folder }) : t("home.scanMost");
   });
   let line = $derived.by(() => {
+    if ($storage.scanState === "error") return "";
     if ($storage.scanState === "scanning") return t("home.scanning");
     if (total > 0) return t("home.lastScan", { date, total: formatBytes(total) });
     return $storage.scanState === "done"

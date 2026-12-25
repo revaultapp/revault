@@ -86,15 +86,15 @@ it("shows what takes the most space, the small types together, and what it did n
 });
 
 it("says when the folder could not be read, in the person's words, and lets them try again", async () => {
-  await render([]);
+  await render([{ label: "Dropbox", path: "/me/Dropbox" }]);
   answer = () => Promise.reject({ kind: "failed", message: "Permission denied (os error 13)" });
   vi.mocked(open).mockResolvedValue("/locked");
-  document.querySelector("button")!.click();
+  document.querySelector<HTMLElement>("[role=option]")!.click();
   await settle();
   const alert = document.querySelector("[role=alert]");
   expect(alert?.textContent).toContain("Couldn’t read that folder.");
   expect(alert?.textContent).not.toContain("os error");
-  alert?.querySelector("button")!.click();
+  alert?.querySelector<HTMLElement>("[role=option]")!.click();
   await settle();
   expect(open).toHaveBeenCalledTimes(2);
 });
