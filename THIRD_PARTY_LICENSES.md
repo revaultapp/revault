@@ -130,7 +130,7 @@ binary (unlike the Rust crates below).
 | Upstream    | https://pdfium.googlesource.com/pdfium/ (Google) |
 | Binaries    | https://github.com/bblanchon/pdfium-binaries (release `chromium/7947`) |
 | License     | **BSD-3-Clause** (PDFium core) / **Apache-2.0** |
-| Integration | Bundled dynamic library, loaded at runtime via the `pdfium-render` crate for the "PDF → Images" feature |
+| Integration | Bundled dynamic library, loaded at runtime via the `pdfium-render` crate for the "PDF to images" feature |
 
 #### How PDFium is distributed with ReVault
 
@@ -265,7 +265,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 | License     | **Apache-2.0** (declared on both model cards; full text below) |
 | Integration | Data files, downloaded on demand and run in-process by tract. Never bundled in the installer |
 
-The models are **not bundled**. The first time the user picks "Text (OCR)" on
+The models are **not bundled**. The first time the user picks "Recognize text" on
 the PDF page, ReVault downloads about 31 MB straight from Hugging Face, from
 URLs pinned to a commit (det `28fe5895c24fd108c19eb3e8479f4ab385fbfc62`, rec
 `b8f84f0b80c529de40b4fbb3544b84fa7233a513`), and checks a SHA-256 pinned in

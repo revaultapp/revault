@@ -100,15 +100,15 @@ it("takes only the files a job can open", async () => {
 
 it("keeps the focus on the buttons that move a file, also at the ends", async () => {
   await enter("merge", "/a.pdf", "/b.pdf", "/c.pdf");
-  button("Move up c.pdf").focus();
-  button("Move up c.pdf").click();
+  button("Up: c.pdf").focus();
+  button("Up: c.pdf").click();
   await settle();
   expect(get(mergeFiles).map((f) => f.name)).toEqual(["a.pdf", "c.pdf", "b.pdf"]);
-  expect(document.activeElement).toBe(button("Move up c.pdf"));
+  expect(document.activeElement).toBe(button("Up: c.pdf"));
 
-  button("Move up c.pdf").click();
+  button("Up: c.pdf").click();
   await settle();
-  expect(document.activeElement).toBe(button("Move down c.pdf"));
+  expect(document.activeElement).toBe(button("Down: c.pdf"));
 });
 
 it("does not lose the keyboard when what it was on goes away", async () => {

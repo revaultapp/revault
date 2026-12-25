@@ -152,7 +152,7 @@
 
   /* Names only until one is reached. A finger cannot hover: there it always shows. */
   li span {
-    max-height: 3em;
+    max-height: 4.5em;
     overflow: hidden;
     color: var(--text-muted);
     font-size: var(--text-base);
@@ -165,6 +165,27 @@
     button:not(:hover, :focus-visible) span {
       max-height: 0;
       opacity: 0;
+    }
+  }
+
+  /* The three cards on the right, whole in the smallest window. */
+  @media (max-height: 787px), (max-width: 1080px) {
+    .menu {
+      padding-top: 16px;
+    }
+
+    h2 {
+      padding-bottom: 6px;
+    }
+
+    button {
+      min-height: 44px;
+      padding-block: 4px;
+    }
+
+    li span {
+      font-size: var(--text-xs);
+      line-height: 1.3;
     }
   }
 </style>

@@ -68,6 +68,24 @@
     text-wrap: pretty;
   }
 
+  /* A narrow window gives the name the whole line: it is a file name, and breaks badly. */
+  @media (max-width: 1080px) {
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+
+    .words {
+      display: contents;
+    }
+
+    h2 {
+      grid-column: 1 / -1;
+      font-size: 24px;
+    }
+  }
+
   footer {
     display: flex;
     align-items: center;

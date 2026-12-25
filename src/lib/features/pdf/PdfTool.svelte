@@ -25,7 +25,7 @@
   import Notice from "#lib/ui/Notice.svelte";
   import ToolLayout from "#lib/ui/ToolLayout.svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
-  import { accepts, browse, goToMode, inWords, say, type PdfMode } from "./modes.ts";
+  import { accepts, browse, goToMode, inWords, many, say, type PdfMode } from "./modes.ts";
   import { revealError } from "./pdf.ts";
 
   let {
@@ -100,7 +100,16 @@
     {#if shown.part !== undefined}<Meter value={shown.part} />{/if}
     {#snippet actions()}
       {#if shown.again}
-        <Button variant="ghost" onclick={shown.again.onclick}>{shown.again.label}</Button>
+        {@const { label, onclick } = shown.again}
+        <Button
+          variant="ghost"
+          onclick={() => {
+            revealError.set(null);
+            onclick();
+          }}
+        >
+          {label}
+        </Button>
       {/if}
       <Button
         class="action-btn"
@@ -138,7 +147,7 @@
       <DropZone
         {onfiles}
         dropTitle={say("drop", mode)}
-        dropSub={t("pdf.local")}
+        dropSub={t(many.has(mode) ? "pdf.dropMany" : "pdf.originalKept")}
         acceptedExtensions={accepts(mode).re}
         button={false}
         {facts}
@@ -149,8 +158,14 @@
 </div>
 
 <style>
+  /* Paper: sheets, tiles and where one signs. At night it is still paper, without the glare. */
   .tool {
+    --paper: linear-gradient(160deg, #fff, #eef4f1);
     height: 100%;
+  }
+
+  :global([data-theme="dark"]) .tool {
+    --paper: linear-gradient(160deg, #c3cec8, #aab8b1);
   }
 
   .crumb {
@@ -172,14 +187,10 @@
     width: 29px;
     height: 41px;
     border-radius: 4px;
-    background: linear-gradient(160deg, #fff, #eef4f1);
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px rgba(11, 21, 18, 0.24),
       0 6px 12px -8px rgba(11, 21, 18, 0.4);
-  }
-
-  :global([data-theme="dark"]) .sheets :global(.file-thumb) {
-    background: linear-gradient(160deg, #c3cec8, #aab8b1);
   }
 
   /* Where the order counts, each row carries its number. */
@@ -192,8 +203,29 @@
     counter-increment: row;
   }
 
+  /* Three buttons and a long name do not fit in a narrow window: it is the name that gives way. */
+  .ordered :global(.who) {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .ordered :global(.file-row .actions) {
+    flex-shrink: 0;
+    gap: 0;
+  }
+
+  .ordered :global(.file-row .actions button) {
+    padding-inline: 6px;
+  }
+
+  /* The first cannot go up nor the last down; the place stays, so the others do not move. */
+  .ordered :global(.file-row .actions button:disabled) {
+    visibility: hidden;
+  }
+
   .ordered :global(.who)::before {
     content: counter(row);
+    flex-shrink: 0;
     width: 26px;
     color: var(--text-primary);
     font-weight: 650;

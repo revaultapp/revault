@@ -67,6 +67,7 @@
     setSignFile(path);
     preview = null;
     page = 1;
+    pageCount = 1;
   }
 
   // Natural size of a data URL image, for the aspect ratio of the page and of an import.
@@ -381,7 +382,6 @@
     height: 100%;
   }
 
-  /* Paper at night is still paper, without the glare. */
   :global([data-theme="dark"]) .page {
     filter: brightness(0.82);
   }
@@ -404,7 +404,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 10px;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
 
@@ -424,12 +425,8 @@
     padding: 8px;
     border-radius: var(--radius-lg);
     /* Paper, so dark ink on a transparent background is seen in both themes. */
-    background: linear-gradient(160deg, #fff, #eef4f1);
+    background: var(--paper);
     box-shadow: var(--well-shadow);
-  }
-
-  :global([data-theme="dark"]) .picture {
-    background: linear-gradient(160deg, #c3cec8, #aab8b1);
   }
 
   .picture img {

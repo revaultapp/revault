@@ -177,7 +177,7 @@
     max-width: 100%;
     max-height: 100%;
     border-radius: 6px;
-    background: linear-gradient(160deg, #fff, #eef4f1);
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px rgba(11, 21, 18, 0.24),
       0 6px 12px -8px rgba(11, 21, 18, 0.4);
@@ -195,13 +195,8 @@
     height: 100%;
   }
 
-  /* Paper at night is still paper, without the glare. */
   :global([data-theme="dark"]) img {
     filter: brightness(0.82);
-  }
-
-  :global([data-theme="dark"]) .blank {
-    background: linear-gradient(160deg, #c3cec8, #aab8b1);
   }
 
   .out .sheet {

@@ -54,7 +54,6 @@
     {#snippet moves()}
       <Button
         variant="quiet"
-        class="move"
         disabled={i === 0}
         aria-label={t("pdf.moveUpAriaLabel", { name })}
         onclick={(e) => move(e, path, -1)}
@@ -63,7 +62,6 @@
       </Button>
       <Button
         variant="quiet"
-        class="move"
         disabled={i === files.length - 1}
         aria-label={t("pdf.moveDownAriaLabel", { name })}
         onclick={(e) => move(e, path, 1)}
@@ -82,10 +80,3 @@
 
   {#snippet footer()}<OutputFolderControl />{/snippet}
 </FileList>
-
-<style>
-  /* The first cannot go up nor the last down; its place stays, so the others do not move. */
-  :global(.move:disabled) {
-    visibility: hidden;
-  }
-</style>

@@ -66,7 +66,7 @@ export function accepts(mode: PdfMode): {
 }
 
 /** The jobs that take several files at once. */
-const many = new Set<PdfMode>(["optimize", "merge", "imagesToPdf"]);
+export const many = new Set<PdfMode>(["optimize", "merge", "imagesToPdf"]);
 
 /** Opens the file picker of a job; the files it can take, or none. */
 export async function browse(mode: PdfMode): Promise<string[]> {

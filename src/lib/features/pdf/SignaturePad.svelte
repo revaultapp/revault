@@ -104,14 +104,10 @@
     width: 100%;
     height: 100%;
     border-radius: var(--radius-lg);
-    background: linear-gradient(160deg, #fff, #eef4f1);
+    background: var(--paper);
     box-shadow: var(--well-shadow);
     cursor: crosshair;
     touch-action: none;
-  }
-
-  :global([data-theme="dark"]) canvas {
-    background: linear-gradient(160deg, #c3cec8, #aab8b1);
   }
 
   img {
@@ -127,6 +123,7 @@
     position: absolute;
     right: 8px;
     bottom: 8px;
+    background: var(--bg-solid); /* the usual one lets the paper through, and its words with it */
   }
 
   .pad :global(button:disabled) {

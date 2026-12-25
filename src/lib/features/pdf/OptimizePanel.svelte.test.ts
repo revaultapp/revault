@@ -47,3 +47,12 @@ it("a batch where every PDF failed says why on each row and does not claim a res
   expect(document.querySelector(".panel")?.textContent).toContain("None could be compressed");
   expect(document.querySelector(".action-btn")?.textContent?.trim()).toBe("Other PDFs");
 });
+
+it("offers to compress only the PDFs that came in while the others were running", () => {
+  files.set([
+    { path: "/a.pdf", name: "a.pdf", status: "done", originalSize: 9, outputSize: 5 },
+    { path: "/late.pdf", name: "late.pdf", status: "pending" },
+  ]);
+  render();
+  expect(document.querySelector(".action-btn")?.textContent?.trim()).toBe("Compress 1 PDF");
+});
