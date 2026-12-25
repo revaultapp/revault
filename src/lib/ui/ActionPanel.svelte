@@ -36,7 +36,7 @@
     {#if title}<h2 {id}>{title}</h2>{/if}
     {#if figure}
       <p class="figure">
-        {figure}{#if unit}<small>{" "}{unit}</small>{/if}
+        <b>{figure}</b>{#if unit}{" "}{unit}{/if}
       </p>
     {/if}
     {#if headline}
@@ -78,18 +78,20 @@
   }
 
   .figure {
+    color: var(--text-muted);
+    font-size: 23px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  b {
+    color: var(--text-primary);
     font-size: var(--text-figure);
     font-weight: 650;
     line-height: 1.12;
     letter-spacing: -0.035em;
     font-variant-numeric: tabular-nums;
-  }
-
-  small {
-    color: var(--text-muted);
-    font-size: 0.46em;
-    font-weight: 600;
-    letter-spacing: -0.02em;
   }
 
   .headline {
@@ -131,6 +133,10 @@
   /* A low or narrow window needs the room for the settings over it. */
   @media (max-height: 787px), (max-width: 1080px) {
     .figure {
+      font-size: 20px;
+    }
+
+    b {
       font-size: 44px;
     }
 
