@@ -6,7 +6,7 @@
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { stripGps, qualityPreset } from "./compress.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import {
     files,
@@ -168,6 +168,7 @@
   onclear={clearFiles}
   dropZoneKind="resize"
   dropZoneTitle={t("resize.dropTitle")}
+  dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={$files.length > 1 ? t("resize.actionButtonAll") : t("resize.actionButton")}
   onaction={startResize}
   actionDisabled={!dimensionsValid}

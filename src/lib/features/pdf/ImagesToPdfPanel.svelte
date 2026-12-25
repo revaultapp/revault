@@ -6,7 +6,7 @@
   import { formatBytes } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
   import { savings } from "#lib/shared/savings.ts";
-  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import OutputFolderControl from "./OutputFolderControl.svelte";
   import PdfToolView from "./PdfToolView.svelte";
   import ReorderList from "./ReorderList.svelte";
@@ -77,7 +77,12 @@
 
 {#if $imageFiles.length === 0}
   <div class="mode-empty">
-    <DropZone onfiles={handleImagesAdd} dropTitle={t("pdf.dropTitleImagesToPdf")} kind="pdf" />
+    <DropZone
+      onfiles={handleImagesAdd}
+      dropTitle={t("pdf.dropTitleImagesToPdf")}
+      formatTags={IMAGE_FORMATS}
+      kind="pdf"
+    />
   </div>
 {:else if $imagesResult}
   <ResultCard
