@@ -1,0 +1,59 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { flushSync, mount, unmount } from "svelte";
+import { get } from "svelte/store";
+import { invoke } from "@tauri-apps/api/core";
+
+import OptimizePanel from "./OptimizePanel.svelte";
+import { files, isProcessing } from "./pdf.ts";
+import { history } from "#lib/shared/history.ts";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
+Element.prototype.getAnimations ??= () => [];
+
+let instance: ReturnType<typeof mount> | undefined;
+
+afterEach(async () => {
+  if (instance) await unmount(instance);
+  document.body.replaceChildren();
+  files.set([]);
+});
+
+it("a finished batch joins the latest jobs, without the files that failed", async () => {
+  const result = (input_path: string, error: string | null = null) => ({
+    input_path,
+    output_path: `${input_path}.out`,
+    original_size: 100,
+    output_size: 40,
+    error,
+  });
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "process_pdfs"
+      ? [result("/Flat/a.pdf"), result("/Flat/b.pdf"), result("/Other/c.pdf", "damaged")]
+      : [],
+  );
+  files.set(
+    ["/Flat/a.pdf", "/Flat/b.pdf", "/Other/c.pdf"].map((path) => ({
+      path,
+      name: path,
+      status: "pending" as const,
+    })),
+  );
+  const target = document.createElement("div");
+  document.body.append(target);
+  instance = mount(OptimizePanel, { target, props: { revealError: "", onprivacy: () => {} } });
+  flushSync();
+
+  target.querySelector<HTMLButtonElement>(".action-btn")!.click();
+  await vi.waitFor(() => expect(get(history).jobs).toHaveLength(1));
+  expect(get(isProcessing)).toBe(false);
+  expect(get(history).jobs[0]).toMatchObject({
+    kind: "pdf",
+    folder: "Flat",
+    files: 2,
+    original: 200,
+    saved: 120,
+  });
+});

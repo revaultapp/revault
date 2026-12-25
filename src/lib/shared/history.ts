@@ -18,14 +18,41 @@ interface LastScan {
   types: [string, number, number][];
 }
 
+/** One finished job. Its folder's name is personal: it stays in localStorage, for the last few only. */
+export interface Job {
+  ts: number;
+  kind: SavingsKind;
+  /** The folder all the files came from; null when they came from several (show `files` then). */
+  folder: string | null;
+  files: number;
+  original: number;
+  /** Bytes; negative when the job made the files bigger. */
+  saved: number;
+}
+
+/** The copies the last finished search found and that have not gone to the Trash since. */
+export interface DuplicatesLeft {
+  /** When the search finished, not when a copy was last moved. */
+  ts: number;
+  /** A "similar" photo is not a copy: word it accordingly. */
+  mode: "exact" | "similar";
+  copies: number;
+  bytes: number;
+  /** The groups behind the figure are gone from memory, or a move failed: show it as past, dated. */
+  old: boolean;
+}
+
 interface HistoryV1 {
   v: 1;
   months: Record<string, MonthBucket>;
   lastScan: LastScan | null;
+  jobs: Job[];
+  duplicates: DuplicatesLeft | null;
 }
 
 const STORAGE_KEY = "revault_history_v1";
 const MAX_MONTHS = 13;
+const MAX_JOBS = 4;
 const BUCKET_KEYS = ["img", "vid", "pdf", "orig", "comp", "ops", "protected"] as const;
 
 export function monthKey(d: Date): string {
@@ -39,7 +66,7 @@ function emptyBucket(): MonthBucket {
 }
 
 function freshState(): HistoryV1 {
-  return { v: 1, months: {}, lastScan: null };
+  return { v: 1, months: {}, lastScan: null, jobs: [], duplicates: null };
 }
 
 function isValidBucket(b: unknown): b is MonthBucket {
@@ -51,6 +78,28 @@ function isValidLastScan(s: unknown): s is LastScan {
   if (!s || typeof s !== "object") return false;
   const scan = s as Record<string, unknown>;
   return typeof scan.ts === "number" && typeof scan.total === "number" && Array.isArray(scan.types);
+}
+
+const isCount = (n: unknown) => Number.isFinite(n) && (n as number) >= 0;
+
+function isValidJob(j: unknown): j is Job {
+  if (!j || typeof j !== "object") return false;
+  const job = j as Record<string, unknown>;
+  return (
+    ["img", "vid", "pdf"].includes(job.kind as string) &&
+    (job.folder === null || typeof job.folder === "string") &&
+    [job.ts, job.files, job.original].every(isCount) &&
+    Number.isFinite(job.saved)
+  );
+}
+
+function isValidDuplicates(d: unknown): d is DuplicatesLeft {
+  if (!d || typeof d !== "object") return false;
+  const left = d as Record<string, unknown>;
+  return (
+    ["exact", "similar"].includes(left.mode as string) &&
+    [left.ts, left.copies, left.bytes].every(isCount)
+  );
 }
 
 function load(): HistoryV1 {
@@ -72,7 +121,14 @@ function load(): HistoryV1 {
       if (isValidBucket(value)) months[key] = value;
     }
     const lastScan = isValidLastScan(parsed.lastScan) ? parsed.lastScan : null;
-    return { v: 1, months, lastScan };
+    const jobs = Array.isArray(parsed.jobs)
+      ? parsed.jobs.filter(isValidJob).slice(0, MAX_JOBS)
+      : [];
+    // Files can change while the app is closed, so a figure from before is always an old one.
+    const duplicates = isValidDuplicates(parsed.duplicates)
+      ? { ...parsed.duplicates, old: true }
+      : null;
+    return { v: 1, months, lastScan, jobs, duplicates };
   } catch {
     return freshState();
   }
@@ -95,6 +151,13 @@ function pruneMonths(months: Record<string, MonthBucket>): Record<string, MonthB
   return next;
 }
 
+/** The name of the folder that holds all of `paths` directly, or null. */
+function sharedFolder(paths: string[]): string | null {
+  const folders = new Set(paths.map((p) => p.split(/[\\/]/).slice(0, -1).join("/")));
+  if (folders.size !== 1) return null;
+  return [...folders][0].split("/").pop() || null;
+}
+
 function createHistoryStore() {
   const { subscribe, update, set } = writable<HistoryV1>(load());
 
@@ -109,13 +172,18 @@ function createHistoryStore() {
 
   return {
     subscribe,
-    recordSavings(kind: SavingsKind, originalBytes: number, compressedBytes: number) {
+    recordSavings(
+      kind: SavingsKind,
+      originalBytes: number,
+      compressedBytes: number,
+      saved = originalBytes - compressedBytes,
+    ) {
       if (!Number.isFinite(originalBytes) || !Number.isFinite(compressedBytes)) return;
       if (originalBytes < 0 || compressedBytes < 0) return;
       mutate((s) => {
         const key = monthKey(new Date());
         const bucket = { ...(s.months[key] ?? emptyBucket()) };
-        bucket[kind] += Math.max(0, originalBytes - compressedBytes);
+        bucket[kind] += Math.max(0, saved);
         bucket.orig += originalBytes;
         bucket.comp += compressedBytes;
         bucket.ops += 1;
@@ -133,6 +201,21 @@ function createHistoryStore() {
     },
     setLastScan(scan: LastScan) {
       mutate((s) => ({ ...s, lastScan: scan }));
+    },
+    recordJob(kind: SavingsKind, paths: string[], original: number, saved: number) {
+      const folder = sharedFolder(paths);
+      const job = { ts: Date.now(), kind, folder, files: paths.length, original, saved };
+      if (paths.length === 0 || !isValidJob(job)) return;
+      mutate((s) => ({ ...s, jobs: [job, ...s.jobs].slice(0, MAX_JOBS) }));
+    },
+    clearJobs() {
+      mutate((s) => ({ ...s, jobs: [] }));
+    },
+    setDuplicates(duplicates: DuplicatesLeft | null) {
+      mutate((s) => ({ ...s, duplicates }));
+    },
+    markDuplicatesOld() {
+      mutate((s) => (s.duplicates ? { ...s, duplicates: { ...s.duplicates, old: true } } : s));
     },
     reset() {
       const fresh = freshState();

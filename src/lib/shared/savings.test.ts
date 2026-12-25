@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { get } from "svelte/store";
 import { createSavingsStore, recordResult, savings } from "./savings";
 import { history } from "./history";
@@ -130,6 +130,50 @@ describe("recordResult", () => {
     expect(after.totalOriginalBytes - before.totalOriginalBytes).toBe(1500);
     expect(after.totalCompressedBytes - before.totalCompressedBytes).toBe(1300);
     expect(after.totalSavedBytes - before.totalSavedBytes).toBe(300);
-    expect(Object.values(get(history).months).some((b) => b.pdf >= 400 && b.ops >= 2)).toBe(true);
+    // The month grows by what the total grew, or the months would never add up to it.
+    expect(Object.values(get(history).months).some((b) => b.pdf === 300 && b.ops >= 2)).toBe(true);
+  });
+
+  it("adds a job to the latest ones only when it is told the files", () => {
+    history.clearJobs();
+    recordResult("vid", 1, 1000, 600);
+    expect(get(history).jobs).toEqual([]);
+    recordResult("img", 2, 1000, 600, 450, ["/Leo/a.jpg", "/Leo/b.jpg"]);
+    expect(get(history).jobs).toMatchObject([{ folder: "Leo", original: 1000, saved: 450 }]);
+  });
+});
+
+describe("savedUpTo", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.resetModules();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("ends at the all-time total after 15 months of use, and never goes down", async () => {
+    const store = await import("./savings");
+    for (let i = 0; i < 15; i++) {
+      vi.setSystemTime(new Date(2025, i, 15)); // 2025-01 .. 2026-03
+      store.recordResult("img", 1, 100, 50);
+    }
+    const bars = get(store.savedUpTo).map((m) => m.upTo);
+    expect(bars).toEqual([200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750]);
+    expect(get(store.savings).totalSavedBytes).toBe(750);
+  });
+
+  it("ends at the total too when the total is older than the months, or was damaged", async () => {
+    vi.setSystemTime(new Date(2026, 2, 15));
+    localStorage.setItem(SAVED_KEY, "9000");
+    const store = await import("./savings");
+    expect(get(store.savedUpTo).map((m) => m.upTo)).toEqual(Array(12).fill(9000));
+
+    vi.resetModules();
+    store.recordResult("img", 1, 100, 50);
+    localStorage.setItem(SAVED_KEY, "broken");
+    const damaged = await import("./savings");
+    expect(get(damaged.savedUpTo).map((m) => m.upTo)).toEqual(Array(12).fill(0));
   });
 });

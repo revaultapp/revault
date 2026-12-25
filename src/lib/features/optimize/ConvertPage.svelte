@@ -142,7 +142,8 @@
       const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
       const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.outputSize ?? f.size), 0);
       const savedBytes = originalBytes - compressedBytes;
-      recordResult("img", doneFiles.length, originalBytes, compressedBytes);
+      const paths = doneFiles.map((f) => f.path);
+      recordResult("img", doneFiles.length, originalBytes, compressedBytes, savedBytes, paths);
       const heicCount = doneFiles.filter((f) => /\.(heic|heif)$/i.test(f.path)).length;
       if (heicCount > 0) savings.incrementHeic(heicCount);
       activity.add({ type: "convert", fileCount: doneFiles.length, savedBytes });
@@ -209,7 +210,8 @@
         const originalBytes = written.reduce((acc, r) => acc + r.original_size, 0);
         const compressedBytes = written.reduce((acc, r) => acc + r.resized_size, 0);
         const savedBytes = originalBytes - compressedBytes;
-        recordResult("img", written.length, originalBytes, compressedBytes);
+        const paths = written.map((r) => r.input_path);
+        recordResult("img", written.length, originalBytes, compressedBytes, savedBytes, paths);
         activity.add({ type: "convert", fileCount: written.length, savedBytes });
       }
     } finally {

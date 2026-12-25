@@ -63,7 +63,8 @@
         return acc;
       }, 0);
       activity.add({ type: "compress", fileCount: doneCount, savedBytes });
-      recordResult("pdf", doneCount, originalBytes, compressedBytes, savedBytes);
+      const paths = $files.filter((f) => f.status === "done").map((f) => f.path);
+      recordResult("pdf", doneCount, originalBytes, compressedBytes, savedBytes, paths);
       if ($stripMetadata) onprivacy(doneCount);
     }
   }

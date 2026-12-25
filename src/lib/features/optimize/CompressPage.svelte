@@ -141,7 +141,8 @@
       const doneFiles = $files.filter((f) => f.status === "done");
       const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
       const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.compressedSize ?? f.size), 0);
-      recordResult("img", $totals.done, originalBytes, compressedBytes, $totals.savedBytes);
+      const paths = doneFiles.map((f) => f.path);
+      recordResult("img", $totals.done, originalBytes, compressedBytes, $totals.savedBytes, paths);
       activity.add({ type: "compress", fileCount: $totals.done, savedBytes: $totals.savedBytes });
       if (gps) {
         const n = $totals.done;
