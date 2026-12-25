@@ -255,38 +255,31 @@ jobs:
         run: xvfb-run -a dbus-run-session -- pnpm exec wdio run e2e/wdio.conf.ts
 
   # The same specs on the other two webviews: WKWebView (macOS arm64) and
-  # WebView2 (Windows). A separate job, not a matrix on `e2e`, so the required
-  # check names stay as they are; promote these to required once they have a
-  # clean streak. The tools the specs check outputs with are installed and
+  # WebView2 (Windows). The tools the specs check outputs with are installed and
   # verified first: a spec skips itself when one is missing, and here that
-  # would pass a leg that tested nothing.
+  # would pass a job that tested nothing.
+  #
+  # The merge queue skips the two macOS jobs: they passed on the pull request and
+  # Mac runners are few. One job per system, not a matrix, because branch protection
+  # requires each check by name: a skipped matrix job reports its name unexpanded, and
+  # the queue would wait for `... (macos-latest)` until it timed out.
   e2e-platform:
-    name: e2e-platform (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            pdfium: mac-arm64
-            # GIFSKI_VERSION and the per-target hashes in core/src/tools/gifski.rs.
-            gifski: gifski-1.34.0-aarch64-apple-darwin.tar.gz
-            gifski-sha: 16c16058302d117df0751f59ef24570d59c518f3a587488b11ccd78df756092e
-            gifski-bin: gifski-1.34.0-aarch64-apple-darwin/gifski
-            app-data: ~/Library/Application Support/com.revault.desktop.e2e
-          - platform: windows-latest
-            pdfium: win-x64
-            gifski: gifski-1.34.0-x86_64-pc-windows-msvc.zip
-            gifski-sha: ed3960edd04028a30521aeacdd59a7f84efe8309e59aba40b8bbaf341d330370
-            gifski-bin: gifski-1.34.0-x86_64-pc-windows-msvc/gifski.exe
-            app-data: ~/AppData/Roaming/com.revault.desktop.e2e
-
-    runs-on: ${{ matrix.platform }}
+    name: e2e-platform (macos-latest)
+    if: github.event_name != 'merge_group'
+    runs-on: macos-latest
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
+    env:
+      PDFIUM_TARGET: mac-arm64
+      # GIFSKI_VERSION and the per-target hashes in core/src/tools/gifski.rs.
+      GIFSKI: gifski-1.34.0-aarch64-apple-darwin.tar.gz
+      GIFSKI_SHA: 16c16058302d117df0751f59ef24570d59c518f3a587488b11ccd78df756092e
+      GIFSKI_BIN: gifski-1.34.0-aarch64-apple-darwin/gifski
+      APP_DATA: ~/Library/Application Support/com.revault.desktop.e2e
 
-    steps:
+    steps: &e2e-platform-steps
       - uses: actions/checkout@v7
 
       - name: Install CLI tools (macOS)
@@ -325,24 +318,22 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }} # why: the `quality` job
           workspaces: './src-tauri -> target'
-          key: e2e
+          shared-key: e2e-e2e-platform # one key per system for both jobs; corpus-e2e.yml reads it
 
       - name: Install frontend dependencies
         run: pnpm install
 
       - name: Fetch pdfium
-        run: ./scripts/fetch-pdfium.sh ${{ matrix.pdfium }}
+        run: ./scripts/fetch-pdfium.sh "$PDFIUM_TARGET"
 
       - name: Fetch gifski
-        env:
-          ARCHIVE: ${{ matrix.gifski }}
         run: |
           cd "$RUNNER_TEMP"
-          curl -fsSL -o "$ARCHIVE" "https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/$ARCHIVE"
+          curl -fsSL -o "$GIFSKI" "https://github.com/revaultapp/revault/releases/download/gifski-v1.34.0/$GIFSKI"
           # Compare the digest, not `sha256sum -c`: macOS's BSD sha256sum reads no check list from stdin.
-          test "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "${{ matrix.gifski-sha }}"
-          if [[ "$ARCHIVE" == *.zip ]]; then 7z x -bso0 "$ARCHIVE"; else tar -xzf "$ARCHIVE"; fi
-          echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/${{ matrix.gifski-bin }}" >> "$GITHUB_ENV"
+          test "$(sha256sum "$GIFSKI" | cut -d' ' -f1)" = "$GIFSKI_SHA"
+          if [[ "$GIFSKI" == *.zip ]]; then 7z x -bso0 "$GIFSKI"; else tar -xzf "$GIFSKI"; fi
+          echo "REVAULT_GIFSKI_PATH=$RUNNER_TEMP/$GIFSKI_BIN" >> "$GITHUB_ENV"
 
       - name: Build the e2e app
         run: pnpm e2e:build
@@ -350,23 +341,36 @@ jobs:
       - name: Cache OCR models
         uses: actions/cache@v6
         with:
-          path: ${{ matrix.app-data }}/models
+          path: ${{ env.APP_DATA }}/models
           key: ocr-models-${{ runner.os }}-${{ hashFiles('src-tauri/core/src/tools/ocr_models.rs') }}
 
       - name: Run e2e specs
         run: pnpm exec wdio run e2e/wdio.conf.ts
 
+  e2e-platform-windows:
+    name: e2e-platform (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PDFIUM_TARGET: win-x64
+      GIFSKI: gifski-1.34.0-x86_64-pc-windows-msvc.zip
+      GIFSKI_SHA: ed3960edd04028a30521aeacdd59a7f84efe8309e59aba40b8bbaf341d330370
+      GIFSKI_BIN: gifski-1.34.0-x86_64-pc-windows-msvc/gifski.exe
+      APP_DATA: ~/AppData/Roaming/com.revault.desktop.e2e
+
+    steps: *e2e-platform-steps
+
   # Runs cargo test on macOS and Windows in parallel with quality.
   # These catch platform-specific behaviour (native HEIC, WIC, file paths).
   platform-test:
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [macos-latest, windows-latest]
+    name: platform-test (macos-latest)
+    if: github.event_name != 'merge_group' # why: the `e2e-platform` job
+    runs-on: macos-latest
 
-    runs-on: ${{ matrix.platform }}
-
-    steps:
+    steps: &platform-test-steps
       - uses: actions/checkout@v7
 
       - name: Install Rust stable
@@ -379,6 +383,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }} # why: the `quality` job
           workspaces: './src-tauri -> target'
+          shared-key: platform-test
 
       - name: Rust clippy
         working-directory: src-tauri
@@ -390,3 +395,9 @@ jobs:
       - name: Rust tests
         working-directory: src-tauri
         run: cargo nextest run --workspace
+
+  platform-test-windows:
+    name: platform-test (windows-latest)
+    runs-on: windows-latest
+
+    steps: *platform-test-steps
