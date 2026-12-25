@@ -27,7 +27,7 @@
   import { qualityPreset, stripGps } from "./compress.ts";
   import { recordResult, savings } from "#lib/shared/savings.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let socialPlatforms = $derived([
@@ -246,6 +246,7 @@
   onclear={handleClear}
   dropZoneKind="convert"
   dropZoneTitle={t("convert.dropTitle")}
+  dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={$files.length > 1 ? t("convert.actionButtonAll") : t("convert.actionButton")}
   onaction={startConversion}
   {headerText}

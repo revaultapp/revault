@@ -32,7 +32,7 @@
   } from "./compress.ts";
   import { recordResult } from "#lib/shared/savings.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { IMAGE_EXTENSIONS, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import { onOpen } from "#lib/shared/nav.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
@@ -283,6 +283,7 @@
   onclear={handleClear}
   dropZoneKind="compress"
   dropZoneTitle={t("compress.dropTitle")}
+  dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={t($files.length === 1 ? "compress.actionOne" : "compress.actionOther", {
     count: $files.length,
   })}

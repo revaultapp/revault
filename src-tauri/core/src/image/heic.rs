@@ -172,7 +172,11 @@ mod platform {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod platform {
     pub fn decode(_input_path: &str) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
-        Err("HEIC and AVIF decoding is not supported on this platform".into())
+        Err(
+            "ReVault can't open HEIC or AVIF photos on Linux. Save the photo as JPEG or PNG \
+             where it came from, and use that copy"
+                .into(),
+        )
     }
 }
 
