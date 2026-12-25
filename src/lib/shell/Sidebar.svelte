@@ -36,28 +36,40 @@
 <!-- On macOS the window's three buttons sit in the room over the logo, and the card drags the
      window. Windows and Linux have the system's own title bar. -->
 <aside class="glass sidebar" class:mac={isMac} data-tauri-drag-region={isMac ? "deep" : undefined}>
-  <span class="logo"><Seal size={21} />Revault</span>
+  <div class="scroll">
+    <span class="logo"><Seal size={21} />Revault</span>
 
-  <nav aria-label={t("sidebar.primaryNavAriaLabel")}>
-    {#each pages as page (page.id)}{@render navButton(page.id, page.label)}{/each}
-  </nav>
+    <nav aria-label={t("sidebar.primaryNavAriaLabel")}>
+      {#each pages as page (page.id)}{@render navButton(page.id, page.label)}{/each}
+    </nav>
 
-  <div class="notice">{@render notice?.()}</div>
+    <div class="notice">{@render notice?.()}</div>
 
-  <nav class="settings" aria-label={t("sidebar.navSettings")}>
-    {@render navButton("settings", t("sidebar.navSettings"))}
-  </nav>
+    <nav class="settings" aria-label={t("sidebar.navSettings")}>
+      {@render navButton("settings", t("sidebar.navSettings"))}
+    </nav>
+  </div>
 </aside>
 
 <style>
+  /* 220 px in any window at its own size; narrower only when the page is zoomed. */
   .sidebar {
-    display: flex;
-    flex: 0 0 220px;
-    flex-direction: column;
-    padding: 22px 10px 10px;
+    flex: 0 0 clamp(156px, 30vw, 220px);
+    min-width: 0;
   }
 
-  .mac {
+  /* Inside the card, so its rim does not scroll. */
+  .scroll {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 22px 10px 10px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+  }
+
+  .mac .scroll {
     padding-top: 42px;
   }
 
@@ -125,11 +137,8 @@
 
   .notice {
     display: flex;
-    flex: 1;
+    flex: 1 0 auto;
     flex-direction: column;
-    min-height: 0;
-    overflow: hidden auto;
-    scrollbar-width: none;
   }
 
   .settings {
