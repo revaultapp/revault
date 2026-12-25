@@ -41,5 +41,5 @@ export function photoBatch(tool: PhotoTool) {
     return new Map(paths.map((path) => [path, done.get(path) ?? null]));
   }
 
-  return { progress, cancelling: job.cancelling, begin, cancel: job.cancel, run };
+  return { ...job, progress, begin, run };
 }
