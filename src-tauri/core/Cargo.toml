@@ -65,7 +65,7 @@ mozjpeg = "0.10"
 # everything it binds (checked at load: a missing function is an error).
 # <0.9.7: in 0.9.7 and 0.9.8 `Pdfium::new` calls FPDF_InitLibrary only with
 # `thread_safe` on, so without it the first PDF opened segfaults.
-pdfium-render = { version = ">=0.9.3, <0.9.7", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
+pdfium-render = { version = ">=0.9.3, <0.9.9", default-features = false, features = ["pdfium_7881", "image_025", "image_api"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
