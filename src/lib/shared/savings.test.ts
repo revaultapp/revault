@@ -167,6 +167,15 @@ describe("savedUpTo", () => {
     expect(get(store.savings).totalSavedBytes).toBe(750);
   });
 
+  it("keeps savings made with the clock ahead out of the months before them", async () => {
+    const store = await import("./savings");
+    vi.setSystemTime(new Date(2027, 5, 15));
+    store.recordResult("img", 1, 100, 60);
+    vi.setSystemTime(new Date(2026, 2, 15));
+    store.recordResult("img", 1, 100, 50);
+    expect(get(store.savedUpTo).map((m) => m.upTo)).toEqual([...Array(11).fill(0), 90]);
+  });
+
   it("ends at the total too when the total is older than the months, or was damaged", async () => {
     vi.setSystemTime(new Date(2026, 2, 15));
     localStorage.setItem(SAVED_KEY, "9000");

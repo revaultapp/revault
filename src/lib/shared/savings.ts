@@ -122,11 +122,14 @@ export function recordResult(
 
 /**
  * The last 12 months, each with `upTo`: everything saved until its end. Counted back from the
- * all-time total, so the last bar is the total however many older months were dropped.
+ * all-time total, so the last bar is the total however many older months were dropped. Months
+ * past the last one, stored while the clock ran ahead, count only in that last bar.
  */
-export const savedUpTo = derived([savings, monthlySeries], ([$savings, $months]) =>
-  $months.map((month, i) => {
-    const later = $months.slice(i + 1).reduce((acc, m) => acc + m.total, 0);
+export const savedUpTo = derived([savings, history, monthlySeries], ([$savings, $h, $series]) =>
+  $series.map((month, i) => {
+    const later = Object.entries($h.months)
+      .filter(([key]) => i < $series.length - 1 && key > month.key)
+      .reduce((acc, [, m]) => acc + m.img + m.vid + m.pdf, 0);
     return { ...month, upTo: Math.max(0, $savings.totalSavedBytes - later) };
   }),
 );
