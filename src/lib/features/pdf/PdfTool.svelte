@@ -194,6 +194,11 @@
       0 6px 12px -8px rgba(11, 21, 18, 0.4);
   }
 
+  /* FileRow takes this button 8 px out in a narrow window, where the row cuts it. */
+  .tool :global(.file-row .actions .btn-quiet:last-child) {
+    margin-right: 0;
+  }
+
   /* Where the order counts, each row carries its number. */
   .ordered :global(.file-list) {
     counter-reset: row;
