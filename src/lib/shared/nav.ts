@@ -4,8 +4,9 @@ import { IMAGE_EXTENSIONS_RE, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
 
 export const activePage = writable("dashboard");
 /**
- * Pages already on the new design. They bring their own heading and tool selector, so the shell
- * gives them the whole height, without the TopBar. A page adds itself here when it is redesigned;
+ * Pages already on the new design. They bring their own top and tool selector, so the shell gives
+ * them the whole height, without the TopBar, and keeps the page's name as a hidden `h1`: what they
+ * add starts at `h2`. A page adds itself here when it is redesigned;
  * the TopBar and this list go with the last one.
  */
 export const redesigned = new Set<string>(["settings"]);

@@ -45,13 +45,14 @@
   {t("common.skipToContent")}
 </a>
 
-<div class="shell" class:own-frame={ownFrame}>
+<!-- macOS has no title bar here: the edge around the menu and, with no TopBar, the strip around the
+     cards move the window. A bare attribute takes only the presses on the element itself. -->
+<div class="shell" class:own-frame={ownFrame} data-tauri-drag-region={isMac ? "" : undefined}>
   <Sidebar>
     {#snippet notice()}<UpdateDialog />{/snippet}
   </Sidebar>
   <div class="main">
-    {#if !ownFrame}<TopBar />{/if}
-    <!-- With no TopBar, the strip around the cards drags the window on macOS. -->
+    <TopBar nameOnly={ownFrame} />
     <main
       id="main-content"
       class="content-area"
@@ -64,21 +65,11 @@
 </div>
 
 <style>
+  /* Under the window's three buttons on macOS. */
   .skip-link {
     position: fixed;
-    top: 12px;
+    top: 64px;
     left: 24px;
-    z-index: 20;
-    padding: 8px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--primary-bg);
-    color: var(--text-on-accent);
-    font-weight: 600;
-    transform: translateY(-300%);
-  }
-
-  .skip-link:focus {
-    transform: none;
   }
 
   /* The pages not yet redesigned have text straight on the wall: there it is the soft one, with

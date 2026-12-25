@@ -172,7 +172,7 @@
 {:else}
   {#snippet settings()}<Deck>{@render children?.()}</Deck>{/snippet}
   {#snippet panel()}
-    {#snippet action()}
+    {#snippet actions()}
       <Button
         class="action-btn"
         loading={actionLoading}
@@ -182,9 +182,12 @@
         {actionLabel}
       </Button>
     {/snippet}
-    <ActionPanel children={estimateCard} actions={actionLabel ? action : undefined} />
+    <ActionPanel children={estimateCard} {actions} />
   {/snippet}
-  <ToolLayout settings={done ? undefined : settings} panel={done ? undefined : panel}>
+  <ToolLayout
+    settings={done ? undefined : settings}
+    panel={done || !actionLabel ? undefined : panel}
+  >
     {@render runSummary?.()}
     <FileList title={headerText} sub={headerSub} notice={banner} heading={focusAfterRun}>
       {#snippet actions()}

@@ -70,6 +70,7 @@ export const en = {
   },
   common: {
     skipToContent: "Skip to main content",
+    skipList: "Skip the list",
     imagesSelectedOne: "{count} image selected",
     imagesSelectedOther: "{count} images selected",
     failedSuffix: " · {count} failed",

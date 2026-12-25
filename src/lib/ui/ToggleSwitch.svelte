@@ -35,7 +35,9 @@
 
   .toggle.on {
     background: var(--gem);
-    box-shadow: var(--gem-shadow);
+    box-shadow:
+      inset 0 0 0 1px var(--ring),
+      var(--gem-shadow);
   }
 
   .knob {

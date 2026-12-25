@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { t } from "#lib/shared/locale.svelte.ts";
 
   let {
     title,
@@ -28,6 +29,7 @@
   } = $props();
 
   const id = $props.id();
+  let end = $state<HTMLElement>();
 </script>
 
 <!-- `still`: no backdrop blur on a card with a list that scrolls. -->
@@ -40,9 +42,24 @@
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
   </header>
   {@render notice?.()}
-  <!-- Focusable, so the arrow keys scroll it. -->
+  <!-- Every row can have a button: with hundreds of files, this is the way to the settings. -->
+  <a
+    class="skip-link"
+    href="#{id}-end"
+    onclick={(e) => {
+      e.preventDefault();
+      end?.focus();
+    }}
+  >
+    {t("common.skipList")}
+  </a>
+  <!-- Focusable, so the arrow keys scroll it. The role is for WebKit, which forgets that a list
+       with no markers is one. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <ul class="well file-list" tabindex="0" aria-labelledby={id}>{@render children()}</ul>
+  <ul class="well file-list" role="list" tabindex="0" aria-labelledby={id}>
+    {@render children()}
+  </ul>
+  <span id="{id}-end" tabindex="-1" bind:this={end}></span>
   {#if footer}<footer>{@render footer()}</footer>{/if}
 </section>
 
@@ -71,13 +88,11 @@
   }
 
   h2 {
-    overflow: hidden;
     font-size: var(--text-h1);
     font-weight: 650;
     line-height: 1.2;
     letter-spacing: -0.03em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
 
@@ -104,6 +119,12 @@
   /* Inside: the card would cut an outline that goes out. */
   ul:focus-visible {
     outline-offset: -3px;
+  }
+
+  /* It takes the focus only to pass it on. */
+  span {
+    position: absolute;
+    outline: none;
   }
 
   footer {
