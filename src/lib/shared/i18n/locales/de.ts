@@ -72,6 +72,7 @@ export const de: Dictionary = {
     restart: "Zum Aktualisieren neu starten",
     tryAgain: "Erneut versuchen",
     downloadManually: "Manuell herunterladen",
+    busy: "Möglich, sobald der laufende Vorgang fertig ist.",
   },
   common: {
     skipToContent: "Zum Hauptinhalt springen",
@@ -640,7 +641,8 @@ export const de: Dictionary = {
     ocrPreparingTitle: "Texterkennung wird vorbereitet…",
   },
   cloud: {
-    caption: "Oder einen synchronisierten Ordner scannen",
+    caption: "Oder ein Ordner, den du schon synchronisierst",
+    opening: "{name} wird geöffnet",
     scanAriaLabel: "Deinen {name}-Ordner scannen",
     notDownloadedOne:
       "{count} reines Online-Element übersprungen: nicht auf diesen Computer heruntergeladen",

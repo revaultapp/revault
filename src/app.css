@@ -144,6 +144,9 @@
   /* The system's own on macOS, the bundled Inter elsewhere. */
   --font: -apple-system, "Inter Variable", "Segoe UI", system-ui, sans-serif;
 
+  /* The tag of the photo that stays, in white over any photo. */
+  --keep-bg: #0a5c39;
+
   --overlay-scrim: rgba(7, 11, 10, 0.44);
 
   /* The logo's shield (Seal.svelte): the same drawing as the app icon, in both themes. */

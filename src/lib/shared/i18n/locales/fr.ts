@@ -74,6 +74,7 @@ export const fr: Dictionary = {
     restart: "Redémarrer pour mettre à jour",
     tryAgain: "Réessayer",
     downloadManually: "Télécharger manuellement",
+    busy: "Possible dès que la tâche en cours sera terminée.",
   },
   common: {
     skipToContent: "Aller au contenu principal",
@@ -644,7 +645,8 @@ export const fr: Dictionary = {
     ocrPreparingTitle: "Préparation de la reconnaissance de texte…",
   },
   cloud: {
-    caption: "Ou analysez un dossier synchronisé",
+    caption: "Ou un dossier déjà synchronisé",
+    opening: "Ouverture de {name}",
     scanAriaLabel: "Analyser votre dossier {name}",
     notDownloadedOne:
       "{count} élément en ligne uniquement ignoré : non téléchargé sur cet ordinateur",
