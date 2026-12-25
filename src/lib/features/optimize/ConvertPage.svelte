@@ -14,6 +14,7 @@
     outputDir,
     resolvedOutputDir,
     isConverting,
+    convertBatch,
     summary,
     selectedPlatforms,
     hasHeicFiles,
@@ -48,9 +49,8 @@
     { id: "tiktok", label: t("convert.platformTiktok"), width: 1080, height: 1920 },
   ]);
 
-  let targetPct = $derived(
-    $files.length === 0 ? 0 : (($summary.done + $summary.failed) / $files.length) * 100,
-  );
+  const { progress, cancelling } = convertBatch;
+  let targetPct = $derived(($progress.current / ($progress.total || 1)) * 100);
 
   let headerText = $derived(
     $summary.done > 0 || $summary.failed > 0
@@ -109,18 +109,17 @@
     files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
     try {
       const allPaths = currentFiles.map((f) => f.path);
-      const results = await invoke<ConversionResult[]>("convert_images", {
-        paths: allPaths,
+      const results = await convertBatch.run<ConversionResult>("convert_images", allPaths, {
         format: fmt,
         qualityPreset: $qualityPreset,
         outputDir: $resolvedOutputDir,
         stripGps: $stripGps,
       });
-      const resultMap = new Map(results.map((r) => [r.input_path, r]));
       files.update((all) =>
         all.map((f) => {
-          const r = resultMap.get(f.path);
-          if (!r) return f;
+          const r = results.get(f.path);
+          if (r === undefined) return f;
+          if (r === null) return { ...f, status: "cancelled" as const };
           if (r.error) return { ...f, status: "error" as const, error: r.error };
           return {
             ...f,
@@ -156,17 +155,22 @@
     if (platforms.length === 0 || $files.length === 0) return;
     const filesToProcess = [...$files];
     isConverting.set(true);
+    convertBatch.begin(filesToProcess.length);
     try {
       files.update((all) => all.map((f) => ({ ...f, status: "pending" as const })));
-      for (const platformId of platforms) {
-        const platform = socialPlatforms.find((p) => p.id === platformId);
-        if (!platform) continue;
-        for (const file of filesToProcess) {
-          files.update((all) =>
-            all.map((f) => (f.path === file.path ? { ...f, status: "converting" as const } : f)),
-          );
+      // The last copy of each photo that got one: a photo counts once, however many platforms.
+      const written: ResizeResult[] = [];
+      // Photo by photo, so a cancel leaves the finished ones with every platform they need.
+      for (const [index, file] of filesToProcess.entries()) {
+        let copy: ResizeResult | undefined;
+        let error: string | undefined;
+        for (const platformId of platforms) {
+          const platform = socialPlatforms.find((p) => p.id === platformId);
+          if (!platform) continue;
+          if ($cancelling) break;
           try {
-            const results = await invoke<ResizeResult[]>("resize_images", {
+            const [result] = await invoke<ResizeResult[]>("resize_images", {
+              tool: "Convert",
               paths: [file.path],
               width: platform.width,
               height: platform.height,
@@ -176,40 +180,37 @@
               stripGps: $stripGps,
               suffix: `_${platform.id}`,
             });
-            const result = results[0];
-            files.update((all) =>
-              all.map((f) => {
-                if (f.path !== file.path) return f;
-                if (!result)
-                  return { ...f, status: "error" as const, error: t("convert.noResult") };
-                if (result.error) return { ...f, status: "error" as const, error: result.error };
-                return {
-                  ...f,
-                  status: "done" as const,
-                  outputPath: result.output_path,
-                  outputSize: result.resized_size,
-                  size: result.original_size,
-                };
-              }),
-            );
+            if (result?.error) error ??= result.error;
+            else if (result) copy = result;
+            else if (!$cancelling) error ??= t("convert.noResult");
           } catch (err) {
-            files.update((all) =>
-              all.map((f) =>
-                f.path === file.path
-                  ? { ...f, status: "error" as const, error: errorMessage(err) }
-                  : f,
-              ),
-            );
+            error ??= errorMessage(err);
           }
         }
+        if (copy) written.push(copy);
+        // One verdict from all the platforms: a failure always shows, "cancelled" means no copy.
+        files.update((all) =>
+          all.map((f) => {
+            if (f.path !== file.path) return f;
+            if (error !== undefined) return { ...f, status: "error" as const, error };
+            if (!copy) return { ...f, status: "cancelled" as const };
+            return {
+              ...f,
+              status: "done" as const,
+              outputPath: copy.output_path,
+              outputSize: copy.resized_size,
+              size: copy.original_size,
+            };
+          }),
+        );
+        progress.set({ current: index + 1, total: filesToProcess.length });
       }
-      const doneFiles = $files.filter((f) => f.status === "done");
-      if (doneFiles.length > 0) {
-        const originalBytes = doneFiles.reduce((acc, f) => acc + f.size, 0);
-        const compressedBytes = doneFiles.reduce((acc, f) => acc + (f.outputSize ?? f.size), 0);
+      if (written.length > 0) {
+        const originalBytes = written.reduce((acc, r) => acc + r.original_size, 0);
+        const compressedBytes = written.reduce((acc, r) => acc + r.resized_size, 0);
         const savedBytes = originalBytes - compressedBytes;
-        recordResult("img", doneFiles.length, originalBytes, compressedBytes);
-        activity.add({ type: "convert", fileCount: doneFiles.length, savedBytes });
+        recordResult("img", written.length, originalBytes, compressedBytes);
+        activity.add({ type: "convert", fileCount: written.length, savedBytes });
       }
     } finally {
       isConverting.set(false);
@@ -233,10 +234,12 @@
 <ToolShell
   files={$files}
   isProcessing={$isConverting}
+  oncancel={convertBatch.cancel}
+  cancelLabel={$cancelling ? t("common.stopping") : t("common.cancel")}
   {targetPct}
   progressLabel={t("common.progressLabel", {
-    done: $summary.done + $summary.failed,
-    total: $files.length,
+    done: $progress.current,
+    total: $progress.total,
   })}
   progressSublabel={$summary.savedBytes > 0
     ? t("common.savedTotal", { amount: formatBytes($summary.savedBytes) })
@@ -266,6 +269,8 @@
       {file.sourceFormat} → {label} · {formatBytes(file.outputSize ?? 0)}
     {:else if file.status === "error"}
       {file.error}
+    {:else if file.status === "cancelled"}
+      {t("common.cancelled")}
     {:else}
       {file.sourceFormat} → {label}
     {/if}

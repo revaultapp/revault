@@ -2,8 +2,9 @@ import { writable, derived } from "svelte/store";
 import { invoke } from "#lib/ipc/index.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
+import { photoBatch } from "./photoBatch.ts";
 
-export type FileStatus = "pending" | "converting" | "done" | "error";
+export type FileStatus = "pending" | "converting" | "done" | "error" | "cancelled";
 export type TargetFormat = "Jpeg" | "Png" | "Webp" | "Avif";
 
 export interface ConvertFile extends BaseFile {
@@ -23,6 +24,7 @@ export const resolvedOutputDir = derived(
   ([$out, $def]) => $out ?? $def,
 );
 export const isConverting = writable(false);
+export const convertBatch = photoBatch("Convert");
 export const selectedPlatforms = writable<string[]>([]);
 export const heicBannerDismissed = writable(false);
 

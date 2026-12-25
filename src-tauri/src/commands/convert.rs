@@ -1,3 +1,4 @@
+use super::photo_batch::{self, PhotoTool};
 use revault_core::image::compress;
 use revault_core::Error;
 
@@ -11,18 +12,19 @@ pub async fn convert_images(
     strip_gps: Option<bool>,
 ) -> Result<Vec<compress::CompressionResult>, Error> {
     let strip_gps = strip_gps.unwrap_or(false);
-    let results = tauri::async_runtime::spawn_blocking(move || {
-        compress::compress_batch(
+    let results = photo_batch::run(&app, PhotoTool::Convert, move |on_progress, cancel| {
+        compress::compress_batch_with_progress_and_cancel(
             &paths,
             quality_preset.unwrap_or(compress::QualityPreset::Balanced),
             Some(format),
             output_dir.as_deref(),
             "_converted",
             strip_gps,
+            on_progress,
+            cancel,
         )
     })
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
     super::allow_preview(
         &app,
         results

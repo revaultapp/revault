@@ -6,9 +6,11 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use tempfile::TempPath;
 
-use crate::image::budget::{par_map, reserve, weigh, AVIF_WEIGHT};
+use crate::image::budget::{check_cancelled, par_map, reserve, tracked, weigh, AVIF_WEIGHT};
 use crate::image::codec::{
     embed_icc, encode_avif_bytes, encode_jpeg_bytes, encode_webp_bytes, into_srgb, rgb_icc_profile,
 };
@@ -19,6 +21,7 @@ use crate::image::io::{
 };
 use crate::paths::{install_temp_output, temporary_output_path};
 use crate::privacy;
+use crate::Error;
 
 fn encode_jpeg_mozjpeg(
     img: image::DynamicImage,
@@ -148,6 +151,7 @@ pub(crate) fn resize_image(
         }
     }
     let img = open_image(input)?;
+    check_cancelled()?;
     let (ow, oh) = (img.width(), img.height());
 
     let (dst_w, dst_h) = match mode {
@@ -213,6 +217,34 @@ pub fn resize_batch(
     strip_gps: bool,
     suffix: Option<&str>,
 ) -> Vec<ResizeResult> {
+    resize_batch_with_progress_and_cancel(
+        paths,
+        width,
+        height,
+        mode,
+        preset,
+        output_dir,
+        strip_gps,
+        suffix,
+        |_, _| {},
+        &Arc::default(),
+    )
+}
+
+/// Reports and stops as `compress_batch_with_progress_and_cancel` does.
+#[allow(clippy::too_many_arguments)]
+pub fn resize_batch_with_progress_and_cancel(
+    paths: &[String],
+    width: u32,
+    height: u32,
+    mode: ResizeMode,
+    preset: Option<QualityPreset>,
+    output_dir: Option<&str>,
+    strip_gps: bool,
+    suffix: Option<&str>,
+    on_progress: impl FnMut(usize, usize) + Send,
+    cancel: &Arc<AtomicBool>,
+) -> Vec<ResizeResult> {
     let suffix = suffix.unwrap_or("_resized");
     if let Err(e) = crate::paths::validate_output_suffix(suffix) {
         return paths
@@ -234,16 +266,24 @@ pub fn resize_batch(
     };
 
     let outputs = build_output_paths(paths, canonical_output_dir.as_deref(), suffix);
-    par_map(paths.iter().zip(outputs).collect(), |(path, output)| {
-        let output = match output {
-            Ok(output) => output,
-            Err(e) => return ResizeResult::err(path, e),
-        };
-        match resize_image(path, &output, width, height, &mode, preset, strip_gps) {
-            Ok(r) => r,
-            Err(e) => ResizeResult::err(path, e.to_string()),
-        }
-    })
+    let work: Vec<_> = paths.iter().zip(outputs).collect();
+    let run = tracked(
+        work.len(),
+        on_progress,
+        cancel,
+        |(path, output): (&String, _)| {
+            let output: String = match output {
+                Ok(output) => output,
+                Err(e) => return Some(ResizeResult::err(path, e)),
+            };
+            match resize_image(path, &output, width, height, &mode, preset, strip_gps) {
+                Ok(r) => Some(r),
+                Err(e) if matches!(e.downcast_ref(), Some(Error::Cancelled)) => None,
+                Err(e) => Some(ResizeResult::err(path, e.to_string())),
+            }
+        },
+    );
+    par_map(work, run).into_iter().flatten().collect()
 }
 
 /// The format Resize writes, always the file's own. Refuses an animation, which would come out
