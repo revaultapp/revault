@@ -1,6 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 pub(crate) fn validate_input_path(input: &str, allow_dirs: bool) -> Result<PathBuf, String> {
     let canonical = Path::new(input)
@@ -30,9 +34,169 @@ pub(crate) fn validate_output_suffix(suffix: &str) -> Result<(), String> {
     }
 }
 
-/// Builds a hidden sibling path (`.{stem}.revault-tmp-{pid}-{nonce}-{n}.{ext}`) next
-/// to `final_path`, used so encoders write to a temp file that gets atomically
-/// hard-linked into place on success (see `install_temp_output`). `label` is
+const TEMP_MARKER: &str = ".revault-tmp-";
+/// Every running job writes to its temporary file far more often than this.
+const ABANDONED_AFTER: Duration = Duration::from_secs(60 * 60);
+
+static SESSION: OnceLock<Session> = OnceLock::new();
+
+/// Call once at startup, with the app's own local data folder: from then on this process's
+/// temporary files can be told from a person's files, and from those of a process that died.
+/// `sweeps`: whether this process also deletes what a dead one left, in each folder it writes
+/// to. The MCP server does not: it promises to delete nothing. If the folder cannot be used,
+/// nothing is ever deleted.
+pub fn join_session(data_dir: &Path, sweeps: bool) {
+    if let Some(session) = Session::open(data_dir, sweeps) {
+        let _ = SESSION.set(session);
+    }
+}
+
+/// `running.lock` holds only a mark: a random number for this installation and a generation.
+/// Every process keeps the file locked (shared) while it lives, and the system lets go when it
+/// dies, however it dies. Only a process that finds nobody else starts a new generation, so a
+/// file with our number and another generation belongs to a dead process.
+struct Session {
+    install: u32,
+    generation: u32,
+    sweeps: bool,
+    swept: Mutex<HashMap<PathBuf, Instant>>,
+    _lock: File,
+}
+
+const MARK_LEN: usize = "00000000-00000000".len();
+
+fn format_mark(install: u32, generation: u32) -> String {
+    format!("{install:08x}-{generation:08x}")
+}
+
+fn parse_mark(mark: &str) -> Option<(u32, u32)> {
+    let (install, generation) = mark.split_once('-')?;
+    let parsed = (
+        u32::from_str_radix(install, 16).ok()?,
+        u32::from_str_radix(generation, 16).ok()?,
+    );
+    (format_mark(parsed.0, parsed.1) == mark).then_some(parsed)
+}
+
+fn read_mark(lock: &mut File) -> Option<(u32, u32)> {
+    let mut mark = String::new();
+    lock.rewind().ok()?;
+    // One byte more than a mark, so that a longer file is not taken for one.
+    lock.take(MARK_LEN as u64 + 1)
+        .read_to_string(&mut mark)
+        .ok()?;
+    parse_mark(&mark)
+}
+
+impl Session {
+    fn open(data_dir: &Path, sweeps: bool) -> Option<Self> {
+        std::fs::create_dir_all(data_dir).ok()?;
+        let mut lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(data_dir.join("running.lock"))
+            .ok()?;
+        if lock.try_lock().is_ok() {
+            // A damaged file gets a new number: what the old one left stays where it is.
+            let (install, generation) = read_mark(&mut lock)
+                .and_then(|(install, generation)| Some((install, generation.checked_add(1)?)))
+                .or_else(|| Some((getrandom::u32().ok()?, 0)))?;
+            // Over the old mark, not truncated first: a full disk must not lose the number.
+            lock.rewind().ok()?;
+            lock.write_all(format_mark(install, generation).as_bytes())
+                .ok()?;
+            lock.set_len(MARK_LEN as u64).ok()?;
+            lock.unlock().ok()?;
+        }
+        lock.try_lock_shared().ok()?;
+        // Read under the lock that keeps it still: another process may have won the gap.
+        let (install, generation) = read_mark(&mut lock)?;
+        Some(Self {
+            install,
+            generation,
+            sweeps,
+            swept: Mutex::default(),
+            _lock: lock,
+        })
+    }
+
+    fn mark(&self) -> String {
+        format_mark(self.install, self.generation)
+    }
+
+    /// Whether `name` is exactly what `temporary_output_path` builds, by a process of this
+    /// installation that is dead.
+    fn is_from_dead_process(&self, name: &str) -> bool {
+        let parse = || {
+            let (_, rest) = name.strip_prefix('.')?.rsplit_once(TEMP_MARKER)?;
+            let (mark, rest) = rest.split_at_checked(MARK_LEN)?;
+            let (install, generation) = parse_mark(mark)?;
+            let (numbers, ext) = rest.strip_prefix('-')?.split_once('.')?;
+            let numbers: Vec<_> = numbers.split('-').collect();
+            let is_number = |n: &&str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+            Some(
+                install == self.install
+                    && generation != self.generation
+                    && numbers.len() == 3
+                    && numbers.iter().all(is_number)
+                    && !ext.is_empty()
+                    && !ext.contains('.'),
+            )
+        };
+        parse().unwrap_or(false)
+    }
+
+    /// Deletes what dead processes left in `dir`, a folder a job is about to write to. Looks
+    /// once an hour at most, not once per file of a batch. Anything that fails is skipped.
+    fn sweep(&self, dir: &Path) {
+        if !self.sweeps {
+            return;
+        }
+        {
+            let mut swept = self.swept.lock().unwrap_or_else(|e| e.into_inner());
+            if swept
+                .get(dir)
+                .is_some_and(|t| t.elapsed() < ABANDONED_AFTER)
+            {
+                return;
+            }
+            swept.insert(dir.to_path_buf(), Instant::now());
+        }
+        let through_link = !dir.is_absolute()
+            || dir
+                .ancestors()
+                .any(|d| d.symlink_metadata().map_or(true, |m| m.is_symlink()));
+        // The real path: a Windows short name (`PHOTOS~1.PHO`) hides a library's extension.
+        let Ok(real) = dir.canonicalize() else { return };
+        if through_link || reject_library_bundle(&real).is_err() {
+            return;
+        }
+        for entry in std::fs::read_dir(&real).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            if !name.to_str().is_some_and(|n| self.is_from_dead_process(n)) {
+                continue;
+            }
+            // Not `entry.metadata()`: on Windows that date is stale while a file is open.
+            let abandoned = entry.path().symlink_metadata().is_ok_and(|m| {
+                // Two machines with a copy of one data folder share the number, and ffmpeg can
+                // outlive the app: neither leaves its file untouched for this long.
+                m.is_file()
+                    && m.modified()
+                        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > ABANDONED_AFTER))
+            });
+            if abandoned {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+/// Builds a hidden sibling path (`.{stem}.revault-tmp-{mark}-{pid}-{nonce}-{n}.{ext}`, the
+/// mark only after `join_session`) next to `final_path`, used so encoders write to a temp
+/// file that gets atomically hard-linked into place on success (see `install_temp_output`),
+/// and first sweeps that folder (see `Session::sweep`). `label` is
 /// used only in the "no parent directory" error message (e.g. "GIF output" /
 /// "Output"); `default_stem`/`default_ext` are used when `final_path` itself
 /// lacks a stem/extension.
@@ -62,8 +226,12 @@ pub(crate) fn temporary_output_path(
     // Batches ask from many threads within one clock tick.
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let mark = SESSION.get().map_or(String::new(), |session| {
+        session.sweep(parent);
+        format!("{}-", session.mark())
+    });
     Ok(parent.join(format!(
-        ".{stem}.revault-tmp-{}-{nonce}-{n}.{ext}",
+        ".{stem}{TEMP_MARKER}{mark}{}-{nonce}-{n}.{ext}",
         std::process::id()
     )))
 }
@@ -214,7 +382,6 @@ pub(crate) fn output_path(
 /// gap between picking a free name and writing it, so a file that appeared in
 /// between is never clobbered. A failed write removes the partial file.
 pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -304,7 +471,6 @@ pub fn validated_file_size(path: &str) -> Result<u64, String> {
 mod tests {
     use super::*;
     use std::fs;
-    use std::io::Write;
 
     #[test]
     fn library_bundles_are_recognized_case_insensitively() {
@@ -670,5 +836,236 @@ mod tests {
         let temp = temps.iter().next().unwrap();
         fs::write(temp, b"new").unwrap();
         install_temp_output(temp, &final_path, "output").unwrap();
+    }
+
+    /// One process of the app or of the MCP server, for `start`. On its own it checks nothing.
+    #[test]
+    fn a_process_that_writes_until_killed() {
+        let Ok(dir) = std::env::var("REVAULT_TEST_SESSION") else {
+            return;
+        };
+        let dir = Path::new(&dir);
+        let is_app = std::env::var("REVAULT_TEST_ROLE").unwrap() == "app";
+        join_session(&dir.join("data"), is_app);
+        let output = dir.join("videos/clip.mp4");
+        let temp = temporary_output_path(&output, "Output", "video", "mp4").unwrap();
+        fs::write(&temp, b"half a video").unwrap();
+        println!("\nwriting {}", temp.display());
+        std::thread::sleep(Duration::from_secs(120));
+    }
+
+    /// Kills the process however the test ends.
+    struct Running(std::process::Child, PathBuf);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn start(role: &str, dir: &Path) -> Running {
+        use std::io::BufRead;
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "--nocapture"])
+            .arg("paths::tests::a_process_that_writes_until_killed")
+            .env("REVAULT_TEST_SESSION", dir)
+            .env("REVAULT_TEST_ROLE", role)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+        let temp = stdout
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|l| l.strip_prefix("writing ").map(PathBuf::from))
+            .expect("the process wrote its temporary file");
+        make_old(&temp);
+        Running(child, temp)
+    }
+
+    fn make_old(path: &Path) {
+        let file = File::options().write(true).open(path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - 2 * ABANDONED_AFTER)
+            .unwrap();
+    }
+
+    /// A real folder, reached through no link (macOS hands out `/var`, a link).
+    fn real_tempdir() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        fs::create_dir(real.join("videos")).unwrap();
+        (dir, real)
+    }
+
+    #[test]
+    fn the_next_start_deletes_what_a_killed_process_left() {
+        let (_guard, dir) = real_tempdir();
+        for role in ["app", "mcp"] {
+            let killed = start(role, &dir);
+            let leftover = killed.1.clone();
+            drop(killed);
+            assert!(leftover.exists(), "a kill leaves the file behind");
+
+            drop(start("mcp", &dir));
+            assert!(leftover.exists(), "the MCP server deletes nothing");
+
+            let _app = start("app", &dir);
+            assert!(!leftover.exists(), "{role}: {}", leftover.display());
+        }
+    }
+
+    #[test]
+    fn a_running_process_keeps_its_file() {
+        let (_guard, dir) = real_tempdir();
+        // Killed, but while the server was running: nobody can tell yet, so it stays.
+        let mcp = start("mcp", &dir);
+        let killed = start("app", &dir).1.clone();
+        let app = start("app", &dir);
+        let second = start("app", &dir);
+        for temp in [&mcp.1, &killed, &app.1, &second.1] {
+            assert!(temp.exists(), "{}", temp.display());
+        }
+    }
+
+    /// A session of the app, and the mark of one before it that is over.
+    fn sessions(data: &Path) -> (Session, String) {
+        let dead = Session::open(data, true).unwrap().mark();
+        let session = open_when(data, |s| s.mark() != dead);
+        (session, dead)
+    }
+
+    /// Tries again: a test that starts a process copies the locked file into it for an instant.
+    fn open_when(data: &Path, ready: impl Fn(&Session) -> bool) -> Session {
+        (0..500)
+            .find_map(|_| {
+                std::thread::sleep(Duration::from_millis(1));
+                Session::open(data, true).filter(&ready)
+            })
+            .expect("a new session")
+    }
+
+    fn old_file(path: PathBuf) -> PathBuf {
+        fs::write(&path, b"x").unwrap();
+        make_old(&path);
+        path
+    }
+
+    #[test]
+    fn only_the_exact_name_of_a_dead_session_is_deleted() {
+        let (_guard, dir) = real_tempdir();
+        let (session, dead) = sessions(&dir.join("data"));
+        let folder = dir.join("videos");
+        let live = session.mark();
+        let other_install = format!("{:08x}{}", !parse_mark(&dead).unwrap().0, &dead[8..]);
+        let upper = dead.to_uppercase().replace('-', "-A");
+        let kept: Vec<_> = [
+            "clip.mp4".to_string(),
+            ".clip.revault-tmp-1-2-3.mp4".into(), // before there were marks
+            ".clip.revault-tmp.mp4".into(),
+            format!(".clip.revault-tmp-{live}-1-2-3.mp4"),
+            format!(".clip.revault-tmp-{other_install}-1-2-3.mp4"),
+            format!(".clip.revault-tmp-{upper}-1-2-3.mp4"),
+            format!("clip.revault-tmp-{dead}-1-2-3.mp4"),
+            format!(".clip.revault-tmp-{dead}-1-2.mp4"),
+            format!(".clip.revault-tmp-{dead}-1-2-3-4.mp4"),
+            format!(".clip.revault-tmp-{dead}-1-2-x.mp4"),
+            format!(".clip.revault-tmp-{dead}-1--3.mp4"),
+            format!(".clip.revault-tmp-{dead}-1-2-3 copy.mp4"),
+            format!(".clip.revault-tmp-{dead}-1-2-3.mp4.bak"),
+            format!(".clip.revault-tmp-{dead}-1-2-3"),
+            format!(".clip.revault-tmp-{dead}\u{e9}-1-2-3.mp4"),
+        ]
+        .map(|name| old_file(folder.join(name)))
+        .into();
+        let recent = folder.join(format!(".recent.revault-tmp-{dead}-1-2-3.mp4"));
+        fs::write(&recent, b"x").unwrap();
+        let a_folder = folder.join(format!(".folder.revault-tmp-{dead}-1-2-3.mp4"));
+        fs::create_dir(&a_folder).unwrap();
+        fs::create_dir(folder.join("sub")).unwrap();
+        let deeper = old_file(folder.join(format!("sub/.clip.revault-tmp-{dead}-1-2-3.mp4")));
+        let leftover = old_file(folder.join(format!(".a.b.revault-tmp-{dead}-1-2-3.mp4")));
+
+        session.sweep(&folder);
+
+        for path in kept.iter().chain([&recent, &a_folder, &deeper]) {
+            assert!(path.exists(), "deleted {}", path.display());
+        }
+        assert!(!leftover.exists());
+    }
+
+    #[test]
+    fn libraries_and_missing_folders_are_left_alone() {
+        let (_guard, dir) = real_tempdir();
+        let (session, dead) = sessions(&dir.join("data"));
+        let library = dir.join("Photos Library.photoslibrary/originals");
+        fs::create_dir_all(&library).unwrap();
+        let inside = old_file(library.join(format!(".a.revault-tmp-{dead}-1-2-3.jpg")));
+        session.sweep(&library);
+        assert!(inside.exists());
+        session.sweep(&dir.join("unplugged"));
+        session.sweep(Path::new(""));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_never_followed_and_a_locked_folder_is_skipped() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let (_guard, dir) = real_tempdir();
+        let (session, dead) = sessions(&dir.join("data"));
+        let folder = dir.join("videos");
+        let name = format!(".a.revault-tmp-{dead}-1-2-3.jpg");
+        let leftover = old_file(folder.join(&name));
+
+        // The folder itself, and one above it.
+        symlink(&folder, dir.join("link")).unwrap();
+        session.sweep(&dir.join("link"));
+        symlink(&dir, dir.join("up")).unwrap();
+        session.sweep(&dir.join("up/videos"));
+        assert!(leftover.exists());
+
+        // A link with our name: neither it nor its target goes.
+        let target = old_file(dir.join("mine.jpg"));
+        let link = folder.join(format!(".b.revault-tmp-{dead}-1-2-3.jpg"));
+        symlink(&target, &link).unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+        session.sweep(&folder);
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(leftover.exists());
+
+        session.swept.lock().unwrap().clear();
+        session.sweep(&folder);
+        assert!(!leftover.exists());
+        assert!(target.exists() && link.symlink_metadata().is_ok());
+    }
+
+    #[test]
+    fn a_damaged_session_file_starts_over_and_deletes_nothing() {
+        let (_guard, dir) = real_tempdir();
+        let (data, folder) = (dir.join("data"), dir.join("videos"));
+        let (session, dead) = sessions(&data);
+        drop(session);
+        let lock = data.join("running.lock");
+        let leftover = old_file(folder.join(format!(".a.revault-tmp-{dead}-1-2-3.jpg")));
+        let too_long = format!("{dead}0");
+        for damage in [
+            &b""[..],
+            &dead.as_bytes()[..12],
+            b"\xff\0",
+            too_long.as_bytes(),
+        ] {
+            fs::write(&lock, damage).unwrap();
+            let session = open_when(&data, |_| true);
+            session.sweep(&folder);
+            assert!(leftover.exists(), "{damage:?}");
+            assert_ne!(session.mark()[..8], dead[..8], "{damage:?}");
+            // The file holds the mark and nothing else, and it is the only one.
+            assert_eq!(fs::read_to_string(&lock).unwrap(), session.mark());
+            assert_eq!(fs::read_dir(&data).unwrap().count(), 1);
+        }
+        // The last number there is: a new one, never a generation used before.
+        fs::write(&lock, format!("{}-ffffffff", &dead[..8])).unwrap();
+        open_when(&data, |s| s.mark()[..8] != dead[..8]);
+        // No folder to use: no session, so nothing is marked or deleted.
+        assert!(Session::open(&lock, true).is_none());
     }
 }
