@@ -71,6 +71,7 @@ export const fr: Dictionary = {
     restart: "Redémarrer pour mettre à jour",
     tryAgain: "Réessayer",
     downloadManually: "Télécharger manuellement",
+    busy: "Possible dès que la tâche en cours sera terminée.",
   },
   common: {
     skipToContent: "Aller au contenu principal",

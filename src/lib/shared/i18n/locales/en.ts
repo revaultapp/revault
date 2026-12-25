@@ -66,6 +66,7 @@ export const en = {
     restart: "Restart to update",
     tryAgain: "Try again",
     downloadManually: "Download manually",
+    busy: "Available once the current job finishes.",
   },
   common: {
     skipToContent: "Skip to main content",

@@ -70,6 +70,7 @@ export const de: Dictionary = {
     restart: "Zum Aktualisieren neu starten",
     tryAgain: "Erneut versuchen",
     downloadManually: "Manuell herunterladen",
+    busy: "Möglich, sobald der laufende Vorgang fertig ist.",
   },
   common: {
     skipToContent: "Zum Hauptinhalt springen",
