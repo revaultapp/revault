@@ -174,9 +174,8 @@ impl ReVault {
 
     /// Runs blocking core work off the async runtime, one job at a time. The
     /// request's cancellation sets the flag the core's cancellable jobs poll.
-    // shortcut: only find_duplicates and read_metadata stop mid-job; the image, privacy and PDF
-    // batches have no core cancel flag and finish (at most 1000 files). Thread the flag through
-    // those core batches if hosts report long uncancellable calls.
+    // shortcut: the privacy and PDF batches have no core cancel flag and finish (at most 1000
+    // files). Thread the flag through those core batches if hosts report long uncancellable calls.
     pub(crate) async fn job<T: Send + 'static>(
         &self,
         ct: CancellationToken,

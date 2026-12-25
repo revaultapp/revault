@@ -2,10 +2,12 @@
 //! image; this bounds the sum across batch workers, thumbnails and dedupe, so
 //! N workers each holding a ~100 MP buffer cannot exhaust a low-RAM machine.
 
-use std::cell::Cell;
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use crate::image::io::MAX_DECODE_PIXELS;
+use crate::Error;
 
 /// Two full-budget photos (~2 GB peak), or ~20 12 MP phone photos at once,
 /// so batches of ordinary images keep full parallelism.
@@ -22,6 +24,8 @@ thread_local! {
     static WEIGHT: Cell<u64> = const { Cell::new(1) };
     // How far above the cap this thread may still start a decode.
     static HEADROOM: Cell<u64> = const { Cell::new(0) };
+    // The cancel flag of the batch this item belongs to (`tracked`), cleared with the scope.
+    static CANCEL: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
 }
 
 /// rav1e peaks at ~5x the memory per pixel of the other encoders (a 48 MP
@@ -79,6 +83,7 @@ impl DecodeBudget {
         struct Release<'a>(&'a DecodeBudget);
         impl Drop for Release<'_> {
             fn drop(&mut self) {
+                CANCEL.take();
                 let held = HELD.take().unwrap_or(0);
                 if held > 0 {
                     *self
@@ -155,6 +160,43 @@ pub(crate) fn par_map<T: Send, R: Send>(items: Vec<T>, f: impl Fn(T) -> R + Sync
     });
     done.sort_unstable_by_key(|(i, _)| *i);
     done.into_iter().map(|(_, r)| r).collect()
+}
+
+/// Stops the current item if its batch was cancelled. Call it between the decode and the
+/// encode: an item can wait minutes for room in the budget, and must not start its work then.
+pub(crate) fn check_cancelled() -> Result<(), Error> {
+    let cancelled = |c: &Option<Arc<AtomicBool>>| matches!(c, Some(c) if c.load(Ordering::Relaxed));
+    if CANCEL.with_borrow(cancelled) {
+        return Err(Error::Cancelled);
+    }
+    Ok(())
+}
+
+/// The work of one batch item, `f`, as a batch a person watches and can stop needs it: `None`
+/// for an item the cancel left undone, and `on_progress(done, total)` for the others, failed
+/// ones included. It is called about 100 times per batch, or thousands of photos would flood
+/// the interface. Run the result inside a budget scope, as `par_map` does.
+pub(crate) fn tracked<T, R>(
+    total: usize,
+    on_progress: impl FnMut(usize, usize) + Send,
+    cancel: &Arc<AtomicBool>,
+    f: impl Fn(T) -> Option<R> + Sync,
+) -> impl Fn(T) -> Option<R> + Sync {
+    let progress = Mutex::new((0usize, on_progress));
+    let step = total.div_ceil(100);
+    let cancel = cancel.clone();
+    move |item| {
+        CANCEL.set(Some(cancel.clone()));
+        check_cancelled().ok()?;
+        let result = f(item)?;
+        let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+        progress.0 += 1;
+        let done = progress.0;
+        if done.is_multiple_of(step) || done == total {
+            (progress.1)(done, total);
+        }
+        Some(result)
+    }
 }
 
 #[cfg(test)]
@@ -279,5 +321,26 @@ mod tests {
         let out = par_map((0..100).collect(), |i: u32| i * 2);
         assert_eq!(out, (0..100).map(|i| i * 2).collect::<Vec<_>>());
         assert!(par_map(Vec::<u32>::new(), |i| i).is_empty());
+    }
+
+    #[test]
+    fn tracked_reports_every_item_without_flooding() {
+        for total in [1, 7, 100, 250, 5000] {
+            let mut seen = Vec::new();
+            let run = tracked(total, |d, t| seen.push((d, t)), &Arc::default(), Some);
+            assert_eq!(par_map((0..total).collect(), &run).len(), total);
+            drop(run);
+            assert!(seen.len() <= 100, "{} events for {total}", seen.len());
+            assert!(seen.is_sorted() && total.min(50) <= seen.len());
+            assert_eq!(seen.last(), Some(&(total, total)));
+        }
+    }
+
+    #[test]
+    fn a_cancel_does_not_outlive_its_item() {
+        let cancel = Arc::new(AtomicBool::new(true));
+        let run = tracked(1, |_, _| panic!("nothing was done"), &cancel, Some);
+        assert_eq!(with_decode_budget(|| run(1)), None);
+        assert!(check_cancelled().is_ok(), "the next job on this thread");
     }
 }
