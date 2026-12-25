@@ -23,7 +23,7 @@ describe("ActionPanel", () => {
     const panel = render({ title: "Estimated saving", figure: "−76", unit: "%" });
     const name = document.getElementById(panel.getAttribute("aria-labelledby")!)!;
     expect([name.tagName, name.textContent]).toEqual(["H2", "Estimated saving"]);
-    expect(panel.querySelector(".figure")?.textContent?.trim()).toBe("−76%");
+    expect(panel.querySelector(".figure")?.textContent?.trim()).toBe("−76 %");
   });
 
   it("takes its sentence as the heading when it has no title", () => {

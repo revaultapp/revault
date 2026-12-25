@@ -35,6 +35,30 @@ describe("CloudFolders", () => {
     expect(onpick).toHaveBeenCalledWith("/Users/me/Dropbox");
   });
 
+  it("says which folder is opening, and opens no other meanwhile", async () => {
+    // Asked once per session: the folders of the test above.
+    let done!: () => void;
+    const onpick = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+    instances.push(mount(CloudFolders, { target: document.body, props: { onpick } }));
+    await tick();
+    flushSync();
+    const [drive, dropbox] = document.querySelectorAll("button");
+
+    dropbox.click();
+    flushSync();
+    expect(dropbox.textContent?.trim()).toBe("Opening Dropbox");
+    expect(dropbox.disabled).toBe(true);
+    // The words on the button are its name while they last.
+    expect(dropbox.hasAttribute("aria-label")).toBe(false);
+    expect(drive.getAttribute("aria-disabled")).toBe("true");
+    drive.click();
+    expect(onpick).toHaveBeenCalledOnce();
+
+    done();
+    await vi.waitFor(() => expect(dropbox.textContent?.trim()).toBe("Dropbox"));
+    expect(drive.getAttribute("aria-disabled")).toBeNull();
+  });
+
   it("words the skip note per count and leaves it empty when nothing was skipped", () => {
     expect(skipNote(0, 0)).toBe("");
     expect(skipNote(0, 1)).toBe(

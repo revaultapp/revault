@@ -66,9 +66,11 @@ export const en = {
     restart: "Restart to update",
     tryAgain: "Try again",
     downloadManually: "Download manually",
+    busy: "Available once the current job finishes.",
   },
   common: {
     skipToContent: "Skip to main content",
+    skipList: "Skip the list",
     imagesSelectedOne: "{count} image selected",
     imagesSelectedOther: "{count} images selected",
     failedSuffix: " · {count} failed",
@@ -623,7 +625,8 @@ export const en = {
     ocrPreparingTitle: "Preparing text recognition…",
   },
   cloud: {
-    caption: "Or scan a synced folder",
+    caption: "Or a folder you already sync",
+    opening: "Opening {name}",
     scanAriaLabel: "Scan your {name} folder",
     notDownloadedOne: "{count} online-only item skipped: not downloaded to this computer",
     notDownloadedOther: "{count} online-only items skipped: not downloaded to this computer",

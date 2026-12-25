@@ -25,12 +25,34 @@ describe("FileList", () => {
     });
     flushSync();
     const list = document.querySelector("ul")!;
+    // Without a role WebKit forgets that a list with no markers is one.
+    expect(list.getAttribute("role")).toBe("list");
     expect(list.tabIndex).toBe(0);
     for (const el of [list, document.querySelector("section")!])
       expect(document.getElementById(el.getAttribute("aria-labelledby")!)?.textContent).toBe(
         "86 photos",
       );
   });
+});
+
+it("FileList: one press goes past every row, to what follows them", () => {
+  instance = mount(FileList, {
+    target: document.body,
+    props: {
+      title: "500 photos",
+      children: createRawSnippet(() => ({ render: () => "<li><button>Remove</button></li>" })),
+      footer: createRawSnippet(() => ({ render: () => "<button>Same folder</button>" })),
+    },
+  });
+  flushSync();
+  const skip = document.querySelector<HTMLAnchorElement>("a.skip-link")!;
+  const list = document.querySelector("ul")!;
+  const after = (a: Node, b: Node) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  expect(after(skip, list)).toBe(true);
+  skip.click();
+  expect(after(list, document.activeElement!)).toBe(true);
+  expect(after(document.activeElement!, document.querySelector("footer button")!)).toBe(true);
 });
 
 describe("FileRow", () => {

@@ -2,7 +2,7 @@
   import { openUrl } from "#lib/ipc/index.ts";
   import { formatBytes } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
-  import { updates } from "./updates.ts";
+  import { isUpdateProcessing, updates } from "./updates.ts";
   import Button from "#lib/ui/Button.svelte";
   import { progressPercent, shouldShowUpdateDialog } from "./updatePresentation";
 
@@ -36,6 +36,8 @@
     return t("updates.availableTitle");
   });
   let isError = $derived(isRestartError || isInstallError || isDownloadError);
+  // The store starts neither a retry nor a restart while a job runs.
+  let blocked = $derived($isUpdateProcessing && (isError || $updateStatus === "readyToRestart"));
   // Announce state changes only, never byte-level download progress.
   let statusAnnouncement = $derived.by(() => {
     if (!visible || !$pendingUpdate || isError) return "";
@@ -54,6 +56,8 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    // The Escape that closes a dialog or a sheet reaches the window too.
+    if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
     if (event.key === "Escape" && visible && $updateStatus === "available") postpone();
   }
 </script>
@@ -73,8 +77,10 @@
   >
     <div class="dialog-copy">
       <h2 id="update-dialog-title">{title}</h2>
-      <p id="update-dialog-description">
-        {#if isRestartError}
+      <p id="update-dialog-description" class:error={isError && !blocked}>
+        {#if blocked}
+          {t("updates.busy")}
+        {:else if isRestartError}
           {t("updates.restartErrorDescription")}
         {:else if isInstallError}
           {t("updates.installErrorDescription")}
@@ -125,14 +131,14 @@
         <Button onclick={updates.download}>{t("updates.updateNow")}</Button>
         <Button variant="quiet" size="sm" onclick={postpone}>{t("updates.later")}</Button>
       {:else if isDownloadError || isInstallError}
-        <Button onclick={isInstallError ? updates.restart : updates.download}>
+        <Button disabled={blocked} onclick={isInstallError ? updates.restart : updates.download}>
           {t("updates.tryAgain")}
         </Button>
         <Button variant="quiet" size="sm" onclick={openReleasePage}>
           {t("updates.downloadManually")}
         </Button>
       {:else if $updateStatus === "readyToRestart"}
-        <Button onclick={updates.restart}>
+        <Button disabled={blocked} onclick={updates.restart}>
           {isRestartError ? t("updates.tryAgain") : t("updates.restart")}
         </Button>
       {/if}
@@ -197,8 +203,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The menu is narrow: a long label takes two lines. */
   .dialog-actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
 
@@ -214,6 +222,12 @@
 
     .release-notes {
       display: none;
+    }
+
+    /* A failure has two ways out, and both have to be in sight. Still read by a screen reader. */
+    .error {
+      position: absolute;
+      clip-path: inset(50%);
     }
 
     .dialog-copy h2 {

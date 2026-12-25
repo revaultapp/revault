@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { isMac } from "#lib/shared/platform.ts";
 
   let {
     selector,
@@ -18,8 +19,9 @@
   } = $props();
 </script>
 
-<!-- Every tool: the files on the left; on the right, the settings and what to do now. -->
-<div class="tool-layout">
+<!-- Every tool: the files on the left; on the right, the settings and what to do now. On macOS its
+     own gaps drag the window, as the strip around it does: in a low window it covers that strip. -->
+<div class="tool-layout" data-tauri-drag-region={isMac ? "" : undefined}>
   <div class="column files-column">
     {@render selector?.()}
     {@render children()}
@@ -55,6 +57,7 @@
   .both {
     display: grid;
     grid-template-rows: minmax(0, 438fr) minmax(min-content, 334fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* Out by 16 px and back in, so the shadows are not cut where it scrolls. */
@@ -69,6 +72,8 @@
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+    /* What the keyboard gets to stops clear of the edge that fades, with its error under it. */
+    scroll-padding-block: 48px;
   }
 
   /* It scrolls in a low window: no blur there. The edge that fades says there is more. */
@@ -106,6 +111,41 @@
         var(--mist) fixed;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+    }
+  }
+
+  /* Only a zoomed page is this narrow: one column, and everything scrolls together. */
+  @media (max-width: 800px) {
+    .tool-layout {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .column,
+    .column + .column {
+      position: static;
+      flex: none;
+      height: auto;
+    }
+
+    .both {
+      display: flex;
+    }
+
+    .settings {
+      flex: none;
+      overflow: visible;
+      mask: none;
+    }
+
+    .files-column > :global(.files) {
+      flex: none;
+      height: 340px;
+    }
+
+    .files-column > :global(.drop) {
+      flex: none;
+      height: auto;
     }
   }
 </style>

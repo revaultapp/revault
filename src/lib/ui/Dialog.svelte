@@ -32,9 +32,15 @@
   }
 </script>
 
-<dialog class:wide aria-labelledby={id} {@attach show} {onclose}>
+<dialog
+  class:wide
+  aria-labelledby={id}
+  aria-describedby={children ? `${id}-text` : undefined}
+  {@attach show}
+  {onclose}
+>
   <h2 {id}>{title}</h2>
-  {@render children?.()}
+  {#if children}<div id="{id}-text">{@render children()}</div>{/if}
   <div class="actions">{@render actions()}</div>
 </dialog>
 
@@ -58,6 +64,7 @@
     width: min(900px, calc(100% - 64px));
   }
 
+  /* --overlay-scrim, written out: before Safari 17.4 a backdrop does not see the page's variables. */
   dialog::backdrop {
     background: rgba(7, 11, 10, 0.44);
   }

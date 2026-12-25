@@ -51,6 +51,27 @@
     flex: 1 0 auto;
   }
 
+  /* A selector's well comes closer to the edges than the words: 10 px. */
+  .card > :global(.segmented-control) {
+    margin-inline: -14px;
+  }
+
+  .card > :global(:is(.segmented-control, .choice-group):last-child) {
+    margin-bottom: -14px;
+  }
+
+  .card > :global(.segmented-control > .segment) {
+    flex-basis: 0;
+    padding: 0 4px;
+  }
+
+  @media (max-width: 1080px) {
+    .card > :global(.segmented-control > .segment) {
+      padding: 0 2px;
+      font-size: 14px;
+    }
+  }
+
   h2 {
     font-size: var(--text-base);
     font-weight: 600;

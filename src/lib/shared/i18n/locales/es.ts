@@ -70,9 +70,11 @@ export const es: Dictionary = {
     restart: "Reiniciar para actualizar",
     tryAgain: "Reintentar",
     downloadManually: "Descargar manualmente",
+    busy: "Podrás hacerlo cuando acabe el trabajo en marcha.",
   },
   common: {
     skipToContent: "Saltar al contenido principal",
+    skipList: "Saltar la lista",
     imagesSelectedOne: "{count} imagen seleccionada",
     imagesSelectedOther: "{count} imágenes seleccionadas",
     failedSuffix: " · {count} con error",
@@ -630,7 +632,8 @@ export const es: Dictionary = {
     ocrPreparingTitle: "Preparando el reconocimiento de texto…",
   },
   cloud: {
-    caption: "O escanea una carpeta sincronizada",
+    caption: "O una carpeta que ya tienes sincronizada",
+    opening: "Abriendo {name}",
     scanAriaLabel: "Escanear tu carpeta de {name}",
     notDownloadedOne: "{count} elemento solo en línea omitido: no está descargado en este equipo",
     notDownloadedOther:
