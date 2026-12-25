@@ -9,8 +9,25 @@ export const activePage = writable("dashboard");
  * add starts at `h2`. A page adds itself here when it is redesigned;
  * the TopBar and this list go with the last one.
  */
-export const redesigned = new Set<string>();
+export const redesigned = new Set<string>(["dashboard"]);
 export const activeTool = writable<"compress" | "convert" | "resize">("compress");
+
+interface DropNews {
+  /** How many files wait in Video and in PDF, until the person goes there. */
+  video: number;
+  pdf: number;
+  /** Paths Revault does not open: they were left alone. */
+  unopened: string[];
+}
+
+const NO_NEWS: DropNews = { video: 0, pdf: 0, unopened: [] };
+
+/** What the last drop on Home left for the person to know: the menu's counts and DropNote. */
+export const dropNews = writable<DropNews>(NO_NEWS);
+export const clearDropNews = () => dropNews.set(NO_NEWS);
+activePage.subscribe((page) => {
+  if (page === "video" || page === "pdf") dropNews.update((n) => ({ ...n, [page]: 0 }));
+});
 
 interface PendingOpen {
   page: string;

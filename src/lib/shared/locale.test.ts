@@ -42,17 +42,6 @@ describe("locale store", () => {
     expect(mod.t("common.failedSuffix", { count: 1 })).toBe(" · 1 en erreur");
   });
 
-  it("lets Intl-formatted Home percentages own the percent sign", async () => {
-    const mod = await import("./locale.svelte");
-    const percent = new Intl.NumberFormat("de", {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(0.8);
-    mod.setLocale("de");
-
-    expect(mod.t("home.vsLast", { pct: percent })).toBe(`${percent} mehr als letzten Monat`);
-  });
-
   it("t() falls back to the English dictionary when the key is missing in the current locale", async () => {
     const mod = await import("./locale.svelte");
     const { dictionaries } = await import("#lib/shared/i18n/index.ts");

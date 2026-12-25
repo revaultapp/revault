@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { get, writable } from "svelte/store";
+import { setLocale } from "./locale.svelte.ts";
 import {
   addUniqueByPath,
   formatBytes,
+  formatCount,
   formatPercent,
   moveByPath,
   persisted,
@@ -21,7 +23,19 @@ describe("formatPercent", () => {
   });
 });
 
+it("formatCount groups four figures in Spanish too", () => {
+  setLocale("es");
+  expect(formatCount(1204)).toBe("1.204");
+  setLocale("en");
+  expect(formatCount(12480)).toBe("12,480");
+});
+
 describe("formatBytes", () => {
+  it("rounds to fewer decimals when asked, and steps up a unit after rounding", () => {
+    expect(formatBytes(48_230_000_000, "en", 1)).toBe("48.2 GB");
+    expect(formatBytes(999_960_000_000, "en", 1)).toBe("1 TB");
+  });
+
   it("uses decimal (SI) units like Finder: 1 MB = 1,000,000 bytes", () => {
     expect(formatBytes(500, "en")).toBe("500 B");
     expect(formatBytes(1_500, "en")).toBe("1.5 KB");

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { isTauri, onOpenRequests } from "#lib/ipc/index.ts";
-  import { activePage, redesigned, routeOpen } from "#lib/shared/nav.ts";
+  import { activePage, dropNews, redesigned, routeOpen } from "#lib/shared/nav.ts";
   import { isMac } from "#lib/shared/platform.ts";
   import "@fontsource-variable/inter/opsz.css";
   import "../app.css";
@@ -9,6 +9,7 @@
   import Sidebar from "#lib/shell/Sidebar.svelte";
   import TopBar from "#lib/shell/TopBar.svelte";
   import UpdateDialog from "#lib/features/updates/UpdateDialog.svelte";
+  import LatestJobs from "#lib/features/dashboard/LatestJobs.svelte";
   import { scheduleStartupUpdateCheck } from "#lib/features/updates/startUpdateCheck.ts";
   import { tauriUpdateAdapter } from "#lib/ipc/updater.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -48,8 +49,11 @@
 <!-- macOS has no title bar here: the edge around the menu and, with no TopBar, the strip around the
      cards move the window. A bare attribute takes only the presses on the element itself. -->
 <div class="shell" class:own-frame={ownFrame} data-tauri-drag-region={isMac ? "" : undefined}>
-  <Sidebar>
-    {#snippet notice()}<UpdateDialog />{/snippet}
+  <Sidebar counts={{ video: $dropNews.video, pdf: $dropNews.pdf }}>
+    {#snippet notice()}
+      {#if $activePage === "dashboard"}<LatestJobs />{/if}
+      <UpdateDialog />
+    {/snippet}
   </Sidebar>
   <div class="main">
     <TopBar nameOnly={ownFrame} />

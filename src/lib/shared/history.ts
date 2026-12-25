@@ -250,61 +250,6 @@ export const monthlySeries = derived(history, ($h) => {
   return result;
 });
 
-export const momDeltas = derived(history, ($h) => {
-  const now = new Date();
-  const curKey = monthKey(now);
-  const prevKey = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  const cur = $h.months[curKey];
-  const prev = $h.months[prevKey];
-
-  let saved: { pct: number; up: boolean } | null = null;
-  const curTotal = (cur?.img ?? 0) + (cur?.vid ?? 0) + (cur?.pdf ?? 0);
-  const prevTotal = (prev?.img ?? 0) + (prev?.vid ?? 0) + (prev?.pdf ?? 0);
-  if (prev && prevTotal > 0) {
-    const pct = ((curTotal - prevTotal) / prevTotal) * 100;
-    saved = { pct: Math.abs(pct), up: pct >= 0 };
-  }
-
-  return { saved };
-});
-
-export interface CategoryShare {
-  kind: SavingsKind;
-  sum: number;
-  share: number;
-  delta: { pct: number; up: boolean } | null;
-}
-
-export const categoryShares = derived([history, monthlySeries], ([$h, $series]) => {
-  const kinds: SavingsKind[] = ["img", "vid", "pdf"];
-  const sums: Record<SavingsKind, number> = { img: 0, vid: 0, pdf: 0 };
-  for (const m of $series) {
-    sums.img += m.img;
-    sums.vid += m.vid;
-    sums.pdf += m.pdf;
-  }
-  const grand = sums.img + sums.vid + sums.pdf;
-
-  const now = new Date();
-  const curKey = monthKey(now);
-  const prevKey = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  const cur = $h.months[curKey];
-  const prev = $h.months[prevKey];
-
-  return kinds.map((kind): CategoryShare => {
-    const sum = sums[kind];
-    const share = grand > 0 ? (sum / grand) * 100 : 0;
-    let delta: { pct: number; up: boolean } | null = null;
-    const curVal = cur?.[kind] ?? 0;
-    const prevVal = prev?.[kind] ?? 0;
-    if (prev && prevVal > 0) {
-      const pct = ((curVal - prevVal) / prevVal) * 100;
-      delta = { pct: Math.abs(pct), up: pct >= 0 };
-    }
-    return { kind, sum, share, delta };
-  });
-});
-
 export const protectedTotal = derived(history, ($h) =>
   Object.values($h.months).reduce((acc, b) => acc + b.protected, 0),
 );
