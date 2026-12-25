@@ -250,7 +250,8 @@ export const de: Dictionary = {
     exactTitle: "Exakte Kopien",
     exactDesc: "Dieselbe Datei, mehrfach gespeichert. Sicher zu entfernen.",
     similarTitle: "Ähnliche Fotos",
-    similarDesc: "Serienbilder, Bearbeitungen und verkleinerte Versionen. Erst prüfen.",
+    similarDesc:
+      "Verkleinerte, neu komprimierte oder leicht zugeschnittene Versionen. Erst prüfen.",
     chooseFolder: "Ordner auswählen",
     scanning: "Doppelte Fotos werden gesucht…",
     progress: "{current} von {total} Fotos geprüft",
