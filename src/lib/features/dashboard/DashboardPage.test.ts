@@ -22,6 +22,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 
 import DashboardPage from "./DashboardPage.svelte";
 import { isScanning } from "#lib/features/duplicates/dedupe.ts";
+import { pdfMode } from "#lib/features/pdf/modes.ts";
 import { files as pdfFiles } from "#lib/features/pdf/pdf.ts";
 import { history } from "#lib/shared/history.ts";
 import { activePage, activeTool, clearDropNews, dropNews, onOpen } from "#lib/shared/nav.ts";
@@ -55,6 +56,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   history.reset();
   pdfFiles.set([]);
+  pdfMode.set(null);
   clearDropNews();
   activePage.set("dashboard");
   for (const tool of ["optimize", "video", "privacy", "duplicates"]) queued(tool);
@@ -135,9 +137,12 @@ describe("files dropped on Home", () => {
   });
 
   it("goes straight to PDF with only PDFs, where nothing is left waiting", async () => {
+    pdfMode.set("merge");
     drag.emit({ type: "drop", paths: ["/d.pdf"] });
     await settle();
     expect(get(activePage)).toBe("pdf");
+    // On the list that holds it, whatever PDF was last doing.
+    expect(get(pdfMode)).toBe("optimize");
     expect(get(dropNews).pdf).toEqual([]);
   });
 

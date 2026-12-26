@@ -1,3 +1,4 @@
+import { pdfMode } from "#lib/features/pdf/modes.ts";
 import { addFiles, PDF_SUPPORTED_RE } from "#lib/features/pdf/pdf.ts";
 import { activePage, dropNews, routeOpen } from "#lib/shared/nav.ts";
 import { IMAGE_EXTENSIONS_RE, VIDEO_EXTENSIONS_RE } from "#lib/shared/types.ts";
@@ -20,6 +21,7 @@ export function shareOut(paths: string[]) {
     unopened,
   }));
   addFiles(pdfs);
+  if (pdfs.length > 0) pdfMode.set("optimize");
   if (photos.length + videos.length > 0) {
     routeOpen({ action: "optimize", files: [...photos, ...videos], folders: [] });
   } else if (pdfs.length > 0) {
