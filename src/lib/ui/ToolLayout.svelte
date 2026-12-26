@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { isMac } from "#lib/shared/platform.ts";
+  import { keepScrollbar } from "#lib/shared/scrollbar.ts";
 
   let {
     selector,
@@ -21,7 +22,7 @@
 
 <!-- Every tool: the files on the left; on the right, the settings and what to do now. On macOS its
      own gaps drag the window, as the strip around it does: in a low window it covers that strip. -->
-<div class="tool-layout" data-tauri-drag-region={isMac ? "" : undefined}>
+<div class="tool-layout" data-tauri-drag-region={isMac ? "" : undefined} {@attach keepScrollbar}>
   <div class="column files-column">
     {@render selector?.()}
     {@render children()}

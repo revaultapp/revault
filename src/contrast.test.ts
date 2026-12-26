@@ -146,6 +146,12 @@ it("no transparency: solid cards on a flat page, with no blur", () => {
   expect(reduced).toMatch(/\.glass \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;/);
 });
 
+// Its green is 3:1 on the key of the current page and on a row under the pointer.
+it("a count in the menu takes the ink of its row where the green would not read", () => {
+  const menu = readFileSync("src/lib/shell/Sidebar.svelte", "utf8");
+  expect(menu).toMatch(/\.nav-item:is\(:hover, \[aria-current\]\) b \{\s*color: inherit;/);
+});
+
 // WebKitGTK repaints a blur behind a list on every frame of a scroll.
 it("a card with a list does not blur", () => {
   expect(block("\n.glass.still {")).toMatch(/[^-]backdrop-filter: none;/);

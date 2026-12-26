@@ -574,6 +574,12 @@ button {
     forced-color-adjust: none;
   }
 
+  /* Its ring is on the ::before that is gone. */
+  .nav-item:focus-visible {
+    outline: 3px solid CanvasText !important;
+    outline-offset: -3px;
+  }
+
   :is([role="radio"], [role="option"], [aria-pressed]) :is(small, span) {
     color: inherit !important;
   }
