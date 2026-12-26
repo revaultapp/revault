@@ -286,8 +286,9 @@ fn collect_image(
     match found {
         Ok((identity, canonical)) => {
             if seen.insert(identity) {
-                if let Some(s) = canonical.to_str() {
-                    images.push(s.to_string());
+                match canonical.into_os_string().into_string() {
+                    Ok(path) => images.push(path),
+                    Err(_) => errors.push(format!("{}: not a valid name", path.display())),
                 }
             }
         }
@@ -390,18 +391,13 @@ where
     let mut files_data: Vec<FileData> = Vec::with_capacity(total);
     for result in hashed {
         match result {
-            Ok(Some(fd)) => {
-                // Its bytes still find identical copies; what it shows was never compared.
-                if similar && fd.decoded.is_none() {
-                    collect_errors.push(format!("{}: could not be decoded", fd.path));
-                }
-                files_data.push(fd);
-            }
+            Ok(Some(fd)) => files_data.push(fd),
             Ok(None) => {}
             Err(e) => collect_errors.push(e),
         }
     }
 
+    let unopened = Mutex::new(HashSet::new());
     let groups = match mode {
         // Exact mode stops at the bytes, so the label means identical, not visually similar.
         ScanMode::Exact => by_content(0..files_data.len(), &files_data)
@@ -428,12 +424,26 @@ where
                 if batch.is_empty() {
                     break groups;
                 }
-                groups
-                    .extend(par_map(batch, |c| group_look_alikes(c, &files_data, cancel)).concat());
+                groups.extend(
+                    par_map(batch, |c| {
+                        group_look_alikes(c, &files_data, cancel, &unopened)
+                    })
+                    .concat(),
+                );
             }
         }
     };
     check_cancelled(cancel)?;
+    let unopened = unopened
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    // Their bytes still find identical copies; what they show was never compared.
+    collect_errors.extend(
+        files_data
+            .iter()
+            .filter(|f| similar && (f.decoded.is_none() || unopened.contains(&f.sha256)))
+            .map(|f| format!("{}: could not be decoded", f.path)),
+    );
     let mut groups: Vec<DuplicateGroup> = groups
         .iter()
         .map(|group| to_result(group, &files_data))
@@ -522,14 +532,22 @@ fn near_clusters(
 }
 
 /// Splits a cluster into groups, kept file first, in which every file is the same picture as
-/// the one that is kept. Incomplete if the scan is cancelled; the caller checks.
+/// the one that is kept. Incomplete if the scan is cancelled; the caller checks. The contents
+/// that could not be opened again go to `unopened`.
 /// shortcut: a single cluster is held whole, 0.4 MB per different photo; move the pictures to
 /// a temporary file if clusters of many thousands turn up.
 fn group_look_alikes(
     cluster: Vec<usize>,
     files: &[FileData],
     cancel: &AtomicBool,
+    unopened: &Mutex<HashSet<[u8; 32]>>,
 ) -> Vec<Vec<usize>> {
+    let not_opened = |i: usize| {
+        unopened
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(files[i].sha256);
+    };
     let contents: Vec<Vec<usize>> = by_content(cluster, files).collect();
     let keep_pages = contents.len() <= PAGES_KEPT;
     let looks: HashMap<[u8; 32], Look> = if contents.len() > 1 {
@@ -537,7 +555,11 @@ fn group_look_alikes(
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            Some((files[i].sha256, Look::open(&files[i].path, keep_pages)?))
+            let look = Look::open(&files[i].path, keep_pages);
+            if look.is_none() {
+                not_opened(i);
+            }
+            Some((files[i].sha256, look?))
         })
         .into_iter()
         .flatten()
@@ -553,7 +575,11 @@ fn group_look_alikes(
             return None;
         }
         let look = looks.get(&files[i].sha256)?;
-        look.page.clone().or_else(|| open_page(&files[i].path))
+        let page = look.page.clone().or_else(|| open_page(&files[i].path));
+        if page.is_none() {
+            not_opened(i);
+        }
+        page
     };
     // Splits files into the ones that are the same picture as `kept`, and the rest.
     let split = |kept: usize, among: Vec<usize>| -> (Vec<usize>, Vec<usize>) {
@@ -2129,6 +2155,59 @@ mod tests {
             let result = delete_files_with(vec![copy], |_| panic!("moved")).remove(0);
             assert!(result.error.unwrap().contains("Trash"));
         }
+    }
+
+    #[test]
+    fn a_photo_that_fails_when_it_is_compared_counts_once_as_not_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        let photo = |w, h| {
+            RgbImage::from_fn(w, h, |x, y| {
+                image::Rgb([(((x * 8 / w) ^ (y * 8 / h)) * 36) as u8; 3])
+            })
+        };
+        photo(400, 300).save(path("big.png")).unwrap();
+        photo(200, 150).save(path("small.png")).unwrap();
+        fs::copy(path("small.png"), path("small copy.png")).unwrap();
+        let search = |before_comparing: &(dyn Fn() + Sync)| {
+            find_duplicates_with_progress_and_cancel(
+                &[dir.path().to_str().unwrap().to_string()],
+                true,
+                ScanMode::Similar,
+                |_, _, phase| {
+                    if phase == "grouping" {
+                        before_comparing();
+                    }
+                },
+                &AtomicBool::new(false),
+            )
+            .unwrap()
+        };
+        let all = search(&|| {});
+        assert_eq!((all.groups[0].files.len(), all.errors.len()), (3, 0));
+
+        let found = search(&|| {
+            for name in ["small.png", "small copy.png"] {
+                fs::write(path(name), b"broken since it was first opened").unwrap();
+            }
+        });
+        // The two are still the same bytes, as far as the search knows; the big one is alone.
+        assert_eq!(found.groups[0].files.len(), 2);
+        assert_eq!(found.errors.len(), 2, "{:?}", found.errors);
+        assert!(found.errors.iter().all(|e| e.contains("small")));
+    }
+
+    // Only Linux takes these bytes as a name.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_name_that_is_not_text_counts_as_not_checked() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        let name = std::ffi::OsStr::from_bytes(b"caf\xe9.jpg");
+        fs::write(dir.path().join(name), b"photo").unwrap();
+        let root = dir.path().to_str().unwrap().to_string();
+        let found = find_duplicates(&[root], true, ScanMode::Exact).unwrap();
+        assert_eq!((found.total_scanned, found.errors.len()), (0, 1));
     }
 
     #[test]
