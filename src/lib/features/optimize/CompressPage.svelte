@@ -156,13 +156,6 @@
         }, 3000);
       }
     }
-    if (!$cancelling && ($totals.done > 0 || $totals.failed > 0)) {
-      compressSuccess = true;
-      clearTimeout(successTimer);
-      successTimer = setTimeout(() => {
-        compressSuccess = false;
-      }, 1500);
-    }
     isCompressing.set(false);
   }
 
@@ -194,9 +187,6 @@
       revealError = errorMessage(e);
     }
   }
-
-  let compressSuccess = $state(false);
-  let successTimer: ReturnType<typeof setTimeout>;
 
   let showToast = $state(false);
   let toastMessage = $state("");
@@ -293,7 +283,6 @@
   })}
   onaction={startCompression}
   actionLoading={$isCompressing}
-  actionSuccess={compressSuccess}
   done={allDone}
   {headerText}
 >

@@ -82,3 +82,24 @@ describe("CompressPage clarity", () => {
     expect(target.querySelector(".result h2")?.textContent).toBe("60 B lighter.");
   });
 });
+
+describe("CompressPage failure", () => {
+  it("shows no success tick on the button when the only photo failed", async () => {
+    files.set([{ path: "/a.heic", name: "a.heic", size: 100, status: "pending" }]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    instances.push(mount(CompressPage, { target }));
+    flushSync();
+    vi.mocked(invoke).mockImplementation((async (cmd: string) =>
+      cmd === "compress_images"
+        ? [{ input_path: "/a.heic", original_size: 100, error: "cannot open" }]
+        : null) as never);
+
+    target.querySelector<HTMLButtonElement>(".action-btn")!.click();
+    await vi.waitFor(() => expect(target.querySelector(".file-row.failed")).not.toBeNull());
+
+    expect(target.querySelector("h2")?.textContent).toBe("0 of 1 compressed · 1 failed");
+    expect(target.querySelector(".action-btn")?.textContent?.trim()).toBe("Compress 1 photo");
+    expect(target.querySelector(".action-btn svg")).toBeNull();
+  });
+});
