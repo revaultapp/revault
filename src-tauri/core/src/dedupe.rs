@@ -354,7 +354,13 @@ where
     let mut files_data: Vec<FileData> = Vec::with_capacity(total);
     for result in hashed {
         match result {
-            Ok(Some(fd)) => files_data.push(fd),
+            Ok(Some(fd)) => {
+                // Its bytes still find identical copies; what it shows was never compared.
+                if similar && fd.decoded.is_none() {
+                    collect_errors.push(format!("{}: could not be decoded", fd.path));
+                }
+                files_data.push(fd);
+            }
             Ok(None) => {}
             Err(e) => collect_errors.push(e),
         }
@@ -1481,6 +1487,18 @@ mod tests {
                 assert!(!file.path.contains("corrupt.png"));
             }
         }
+        // Nobody saw what it shows, so the scan cannot say it has no look-alike.
+        assert_eq!(result.errors.len(), 1);
+        assert!(result.errors[0].contains("corrupt.png"));
+
+        // Exact mode only needs the bytes.
+        let exact = find_duplicates(
+            &[dir.path().to_str().unwrap().to_string()],
+            true,
+            ScanMode::Exact,
+        )
+        .unwrap();
+        assert_eq!(exact.errors, Vec::<String>::new());
     }
 
     #[test]
