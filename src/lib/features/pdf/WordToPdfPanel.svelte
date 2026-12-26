@@ -89,7 +89,6 @@
         path={baseName($wordResult.outputPath)}
       />
     {:else}
-      <Tell title={t("pdf.wordVaryTitle")} text={t("pdf.wordVaryText")} />
       {#if $wordFile}
         <Tell
           title={t("pdf.nameTitle")}
@@ -97,6 +96,7 @@
           path={$wordFile.name.replace(/\.docx$/i, ".pdf")}
         />
       {/if}
+      <Tell title={t("pdf.wordVaryTitle")} text={t("pdf.wordVaryText")} />
     {/if}
   {/snippet}
 </PdfTool>
