@@ -52,7 +52,7 @@ const APP_DATA = path.join(
 /** Every sidebar page and a text that only that page shows. */
 const PAGES = {
   Home: "Space recovered",
-  Optimize: "Drop photos here",
+  Optimize: "Drop your photos here",
   Duplicates: "Drop a folder here",
   Privacy: "Remove location and other hidden details",
   Video: "Drop videos here",
