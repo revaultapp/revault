@@ -272,7 +272,14 @@ mod tests {
             dir.path().to_str(),
         )
         .unwrap();
-        let thumbs = crate::pdf::render::page_thumbnails(lib_dir, &out).unwrap();
+        use crate::pdf::render::{page_thumbnails, PageSelection};
+        let thumbs = page_thumbnails(lib_dir, &out, PageSelection::All).unwrap();
+        // A part of them is the same pictures, and only those.
+        let last_two = PageSelection::Range { start: 2, end: 3 };
+        assert_eq!(
+            page_thumbnails(lib_dir, &out, last_two).unwrap(),
+            thumbs[1..]
+        );
 
         use base64::Engine;
         let sizes: Vec<(u32, u32)> = thumbs

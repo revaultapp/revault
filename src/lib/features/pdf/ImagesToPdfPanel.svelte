@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { open } from "#lib/ipc/index.ts";
-  import DropZone from "#lib/ui/DropZone.svelte";
-  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { savings } from "#lib/shared/savings.ts";
-  import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE, IMAGE_FORMATS } from "#lib/shared/types.ts";
-  import OutputFolderControl from "./OutputFolderControl.svelte";
-  import PdfToolView from "./PdfToolView.svelte";
-  import ReorderList from "./ReorderList.svelte";
-  import ResultCard from "./ResultCard.svelte";
+  import { IMAGE_FORMATS } from "#lib/shared/types.ts";
+  import NewPdf from "./NewPdf.svelte";
+  import OrderedList from "./OrderedList.svelte";
+  import PdfTool, { type Go } from "./PdfTool.svelte";
+  import Tell from "./Tell.svelte";
+  import { baseName, browse, newPdfFigures, plural, whereIs } from "./modes.ts";
   import type { ThumbCache } from "./thumbs.svelte.ts";
   import {
     resolvedOutputDir,
@@ -27,7 +27,6 @@
     clearImages,
     imagesToPdf,
   } from "./pdf.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
 
   interface Props {
     /** Owned by PdfPage so thumbnails survive switching to another PDF mode and back. */
@@ -35,33 +34,18 @@
   }
   let { thumbs }: Props = $props();
 
-  let pageSizes = $derived([
-    { id: "a4", label: "A4" },
-    { id: "letter", label: t("pdf.pageSizeLetter") },
-    { id: "fit", label: t("pdf.pageSizeFit") },
-  ] as const);
-
-  let marginChoices = $derived([
+  let sizes = $derived([
+    { value: "a4" as const, label: "A4", hint: t("pdf.pageSizeA4Hint") },
+    { value: "letter" as const, label: t("pdf.pageSizeLetter"), hint: t("pdf.pageSizeLetterHint") },
+    { value: "fit" as const, label: t("pdf.pageSizeFit"), hint: t("pdf.pageSizeFitHint") },
+  ]);
+  let margins = $derived([
     { id: "none", label: t("pdf.marginNone") },
     { id: "small", label: t("pdf.marginSmall") },
     { id: "big", label: t("pdf.marginBig") },
   ] as const);
 
-  async function browseImageFiles() {
-    const selected = await open({
-      multiple: true,
-      filters: [{ name: t("dropZone.filePickerName"), extensions: [...IMAGE_EXTENSIONS] }],
-    });
-    if (selected) handleImagesAdd(Array.isArray(selected) ? selected : [selected]);
-  }
-
-  function handleImagesAdd(paths: string[]) {
-    const valid = paths.filter((p) => IMAGE_EXTENSIONS_RE.test(p));
-    if (valid.length > 0) addImageFiles(valid);
-  }
-
-  async function startImagesToPdf() {
-    if ($imageFiles.length < 1) return;
+  async function start() {
     const fileCount = $imageFiles.length;
     await imagesToPdf($resolvedOutputDir);
     if ($imagesResult) {
@@ -73,76 +57,86 @@
       activity.add({ type: "convert", fileCount, savedBytes: 0 });
     }
   }
+
+  let go = $derived.by<Go | undefined>(() => {
+    const result = $imagesResult;
+    if ($imageFiles.length === 0) return undefined;
+    if (result)
+      return {
+        title: t("pdf.pdfReady"),
+        ...newPdfFigures(result),
+        note: t("pdf.imagesKept"),
+        stage: "done",
+        again: { label: t("pdf.imagesToPdfAnother"), onclick: clearImages },
+        main: { label: t("pdf.show"), onclick: () => revealPdfOutput(result.outputPath) },
+      };
+    if ($isBuildingPdf)
+      return {
+        title: t("pdf.creatingPdf"),
+        headline: t("pdf.imagesLead"),
+        part: null,
+        stage: "working",
+        main: { label: t("pdf.moment"), disabled: true },
+      };
+    return {
+      title: t("pdf.imagesTitle"),
+      headline: t("pdf.imagesLead"),
+      note: t("pdf.imagesKept"),
+      main: { label: t("pdf.imagesToPdfAction"), onclick: start },
+    };
+  });
 </script>
 
-{#if $imageFiles.length === 0}
-  <div class="mode-empty">
-    <DropZone
-      onfiles={handleImagesAdd}
-      dropTitle={t("pdf.dropTitleImagesToPdf")}
-      formatTags={IMAGE_FORMATS}
+<PdfTool
+  mode="imagesToPdf"
+  onfiles={addImageFiles}
+  {go}
+  error={$imagesError}
+  facts={[[t("pdf.worksWith"), IMAGE_FORMATS.join(", ")]]}
+>
+  {#if $imagesResult}
+    <NewPdf
+      title={baseName($imagesResult.outputPath)}
+      path={$imagesResult.outputPath}
+      count={$imagesResult.pageCount}
     />
-  </div>
-{:else if $imagesResult}
-  <ResultCard
-    title={$imagesResult.outputPath.split(/[\\/]/).pop() ?? ""}
-    meta="{formatBytes($imagesResult.outputSize)} · {$imagesResult.pageCount === 1
-      ? t('pdf.pageCountOne', { count: $imagesResult.pageCount })
-      : t('pdf.pageCountOther', { count: $imagesResult.pageCount })}"
-    onreveal={() => revealPdfOutput($imagesResult!.outputPath)}
-    againLabel={t("pdf.imagesToPdfAnotherAction")}
-    onagain={clearImages}
-  />
-{:else}
-  <PdfToolView
-    title={$imageFiles.length === 1
-      ? t("pdf.imagesSelectedOne", { count: $imageFiles.length })
-      : t("pdf.imagesSelectedOther", { count: $imageFiles.length })}
-    sub={t("pdf.reorderImagesHint")}
-    onadd={browseImageFiles}
-    onclear={clearImages}
-    error={$imagesError}
-  >
-    <ReorderList
+  {:else}
+    <OrderedList
+      title={plural("images", $imageFiles.length)}
       files={$imageFiles}
+      busy={$isBuildingPdf}
+      thumbs={thumbs.uris}
+      onadd={async () => addImageFiles(await browse("imagesToPdf"))}
+      onclear={clearImages}
       onmove={moveImageFile}
       onremove={removeImageFile}
-      thumbs={thumbs.uris}
     />
-    {#snippet controls()}
-      <div class="control-group">
-        <span class="label">{t("pdf.pageSizeLabel")}</span>
-        <SegmentedControl
-          segments={pageSizes}
-          bind:selected={$pageSize}
-          label={t("pdf.pageSizeAriaLabel")}
-        />
-      </div>
-      {#if $pageSize !== "fit"}
-        <div class="control-group">
-          <span class="label">{t("pdf.marginLabel")}</span>
-          <SegmentedControl
-            segments={marginChoices}
-            bind:selected={$pageMargin}
-            label={t("pdf.marginAriaLabel")}
-          />
-        </div>
-      {/if}
-      <OutputFolderControl />
-      <Button
-        class="action-btn"
-        loading={$isBuildingPdf}
-        disabled={$imageFiles.length < 1}
-        onclick={startImagesToPdf}
-      >
-        {t("pdf.imagesToPdfAction")}
-      </Button>
-    {/snippet}
-  </PdfToolView>
-{/if}
+  {/if}
 
-<style>
-  .mode-empty {
-    height: 100%;
-  }
-</style>
+  {#snippet settings()}
+    {#if $imagesResult}
+      <Tell
+        title={t("pdf.whereOne")}
+        text={whereIs($imagesResult.outputPath, $imageFiles[0].path)}
+      />
+    {:else}
+      <Card grow>
+        <ChoiceGroup
+          label={t("pdf.pageSizeLabel")}
+          options={sizes}
+          value={$pageSize}
+          onchange={(size) => ($pageSize = size)}
+        />
+      </Card>
+      {#if $pageSize !== "fit"}
+        <Card title={t("pdf.marginLabel")}>
+          <SegmentedControl
+            segments={margins}
+            bind:selected={$pageMargin}
+            label={t("pdf.marginLabel")}
+          />
+        </Card>
+      {/if}
+    {/if}
+  {/snippet}
+</PdfTool>

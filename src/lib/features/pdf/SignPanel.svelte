@@ -1,21 +1,25 @@
 <script lang="ts">
-  import { ChevronLeft, ChevronRight } from "@lucide/svelte";
-  import DropZone from "#lib/ui/DropZone.svelte";
   import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
   import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import Slider from "#lib/ui/Slider.svelte";
   import ToggleSwitch from "#lib/ui/ToggleSwitch.svelte";
   import { errorMessage } from "#lib/ipc/index.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { savings } from "#lib/shared/savings.ts";
+  import { formatPercent } from "#lib/shared/utils.ts";
+  import FileCard from "./FileCard.svelte";
   import OutputFolderControl from "./OutputFolderControl.svelte";
-  import OutputList from "./OutputList.svelte";
-  import PdfToolView from "./PdfToolView.svelte";
-  import ResultCard from "./ResultCard.svelte";
+  import PdfTool, { type Go } from "./PdfTool.svelte";
   import SignaturePad from "./SignaturePad.svelte";
-  import { resolvedOutputDir, PDF_SUPPORTED_EXTENSIONS, PDF_SUPPORTED_RE } from "./pdf.ts";
+  import Tell from "./Tell.svelte";
+  import { baseName, browse, whereIs } from "./modes.ts";
+  import { resolvedOutputDir, revealPdfOutput } from "./pdf.ts";
   import {
     signFile,
     isSigning,
     signResult,
+    signedPage,
     signError,
     setSignFile,
     clearSign,
@@ -32,7 +36,6 @@
     MAX_SIG_WIDTH,
     type Placement,
   } from "./sign.svelte.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
 
   let source = $state<"draw" | "import">("draw");
   let sources = $derived([
@@ -42,14 +45,15 @@
 
   // The signature lives only in this component's memory: never stored or saved.
   let drawn = $state<{ url: string; aspect: number } | null>(null);
-  let importedPath = $state<string | null>(null);
+  // A new object each time, so choosing the same image again reads it again.
+  let picked = $state.raw<{ path: string } | null>(null);
   let imported = $state<{ url: string; aspect: number } | null>(null);
   let removeWhite = $state(true);
   let sig = $derived(source === "draw" ? drawn : imported);
 
   let page = $state(1);
   let pageCount = $state(1);
-  let preview = $state<{ url: string; aspect: number } | null>(null);
+  let preview = $state<{ url: string; aspect: number; page: number } | null>(null);
   let previewError = $state<string | null>(null);
   let placement = $state<Placement>({ ...DEFAULT_PLACEMENT });
   let dragging = false;
@@ -59,11 +63,12 @@
     sig && preview ? boxHeight(placement.width, preview.aspect, sig.aspect) : 0,
   );
 
-  function handleAdd(paths: string[]) {
-    const valid = paths.filter((p) => PDF_SUPPORTED_RE.test(p));
-    if (valid.length === 0) return;
-    setSignFile(valid[0]);
+  function take([path]: string[]) {
+    if (!path) return;
+    setSignFile(path);
+    preview = null;
     page = 1;
+    pageCount = 1;
   }
 
   // Natural size of a data URL image, for the aspect ratio of the page and of an import.
@@ -77,16 +82,17 @@
   }
 
   $effect(() => {
-    const file = $signFile;
-    const n = page;
-    if (!file) return;
+    // Once signed, the file it wrote, read back: what is on screen is what is on the disk.
+    const input = $signResult ?? $signFile?.path;
+    const n = $signResult ? $signedPage : page;
+    if (!input) return;
     let stale = false;
     previewError = null;
-    loadPagePreview(file.path, n)
+    loadPagePreview(input, n)
       .then(async (r) => {
         const aspect = 1 / (await aspectOf(r.image));
         if (stale) return;
-        preview = { url: r.image, aspect };
+        preview = { url: r.image, aspect, page: n };
         pageCount = r.pageCount;
       })
       .catch((e) => {
@@ -105,7 +111,7 @@
 
   // What the import will stamp, redrawn when white removal is toggled.
   $effect(() => {
-    const path = importedPath;
+    const path = picked?.path;
     const white = removeWhite;
     if (!path) return;
     let stale = false;
@@ -127,7 +133,7 @@
     if (!path) return;
     imported = null;
     signError.set(null);
-    importedPath = path;
+    picked = { path };
   }
 
   function place(e: PointerEvent) {
@@ -136,7 +142,7 @@
   }
 
   function onpreviewdown(e: PointerEvent) {
-    if (!sig) return;
+    if (!sig || $signResult) return;
     dragging = true;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     place(e);
@@ -154,9 +160,11 @@
     const signature =
       source === "draw" && drawn
         ? { kind: "drawn" as const, png: drawn.url.slice(drawn.url.indexOf(",") + 1) }
-        : { kind: "imported" as const, path: importedPath!, removeWhite };
+        : { kind: "imported" as const, path: picked!.path, removeWhite };
     await signPdf(signature, { ...placement, page }, $resolvedOutputDir);
-    if ($signResult) savings.incrementOps(1);
+    if (!$signResult) return;
+    preview = null; // until the signed one is read
+    savings.incrementOps(1);
   }
 
   function reset() {
@@ -164,61 +172,63 @@
     preview = null;
     page = 1;
   }
+
+  let go = $derived.by<Go | undefined>(() => {
+    const output = $signResult;
+    if (!$signFile) return undefined;
+    if (output)
+      return {
+        title: t("pdf.done"),
+        headline: t("pdf.signDone"),
+        note: t("pdf.signOriginal"),
+        stage: "done",
+        again: { label: t("pdf.signAnother"), onclick: reset },
+        main: { label: t("pdf.show"), onclick: () => revealPdfOutput(output) },
+      };
+    const headline = sig ? t("pdf.signLead", { page }) : t("pdf.signNeed");
+    if ($isSigning)
+      return {
+        title: t("pdf.signing"),
+        headline,
+        part: null,
+        stage: "working",
+        main: { label: t("pdf.moment"), disabled: true },
+      };
+    return {
+      title: t("pdf.modeSign"),
+      headline,
+      note: t("pdf.originalKept"),
+      main: {
+        label: t("pdf.signAction"),
+        onclick: startSign,
+        disabled: !sig || preview?.page !== page,
+      },
+    };
+  });
 </script>
 
-{#if !$signFile}
-  <div class="mode-empty">
-    <DropZone
-      chooseLabel={t("dropZone.chooseFiles")}
-      onfiles={handleAdd}
-      dropTitle={t("pdf.dropTitleSign")}
-      formatTags={["PDF"]}
-      acceptedExtensions={PDF_SUPPORTED_RE}
-      filePickerName={t("pdf.filePickerName")}
-      filePickerExtensions={[...PDF_SUPPORTED_EXTENSIONS]}
-    />
-  </div>
-{:else if $signResult}
-  <ResultCard title={t("pdf.signDone")} againLabel={t("pdf.signAnotherAction")} onagain={reset}>
-    <OutputList paths={[$signResult]} />
-  </ResultCard>
-{:else}
-  <PdfToolView
-    title={$signFile.name}
-    sub={t("pdf.signHint")}
-    onclear={reset}
-    error={$signError ?? previewError}
-  >
-    <div class="sign-layout">
-      <div class="page-column">
-        <div class="page-nav">
-          <button
-            type="button"
-            class="btn-icon"
-            disabled={page <= 1}
-            onclick={() => page--}
-            aria-label={t("pdf.signPrevPage")}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <span aria-live="polite">
-            {t("pdf.signPageLabel", { current: page, total: pageCount })}
-          </span>
-          <button
-            type="button"
-            class="btn-icon"
-            disabled={page >= pageCount}
-            onclick={() => page++}
-            aria-label={t("pdf.signNextPage")}
-          >
-            <ChevronRight size={16} />
-          </button>
-        </div>
-        {#if preview}
-          <div class="page-fit">
+{#snippet saveTo()}<OutputFolderControl />{/snippet}
+
+<PdfTool mode="sign" onfiles={take} {go} error={$signError ?? previewError}>
+  {#if $signFile}
+    <FileCard
+      title={$signFile.name}
+      footer={$signResult ? undefined : saveTo}
+      sub={$signResult ? t("pdf.signedOn", { page: $signedPage }) : t("pdf.signHint")}
+    >
+      {#snippet actions()}
+        {#if !$isSigning && !$signResult}
+          <Button variant="ghost" onclick={async () => take(await browse("sign"))}>
+            {t("pdf.chooseOther")}
+          </Button>
+        {/if}
+      {/snippet}
+      <div class="well sheet" inert={$isSigning}>
+        <div class="page-fit">
+          {#if preview}
             <div
               class="page-preview"
-              class:placing={!!sig}
+              class:placing={sig && !$signResult}
               style:--aspect={preview.aspect}
               bind:this={previewEl}
               role="presentation"
@@ -227,8 +237,13 @@
               onpointerup={() => (dragging = false)}
               onpointercancel={() => (dragging = false)}
             >
-              <img src={preview.url} alt={t("pdf.signPreviewAlt", { page })} draggable="false" />
-              {#if sig}
+              <img
+                class="page"
+                src={preview.url}
+                alt={t("pdf.signPreviewAlt", { page: $signResult ? $signedPage : page })}
+                draggable="false"
+              />
+              {#if sig && !$signResult}
                 <button
                   type="button"
                   class="sig-box"
@@ -243,109 +258,94 @@
                 </button>
               {/if}
             </div>
-          </div>
-          {#if sig}
-            <span class="hint">{t("pdf.signPlaceHint")}</span>
+          {:else if !previewError}
+            <p>{t("pdf.openingPages")}</p>
           {/if}
+        </div>
+        {#if !$signResult}
+          <div class="pager">
+            <Button
+              variant="ghost"
+              disabled={page <= 1}
+              aria-label={t("pdf.signPrevPage")}
+              onclick={() => page--}
+            >
+              {t("pdf.previous")}
+            </Button>
+            <span aria-live="polite">{t("pdf.pageOf", { current: page, total: pageCount })}</span>
+            <Button
+              variant="ghost"
+              disabled={page >= pageCount}
+              aria-label={t("pdf.signNextPage")}
+              onclick={() => page++}
+            >
+              {t("pdf.next")}
+            </Button>
+          </div>
         {/if}
       </div>
+    </FileCard>
+  {/if}
 
-      <div class="sig-column">
-        <SegmentedControl
-          segments={sources}
-          bind:selected={source}
-          label={t("pdf.signSourceAriaLabel")}
-        />
+  {#snippet settings()}
+    {#if $signFile && $signResult}
+      <Tell
+        title={t("pdf.whereOne")}
+        text={whereIs($signResult, $signFile.path)}
+        path={baseName($signResult)}
+      />
+      <Tell title={t("pdf.signTitle")} text={t("pdf.signNotSaved")} />
+    {:else if $signFile}
+      <Card title={t("pdf.signTitle")} grow>
+        <SegmentedControl segments={sources} bind:selected={source} label={t("pdf.signTitle")} />
         <!-- Hidden, not unmounted, so switching sources keeps the drawing. -->
-        <div hidden={source !== "draw"}>
-          <SignaturePad onchange={(s) => (drawn = s)} />
+        <div class="source" hidden={source !== "draw"}>
+          <SignaturePad kept={drawn} onchange={(s) => (drawn = s)} />
         </div>
         {#if source === "import"}
-          <div class="import">
-            <button type="button" class="btn-ghost" onclick={chooseImage}>
-              {t("pdf.signChooseImage")}
-            </button>
-            {#if imported}
-              <img class="import-thumb" src={imported.url} alt="" />
-            {/if}
-            <label class="toggle-row">
+          <div class="source import">
+            <div class="picture">
+              {#if imported && picked}
+                <img src={imported.url} alt={baseName(picked.path)} />
+              {/if}
+            </div>
+            <Button variant="ghost" onclick={chooseImage}>{t("pdf.signChooseImage")}</Button>
+            <div class="option">
+              <span>{t("pdf.signRemoveWhite")}</span>
               <ToggleSwitch bind:checked={removeWhite} label={t("pdf.signRemoveWhite")} />
-              {t("pdf.signRemoveWhite")}
-            </label>
+            </div>
           </div>
         {/if}
-        <span class="hint">{t("pdf.signPrivacyNote")}</span>
-      </div>
-    </div>
-
-    {#snippet controls()}
-      <div class="control-group">
-        <label class="label" for="sig-size">{t("pdf.signSizeLabel")}</label>
-        <input
-          id="sig-size"
-          type="range"
-          min={MIN_SIG_WIDTH}
-          max={MAX_SIG_WIDTH}
-          step="0.01"
-          bind:value={placement.width}
-        />
-      </div>
-
-      <OutputFolderControl />
-
-      <Button class="action-btn" loading={$isSigning} disabled={!sig} onclick={startSign}>
-        {t("pdf.signAction")}
-      </Button>
-    {/snippet}
-  </PdfToolView>
-{/if}
+        <p class="hint">{t("pdf.signPrivacyNote")}</p>
+      </Card>
+      <Card title={t("pdf.signSizeLabel")}>
+        {#snippet control()}
+          <Slider
+            label={t("pdf.signSizeAriaLabel")}
+            min={MIN_SIG_WIDTH * 100}
+            max={MAX_SIG_WIDTH * 100}
+            unit={formatPercent(1).slice(1)}
+            bind:value={
+              () => Math.round(placement.width * 100),
+              (percent) => (placement = { ...placement, width: percent / 100 })
+            }
+          />
+        {/snippet}
+      </Card>
+    {:else}
+      <Tell title={t("pdf.signTitle")} text={t("pdf.signPrivacyNote")} />
+    {/if}
+  {/snippet}
+</PdfTool>
 
 <style>
-  .mode-empty {
-    height: 100%;
-  }
-
-  .sign-layout {
+  .sheet {
+    display: flex;
     flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 20px;
-    /* A short window scrolls to the foot of the page; the padding leaves room for focus rings. */
-    margin: -4px;
-    padding: 4px;
-    overflow-y: auto;
-  }
-
-  .page-column {
-    display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .page-nav {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .btn-icon {
-    display: flex;
-    padding: 4px;
-    border-radius: var(--radius-sm);
-    color: var(--text-secondary);
-    background: none;
-    border: 1px solid var(--border);
-    cursor: pointer;
-  }
-
-  .btn-icon:disabled {
-    opacity: 0.4;
-    cursor: default;
+    gap: 12px;
+    min-height: 0;
+    padding: 14px;
   }
 
   /* The room the page may take. The preview is always the whole page at its own shape: the
@@ -354,20 +354,21 @@
     container-type: size;
     display: flex;
     flex: 1;
-    align-items: flex-start;
+    align-items: center;
     align-self: stretch;
     justify-content: center;
-    min-height: 280px;
-    max-height: 52vh;
+    min-height: 0;
   }
 
+  /* No border: the signature's box is placed inside it, and measured outside it. */
   .page-preview {
     position: relative;
     flex-shrink: 0;
     width: min(100cqw, 100cqh * var(--aspect));
     aspect-ratio: var(--aspect);
-    box-shadow: var(--shadow-xs);
-    border: 1px solid var(--border);
+    box-shadow:
+      0 0 0 0.5px rgba(11, 21, 18, 0.24),
+      0 6px 12px -8px rgba(11, 21, 18, 0.4);
     touch-action: none;
     user-select: none;
   }
@@ -376,78 +377,81 @@
     cursor: crosshair;
   }
 
-  .page-preview > img {
+  .page-preview img {
     display: block;
     width: 100%;
     height: 100%;
   }
 
+  :global([data-theme="dark"]) .page {
+    filter: brightness(0.82);
+  }
+
+  /* The dashes go around: a border would shrink the signature inside its box. */
   .sig-box {
     position: absolute;
     padding: 0;
-    background: none;
-    border: 1px dashed var(--accent-text);
+    outline: 2px dashed #0a7f4b;
+    outline-offset: 2px;
+    background: rgba(16, 216, 122, 0.16);
     cursor: move;
   }
 
   .sig-box:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
+    outline: 3px solid #055c34;
   }
 
-  .sig-box img {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .sig-column {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .import {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .import-thumb {
-    max-width: 100%;
-    max-height: 120px;
-    /* Paper white, so dark ink on a transparent background stays visible in dark mode. */
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-
-  .toggle-row {
+  .pager {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    color: var(--text-secondary);
+    justify-content: center;
+    gap: 10px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
-  .btn-ghost {
-    padding: 6px 14px;
-    border-radius: var(--radius-sm);
-    font-size: 13px;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    background: none;
-    cursor: pointer;
+  .source:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 -14px;
+  }
+
+  .picture {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-height: 76px;
+    padding: 8px;
+    border-radius: var(--radius-lg);
+    /* Paper, so dark ink on a transparent background is seen in both themes. */
+    background: var(--paper);
+    box-shadow: var(--well-shadow);
+  }
+
+  .picture img {
+    max-width: 100%;
+    max-height: 60px;
+  }
+
+  .import > :global(button) {
+    margin: 0 14px;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 0 14px;
   }
 
   .hint {
-    font-size: 11px;
     color: var(--text-muted);
-  }
-
-  input[type="range"] {
-    width: 160px;
-    accent-color: var(--accent);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    text-wrap: pretty;
   }
 </style>

@@ -7,10 +7,10 @@ describe("Open output folder", () => {
   it("never calls openPath, which the opener capability does not grant", () => {
     const capability = read("src-tauri/capabilities/default.json");
     expect(capability).not.toContain("allow-open-path");
-    for (const page of ["optimize/OptimizePage", "pdf/OptimizePanel"]) {
-      const source = read(`src/lib/features/${page}.svelte`);
+    for (const file of ["optimize/OptimizePage.svelte", "pdf/pdf.ts"]) {
+      const source = read(`src/lib/features/${file}`);
       expect(source).not.toMatch(/\bopenPath\(/);
-      expect(source).toMatch(/revealError = errorMessage\(e\)/);
+      expect(source).toMatch(/revealError(\.set\(| = )errorMessage\(e\)/);
     }
   });
 });

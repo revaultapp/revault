@@ -1,15 +1,23 @@
 <script lang="ts">
-  import DropZone from "#lib/ui/DropZone.svelte";
   import Button from "#lib/ui/Button.svelte";
-  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
   import { activity } from "#lib/shared/activity.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { savings } from "#lib/shared/savings.ts";
+  import FileCard from "./FileCard.svelte";
   import OutputFolderControl from "./OutputFolderControl.svelte";
-  import OutputList from "./OutputList.svelte";
-  import PdfToolView from "./PdfToolView.svelte";
-  import ResultCard from "./ResultCard.svelte";
+  import PageGrid from "./PageGrid.svelte";
+  import PdfTool, { type Go } from "./PdfTool.svelte";
+  import RangeFields, { readRange } from "./RangeFields.svelte";
+  import Tell from "./Tell.svelte";
+  import WrittenFiles from "./WrittenFiles.svelte";
+  import { browse, plural, whereIs } from "./modes.ts";
+  import { splitOpts as opts } from "./opts.svelte.ts";
+  import { PdfPages } from "./pages.svelte.ts";
   import {
     resolvedOutputDir,
+    revealPdfOutput,
     splitFile,
     isSplitting,
     splitResults,
@@ -17,148 +25,129 @@
     setSplitFile,
     clearSplit,
     splitPdf,
-    PDF_SUPPORTED_EXTENSIONS,
-    PDF_SUPPORTED_RE,
-    type SplitKind,
   } from "./pdf.ts";
-  import { t } from "#lib/shared/locale.svelte.ts";
 
-  interface Props {
-    /** Owned by PdfPage so the choice survives switching to another PDF mode and back. */
-    opts: { kind: SplitKind; start: number; end: number };
-  }
-  let { opts = $bindable() }: Props = $props();
-
-  let splitModes = $derived([
-    { id: "range", label: t("pdf.splitModeRange") },
-    { id: "each", label: t("pdf.splitModeEach") },
-  ] as const);
-
-  let canSplit = $derived(
-    opts.kind === "each" ||
-      (Number.isInteger(opts.start) &&
-        Number.isInteger(opts.end) &&
-        opts.start >= 1 &&
-        opts.end >= opts.start),
+  const pages = new PdfPages(
+    () => $splitFile?.path,
+    () => $isSplitting,
   );
+  let range = $derived(readRange(opts, pages.count));
 
-  function handleSplitAdd(paths: string[]) {
-    const valid = paths.filter((p) => PDF_SUPPORTED_RE.test(p));
-    if (valid.length > 0) setSplitFile(valid[0]);
+  let kinds = $derived([
+    {
+      value: "range" as const,
+      label: t("pdf.splitModeRange"),
+      hint: t("pdf.splitRangeHint"),
+    },
+    { value: "each" as const, label: t("pdf.splitModeEach"), hint: t("pdf.splitEachHint") },
+  ]);
+
+  function take([path]: string[]) {
+    if (!path) return;
+    setSplitFile(path);
+    opts.start = 1;
+    opts.end = null;
   }
 
-  async function startSplit() {
-    if (!$splitFile || !canSplit) return;
-    const start = opts.kind === "range" ? opts.start : undefined;
-    const end = opts.kind === "range" ? opts.end : undefined;
-    await splitPdf(opts.kind, start, end, $resolvedOutputDir);
+  async function start() {
+    const [from, to] = (opts.kind === "range" && range) || [];
+    await splitPdf(opts.kind, from, to, $resolvedOutputDir);
     if ($splitResults.length > 0) {
       activity.add({ type: "split", fileCount: $splitResults.length, savedBytes: 0 });
       savings.incrementOps(1);
     }
   }
+
+  let go = $derived.by<Go | undefined>(() => {
+    if (!$splitFile) return undefined;
+    if ($splitResults.length > 0)
+      return {
+        title: t("pdf.done"),
+        headline: t("pdf.splitDone"),
+        note: t("pdf.originalIntact"),
+        stage: "done",
+        again: { label: t("pdf.otherPdf"), onclick: clearSplit },
+        main: {
+          label: t("common.showFiles"),
+          onclick: () => revealPdfOutput($splitResults[0]),
+        },
+      };
+    const lead =
+      opts.kind === "each"
+        ? t("pdf.splitSub")
+        : range
+          ? plural("splitLead", range[1] - range[0] + 1)
+          : t("pdf.splitModeRange");
+    if ($isSplitting)
+      return {
+        title: t("pdf.splitting"),
+        headline: lead,
+        part: null,
+        stage: "working",
+        main: { label: t("pdf.moment"), disabled: true },
+      };
+    return {
+      title: t("pdf.modeSplit"),
+      headline: lead,
+      note: t("pdf.originalKept"),
+      main: {
+        label: t("pdf.splitAction"),
+        onclick: start,
+        disabled: opts.kind === "range" && !range,
+      },
+    };
+  });
 </script>
 
-{#if !$splitFile}
-  <div class="mode-empty">
-    <DropZone
-      chooseLabel={t("dropZone.chooseFiles")}
-      onfiles={handleSplitAdd}
-      dropTitle={t("pdf.dropTitleSplit")}
-      formatTags={["PDF"]}
-      acceptedExtensions={PDF_SUPPORTED_RE}
-      filePickerName={t("pdf.filePickerName")}
-      filePickerExtensions={[...PDF_SUPPORTED_EXTENSIONS]}
+<PdfTool mode="split" onfiles={take} {go} error={$splitError ?? pages.error}>
+  {#if $splitResults.length > 0}
+    <WrittenFiles
+      title={plural("filesCreated", $splitResults.length)}
+      from={$splitFile!.name}
+      paths={$splitResults}
     />
-  </div>
-{:else if $splitResults.length > 0}
-  <ResultCard
-    title={$splitResults.length === 1
-      ? t("pdf.filesCreatedOne", { count: $splitResults.length })
-      : t("pdf.filesCreatedOther", { count: $splitResults.length })}
-    againLabel={t("pdf.splitAnotherAction")}
-    onagain={clearSplit}
-  >
-    <OutputList paths={$splitResults} />
-  </ResultCard>
-{:else}
-  <PdfToolView
-    title={$splitFile.name}
-    sub={t("pdf.chooseSplitHint")}
-    onclear={clearSplit}
-    error={$splitError}
-  >
-    {#snippet controls()}
-      <div class="control-group">
-        <span class="label">{t("pdf.modeLabel")}</span>
-        <SegmentedControl
-          segments={splitModes}
-          bind:selected={opts.kind}
-          label={t("pdf.splitModeAriaLabel")}
-        />
-      </div>
-
-      {#if opts.kind === "range"}
-        <div class="control-group">
-          <span class="label">{t("pdf.fromPageLabel")}</span>
-          <input
-            type="number"
-            min="1"
-            step="1"
-            class="page-input"
-            bind:value={opts.start}
-            aria-label={t("pdf.fromPageLabel")}
-          />
-        </div>
-        <div class="control-group">
-          <span class="label">{t("pdf.toPageLabel")}</span>
-          <input
-            type="number"
-            min="1"
-            step="1"
-            class="page-input"
-            bind:value={opts.end}
-            aria-label={t("pdf.toPageLabel")}
-          />
-        </div>
-        {#if !canSplit}
-          <span class="hint">{t("pdf.endPageError")}</span>
+  {:else if $splitFile}
+    <FileCard
+      title={$splitFile.name}
+      sub={t(opts.kind === "each" ? "pdf.splitSub" : range ? "pdf.pagesOut" : "pdf.splitRangeHint")}
+    >
+      {#snippet actions()}
+        {#if !$isSplitting}
+          <Button variant="ghost" onclick={async () => take(await browse("split"))}>
+            {t("pdf.chooseOther")}
+          </Button>
         {/if}
+      {/snippet}
+      <PageGrid
+        pages={pages.count}
+        thumbs={pages.thumbs}
+        loading={!pages.count && !pages.error && !$isSplitting}
+        within={(opts.kind === "range" && range) || undefined}
+      />
+      {#snippet footer()}<OutputFolderControl />{/snippet}
+    </FileCard>
+  {/if}
+
+  {#snippet settings()}
+    {#if $splitResults.length > 0}
+      <Tell
+        title={plural("where", $splitResults.length)}
+        text={whereIs($splitResults[0], $splitFile!.path)}
+      />
+    {:else}
+      <Card grow>
+        <ChoiceGroup
+          label={t("pdf.howToSplit")}
+          options={kinds}
+          value={opts.kind}
+          onchange={(kind) => (opts.kind = kind)}
+        />
+      </Card>
+      {#if $splitFile && opts.kind === "range"}
+        <Card title={t("pdf.whichPages")}>
+          <RangeFields range={opts} count={pages.count} />
+        </Card>
       {/if}
-
-      <OutputFolderControl />
-
-      <Button class="action-btn" loading={$isSplitting} disabled={!canSplit} onclick={startSplit}>
-        {t("pdf.splitAction")}
-      </Button>
-    {/snippet}
-  </PdfToolView>
-{/if}
-
-<style>
-  .mode-empty {
-    height: 100%;
-  }
-
-  .page-input {
-    width: 72px;
-    padding: 6px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--bg-main);
-    color: var(--text-primary);
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .page-input:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 1px;
-  }
-
-  .hint {
-    font-size: 11px;
-    color: var(--danger);
-    align-self: center;
-  }
-</style>
+    {/if}
+  {/snippet}
+</PdfTool>
