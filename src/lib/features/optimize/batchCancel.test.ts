@@ -10,6 +10,7 @@ import * as compress from "./compress.ts";
 import * as convert from "./convert.ts";
 import * as resize from "./resize.ts";
 import { activity } from "#lib/shared/activity.ts";
+import { history } from "#lib/shared/history.ts";
 import { savings } from "#lib/shared/savings.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
 
@@ -83,13 +84,14 @@ const nextCall = async (count: number) => {
 };
 
 describe.each([
-  { tool: "Compress", page: CompressPage, files: compress.files },
-  { tool: "Convert", page: ConvertPage, files: convert.files },
-  { tool: "Resize", page: ResizePage, files: resize.files },
-])("$tool batch", ({ tool, page, files }) => {
+  { tool: "Compress", page: CompressPage, files: compress.files, jobs: [3, 1] },
+  { tool: "Convert", page: ConvertPage, files: convert.files, jobs: [3, 1] },
+  { tool: "Resize", page: ResizePage, files: resize.files, jobs: [] },
+])("$tool batch", ({ tool, page, files, jobs }) => {
   const statuses = () => get(files as Writable<BaseFile[]>).map((f) => f.status);
 
   it("counts photos, stops on Cancel, says what happened to each and can start again", async () => {
+    history.clearJobs();
     files.set(list as never);
     render(page as Component);
     click(".action-btn");
@@ -124,6 +126,8 @@ describe.each([
     expect(cancelButton().textContent!.trim()).toBe("Cancel");
     sent[1].answer(names.map((name) => result(`/${name}`)));
     await vi.waitFor(() => expect(statuses()).toEqual(["done", "done", "done"]));
+    // Home's latest jobs: only the photos that finished. Resize adds to no total, so to no job.
+    expect(get(history).jobs.map((j) => j.files)).toEqual(jobs);
   });
 });
 
@@ -184,6 +188,7 @@ describe("export for social media", () => {
     convert.selectedPlatforms.set(["youtube", "tiktok"]);
     const before = get(savings);
     const activities = get(activity);
+    history.clearJobs();
     render(ConvertPage as Component);
     click(".social-export-btn");
     for (const [i, error] of errors.entries()) {
@@ -203,5 +208,6 @@ describe("export for social media", () => {
     expect(get(savings).operationsCount - before.operationsCount).toBe(counted);
     expect(get(savings).totalSavedBytes - before.totalSavedBytes).toBe(counted * 60);
     expect(get(activity) !== activities).toBe(counted === 1);
+    expect(get(history).jobs.map((j) => j.saved)).toEqual(counted ? [60] : []);
   });
 });
