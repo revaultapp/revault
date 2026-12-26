@@ -125,27 +125,6 @@
         [18, 30, 0.6],
       ])}
     </svg>
-  {:else if kind === "duplicates" || kind === "nodup"}
-    <svg viewBox="0 0 240 160" aria-hidden="true">
-      {@render halo(120, 84, 72)}
-      {#if kind === "duplicates"}
-        {@render photo("d1", 46, 40, 104, 78, "c", -10)}
-        {@render photo("d2", 70, 34, 104, 78, "c", -1)}
-      {/if}
-      {@render photo("d3", 94, 40, 104, 78, "c", 8)}
-      {#if kind === "duplicates"}
-        <g class="tag" transform="translate(152 128)">
-          <rect class="tag-bg" x="0" y="-12" width="44" height="22" rx="11" />
-          <text class="tag-text" x="22" y="3" text-anchor="middle">×3</text>
-        </g>
-      {:else}
-        <g transform="translate(176 104)"><Seal size={36} variant="check" /></g>
-      {/if}
-      {@render sparks([
-        [40, 36, 0.7],
-        [214, 40, 0.55],
-      ])}
-    </svg>
   {:else if kind === "done"}
     <svg viewBox="0 0 120 120" aria-hidden="true">
       {@render halo(60, 62, 50)}

@@ -111,20 +111,20 @@ export async function startScan(folder: string, mode: "Exact copies" | "Similar 
   await goTo("Duplicates");
   await $(`button*=${mode}`).click();
   await pick([folder]);
-  await $(".intro .pick button").click();
+  await $(".action-btn").click();
 }
 
-/** Scans `folder` from the Duplicates page; returns the groups shown and the summary text. */
+/** Scans `folder` from the Duplicates page; returns the groups shown and what the panel says. */
 export async function scanInUi(
   folder: string,
   mode: "Exact copies" | "Similar photos",
   timeout = 120_000,
 ) {
   await startScan(folder, mode);
-  await $(".sum-title").waitForExist({ timeout });
+  await $(".group").waitForExist({ timeout });
   return {
     groups: (await $$(".group")).length,
-    summary: await $(".summary").getText(),
+    summary: await $(".panel .words").getText(),
   };
 }
 

@@ -501,6 +501,30 @@ pub(crate) fn reject_library_bundle(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Whether `path` itself is where a system keeps what was thrown away. An external disk brings the
+/// folders of every system it was used on. An ordinary folder called "Trash" is not one.
+pub(crate) fn is_trash(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let of_a_user = |uid: &str| !uid.is_empty() && uid.bytes().all(|b| b.is_ascii_digit());
+    matches!(name, ".Trash" | ".Trashes")
+        || name.strip_prefix(".Trash-").is_some_and(of_a_user)
+        || name.eq_ignore_ascii_case("$Recycle.Bin")
+        || path.ends_with(".local/share/Trash")
+        || (cfg!(target_os = "linux")
+            && dirs::data_dir().is_some_and(|data| data.join("Trash") == path))
+}
+
+/// Refuses `path` when it is, or sits inside, the Trash. Expects a canonical path.
+pub(crate) fn reject_trash(path: &Path) -> Result<(), String> {
+    if path.ancestors().any(is_trash) {
+        return Err(format!(
+            "{} is in the Trash: Revault does not look for copies there",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Canonicalizes a folder the user allows a caller to use (`revault mcp --allow <dir>`).
 pub fn allowed_root(dir: &str) -> Result<PathBuf, String> {
     let canonical = confine_absolute(dir)?;
@@ -565,6 +589,27 @@ mod tests {
         let err = reject_library_bundle(inside).unwrap_err();
         assert!(err.contains("Photos Library.photoslibrary"), "{err}");
         assert!(reject_library_bundle(Path::new("/p/Holiday/IMG_1.heic")).is_ok());
+    }
+
+    #[test]
+    fn the_trash_of_every_system_is_told_from_a_folder_called_trash() {
+        for trash in [
+            "/Users/a/.Trash",
+            "/Volumes/USB/.Trashes",
+            "/media/usb/.Trash-1000",
+            "/home/a/.local/share/Trash",
+            "/x/$RECYCLE.BIN",
+            "/x/$Recycle.Bin",
+        ] {
+            let trash = Path::new(trash);
+            assert!(is_trash(trash), "{trash:?}");
+            assert!(!is_trash(&trash.join("501")), "only the folder itself");
+            assert!(reject_trash(&trash.join("501/IMG_1.jpg")).is_err());
+        }
+        for folder in ["/a/Trash", "/a/trash", "/a/.Trash-old", "/a/.Trash-", "/"] {
+            assert!(!is_trash(Path::new(folder)), "{folder}");
+        }
+        assert!(reject_trash(Path::new("/a/Trash/IMG_1.jpg")).is_ok());
     }
 
     #[test]

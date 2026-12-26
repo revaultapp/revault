@@ -58,6 +58,8 @@ struct DuplicatesOutput {
     reclaimable_bytes: u64,
     /// At most 200 groups; `group_count` has the total.
     groups: Vec<DupGroup>,
+    /// Not checked: could not be read or, with mode "similar", opened as images. A copy of one
+    /// may not be in `groups`.
     unreadable_files: usize,
     not_downloaded: u32,
     skipped_libraries: u32,
@@ -72,7 +74,10 @@ impl DuplicatesOutput {
             .flat_map(|g| g.files.iter().skip(1)) // keeper first
             .map(|f| f.size)
             .sum();
-        let next_step = if r.groups.is_empty() {
+        let next_step = if r.groups.is_empty() && !r.errors.is_empty() {
+            "No duplicates found among the files that could be checked; `unreadable_files` could not."
+                .into()
+        } else if r.groups.is_empty() {
             "No duplicates found.".into()
         } else {
             "To remove copies, call review_in_revault with screen \"dedupe\" and the same folders: \
@@ -172,6 +177,30 @@ mod tests {
         let out = DuplicatesOutput::new(found);
         assert_eq!((out.group_count, out.reclaimable_bytes), (1, 20));
         assert!(out.next_step.contains("review_in_revault"));
+    }
+
+    #[test]
+    fn a_photo_similar_mode_cannot_open_is_reported_as_not_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("broken.jpg"), b"not a photo").unwrap();
+        let search = |mode| {
+            let found = dedupe::find_duplicates_with_progress_and_cancel(
+                &[dir.path().to_str().unwrap().into()],
+                false,
+                mode,
+                |_, _, _| {},
+                &false.into(),
+            )
+            .unwrap();
+            DuplicatesOutput::new(found)
+        };
+        let similar = search(dedupe::ScanMode::Similar);
+        assert_eq!((similar.group_count, similar.unreadable_files), (0, 1));
+        assert!(similar.next_step.contains("could be checked"));
+        // Exact mode only needs the bytes.
+        let exact = search(dedupe::ScanMode::Exact);
+        assert_eq!(exact.unreadable_files, 0);
+        assert_eq!(exact.next_step, "No duplicates found.");
     }
 
     #[test]

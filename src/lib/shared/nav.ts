@@ -9,7 +9,13 @@ export const activePage = writable("dashboard");
  * add starts at `h2`. A page adds itself here when it is redesigned;
  * the TopBar and this list go with the last one.
  */
-export const redesigned = new Set<string>(["dashboard", "optimize", "pdf", "settings"]);
+export const redesigned = new Set<string>([
+  "dashboard",
+  "optimize",
+  "duplicates",
+  "pdf",
+  "settings",
+]);
 export const activeTool = writable<"compress" | "convert" | "resize">("compress");
 
 interface DropNews {

@@ -220,10 +220,10 @@ describe("customer corpus: photos, every option", () => {
     const shown = await scanInUi(lib, "Exact copies");
     expect(shown.groups).toBe(want.exactGroups);
     const { groups } = await findDuplicates(lib, "exact");
-    await $(".move-all").click();
+    await $(".action-btn").click();
     await $(".confirm-move").click();
     const copies = want.exactFiles - want.exactGroups;
-    const error = $(".error[role=alert]");
+    const error = $(".notice.error");
     await browser.waitUntil(
       async () => everything().length === filesBefore.length - copies || (await error.isExisting()),
       { timeout: 120_000, timeoutMsg: "the copies never left the folder, and no error showed" },
@@ -246,15 +246,15 @@ describe("customer corpus: photos, every option", () => {
     const big = expected().bigLibrary;
     if (!big) return this.skip(); // corpus built without --big
     await startScan(corpus(big.folder), "Similar photos");
-    await $(".scanning").waitForExist();
+    await $(".ghost").waitForExist();
     await browser.pause(3000); // well into decoding photos
-    await $('[aria-label="Cancel duplicate scan"]').click();
-    await $(".intro .pick button").waitForExist({ timeout: 30_000 });
+    await $(".action-btn").click(); // Cancel
+    await $(".drop").waitForExist({ timeout: 30_000 });
     // The backend runs one search at a time: a scan still running would hold this one up.
     await $("button*=Exact copies").click();
     await pick([corpus("free-up-space")]);
-    await $(".intro .pick button").click();
-    await $(".sum-title").waitForExist({ timeout: 60_000 });
+    await $(".action-btn").click();
+    await $(".group").waitForExist({ timeout: 60_000 });
     expect(await $$(".group").length).toBe(expected().duplicates.exactGroups);
   });
 
@@ -265,7 +265,7 @@ describe("customer corpus: photos, every option", () => {
     });
     expect(r.status).toBe(0);
     await expect($("aside").$("button*=Duplicates")).toHaveAttribute("aria-current", "page");
-    await $(".sum-title").waitForExist({ timeout: 120_000 });
+    await $(".group").waitForExist({ timeout: 120_000 });
     expect(await $$(".group").length).toBe(expected().duplicates.exactGroups);
   });
 
