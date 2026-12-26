@@ -3,7 +3,7 @@ import { writable } from "svelte/store";
 import { open } from "#lib/ipc/index.ts";
 import { t } from "#lib/shared/locale.svelte.ts";
 import { IMAGE_EXTENSIONS, IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
-import { formatBytes } from "#lib/shared/utils.ts";
+import { formatBytes, inPlainWords } from "#lib/shared/utils.ts";
 import { OCR_EXTENSIONS, OCR_RE } from "./ocr.ts";
 import {
   PDF_SUPPORTED_EXTENSIONS,
@@ -110,4 +110,7 @@ export const KNOWN: [string, string][] = [
 
 /** A failure in the person's language if it is a known one; the engine's own words if not. */
 export const inWords = (message: string) =>
-  KNOWN.reduce((words, [engine, key]) => words.replace(engine, () => t(`pdf.${key}`)), message);
+  KNOWN.reduce(
+    (words, [engine, key]) => words.replace(engine, () => t(`pdf.${key}`)),
+    inPlainWords(message),
+  );

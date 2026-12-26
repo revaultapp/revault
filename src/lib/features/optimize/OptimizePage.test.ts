@@ -280,6 +280,17 @@ describe("compress", () => {
     expect(panel()).toContain("They now take more space From 200 B to 210 B");
   });
 
+  it("says that the folder to save in is not there without the system's own words", async () => {
+    compress.files.set([photo("a.jpg")]);
+    render("compress");
+    const error = "Invalid output dir '/usb/Fotos': No such file or directory (os error 2)";
+    answerBatch({ "/trip/a.jpg": { error } });
+    await run();
+    expect(rows()).toEqual([
+      "a.jpg Couldn’t do it: The folder “Fotos” can’t be found. Choose another one. Remove",
+    ]);
+  });
+
   it("offers to try again, not a result, when the only photo failed", async () => {
     compress.files.set([photo("a.jpg")]);
     render("compress");

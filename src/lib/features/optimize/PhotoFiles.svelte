@@ -8,7 +8,7 @@
   import Notice from "#lib/ui/Notice.svelte";
   import { getLocale, t } from "#lib/shared/locale.svelte.ts";
   import { IMAGE_EXTENSIONS_RE, IMAGE_FORMATS } from "#lib/shared/types.ts";
-  import { runWithConcurrency } from "#lib/shared/utils.ts";
+  import { inPlainWords, runWithConcurrency } from "#lib/shared/utils.ts";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
   import type { PhotoFile, PhotoStore } from "./photoBatch.ts";
   import { lastPart, type Row } from "./rows.ts";
@@ -136,7 +136,7 @@
       {#each $files as file (file.path)}
         {@const failed = file.status === "error"}
         {@const words = failed
-          ? { detail: t("tools.failed", { reason: file.error ?? "" }) }
+          ? { detail: t("tools.failed", { reason: inPlainWords(file.error ?? "") }) }
           : row(file)}
         {@const end = file.status === "cancelled" ? t("common.cancelled") : words.end}
         {#snippet detail()}{words.detail}{/snippet}

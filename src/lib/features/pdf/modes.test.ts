@@ -18,6 +18,9 @@ describe("inWords", () => {
     expect(inWords("a.pdf: This file is not a valid PDF or is corrupted")).toBe(
       "a.pdf: The file is not a PDF or is damaged.",
     );
+    expect(inWords("Invalid output dir '/usb/Out': No such file or directory (os error 2)")).toBe(
+      "The folder “Out” can’t be found. Choose another one.",
+    );
     expect(inWords("Failed to write page 3: disk full")).toBe("Failed to write page 3: disk full");
   });
 });

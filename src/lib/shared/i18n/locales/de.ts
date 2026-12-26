@@ -106,6 +106,7 @@ export const de: Dictionary = {
     photosOther: "{count} Fotos",
     totalSize: "{size} insgesamt",
     showFiles: "Dateien zeigen",
+    folderMissing: "Der Ordner „{folder}“ ist nicht zu finden. Wähle einen anderen.",
   },
   home: {
     dropTitle: "Fotos, Videos oder PDFs hier ablegen",

@@ -106,6 +106,7 @@ export const pt: Dictionary = {
     photosOther: "{count} fotos",
     totalSize: "{size} no total",
     showFiles: "Mostrar arquivos",
+    folderMissing: "A pasta “{folder}” não foi encontrada. Escolha outra.",
   },
   home: {
     dropTitle: "Solte aqui fotos, vídeos ou PDFs",

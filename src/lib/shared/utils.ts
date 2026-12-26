@@ -1,6 +1,6 @@
 import { get, writable } from "svelte/store";
 import type { Readable, Writable } from "svelte/store";
-import { getLocale } from "./locale.svelte.ts";
+import { getLocale, t } from "./locale.svelte.ts";
 
 function persistedStore<T>(key: string, value: T): Writable<T> {
   const store = writable<T>(value);
@@ -98,6 +98,13 @@ export function formatBytes(bytes: number, locale: string = getLocale(), maxDeci
     i++;
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(i) }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
 }
+
+/** What the engine says when the folder to save in is not there (moved, or a disk unplugged), in the
+ *  person's words; any other message as it is. */
+export const inPlainWords = (message: string): string =>
+  message.replace(/Invalid output dir '(.*)': .*\(os error [23]\)/, (_, dir: string) =>
+    t("common.folderMissing", { folder: dir.split(/[\\/]/).findLast(Boolean) ?? dir }),
+  );
 
 /** A number of files, grouped as "1.204" in Spanish too, which by itself starts at 10.000. */
 export function formatCount(n: number): string {

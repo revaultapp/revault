@@ -103,6 +103,7 @@ export const en = {
     photosOther: "{count} photos",
     totalSize: "{size} in total",
     showFiles: "Show files",
+    folderMissing: "The folder “{folder}” can’t be found. Choose another one.",
   },
   home: {
     dropTitle: "Drop photos, videos or PDFs here",
