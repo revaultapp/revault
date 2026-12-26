@@ -502,12 +502,15 @@ pub(crate) fn reject_library_bundle(path: &Path) -> Result<(), String> {
 }
 
 /// Whether `path` itself is where a system keeps what was thrown away. An external disk brings the
-/// folders of every system it was used on. An ordinary folder called "Trash" is not one.
+/// folders of every system it was used on, and a network disk has its own (QNAP, Samba, Synology).
+/// An ordinary folder called "Trash" is not one.
 pub(crate) fn is_trash(path: &Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let of_a_user = |uid: &str| !uid.is_empty() && uid.bytes().all(|b| b.is_ascii_digit());
-    matches!(name, ".Trash" | ".Trashes")
-        || name.strip_prefix(".Trash-").is_some_and(of_a_user)
+    matches!(
+        name,
+        ".Trash" | ".Trashes" | "@Recycle" | ".recycle" | "#recycle"
+    ) || name.strip_prefix(".Trash-").is_some_and(of_a_user)
         || name.eq_ignore_ascii_case("$Recycle.Bin")
         || path.ends_with(".local/share/Trash")
         || (cfg!(target_os = "linux")
@@ -600,13 +603,23 @@ mod tests {
             "/home/a/.local/share/Trash",
             "/x/$RECYCLE.BIN",
             "/x/$Recycle.Bin",
+            "/Volumes/nas/@Recycle",
+            "/Volumes/nas/.recycle",
+            "/Volumes/nas/#recycle",
         ] {
             let trash = Path::new(trash);
             assert!(is_trash(trash), "{trash:?}");
             assert!(!is_trash(&trash.join("501")), "only the folder itself");
             assert!(reject_trash(&trash.join("501/IMG_1.jpg")).is_err());
         }
-        for folder in ["/a/Trash", "/a/trash", "/a/.Trash-old", "/a/.Trash-", "/"] {
+        for folder in [
+            "/a/Trash",
+            "/a/trash",
+            "/a/.Trash-old",
+            "/a/.Trash-",
+            "/a/recycle",
+            "/",
+        ] {
             assert!(!is_trash(Path::new(folder)), "{folder}");
         }
         assert!(reject_trash(Path::new("/a/Trash/IMG_1.jpg")).is_ok());

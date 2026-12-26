@@ -192,9 +192,16 @@ fn hash_file(
 
 /// Tells a file by any path to it. A disk can show one file at two places that `canonicalize`
 /// does not join: `/Users` and `/System/Volumes/Data/Users` on macOS, a bind mount on Linux.
-/// A hard link is a file of its own, told by its folder and its name.
+/// A hard link is a file of its own, told by its folder and its name. The size and the date are
+/// for network disks, where two files can carry the same number.
 #[cfg(unix)]
-type FileIdentity = (u64, u64, Option<(u64, u64, std::ffi::OsString)>);
+type FileIdentity = (
+    u64,
+    u64,
+    u64,
+    std::time::SystemTime,
+    Option<(u64, u64, std::ffi::OsString)>,
+);
 
 #[cfg(unix)]
 fn file_identity(path: &Path) -> std::io::Result<FileIdentity> {
@@ -207,7 +214,7 @@ fn file_identity(path: &Path) -> std::io::Result<FileIdentity> {
         }
         _ => None,
     };
-    Ok((meta.dev(), meta.ino(), link))
+    Ok((meta.dev(), meta.ino(), meta.len(), meta.modified()?, link))
 }
 
 /// Windows resolves a path from the open file, so drives, junctions and mounted folders already
@@ -2108,6 +2115,20 @@ mod tests {
         std::os::unix::fs::symlink(&real, &link).unwrap();
         fs::write(real.join("1.jpg"), b"photo").unwrap();
         let id = |path: PathBuf| file_identity(&path).unwrap();
+        assert_eq!(id(real.join("1.jpg")), id(link.join("1.jpg")));
+
+        // One number with another size or date, as two files of a network disk can have.
+        let first = id(real.join("1.jpg"));
+        fs::write(real.join("1.jpg"), b"another").unwrap();
+        let file = fs::File::options().write(true).open(real.join("1.jpg"));
+        let file = file.unwrap();
+        file.set_modified(first.3).unwrap();
+        let resized = id(real.join("1.jpg"));
+        assert_eq!((first.1, first.3), (resized.1, resized.3));
+        assert_ne!(first, resized);
+        file.set_modified(first.3 + std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_ne!(resized, id(real.join("1.jpg")));
         assert_eq!(id(real.join("1.jpg")), id(link.join("1.jpg")));
 
         fs::hard_link(real.join("1.jpg"), real.join("2.jpg")).unwrap();
