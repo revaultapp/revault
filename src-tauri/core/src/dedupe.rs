@@ -246,7 +246,9 @@ fn collect_images_recursive(
                         }
                     };
                     let wanted_file = meta.is_file() && is_image(&entry_path);
-                    let wanted_dir = meta.is_dir() && recursive;
+                    // The photo that stays could be one that was thrown away.
+                    let wanted_dir =
+                        meta.is_dir() && recursive && !crate::paths::is_trash(&entry_path);
                     if wanted_dir && crate::paths::is_library_bundle(&entry_path) {
                         skipped.libraries += 1;
                     } else if (wanted_file || wanted_dir) && is_online_only(&meta) {
@@ -315,6 +317,7 @@ fn collect_images_with_cancel(
             Ok(canonical) => {
                 // Fatal, not a per-path error: the user aimed the scan at another app's library.
                 crate::paths::reject_library_bundle(&canonical)?;
+                crate::paths::reject_trash(&canonical)?;
                 collect_images_recursive(
                     &canonical,
                     recursive,
@@ -1241,6 +1244,7 @@ fn move_copy(
         (Ok(copy), Ok(kept)) if copy != kept => {}
         _ => return Err(CHANGED_ERROR.into()),
     }
+    crate::paths::reject_trash(&kept)?;
     // Defense in depth: scans never list library files, but the IPC takes any path.
     crate::paths::reject_library_bundle(&path)?;
     to_trash(&path).map_err(|e| e.to_string())
@@ -2085,6 +2089,46 @@ mod tests {
         assert_eq!(id(real.join("1.jpg")), id(link.join("1.jpg")));
         assert_ne!(id(real.join("1.jpg")), id(real.join("2.jpg")));
         assert_ne!(id(real.join("1.jpg")), id(dir.path().join("1.jpg")));
+    }
+
+    #[test]
+    fn what_is_in_the_trash_is_neither_searched_nor_the_photo_that_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |folder: &str| {
+            let path = dir.path().join(folder);
+            fs::create_dir_all(&path).unwrap();
+            fs::write(path.join("1.jpg"), b"photo").unwrap();
+            path
+        };
+        let photos = write("Photos");
+        let thrown = [
+            ".Trash",
+            ".Trashes/501",
+            ".Trash-1000/files",
+            "$RECYCLE.BIN/S-1",
+        ]
+        .map(write);
+        let search = |path: &Path| {
+            let root = path.to_str().unwrap().to_string();
+            find_duplicates(&[root], true, ScanMode::Exact)
+        };
+        let found = search(dir.path()).unwrap();
+        assert_eq!((found.total_scanned, found.groups.len()), (1, 0));
+        assert_eq!(found.errors, Vec::<String>::new());
+
+        // A folder that somebody called like that is one more folder.
+        write("Trash");
+        assert_eq!(search(dir.path()).unwrap().groups.len(), 1);
+
+        for folder in thrown {
+            assert!(search(&folder).unwrap_err().to_string().contains("Trash"));
+            let copy = CopyToTrash {
+                file: searched(&photos.join("1.jpg")),
+                kept: searched(&folder.join("1.jpg")),
+            };
+            let result = delete_files_with(vec![copy], |_| panic!("moved")).remove(0);
+            assert!(result.error.unwrap().contains("Trash"));
+        }
     }
 
     #[test]
