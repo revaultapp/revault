@@ -242,8 +242,10 @@ export const de: Dictionary = {
     similarFileConfirm:
       "Dies ist ein Beinahe-Duplikat, keine exakte Kopie. In den Papierkorb verschieben?",
     failedToDeleteFile: "Datei konnte nicht gelöscht werden",
-    changedSince:
-      "Eine Kopie wurde nicht verschoben: Dieses Foto oder das, das bleibt, fehlt oder wurde seit der Suche geändert. Suche noch einmal.",
+    changedSinceOne:
+      "{count} Kopie wurde nicht verschoben: Dieses Foto oder das, das bleibt, fehlt oder wurde seit der Suche geändert. Suche noch einmal.",
+    changedSinceOther:
+      "{count} Kopien wurden nicht verschoben: Diese Fotos oder die, die bleiben, fehlen oder wurden seit der Suche geändert. Suche noch einmal.",
     moveToTrashTitle: "In den Papierkorb verschieben",
     moveToTrashAriaLabel: "Duplikat in den Papierkorb verschieben",
     title: "Doppelte Fotos finden",

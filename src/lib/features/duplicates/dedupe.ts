@@ -161,6 +161,7 @@ export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): C
 
 /** Moves copies to the Trash, one or all. What could not be moved stays in the results. */
 export async function moveToTrash(copies: CopyToTrash[]) {
+  scanError.set(null);
   try {
     const results = await invoke<
       { path: string; success: boolean; error?: string; changed?: boolean }[]
@@ -168,16 +169,25 @@ export async function moveToTrash(copies: CopyToTrash[]) {
     const moved = results.filter((r) => r.success).map((r) => r.path);
     deletedPaths.update((gone) => new Set([...gone, ...moved]));
     // Asked twice (a double click), the second finds it gone: it is in the Trash already.
-    const failed = results.find((r) => !r.success && !get(deletedPaths).has(r.path));
-    if (failed)
-      scanError.set(
-        failed.changed
-          ? t("analyze.changedSince")
-          : (failed.error ?? t("analyze.failedToDeleteFile")),
-      );
+    const failed = results.filter((r) => !r.success && !get(deletedPaths).has(r.path));
+    if (failed.length > 0) scanError.set(reasons(failed));
   } catch (e) {
     scanError.set(errorMessage(e));
   }
+}
+
+/** Why copies stayed: each reason once, although the system names the file in its own. */
+function reasons(failed: { path: string; error?: string; changed?: boolean }[]) {
+  const count = failed.filter((r) => r.changed).length;
+  const said = new Map<string, string>();
+  for (const { path, error, changed } of failed) {
+    const reason = changed
+      ? t(count === 1 ? "analyze.changedSinceOne" : "analyze.changedSinceOther", { count })
+      : (error ?? t("analyze.failedToDeleteFile"));
+    const kind = reason.replaceAll(path, "").replaceAll(path.split(/[\\/]/).pop()!, "");
+    if (!said.has(kind)) said.set(kind, reason);
+  }
+  return [...said.values()].join(" · ");
 }
 
 /** Bytes freed so far, however the copies were moved (one by one or all at once). */

@@ -6,7 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { get } from "svelte/store";
 import { isUpdateProcessing } from "#lib/features/updates/updates.ts";
 import DuplicatesPage from "./DuplicatesPage.svelte";
-import { scanError, setMode } from "./dedupe.ts";
+import { setMode } from "./dedupe.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -139,9 +139,8 @@ describe("Duplicates", () => {
       target.querySelector<HTMLButtonElement>(button)!.click();
       await settle();
       if (button !== ".trash" && button !== ".confirm-move") continue;
-      expect(target.querySelector("[role=alert]")?.textContent).toContain("is gone or has changed");
+      expect(target.querySelector("[role=alert]")?.textContent).toContain("1 copy was not moved");
       expect(target.querySelectorAll(".tile:not(.gone)")).toHaveLength(2);
-      scanError.set(null);
     }
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "delete_files")).toEqual([
       ["delete_files", { copies }],

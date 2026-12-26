@@ -236,8 +236,10 @@ export const en = {
     cancel: "Cancel",
     similarFileConfirm: "This is a near-duplicate, not an exact copy. Move it to trash?",
     failedToDeleteFile: "Failed to delete file",
-    changedSince:
-      "A copy was not moved: it, or the photo to keep, is gone or has changed since the search. Search again.",
+    changedSinceOne:
+      "{count} copy was not moved: it, or the photo to keep, is gone or has changed since the search. Search again.",
+    changedSinceOther:
+      "{count} copies were not moved: they, or the photos to keep, are gone or have changed since the search. Search again.",
     moveToTrashTitle: "Move to trash",
     moveToTrashAriaLabel: "Move duplicate to trash",
     title: "Find repeated photos",

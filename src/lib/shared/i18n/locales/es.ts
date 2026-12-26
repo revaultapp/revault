@@ -240,8 +240,10 @@ export const es: Dictionary = {
     cancel: "Cancelar",
     similarFileConfirm: "Esto es un casi-duplicado, no una copia exacta. ¿Moverlo a la papelera?",
     failedToDeleteFile: "Error al eliminar el archivo",
-    changedSince:
-      "Una copia no se movió: esa foto, o la que se conserva, ya no está o ha cambiado desde la búsqueda. Busca otra vez.",
+    changedSinceOne:
+      "{count} copia no se movió: esa foto, o la que se conserva, ya no está o ha cambiado desde la búsqueda. Busca otra vez.",
+    changedSinceOther:
+      "{count} copias no se movieron: esas fotos, o las que se conservan, ya no están o han cambiado desde la búsqueda. Busca otra vez.",
     moveToTrashTitle: "Mover a la papelera",
     moveToTrashAriaLabel: "Mover duplicado a la papelera",
     title: "Encuentra fotos repetidas",

@@ -240,8 +240,10 @@ export const pt: Dictionary = {
     cancel: "Cancelar",
     similarFileConfirm: "Esta é uma quase duplicata, não uma cópia exata. Mover para a Lixeira?",
     failedToDeleteFile: "Falha ao excluir o arquivo",
-    changedSince:
-      "Uma cópia não foi movida: essa foto, ou a que fica, sumiu ou mudou desde a busca. Busque de novo.",
+    changedSinceOne:
+      "{count} cópia não foi movida: essa foto, ou a que fica, sumiu ou mudou desde a busca. Busque de novo.",
+    changedSinceOther:
+      "{count} cópias não foram movidas: essas fotos, ou as que ficam, sumiram ou mudaram desde a busca. Busque de novo.",
     moveToTrashTitle: "Mover para a Lixeira",
     moveToTrashAriaLabel: "Mover duplicata para a Lixeira",
     title: "Encontre fotos repetidas",

@@ -243,8 +243,10 @@ export const fr: Dictionary = {
     cancel: "Annuler",
     similarFileConfirm: "C'est un quasi-doublon, pas une copie exacte. Le mettre à la corbeille ?",
     failedToDeleteFile: "Échec de la suppression du fichier",
-    changedSince:
-      "Une copie n’a pas été déplacée : cette photo, ou celle à garder, a disparu ou a changé depuis la recherche. Relancez la recherche.",
+    changedSinceOne:
+      "{count} copie n’a pas été déplacée : cette photo, ou celle à garder, a disparu ou a changé depuis la recherche. Relancez la recherche.",
+    changedSinceOther:
+      "{count} copies n’ont pas été déplacées : ces photos, ou celles à garder, ont disparu ou ont changé depuis la recherche. Relancez la recherche.",
     moveToTrashTitle: "Déplacer vers la corbeille",
     moveToTrashAriaLabel: "Déplacer le doublon vers la corbeille",
     title: "Trouvez les photos en double",
