@@ -21,7 +21,7 @@ export function shareOut(paths: string[]) {
     unopened,
   }));
   addFiles(pdfs);
-  if (pdfs.length > 0) void goToMode("optimize");
+  if (pdfs.length > 0) void goToMode(null); // the cover says that they wait there
   if (photos.length + videos.length > 0) {
     routeOpen({ action: "optimize", files: [...photos, ...videos], folders: [] });
   } else if (pdfs.length > 0) {

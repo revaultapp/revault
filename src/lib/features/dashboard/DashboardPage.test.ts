@@ -141,8 +141,8 @@ describe("files dropped on Home", () => {
     drag.emit({ type: "drop", paths: ["/d.pdf"] });
     await settle();
     expect(get(activePage)).toBe("pdf");
-    // On the list that holds it, whatever PDF was last doing.
-    expect(get(pdfMode)).toBe("optimize");
+    // On the cover, which says that they wait, whatever job PDF was left in.
+    expect(get(pdfMode)).toBeNull();
     expect(get(dropNews).pdf).toEqual([]);
   });
 
