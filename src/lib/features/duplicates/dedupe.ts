@@ -214,14 +214,25 @@ export async function moveToTrash(paths: string[]) {
     >("delete_files", { copies });
     const moved = results.filter((r) => r.success).map((r) => r.path);
     if (moved.length > 0) deletedPaths.update((gone) => new Set([...gone, ...moved]));
-    const failed = results.filter((r) => !r.success);
-    if (failed.length > 0)
+    // Each reason once, although the system names the file in its own.
+    const reasons = new Map<string, { name: string; error: string; count: number }>();
+    for (const r of results.filter((r) => !r.success)) {
+      const name = baseName(r.path);
+      const error = r.changed ? t("analyze.changedSince") : (r.error ?? "");
+      const kind = error.replaceAll(r.path, "").replaceAll(name, "");
+      const count = (reasons.get(kind)?.count ?? 0) + 1;
+      reasons.set(kind, { name, error, ...reasons.get(kind), count });
+    }
+    if (reasons.size > 0)
       fail(
-        t(failed.length === 1 ? "analyze.moveFailedOne" : "analyze.moveFailedOther", {
-          count: formatCount(failed.length),
-          name: baseName(failed[0].path),
-          error: failed[0].changed ? t("analyze.changedSince") : (failed[0].error ?? ""),
-        }),
+        [...reasons.values()]
+          .map(({ count, ...first }) =>
+            t(count === 1 ? "analyze.moveFailedOne" : "analyze.moveFailedOther", {
+              count: formatCount(count),
+              ...first,
+            }),
+          )
+          .join(" · "),
       );
   } catch (e) {
     fail(errorMessage(e));

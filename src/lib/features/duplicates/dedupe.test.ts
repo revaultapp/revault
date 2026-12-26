@@ -361,6 +361,31 @@ describe("moveToTrash", () => {
     expect(mockInvoke.mock.calls).toEqual([["delete_files", { copies }]]);
     expect(get(deletedPaths)).toEqual(new Set(["gone", "copy"]));
   });
+
+  it("says each reason why copies stayed once, with how many it kept", async () => {
+    const file = (path: string) => ({ path, size: 1, modified: 0 });
+    const names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"];
+    clearResults();
+    duplicateGroups.set([
+      { hash: "g", distance: 0, max_distance: 0, files: ["keep", ...names].map(file) },
+    ]);
+    const failed = (path: string, rest: object) => ({ path, success: false, ...rest });
+    mockInvoke.mockResolvedValueOnce([
+      failed("a.jpg", { error: "“a.jpg” is in use" }),
+      failed("b.jpg", { error: "“b.jpg” is in use" }),
+      failed("c.jpg", { error: "from the core", changed: true }),
+      failed("d.jpg", { error: "from the core", changed: true }),
+      failed("e.jpg", { error: "no Trash on this disk" }),
+    ]);
+    await moveToTrash(names);
+    expect(get(scanError)).toBe(
+      [
+        "Couldn’t move 2 photos. a.jpg: “a.jpg” is in use",
+        "Couldn’t move 2 photos. c.jpg: it, or the photo that stays, is gone or has changed. Search again.",
+        "Couldn’t move e.jpg: no Trash on this disk",
+      ].join(" · "),
+    );
+  });
 });
 
 describe("the copies left that Home shows", () => {
