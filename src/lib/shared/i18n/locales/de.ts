@@ -247,7 +247,8 @@ export const de: Dictionary = {
       "Verkleinerte, neu komprimierte oder leicht zugeschnittene Versionen. Erst prüfen.",
     keepsTitle: "Welches Foto bleibt",
     keepsExact: "Das älteste jeder Gruppe. Die anderen sind identisch.",
-    keepsSimilar: "Das größte jeder Gruppe. Bei gleicher Größe das schärfste.",
+    keepsSimilar:
+      "Das größte jeder Gruppe. Bei gleicher Größe das deutlich schärfere, sonst das mit der größten Datei.",
     dropTitle: "Ordner hier ablegen",
     dropSub: "Auch die Ordner darin werden geprüft.",
     dropPhoto: "Das ist ein Foto. Lege den Ordner ab, in dem es liegt.",

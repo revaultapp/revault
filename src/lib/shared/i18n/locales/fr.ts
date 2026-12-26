@@ -249,7 +249,8 @@ export const fr: Dictionary = {
       "Versions redimensionnées, recompressées ou légèrement recadrées. Vérifiez d’abord.",
     keepsTitle: "Quelle photo reste",
     keepsExact: "La plus ancienne de chaque groupe. Les autres sont identiques.",
-    keepsSimilar: "La plus grande de chaque groupe. À taille égale, la plus nette.",
+    keepsSimilar:
+      "La plus grande de chaque groupe. À taille égale, celle qui est nettement plus nette, sinon la plus lourde.",
     dropTitle: "Déposez un dossier ici",
     dropSub: "Les dossiers à l’intérieur sont vérifiés aussi.",
     dropPhoto: "C’est une photo. Déposez le dossier qui la contient.",

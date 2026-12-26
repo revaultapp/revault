@@ -241,7 +241,8 @@ export const en = {
     similarDesc: "Resized, recompressed and lightly cropped versions. Check them first.",
     keepsTitle: "Which photo stays",
     keepsExact: "The oldest of each group. The others are identical.",
-    keepsSimilar: "The largest of each group. If they are the same size, the sharpest.",
+    keepsSimilar:
+      "The largest of each group. If they are the same size, the clearly sharper one, or else the heaviest.",
     dropTitle: "Drop a folder here",
     dropSub: "The folders inside it are checked too.",
     dropPhoto: "That is a photo. Drop the folder it is in.",

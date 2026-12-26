@@ -245,7 +245,8 @@ export const es: Dictionary = {
     similarDesc: "Versiones de otro tamaño, recomprimidas o un poco recortadas. Revísalas antes.",
     keepsTitle: "Qué foto se queda",
     keepsExact: "La más antigua de cada grupo. Las demás son iguales.",
-    keepsSimilar: "La más grande de cada grupo. Si miden lo mismo, la más nítida.",
+    keepsSimilar:
+      "La más grande de cada grupo. Si miden lo mismo, la que sea claramente más nítida; si no, la que más pesa.",
     dropTitle: "Suelta aquí una carpeta",
     dropSub: "También se miran las carpetas de dentro.",
     dropPhoto: "Eso es una foto. Suelta la carpeta en la que está.",
