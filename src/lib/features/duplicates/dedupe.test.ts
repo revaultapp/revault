@@ -125,7 +125,9 @@ describe("dedupe store", () => {
     );
 
     const scanPromise = scanForDuplicates(["/some/folder"]);
-    await Promise.resolve();
+    await vi.waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("find_duplicates", expect.anything()),
+    );
 
     const findArgs = mockInvoke.mock.calls[0][1] as { requestId: number };
     const requestId = findArgs.requestId;
@@ -167,7 +169,9 @@ describe("dedupe store", () => {
     });
 
     const scanPromise = scanForDuplicates(["/some/folder"]);
-    await Promise.resolve();
+    await vi.waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("find_duplicates", expect.anything()),
+    );
 
     await cancelScan();
 
@@ -213,6 +217,36 @@ describe("dedupe store", () => {
     expect(get(scanComplete)).toBe(true);
   });
 
+  it("a search right after Cancel waits for the cancelled one to end", async () => {
+    // The backend takes one search at a time, and a cancelled one still finishes its photos.
+    const running: { end: () => void }[] = [];
+    mockInvoke.mockImplementation((command) => {
+      if (command !== "find_duplicates") return Promise.resolve(null);
+      if (running.length > 0)
+        return Promise.reject({ kind: "failed", message: "dedupe scan already running" });
+      return new Promise((_, reject) => {
+        running.push({ end: () => (running.pop(), reject({ kind: "cancelled" })) });
+      });
+    });
+    const cancelled = scanForDuplicates(["/one"]);
+    await vi.waitFor(() => expect(running).toHaveLength(1));
+    clearResults();
+
+    const next = scanForDuplicates(["/two"]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(get(scanError)).toBeNull();
+    expect(get(isScanning)).toBe(true);
+
+    mockInvoke.mockImplementation(async (_command, args) => {
+      expect((args as { paths: string[] }).paths).toEqual(["/two"]);
+      return { groups: [], total_scanned: 7, errors: [] };
+    });
+    running[0].end();
+    await Promise.all([cancelled, next]);
+    expect(get(scanError)).toBeNull();
+    expect(get(scanComplete)).toBe(true);
+  });
+
   it("ignores stale scan results after clearResults", async () => {
     let resolveScan: (value: unknown) => void = () => {};
     mockInvoke.mockReturnValueOnce(
@@ -247,13 +281,18 @@ describe("dedupe store", () => {
   });
 
   it("clearResults during a scan cancels the backend scan", async () => {
+    let end!: (reason: unknown) => void;
     mockInvoke.mockImplementation((command) =>
-      command === "find_duplicates" ? new Promise(() => {}) : Promise.resolve(null),
+      command === "find_duplicates"
+        ? new Promise((_, reject) => (end = reject))
+        : Promise.resolve(null),
     );
 
-    void scanForDuplicates(["/some/folder"]);
-    await Promise.resolve();
+    const scan = scanForDuplicates(["/some/folder"]);
+    await vi.waitFor(() => expect(end).toBeDefined());
     clearResults();
+    end({ kind: "cancelled" });
+    await scan;
 
     expect(mockInvoke).toHaveBeenCalledWith("cancel_dedupe_scan", undefined);
     expect(get(isScanning)).toBe(false);

@@ -206,6 +206,52 @@ describe("Duplicates", () => {
     expect(alert).not.toContain("from the core");
   });
 
+  it("puts the warning away when the copy it names goes at last", async () => {
+    let inUse = true;
+    const files = ["keep", "one", "two"].map((n) => ({ ...group.files[1], path: `/p/${n}.jpg` }));
+    backend(
+      () => ({ ...found, groups: [{ ...group, files }] }),
+      () => (inUse ? { success: false, error: "in use" } : { success: true }),
+    );
+    const target = mountPage();
+    await search(target);
+    const one = () => button(target, "Move one.jpg, in p, to the Trash")!;
+    one().click();
+    await settle();
+    expect(target.querySelector("[role=alert]")?.textContent).toContain("one.jpg");
+
+    inUse = false;
+    one().click();
+    await settle();
+    expect(target.querySelectorAll(".tile")).toHaveLength(2);
+    expect(target.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("a double click moves one copy, not the next one that slid under the pointer", async () => {
+    const files = [1, 2, 3, 4].map((n) => ({ ...group.files[1], path: `/p/${n}.jpg` }));
+    backend(() => ({ ...found, groups: [{ ...group, files }] }));
+    const target = mountPage();
+    await search(target);
+    const now = vi.spyOn(performance, "now");
+    const press = async (detail: number, at: number) => {
+      now.mockReturnValue(at);
+      const first = target.querySelector(".tile button")!;
+      first.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+      await settle();
+    };
+    await press(1, 100_000);
+    // Counted as a double click, and as a new one because the button is another.
+    await press(2, 100_300);
+    await press(1, 100_300);
+    expect(moves()).toEqual([["/p/2.jpg"]]);
+    await press(1, 101_000);
+    expect(moves()).toEqual([["/p/2.jpg"], ["/p/3.jpg"]]);
+    // The keyboard moves the focus away from the list instead, so it does not wait.
+    await press(0, 101_100);
+    expect(moves()).toHaveLength(3);
+    now.mockRestore();
+  });
+
   it("holds an update, and any other search, back until the copies are in the Trash", async () => {
     backend();
     const target = mountPage();
@@ -384,9 +430,13 @@ describe("Duplicates", () => {
 
   it("cancels a search and is ready for another at once", async () => {
     vi.mocked(open).mockResolvedValue(["/pics"]);
-    vi.mocked(invoke).mockImplementation((cmd: string) =>
-      cmd === "find_duplicates" ? new Promise(() => {}) : Promise.resolve([]),
-    );
+    let end: (reason: unknown) => void = () => {};
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === "cancel_dedupe_scan") end({ kind: "cancelled" });
+      return cmd === "find_duplicates"
+        ? new Promise((_, reject) => (end = reject))
+        : Promise.resolve([]);
+    });
     const target = mountPage();
     await search(target);
     main(target).click();

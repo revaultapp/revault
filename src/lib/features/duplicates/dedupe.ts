@@ -94,6 +94,9 @@ scanError.subscribe((error) => {
 });
 // One per scan: a new scan may start before a cancelled one has ended.
 let scanJob = cancellable("cancel_dedupe_scan");
+// Settles when the last search has ended in the backend, which takes one at a time: a cancelled
+// one still finishes the photos it has in hand.
+let lastScan: Promise<unknown> = Promise.resolve();
 
 export function setMode(m: "exact" | "similar") {
   scanMode.set(m);
@@ -104,6 +107,7 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
   const requestId = ++scanRequestId;
   history.markDuplicatesOld();
   const job = (scanJob = cancellable("cancel_dedupe_scan"));
+  const previous = lastScan;
   isScanning.set(true);
   duplicateGroups.set([]);
   totalFound.set(0);
@@ -117,20 +121,24 @@ export async function scanForDuplicates(paths: string[], recursive = true) {
 
   try {
     // Progress events from Rust — scoped to this call via the request id.
-    const result = await withListener<FindDuplicatesResult, ScanProgress>(
+    const scan = withListener<FindDuplicatesResult, ScanProgress>(
       "dedupe-progress",
       (p) => {
         if (requestId !== scanRequestId || p.request_id !== requestId) return;
         scanProgress.set(p);
       },
-      () =>
-        job.invoke<FindDuplicatesResult>("find_duplicates", {
+      async () => {
+        await previous;
+        return job.invoke<FindDuplicatesResult>("find_duplicates", {
           paths,
           recursive,
           mode: get(scanMode),
           requestId,
-        }),
+        });
+      },
     );
+    lastScan = scan.catch(() => {});
+    const result = await scan;
     if (requestId !== scanRequestId) return;
     const total = result.groups.reduce((acc, g) => acc + g.files.length - 1, 0);
     duplicateGroups.set(result.groups);
@@ -197,6 +205,8 @@ export async function moveToTrash(paths: string[]) {
     scanError.set(message);
   };
   isMovingToTrash.set(true);
+  // The warning is about the last move: this one says anew what it could not do.
+  errorRead.set(true);
   movingCount.set(copies.length);
   try {
     const results = await invoke<

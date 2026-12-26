@@ -87,7 +87,13 @@
   let asking = $state<string | null>(null);
   let opener: HTMLElement | undefined;
 
+  // A move shifts the list, so the second press of a double click can land on another copy. Not
+  // every webview may count it as a second one then, the button being another: time tells it too.
+  let movedAt = -Infinity;
+
   function ask(path: string, e: MouseEvent) {
+    // 0: the keyboard or a screen reader.
+    if (e.detail > 1 || (e.detail === 1 && performance.now() - movedAt < 500)) return;
     opener = e.currentTarget as HTMLElement;
     if ($scanMode === "similar") asking = path;
     else void move(path);
@@ -103,6 +109,7 @@
     const list = group?.parentElement;
     asking = null;
     await moveToTrash([path]);
+    movedAt = performance.now();
     await tick();
     // The button went with its photo. Not on to the next one: holding Enter would empty the group.
     if (document.activeElement === document.body) (group?.isConnected ? group : list)?.focus();
