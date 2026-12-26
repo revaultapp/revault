@@ -1,8 +1,9 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
 import {
+  cancellable,
   cloudFolders,
   errorMessage,
   isCancelled,
@@ -18,6 +19,58 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 const mockListen = listen as ReturnType<typeof vi.fn>;
+
+describe("cancellable", () => {
+  const mockInvoke = vi.mocked(invoke);
+  const cancels = () =>
+    mockInvoke.mock.calls.filter(([command]) => command === "cancel_job").length;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockInvoke.mockReset();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("repeats a cancel that overtook its job, and stops when the job ends", async () => {
+    let end!: (value: string) => void;
+    mockInvoke.mockImplementation(((command: string) =>
+      command === "run_job"
+        ? new Promise((resolve) => (end = resolve))
+        : Promise.resolve()) as never);
+    const job = cancellable("cancel_job", { tool: "Resize" });
+    const running = job.invoke("run_job", { path: "/a" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cancels()).toBe(0);
+
+    // Reached the backend first and found no job to stop.
+    await job.cancel();
+    expect(mockInvoke).toHaveBeenLastCalledWith("cancel_job", { tool: "Resize" });
+    expect(cancels()).toBe(1);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cancels()).toBe(2);
+
+    end("done");
+    expect(await running).toBe("done");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cancels()).toBe(2);
+  });
+
+  it("never sends a job cancelled before it, and sends the next one after begin", async () => {
+    const job = cancellable("cancel_job");
+    mockInvoke.mockResolvedValue("done");
+    await job.cancel();
+    await expect(job.invoke("run_job")).rejects.toEqual({ kind: "cancelled" });
+    expect(mockInvoke).not.toHaveBeenCalledWith("run_job", undefined);
+
+    job.begin();
+    expect(await job.invoke("run_job")).toBe("done");
+  });
+
+  it("does not reject when the cancel command fails", async () => {
+    mockInvoke.mockRejectedValue({ kind: "failed", message: "poisoned" });
+    await expect(cancellable("cancel_job").cancel()).resolves.toBeUndefined();
+  });
+});
 
 describe("withListener", () => {
   it("attaches, forwards payloads, and unlistens after work resolves", async () => {

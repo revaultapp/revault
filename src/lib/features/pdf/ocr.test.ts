@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   OCR_RE,
   ocrModelStatus,
@@ -13,6 +14,7 @@ import {
   setOcrFile,
   clearOcr,
   recognize,
+  cancelOcr,
   saveOcrText,
 } from "./ocr.ts";
 
@@ -56,7 +58,7 @@ describe("ocr store", () => {
 
     mockInvoke.mockResolvedValueOnce(undefined);
     await downloadOcrModels();
-    expect(mockInvoke).toHaveBeenLastCalledWith("download_ocr_models");
+    expect(mockInvoke).toHaveBeenLastCalledWith("download_ocr_models", undefined);
     expect(get(ocrModelStatus)).toBe("ready");
   });
 
@@ -124,4 +126,28 @@ describe("ocr store", () => {
     expect(get(ocrError)).toBeNull();
     expect(get(isRecognizing)).toBe(false);
   });
+
+  it.each([
+    { command: "make_pdf_searchable", start: () => recognize(null) },
+    { command: "download_ocr_models", start: downloadOcrModels },
+  ])(
+    "a cancel before $command reaches the backend stops it, and it can start again",
+    async ({ command, start }) => {
+      setOcrFile("/docs/scan.pdf");
+      const started = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === command).length;
+      mockInvoke.mockResolvedValue({});
+      let listening!: (unlisten: () => void) => void;
+      vi.mocked(listen).mockReturnValueOnce(new Promise((resolve) => (listening = resolve)));
+
+      const job = start();
+      await cancelOcr();
+      listening(() => {});
+      await job;
+      expect(started()).toBe(0);
+      expect(get(ocrError)).toBeNull();
+
+      await start();
+      expect(started()).toBe(1);
+    },
+  );
 });

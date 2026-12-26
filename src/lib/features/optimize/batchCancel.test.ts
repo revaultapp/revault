@@ -153,6 +153,25 @@ describe("export for social media", () => {
     expect(get(convert.files).map((f) => f.status)).toEqual(["done", "done", "cancelled"]);
   });
 
+  it("repeats a cancel that overtook its photo", async () => {
+    convert.files.set(list.slice(0, 1));
+    convert.selectedPlatforms.set(["youtube"]);
+    render(ConvertPage as Component);
+    click(".social-export-btn");
+    await nextCall(1);
+    const cancels = () =>
+      vi.mocked(invoke).mock.calls.filter(([command]) => command === "cancel_photo_batch").length;
+    const before = cancels();
+
+    cancelButton().click();
+    expect(cancels()).toBe(before + 1);
+    await vi.waitFor(() => expect(cancels()).toBe(before + 2));
+
+    sent[0].answer([]);
+    await vi.waitFor(() => expect(get(convert.isConverting)).toBe(false));
+    expect(get(convert.files)[0].status).toBe("cancelled");
+  });
+
   // One photo, YouTube then TikTok: `null` is a copy the cancel left undone in the backend.
   it.each([
     { name: "a cancel after a written copy", errors: [""], status: "done", counted: 1 },
