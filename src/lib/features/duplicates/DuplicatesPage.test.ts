@@ -232,24 +232,19 @@ describe("Duplicates", () => {
     backend(() => ({ ...found, groups: [{ ...group, files }] }));
     const target = mountPage();
     await search(target);
-    const now = vi.spyOn(performance, "now");
-    const press = async (detail: number, at: number) => {
-      now.mockReturnValue(at);
+    const press = async (detail: number) => {
       const first = target.querySelector(".tile button")!;
       first.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
       await settle();
     };
-    await press(1, 100_000);
-    // Counted as a double click, and as a new one because the button is another.
-    await press(2, 100_300);
-    await press(1, 100_300);
+    await press(1);
+    await press(2);
     expect(moves()).toEqual([["/p/2.jpg"]]);
-    await press(1, 101_000);
+    // A click on another copy moves it at once, and so does the keyboard.
+    await press(1);
     expect(moves()).toEqual([["/p/2.jpg"], ["/p/3.jpg"]]);
-    // The keyboard moves the focus away from the list instead, so it does not wait.
-    await press(0, 101_100);
+    await press(0);
     expect(moves()).toHaveLength(3);
-    now.mockRestore();
   });
 
   it("holds an update, and any other search, back until the copies are in the Trash", async () => {
