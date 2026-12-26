@@ -148,8 +148,8 @@ describe("customer corpus: photos, every option", () => {
     await goTo("Optimize");
     await chooseMode("Resize");
     await addFiles(...job.inputs, ...huge.inputs);
-    await $("aria/Width").setValue(300);
-    await $("aria/Height").setValue(300);
+    await $('input[aria-label="Width"]').setValue(300);
+    await $('input[aria-label="Height"]').setValue(300);
     await expect($(".files header")).toHaveText(expect.stringContaining("1 will be enlarged"));
     await timed("resize 10 photos, one of 47 MP", runPhotos);
     expect(await failedRows()).toEqual([]);

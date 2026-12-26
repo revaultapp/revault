@@ -237,8 +237,8 @@ describe("a person's first sitting with ReVault", () => {
     await goTo("Optimize");
     await chooseMode("Resize");
     await addFiles(...job.inputs);
-    await $("aria/Width").setValue(1280);
-    await $("aria/Height").setValue(1280);
+    await $('input[aria-label="Width"]').setValue(1280);
+    await $('input[aria-label="Height"]').setValue(1280);
     await runPhotos();
     expect(await failedRows()).toEqual([]);
     const out = await waitForOutput(job.dir, job.before);

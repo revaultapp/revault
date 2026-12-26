@@ -103,8 +103,8 @@ describe("optimize", () => {
       await goTo("Optimize");
       await chooseMode("Resize");
       await addFiles(input);
-      await $("aria/Width").setValue(640);
-      await $("aria/Height").setValue(360);
+      await $('input[aria-label="Width"]').setValue(640);
+      await $('input[aria-label="Height"]').setValue(360);
       await $(".action-btn").click();
       const output = await waitForOutput(dir, before);
 

@@ -30,7 +30,13 @@ describe("smoke", () => {
       const cut = await browser.execute(() => {
         const right = document.querySelector("main")!.getBoundingClientRect().right;
         return [...document.querySelectorAll('main button[id^="pdf-"]')]
-          .filter((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > right)
+          .filter((e) => {
+            // The words themselves: scrollWidth also counts the 4px a Button adds around to be pressed.
+            const words = document.createRange();
+            words.selectNodeContents(e);
+            const box = e.getBoundingClientRect();
+            return words.getBoundingClientRect().right > box.right || box.right > right;
+          })
           .map((e) => e.id);
       });
       expect(cut).toEqual([]);
