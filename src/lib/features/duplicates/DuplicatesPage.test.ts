@@ -38,6 +38,9 @@ const group = {
   ],
 };
 
+// What a move sends: the copy, and the photo that stays for the backend to look at again.
+const copies = [{ file: group.files[1], kept: group.files[0] }];
+
 const found = {
   groups: [group],
   total_scanned: 2,
@@ -93,7 +96,7 @@ describe("Duplicates", () => {
 
     target.querySelector<HTMLButtonElement>(".confirm-move")!.click();
     await settle();
-    expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
+    expect(invoke).toHaveBeenCalledWith("delete_files", { copies });
     expect(target.querySelector(".result h2")?.textContent).toBe("40 B back.");
   });
 
@@ -111,12 +114,38 @@ describe("Duplicates", () => {
       target.querySelector<HTMLButtonElement>(button)!.click();
       await settle();
     }
-    expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
+    expect(invoke).toHaveBeenCalledWith("delete_files", { copies });
     expect(get(isUpdateProcessing)).toBe(true);
 
     finish([{ path: "/pics/copy.jpg", success: true }]);
     await settle();
     expect(get(isUpdateProcessing)).toBe(false);
+  });
+
+  it("keeps a copy on screen, and says why, when the photo that stays is gone or changed", async () => {
+    vi.mocked(open).mockResolvedValue(["/pics"]);
+    const refused = {
+      path: "/pics/copy.jpg",
+      success: false,
+      error: "from the core",
+      changed: true,
+    };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "find_duplicates" ? found : cmd === "delete_files" ? [refused] : [],
+    );
+    const target = mountPage();
+    // One copy by its own button, then all of them.
+    for (const button of [".intro .pick button", ".trash", ".move-all", ".confirm-move"]) {
+      target.querySelector<HTMLButtonElement>(button)!.click();
+      await settle();
+      if (button !== ".trash" && button !== ".confirm-move") continue;
+      expect(target.querySelector("[role=alert]")?.textContent).toContain("1 copy was not moved");
+      expect(target.querySelectorAll(".tile:not(.gone)")).toHaveLength(2);
+    }
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "delete_files")).toEqual([
+      ["delete_files", { copies }],
+      ["delete_files", { copies }],
+    ]);
   });
 
   it("never says a folder is tidy when part of it could not be read", async () => {
@@ -134,7 +163,7 @@ describe("Duplicates", () => {
 
     await search();
     const text = target.textContent;
-    expect(text).toContain("2 items could not be read");
+    expect(text).toContain("2 items could not be checked");
     expect(text).not.toContain("No repeated photos here");
     expect(text).not.toContain("already tidy");
 
@@ -142,7 +171,7 @@ describe("Duplicates", () => {
     await search();
     result = { ...found, errors: errors.slice(1) };
     await search();
-    expect(target.querySelector(".summary")?.textContent).toContain("1 item could not be read");
+    expect(target.querySelector(".summary")?.textContent).toContain("1 item could not be checked");
 
     // A new search forgets the old count.
     setMode("exact");
@@ -150,7 +179,7 @@ describe("Duplicates", () => {
     result = { ...found, groups: [] };
     await search();
     expect(target.textContent).toContain("No repeated photos here");
-    expect(target.textContent).not.toContain("could not be read");
+    expect(target.textContent).not.toContain("could not be checked");
   });
 
   it("keeps a running search, then its results, across leaving the page and coming back", async () => {
@@ -209,7 +238,7 @@ describe("Duplicates", () => {
     await settle();
     target.querySelector<HTMLButtonElement>(".ask button")!.click();
     await settle();
-    expect(invoke).toHaveBeenCalledWith("delete_files", { paths: ["/pics/copy.jpg"] });
+    expect(invoke).toHaveBeenCalledWith("delete_files", { copies });
     confirm.mockRestore();
   });
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorMessage, getCurrentWebview, invoke, open } from "#lib/ipc/index.ts";
+  import { getCurrentWebview, open } from "#lib/ipc/index.ts";
   import { onMount, tick } from "svelte";
   import { Trash2, FolderOpen } from "@lucide/svelte";
   import ProgressRing from "#lib/ui/ProgressRing.svelte";
@@ -28,6 +28,7 @@
     setMode,
     wastedBytes,
     copiesToTrash,
+    moveToTrash,
     freedBytes,
     selectedFolders,
     deletedPaths,
@@ -161,21 +162,9 @@
     const targets = copiesToTrash(visibleGroups, $deletedPaths);
     if (targets.length === 0) return;
     $isMovingToTrash = true;
-    try {
-      const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
-        "delete_files",
-        { paths: targets.map((f) => f.path) },
-      );
-      const moved = results.filter((r) => r.success).map((r) => r.path);
-      $deletedPaths = new Set([...$deletedPaths, ...moved]);
-      const failed = results.find((r) => !r.success);
-      if (failed) scanError.set(failed.error ?? t("analyze.failedToDeleteFile"));
-    } catch (e) {
-      scanError.set(errorMessage(e));
-    } finally {
-      $isMovingToTrash = false;
-      confirming = false;
-    }
+    await moveToTrash(targets);
+    $isMovingToTrash = false;
+    confirming = false;
   }
 </script>
 

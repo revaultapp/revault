@@ -240,6 +240,10 @@ export const pt: Dictionary = {
     cancel: "Cancelar",
     similarFileConfirm: "Esta é uma quase duplicata, não uma cópia exata. Mover para a Lixeira?",
     failedToDeleteFile: "Falha ao excluir o arquivo",
+    changedSinceOne:
+      "{count} cópia não foi movida: essa foto, ou a que fica, sumiu ou mudou desde a busca. Busque de novo.",
+    changedSinceOther:
+      "{count} cópias não foram movidas: essas fotos, ou as que ficam, sumiram ou mudaram desde a busca. Busque de novo.",
     moveToTrashTitle: "Mover para a Lixeira",
     moveToTrashAriaLabel: "Mover duplicata para a Lixeira",
     title: "Encontre fotos repetidas",
@@ -273,9 +277,9 @@ export const pt: Dictionary = {
     doneDetailOther: "{count} cópias estão na Lixeira. Dá para recuperá-las de lá.",
     noneTitle: "Nenhuma foto repetida aqui",
     noneSub: "Esta pasta já está organizada.",
-    noneReadTitle: "Nenhuma foto repetida no que foi possível ler",
-    unreadableOne: "{count} item não pôde ser lido",
-    unreadableOther: "{count} itens não puderam ser lidos",
+    noneReadTitle: "Nenhuma foto repetida no que foi possível verificar",
+    unreadableOne: "{count} item não pôde ser verificado",
+    unreadableOther: "{count} itens não puderam ser verificados",
   },
   privacy: {
     headerDone: "{done} de {total} limpas",

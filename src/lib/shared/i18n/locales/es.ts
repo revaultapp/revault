@@ -240,6 +240,10 @@ export const es: Dictionary = {
     cancel: "Cancelar",
     similarFileConfirm: "Esto es un casi-duplicado, no una copia exacta. ¿Moverlo a la papelera?",
     failedToDeleteFile: "Error al eliminar el archivo",
+    changedSinceOne:
+      "{count} copia no se movió: esa foto, o la que se conserva, ya no está o ha cambiado desde la búsqueda. Busca otra vez.",
+    changedSinceOther:
+      "{count} copias no se movieron: esas fotos, o las que se conservan, ya no están o han cambiado desde la búsqueda. Busca otra vez.",
     moveToTrashTitle: "Mover a la papelera",
     moveToTrashAriaLabel: "Mover duplicado a la papelera",
     title: "Encuentra fotos repetidas",
@@ -273,9 +277,9 @@ export const es: Dictionary = {
     doneDetailOther: "{count} copias están en la Papelera. Puedes recuperarlas desde allí.",
     noneTitle: "No hay fotos repetidas aquí",
     noneSub: "Esta carpeta ya está ordenada.",
-    noneReadTitle: "No hay fotos repetidas en lo que se pudo leer",
-    unreadableOne: "{count} elemento no se pudo leer",
-    unreadableOther: "{count} elementos no se pudieron leer",
+    noneReadTitle: "No hay fotos repetidas en lo que se pudo revisar",
+    unreadableOne: "{count} elemento no se pudo revisar",
+    unreadableOther: "{count} elementos no se pudieron revisar",
   },
   privacy: {
     headerDone: "{done} de {total} limpiadas",

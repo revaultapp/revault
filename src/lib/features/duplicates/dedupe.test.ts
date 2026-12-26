@@ -16,6 +16,8 @@ import {
   scanForDuplicates,
   wastedBytes,
   copiesToTrash,
+  moveToTrash,
+  deletedPaths,
   freedBytes,
 } from "./dedupe";
 
@@ -295,8 +297,47 @@ describe("dedupe store", () => {
     ];
     // One copy already moved by hand: the bulk move leaves it and every keeper alone.
     const deleted = new Set(["b-copy1"]);
-    expect(copiesToTrash(groups, deleted).map((f) => f.path)).toEqual(["a-copy", "b-copy2"]);
+    expect(copiesToTrash(groups, deleted).map((c) => [c.file.path, c.kept.path])).toEqual([
+      ["a-copy", "a-keep"],
+      ["b-copy2", "b-keep"],
+    ]);
     expect(freedBytes(groups, deleted)).toBe(7);
     expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(62);
+  });
+
+  it("says each reason why copies stayed once, and forgets them when the next move works", async () => {
+    const file = (path: string) => ({ path, size: 1, modified: 0 });
+    const copies = ["a", "b", "c", "d", "e"].map((n) => ({
+      file: file(`/p/${n}.jpg`),
+      kept: file("/p/keep.jpg"),
+    }));
+    const failed = (n: string, rest: object) => ({ path: `/p/${n}.jpg`, success: false, ...rest });
+    mockInvoke.mockResolvedValueOnce([
+      failed("a", { error: "“a.jpg” is in use (/p/a.jpg)" }),
+      failed("b", { error: "“b.jpg” is in use (/p/b.jpg)" }),
+      failed("c", { error: "from the core", changed: true }),
+      failed("d", { error: "from the core", changed: true }),
+      failed("e", { error: "no Trash on this disk" }),
+    ]);
+    await moveToTrash(copies);
+    const said = get(scanError)!.split(" · ");
+    expect(said).toHaveLength(3);
+    expect(said[0]).toBe("“a.jpg” is in use (/p/a.jpg)");
+    expect(said[1]).toMatch(/^2 copies were not moved/);
+    expect(said[2]).toBe("no Trash on this disk");
+
+    mockInvoke.mockResolvedValueOnce([{ path: "/p/a.jpg", success: true }]);
+    await moveToTrash(copies.slice(0, 1));
+    expect(get(scanError)).toBeNull();
+  });
+
+  it("a double click on one copy is not told that the copy is gone", async () => {
+    const file = (path: string) => ({ path, size: 1, modified: 0 });
+    const copies = [{ file: file("copy"), kept: file("keep") }];
+    mockInvoke.mockResolvedValueOnce([{ path: "copy", success: true }]);
+    mockInvoke.mockResolvedValueOnce([{ path: "copy", success: false, changed: true }]);
+    await Promise.all([moveToTrash(copies), moveToTrash(copies)]);
+    expect(get(deletedPaths)).toEqual(new Set(["copy"]));
+    expect(get(scanError)).toBeNull();
   });
 });
