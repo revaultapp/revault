@@ -64,8 +64,14 @@
 
   .privacy-control-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
+  }
+
+  /* Basis 0: the control drops below its label only when its longest option does not fit beside it. */
+  .privacy-control-row > :global(.segmented-control) {
+    flex: 1 1 0;
   }
 
   .privacy-hint {

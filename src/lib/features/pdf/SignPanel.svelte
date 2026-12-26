@@ -216,31 +216,34 @@
           </button>
         </div>
         {#if preview}
-          <div
-            class="page-preview"
-            class:placing={!!sig}
-            bind:this={previewEl}
-            role="presentation"
-            onpointerdown={onpreviewdown}
-            onpointermove={(e) => dragging && place(e)}
-            onpointerup={() => (dragging = false)}
-            onpointercancel={() => (dragging = false)}
-          >
-            <img src={preview.url} alt={t("pdf.signPreviewAlt", { page })} draggable="false" />
-            {#if sig}
-              <button
-                type="button"
-                class="sig-box"
-                style:left="{placement.x * 100}%"
-                style:top="{placement.y * 100}%"
-                style:width="{placement.width * 100}%"
-                style:height="{height * 100}%"
-                aria-label={t("pdf.signBoxAriaLabel")}
-                onkeydown={onboxkey}
-              >
-                <img src={sig.url} alt="" draggable="false" />
-              </button>
-            {/if}
+          <div class="page-fit">
+            <div
+              class="page-preview"
+              class:placing={!!sig}
+              style:--aspect={preview.aspect}
+              bind:this={previewEl}
+              role="presentation"
+              onpointerdown={onpreviewdown}
+              onpointermove={(e) => dragging && place(e)}
+              onpointerup={() => (dragging = false)}
+              onpointercancel={() => (dragging = false)}
+            >
+              <img src={preview.url} alt={t("pdf.signPreviewAlt", { page })} draggable="false" />
+              {#if sig}
+                <button
+                  type="button"
+                  class="sig-box"
+                  style:left="{placement.x * 100}%"
+                  style:top="{placement.y * 100}%"
+                  style:width="{placement.width * 100}%"
+                  style:height="{height * 100}%"
+                  aria-label={t("pdf.signBoxAriaLabel")}
+                  onkeydown={onboxkey}
+                >
+                  <img src={sig.url} alt="" draggable="false" />
+                </button>
+              {/if}
+            </div>
           </div>
           {#if sig}
             <span class="hint">{t("pdf.signPlaceHint")}</span>
@@ -309,6 +312,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
     gap: 20px;
+    /* A short window scrolls to the foot of the page; the padding leaves room for focus rings. */
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
   }
 
   .page-column {
@@ -316,7 +323,6 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    min-height: 0;
   }
 
   .page-nav {
@@ -343,10 +349,24 @@
     cursor: default;
   }
 
+  /* The room the page may take. The preview is always the whole page at its own shape: the
+     signature's place is measured against it. */
+  .page-fit {
+    container-type: size;
+    display: flex;
+    flex: 1;
+    align-items: flex-start;
+    align-self: stretch;
+    justify-content: center;
+    min-height: 280px;
+    max-height: 52vh;
+  }
+
   .page-preview {
     position: relative;
-    min-height: 0;
-    max-height: 100%;
+    flex-shrink: 0;
+    width: min(100cqw, 100cqh * var(--aspect));
+    aspect-ratio: var(--aspect);
     box-shadow: var(--shadow-xs);
     border: 1px solid var(--border);
     touch-action: none;
@@ -359,8 +379,8 @@
 
   .page-preview > img {
     display: block;
-    max-width: 100%;
-    max-height: 52vh;
+    width: 100%;
+    height: 100%;
   }
 
   .sig-box {

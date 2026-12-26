@@ -447,6 +447,10 @@ describe("video store", () => {
     expect(summary.totalEstimated).toBe(190_000_000);
     expect(summary.totalSaved).toBe(110_000_000);
     expect(summary.savingsPct).toBeCloseTo((110_000_000 / 300_000_000) * 100, 1);
+
+    // After the run nothing waits for an estimate, not even the preview that never arrived.
+    videoFiles.update((all) => all.map((f) => ({ ...f, status: "done" as const })));
+    expect(get(videoPreviewSummary).filesTotal).toBe(0);
   });
 
   it("trimSettings persists to localStorage", async () => {

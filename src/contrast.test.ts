@@ -104,6 +104,12 @@ describe.each(["light", "dark"] as const)("Luz %s theme meets WCAG AA", (theme) 
   });
 });
 
+// Without it Windows and Linux draw white scrollbars and number arrows on the dark theme.
+it("each theme tells the system how to paint scrollbars and native controls", () => {
+  expect(ROOT).toContain("color-scheme: light;");
+  expect(DARK).toContain("color-scheme: dark;");
+});
+
 describe("no-transparency fallback", () => {
   it("swaps glass for solid surfaces, with no blur", () => {
     expect(raw(SOLID, "glass-blur")).toBe("none");

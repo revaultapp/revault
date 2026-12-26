@@ -44,7 +44,6 @@
     onaction: () => void;
     actionLoading?: boolean;
     actionDisabled?: boolean;
-    actionSuccess?: boolean;
     /** Stops the running job; pass it only while one that can be cancelled runs. */
     oncancel?: () => void;
     cancelLabel?: string;
@@ -77,7 +76,6 @@
     onaction,
     actionLoading = false,
     actionDisabled = false,
-    actionSuccess = false,
     oncancel,
     cancelLabel,
     headerText,
@@ -234,7 +232,6 @@
                 class="action-btn"
                 loading={actionLoading}
                 disabled={actionDisabled}
-                success={actionSuccess}
                 onclick={onaction}
               >
                 {actionLabel}
@@ -464,13 +461,20 @@
   /* The estimate and the action stay in view when the panel scrolls (900×600). */
   .panel-foot {
     position: sticky;
+    /* Above the raised segments of a SegmentedControl scrolling under it. */
+    z-index: 2;
     bottom: -20px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    margin: auto -20px -20px;
-    padding: 12px 20px 20px;
+    margin: auto 0 -20px;
+    padding: 12px 0 20px;
     background: var(--panel-foot-bg);
+    /* Paints over the panel's side padding. Negative side margins would do the same, but WebKit 18
+       (Linux) counts them as overflow and shows a horizontal scrollbar. */
+    box-shadow:
+      -20px 0 var(--panel-foot-bg),
+      20px 0 var(--panel-foot-bg);
   }
 
   .panel-foot :global(.action-btn) {

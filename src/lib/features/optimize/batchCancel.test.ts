@@ -117,7 +117,7 @@ describe.each([
     const rows = [...target.querySelectorAll(".file-row")].map((r) => r.textContent);
     expect(rows[1]).toContain("corrupt file");
     expect(rows[2]).toContain("Cancelled");
-    expect(target.querySelector(".btn-success")).toBeNull();
+    expect(target.querySelector(".action-btn svg")).toBeNull();
 
     click(".action-btn");
     await nextCall(2);

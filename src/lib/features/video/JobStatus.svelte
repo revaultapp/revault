@@ -16,11 +16,15 @@
     audioError,
     audioProgress,
   } from "./video.ts";
+
+  // The result comes after every setting, so it starts below the fold. Its scroll margin clears the
+  // action button that stays over the panel's foot.
+  const reveal = (el: HTMLElement) => el.scrollIntoView({ block: "end" });
 </script>
 
 <!-- GIF done state -->
 {#if $videoMode === "gif" && $gifState === "done" && $gifResult}
-  <div class="gif-done">
+  <div class="gif-done" {@attach reveal}>
     <CircleCheck size={28} color="var(--accent)" />
     <span class="gif-done-name">{$gifResult.output_path.split(/[\\/]/).pop()}</span>
     <span class="gif-done-meta">
@@ -44,7 +48,7 @@
     </div>
   </div>
 {:else if $videoMode === "gif" && $gifState === "error" && $gifError}
-  <div class="gif-error-card" role="alert">
+  <div class="gif-error-card" role="alert" {@attach reveal}>
     <CircleAlert size={14} />
     <span>{$gifError}</span>
   </div>
@@ -52,7 +56,7 @@
 
 <!-- Trim done state -->
 {#if $videoMode === "trim" && $trimState === "done" && $trimOutputPath}
-  <div class="gif-done">
+  <div class="gif-done" {@attach reveal}>
     <CircleCheck size={28} color="var(--accent)" />
     <span class="gif-done-name">{$trimOutputPath.split(/[\\/]/).pop()}</span>
     <div class="gif-done-actions">
@@ -72,7 +76,7 @@
     </div>
   </div>
 {:else if $videoMode === "trim" && $trimState === "error" && $trimError}
-  <div class="gif-error-card" role="alert">
+  <div class="gif-error-card" role="alert" {@attach reveal}>
     <CircleAlert size={14} />
     <span>{$trimError}</span>
   </div>
@@ -80,7 +84,7 @@
 
 <!-- Audio done state -->
 {#if $videoMode === "audio" && $audioState === "done" && $audioResult}
-  <div class="gif-done">
+  <div class="gif-done" {@attach reveal}>
     <CircleCheck size={28} color="var(--accent)" />
     <span class="gif-done-name">{$audioResult.output_path.split(/[\\/]/).pop()}</span>
     <span class="gif-done-meta">
@@ -109,7 +113,7 @@
     </div>
   </div>
 {:else if $videoMode === "audio" && $audioState === "error" && $audioError}
-  <div class="gif-error-card" role="alert">
+  <div class="gif-error-card" role="alert" {@attach reveal}>
     <CircleAlert size={14} />
     <span>{$audioError}</span>
   </div>
@@ -145,8 +149,13 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
-    padding: 24px 16px;
+    padding: 24px 0;
     text-align: center;
+  }
+
+  .gif-done,
+  .gif-error-card {
+    scroll-margin-bottom: 200px;
   }
 
   .gif-done-name {
@@ -168,13 +177,20 @@
 
   .gif-done-actions {
     display: flex;
+    flex-direction: column;
     gap: 8px;
+    width: 100%;
     margin-top: 4px;
+  }
+
+  .gif-done-actions .btn-ghost {
+    justify-content: center;
   }
 
   .btn-primary-sm {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     padding: 8px 18px;
     background: var(--accent);

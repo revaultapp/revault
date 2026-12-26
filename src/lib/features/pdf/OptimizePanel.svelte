@@ -97,18 +97,21 @@
     const orig = file.originalSize;
     const out = file.outputSize;
     if (!orig || !out) return "";
-    const pct = Math.round(((orig - out) / orig) * 100);
-    if (pct > 0)
+    const saved = orig - out;
+    const pct = Math.round((Math.abs(saved) / orig) * 100);
+    // Under half a percent the share rounds to 0: give the bytes, as the result card does.
+    const change = pct > 0 ? formatPercent(pct) : formatBytes(Math.abs(saved));
+    if (saved > 0)
       return t("pdf.sizeDeltaSmaller", {
         orig: formatBytes(orig),
         out: formatBytes(out),
-        pct: formatPercent(pct),
+        pct: change,
       });
-    if (pct < 0)
+    if (saved < 0)
       return t("pdf.sizeDeltaLarger", {
         orig: formatBytes(orig),
         out: formatBytes(out),
-        pct: formatPercent(-pct),
+        pct: change,
       });
     return t("pdf.sizeDeltaNoChange", { orig: formatBytes(orig), out: formatBytes(out) });
   }

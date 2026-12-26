@@ -5,7 +5,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import VideoPage from "./VideoPage.svelte";
-import { ffmpegStatus, videoFiles, videoMode, type VideoFile, type VideoMode } from "./video.ts";
+import {
+  ffmpegStatus,
+  trimState,
+  videoFiles,
+  videoMode,
+  type VideoFile,
+  type VideoMode,
+} from "./video.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -106,6 +113,7 @@ afterEach(async () => {
   await Promise.all(instances.splice(0).map((instance) => unmount(instance)));
   document.body.replaceChildren();
   videoFiles.set([]);
+  trimState.set("idle");
   ffmpegStatus.set("checking");
   localStorage.clear();
   reducedMotion.current = false;
@@ -214,5 +222,24 @@ describe("VideoPage settings", () => {
     expect(document.querySelector("#video-settings-body")).not.toBeNull();
     expect(animate).not.toHaveBeenCalled();
     animate.mockRestore();
+  });
+});
+
+describe("VideoPage results", () => {
+  it.each([
+    ["the clip", async () => ({ input_path: "/a.mp4", output_path: "/a_trimmed.mp4" }), "gif-done"],
+    ["the error", () => Promise.reject({ kind: "failed", message: "broken" }), "gif-error-card"],
+  ])("scrolls the panel to %s after a trim", async (_, answer, card) => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
+    const others = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(((cmd: string, args: never) =>
+      cmd === "trim_video" ? answer() : others(cmd, args)) as never);
+
+    await openPage("trim", "a.mp4");
+    document.querySelector<HTMLButtonElement>(".action-btn")!.click();
+    await vi.waitFor(() => expect(scrolled.map((el) => el.classList[0])).toEqual([card]));
   });
 });
