@@ -1,211 +1,220 @@
 <script lang="ts">
-  import { errorMessage, invoke } from "#lib/ipc/index.ts";
-  import { tick } from "svelte";
-  import { scale } from "svelte/transition";
-  import { flip } from "svelte/animate";
-  import { cubicOut } from "svelte/easing";
-  import { prefersReducedMotion } from "svelte/motion";
-  import { Trash2, ImageIcon } from "@lucide/svelte";
+  import { onDestroy, tick } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
+  import { invoke } from "#lib/ipc/index.ts";
   import Button from "#lib/ui/Button.svelte";
-  import { type DuplicateGroup, deletedPaths, scanError, scanMode, wastedBytes } from "./dedupe.ts";
-  import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
+  import Notice from "#lib/ui/Notice.svelte";
+  import {
+    type DuplicateFile,
+    type DuplicateGroup,
+    baseName,
+    deletedPaths,
+    isMovingToTrash,
+    moveToTrash,
+    scanMode,
+    wastedBytes,
+  } from "./dedupe.ts";
+  import { formatBytes, formatCount } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let { groups }: { groups: DuplicateGroup[] } = $props();
 
-  const rm = $derived(prefersReducedMotion.current);
-  let thumbnails = $state<Record<string, string>>({});
+  // Twice what the biggest tile shows, so a similar photo can be told from the one that stays.
+  const THUMB_PX = 400;
+  // Only the photos near the view, made a few at a time: a folder can hold thousands of groups.
+  const thumbnails = new SvelteMap<string, string>();
+  const wanted = new Set<string>();
+  const waiting: string[] = [];
+  let working = 0;
 
-  // Thumbnails load as tiles scroll into view, in bounded batches: a big folder can hold
-  // thousands of copies, and decoding them all up front would stall the scan's result.
-  let queued: string[] = [];
-  function request(path: string) {
-    if (thumbnails[path] !== undefined) return;
-    thumbnails[path] = "";
-    queued.push(path);
-    if (queued.length > 1) return;
-    setTimeout(() => {
-      const batch = queued;
-      queued = [];
-      runWithConcurrency(batch, async (p) => {
-        try {
-          thumbnails[p] = await invoke<string>("generate_thumbnail", { path: p });
-        } catch {
-          thumbnails[p] = "error";
-        }
-      });
-    });
+  function load(files: DuplicateFile[]) {
+    for (const { path } of files) wanted.add(path);
+    waiting.push(...files.map((f) => f.path));
+    while (working < 4 && waiting.length > 0) void work();
   }
 
-  function lazyThumb(path: string) {
-    return (el: HTMLElement) => {
-      if (typeof IntersectionObserver === "undefined") return request(path);
-      const io = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((e) => e.isIntersecting)) return;
-          io.disconnect();
-          request(path);
-        },
-        { rootMargin: "200px" },
-      );
-      io.observe(el);
-      return () => io.disconnect();
-    };
-  }
-
-  // A near-duplicate is not a copy: in Similar mode the trash asks first, in place, like the bulk move.
-  let confirmingPath = $state<string | null>(null);
-  let opener: HTMLButtonElement | undefined;
-  let confirmButton = $state<HTMLButtonElement>();
-
-  async function askToDelete(filePath: string, e: MouseEvent) {
-    if ($scanMode !== "similar") return deleteDuplicate(filePath);
-    opener = e.currentTarget as HTMLButtonElement;
-    confirmingPath = filePath;
-    await tick();
-    confirmButton?.focus();
-  }
-
-  function cancelDelete() {
-    confirmingPath = null;
-    opener?.focus();
-  }
-
-  async function deleteDuplicate(filePath: string) {
-    confirmingPath = null;
-    try {
-      const [result] = await invoke<{ path: string; success: boolean; error?: string }[]>(
-        "delete_files",
-        { paths: [filePath] },
-      );
-      if (result.success) $deletedPaths = new Set([...$deletedPaths, filePath]);
-      else scanError.set(result.error ?? t("analyze.failedToDeleteFile"));
-    } catch (e) {
-      scanError.set(errorMessage(e));
+  function release(files: DuplicateFile[]) {
+    for (const { path } of files) {
+      wanted.delete(path);
+      thumbnails.delete(path);
     }
   }
 
-  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
-  const folderName = (path: string) => path.split(/[\\/]/).slice(-2, -1)[0] ?? "";
+  async function work() {
+    working++;
+    while (waiting.length > 0) {
+      const path = waiting.shift()!;
+      // Scrolled past before its turn, or back to it with the photo already made.
+      if (!wanted.has(path) || thumbnails.has(path)) continue;
+      try {
+        const url = await invoke<string>("generate_thumbnail", { path, size: THUMB_PX });
+        if (wanted.has(path)) thumbnails.set(path, url);
+      } catch {
+        // The tile stays plain.
+      }
+    }
+    working--;
+  }
+
+  const filesOf = new WeakMap<Element, DuplicateFile[]>();
+  let nearby: IntersectionObserver | undefined;
+  onDestroy(() => {
+    nearby?.disconnect();
+    wanted.clear();
+  });
+
+  const whenNear = (files: DuplicateFile[]) => (el: Element) => {
+    if (typeof IntersectionObserver === "undefined") return load(files);
+    nearby ??= new IntersectionObserver(
+      (entries) => {
+        for (const { isIntersecting, target } of entries) {
+          const group = filesOf.get(target) ?? [];
+          if (isIntersecting) load(group);
+          else release(group);
+        }
+      },
+      { root: el.parentElement, rootMargin: "300px 0px" },
+    );
+    filesOf.set(el, files);
+    nearby.observe(el);
+    return () => {
+      nearby?.unobserve(el);
+      release(files);
+    };
+  };
+
+  // A near-duplicate is not a copy: in Similar mode moving one asks first, in its place.
+  let asking = $state<string | null>(null);
+  let opener: HTMLElement | undefined;
+
+  function ask(path: string, e: MouseEvent) {
+    // The second press of a double click: a move shifts the list, so it can land on another copy.
+    // The system counts the clicks, whatever they land on. The keyboard gives 0, VoiceOver 1.
+    if (e.detail > 1) return;
+    opener = e.currentTarget as HTMLElement;
+    if ($scanMode === "similar") asking = path;
+    else void move(path);
+  }
+
+  function cancel() {
+    asking = null;
+    opener?.focus();
+  }
+
+  async function move(path: string) {
+    const group = opener?.closest<HTMLElement>(".group");
+    const list = group?.parentElement;
+    asking = null;
+    await moveToTrash([path]);
+    await tick();
+    // The button went with its photo. Not on to the next one: holding Enter would empty the group.
+    if (document.activeElement === document.body) (group?.isConnected ? group : list)?.focus();
+  }
+
+  const folderOf = (path: string) => baseName(path.slice(0, -baseName(path).length));
 </script>
 
-<!-- No backdrop blur on these cards: they scroll. -->
-<div class="groups">
-  {#each groups as group (group.hash)}
-    {@const files = group.files}
-    {@const live = files.filter((f) => !$deletedPaths.has(f.path)).length}
-    <section
-      class="group"
-      animate:flip={{ duration: rm ? 0 : 200, easing: cubicOut }}
-      out:scale={{ duration: rm ? 0 : 160, start: 0.96, opacity: 0, easing: cubicOut }}
-    >
-      <header class="g-head">
-        <span class="g-count">
-          {t($scanMode === "similar" ? "analyze.groupSimilar" : "analyze.groupExact", {
-            count: live,
-          })}
-        </span>
-        <span class="g-extra">
-          {t("analyze.groupExtra", { size: formatBytes(wastedBytes(group, $deletedPaths)) })}
-        </span>
-      </header>
-      <div class="tiles">
-        {#each files as file, fi (file.path)}
-          {@const gone = $deletedPaths.has(file.path)}
-          <div
-            class="tile"
-            class:keep={fi === 0}
-            class:gone
-            class:asking={confirmingPath === file.path}
-          >
-            <div class="thumb" {@attach lazyThumb(file.path)}>
-              {#if thumbnails[file.path] && thumbnails[file.path] !== "error"}
-                <img src={thumbnails[file.path]} alt="" draggable="false" />
-              {:else}
-                <span class="ph"><ImageIcon size={20} /></span>
-              {/if}
-              <span class="tag">{fi === 0 ? t("analyze.keep") : t("analyze.copy")}</span>
-              {#if fi > 0 && !gone}
-                <button
-                  type="button"
-                  class="trash"
-                  onclick={(e) => askToDelete(file.path, e)}
-                  aria-label={t("analyze.moveToTrashAriaLabel")}
-                  title={t("analyze.moveToTrashTitle")}
-                >
-                  <Trash2 size={16} />
-                </button>
-              {/if}
-            </div>
-            <span class="name" title={file.path}>{fileName(file.path)}</span>
-            <span class="meta">{folderName(file.path)} · {formatBytes(file.size)}</span>
+{#each groups as group (group.hash)}
+  {@const files = group.files.filter((f) => !$deletedPaths.has(f.path))}
+  {@const kept = baseName(files[0].path)}
+  {@const similar = $scanMode === "similar"}
+  {@const alike = t(similar ? "analyze.groupSimilar" : "analyze.groupExact", {
+    count: formatCount(files.length),
+  })}
+  {@const extra = t("analyze.groupExtra", { size: formatBytes(wastedBytes(group, $deletedPaths)) })}
+  <li class="group" class:similar tabindex="-1" {@attach whenNear(group.files)}>
+    <p class="head">
+      <b title={files[0].path}>{similar ? alike : kept}</b>
+      <span class="rest">
+        {#if !similar}<span class="alike">{alike},{" "}</span>{/if}{extra}
+      </span>
+    </p>
+    <ul class="tiles">
+      {#each files as file, i (file.path)}
+        {@const name = baseName(file.path)}
+        {@const folder = folderOf(file.path)}
+        <li class="tile" class:asked={asking === file.path} title={file.path}>
+          <div class="photo">
+            {#if thumbnails.has(file.path)}
+              <img src={thumbnails.get(file.path)} alt="" draggable="false" />
+            {/if}
+            {#if i === 0}
+              <span class="keep">{t("analyze.keep")}</span>
+            {:else}
+              <Button
+                variant="quiet"
+                size="sm"
+                class="trash"
+                aria-label={t("analyze.trashOneLabel", { name, folder })}
+                disabled={$isMovingToTrash}
+                onclick={(e: MouseEvent) => ask(file.path, e)}
+              >
+                {t("analyze.trashOne")}
+              </Button>
+            {/if}
           </div>
-        {/each}
-      </div>
-      {#if confirmingPath && !$deletedPaths.has(confirmingPath) && files.some((f) => f.path === confirmingPath)}
-        {@const path = confirmingPath}
-        <div class="ask">
-          <p id="ask-{group.hash}">{t("analyze.similarFileConfirm")}</p>
-          <div class="ask-actions">
-            <Button
-              size="sm"
-              aria-describedby="ask-{group.hash}"
-              onclick={() => deleteDuplicate(path)}
-              bind:el={confirmButton}
-            >
-              <Trash2 size={16} />
-              {t("analyze.confirmMove")}
-            </Button>
-            <Button variant="ghost" size="sm" onclick={cancelDelete}>{t("analyze.cancel")}</Button>
-          </div>
-        </div>
-      {/if}
-    </section>
-  {/each}
-</div>
+          {#if similar}
+            <span>{name}</span>
+            <small>{folder}, {formatBytes(file.size)}</small>
+          {:else}
+            <span>{folder}</span>
+            {#if name !== kept}<small>{name}</small>{/if}
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if asking !== null && files.some((f) => f.path === asking)}
+      {@const path = asking}
+      <Notice>
+        {t("analyze.similarFileConfirm", { name: baseName(path) })}
+        {#snippet action()}
+          <!-- The way out takes the focus: Enter held a moment too long moves nothing. -->
+          <Button variant="ghost" onclick={cancel} {@attach (el: HTMLElement) => el.focus()}>
+            {t("analyze.cancel")}
+          </Button>
+          <Button class="confirm-one" onclick={() => move(path)}>{t("analyze.confirmMove")}</Button>
+        {/snippet}
+      </Notice>
+    {/if}
+  </li>
+{/each}
 
 <style>
-  .groups {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-    align-content: start;
-    gap: 12px;
-    flex: 1;
-    min-height: 0;
-    padding-bottom: 4px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
+  /* Thousands of groups: the ones out of sight are not laid out or painted. */
   .group {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 16px 16px;
-    border: 1px solid var(--glass-edge);
-    border-radius: var(--radius-xl);
-    background: var(--bg-card);
-    box-shadow: var(--shadow-xs);
+    padding: 12px 14px 14px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 160px;
   }
 
-  .g-head {
+  .similar {
+    contain-intrinsic-size: auto 220px;
+  }
+
+  .group + .group {
+    border-top: 1px solid var(--border);
+  }
+
+  .group:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .head {
     display: flex;
-    align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: 16px;
+    margin-bottom: 9px;
+    white-space: nowrap;
   }
 
-  .g-count {
-    color: var(--text-primary);
-    font-size: 14px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .g-extra {
-    color: var(--warning-text);
-    font-size: 13px;
+  b {
+    overflow: hidden;
     font-weight: 650;
+    text-overflow: ellipsis;
+  }
+
+  .rest {
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
   }
 
@@ -213,130 +222,107 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
+    list-style: none;
+  }
+
+  .similar .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .tile {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
     min-width: 0;
-    transition: opacity var(--duration-normal) var(--ease-out);
+    font-size: 14px;
+    line-height: 1.35;
   }
 
-  .thumb {
-    position: relative;
-    aspect-ratio: 1;
-    margin-bottom: 4px;
+  .tile > :is(span, small) {
+    display: block;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .photo {
+    position: relative;
+    height: 76px;
+    margin-bottom: 8px;
     border-radius: var(--radius-md);
     background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--border);
   }
 
-  /* The photo that stays: ringed and tagged, never colour alone. */
-  .keep .thumb {
-    box-shadow: 0 0 0 2px var(--accent);
+  .similar .photo {
+    height: 118px;
   }
 
-  .thumb img {
+  .asked .photo {
+    outline: 2px solid var(--accent-text);
+  }
+
+  img {
     display: block;
     width: 100%;
     height: 100%;
+    border-radius: inherit;
     object-fit: cover;
   }
 
-  .ph {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    color: var(--text-muted);
-  }
-
-  .tag {
+  .keep,
+  .photo :global(.trash) {
     position: absolute;
-    bottom: 4px;
-    left: 4px;
-    padding: 0 8px;
-    border-radius: 999px;
-    background: var(--bg-solid);
-    color: var(--text-primary);
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 20px;
-  }
-
-  .keep .tag {
-    background: var(--accent);
-    color: var(--text-on-accent);
-  }
-
-  .trash {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-solid);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-sm);
-    transition: transform var(--duration-normal) var(--ease-out);
-  }
-
-  .trash:hover {
-    transform: translateY(-1px);
-  }
-
-  .trash:active {
-    transform: scale(0.96);
-    transition-duration: var(--duration-fast);
-  }
-
-  .gone {
-    opacity: 0.4;
-  }
-
-  .asking .thumb {
-    box-shadow: 0 0 0 2px var(--warning-text);
-  }
-
-  .ask {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-  }
-
-  .ask p {
-    flex: 1 1 200px;
-    color: var(--text-secondary);
-    font-size: 13px;
-  }
-
-  .ask-actions {
-    display: flex;
-    gap: 8px;
-  }
-
-  .name {
-    overflow: hidden;
-    color: var(--text-primary);
-    font-size: 12px;
+    bottom: 8px;
+    left: 8px;
+    max-width: calc(100% - 16px);
+    border-radius: var(--radius-md);
+    font-size: var(--text-xs);
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .meta {
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
+  .keep {
+    padding: 2px 9px;
+    background: var(--keep-bg);
+    color: #fff;
+  }
+
+  .photo :global(.trash) {
+    min-height: 28px;
+    padding: 0 9px;
+    background: var(--bg-solid);
+    color: var(--accent-text);
+  }
+
+  /* With a pointer they rest until it gets there, or the keyboard does. A finger cannot hover. */
+  @media (hover: hover) {
+    .group:not(:hover, :focus-within) .rest,
+    .tile:not(:hover, :focus-within) :global(.trash) {
+      opacity: 0;
+    }
+  }
+
+  .group > :global(.notice) {
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  .group > :global(.notice p) {
+    flex-basis: 220px;
+  }
+
+  @media (max-width: 1080px) {
+    /* The room is for the name. */
+    .alike {
+      display: none;
+    }
+
+    .tiles,
+    .similar .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

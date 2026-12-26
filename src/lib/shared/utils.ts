@@ -1,6 +1,6 @@
 import { get, writable } from "svelte/store";
 import type { Readable, Writable } from "svelte/store";
-import { getLocale } from "./locale.svelte.ts";
+import { getLocale, t } from "./locale.svelte.ts";
 
 function persistedStore<T>(key: string, value: T): Writable<T> {
   const store = writable<T>(value);
@@ -87,15 +87,28 @@ export function persistedWithGlobalDefault<T>(
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 // Decimal (SI) units, like Finder and GNOME Files: 1 MB = 1,000,000 bytes.
-export function formatBytes(bytes: number, locale: string = getLocale()): string {
+export function formatBytes(bytes: number, locale: string = getLocale(), maxDecimals = 2): string {
   if (!Number.isFinite(bytes) || bytes === 0) return "0 B";
-  if (bytes < 0) return `-${formatBytes(-bytes, locale)}`;
-  const fractionDigits = (unit: number) => (unit === 0 ? 0 : unit < 3 ? 1 : 2);
+  if (bytes < 0) return `-${formatBytes(-bytes, locale, maxDecimals)}`;
+  const fractionDigits = (unit: number) =>
+    unit === 0 ? 0 : Math.min(unit < 3 ? 1 : 2, maxDecimals);
   let i = Math.max(0, Math.min(Math.floor(Math.log10(bytes) / 3), BYTE_UNITS.length - 1));
   // Rounding can reach 1000 (999,950 B -> "1,000 KB"): step up to the next unit instead.
   if (i < BYTE_UNITS.length - 1 && Number((bytes / 1000 ** i).toFixed(fractionDigits(i))) >= 1000)
     i++;
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(i) }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
+}
+
+/** What the engine says when the folder to save in is not there (moved, or a disk unplugged), in the
+ *  person's words; any other message as it is. */
+export const inPlainWords = (message: string): string =>
+  message.replace(/Invalid output dir '(.*)': .*\(os error [23]\)/, (_, dir: string) =>
+    t("common.folderMissing", { folder: dir.split(/[\\/]/).findLast(Boolean) ?? dir }),
+  );
+
+/** A number of files, grouped as "1.204" in Spanish too, which by itself starts at 10.000. */
+export function formatCount(n: number): string {
+  return new Intl.NumberFormat(getLocale(), { useGrouping: "always" }).format(n);
 }
 
 /** A share in points (63 = 63 %), spaced and signed the way the locale writes it: "63%", "63 %". */

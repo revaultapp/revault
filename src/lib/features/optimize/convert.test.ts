@@ -74,15 +74,19 @@ describe("convert store", () => {
     });
   });
 
-  describe("hasHeicFiles derived", () => {
-    it("is true only when a .heic file is present", async () => {
+  describe("showHeicNotice derived", () => {
+    it("recommends JPEG only while a HEIC photo is going to another format", async () => {
       mockInvoke.mockResolvedValue([100, 100]);
+      store.targetFormat.set("Webp");
       await store.addFiles(["/photo.jpg"]);
-      expect(get(store.hasHeicFiles)).toBe(false);
+      expect(get(store.showHeicNotice)).toBe(false);
       await store.addFiles(["/shot.heic"]);
-      expect(get(store.hasHeicFiles)).toBe(true);
-      store.removeFile("/shot.heic");
-      expect(get(store.hasHeicFiles)).toBe(false);
+      expect(get(store.showHeicNotice)).toBe(true);
+      store.targetFormat.set("Jpeg");
+      expect(get(store.showHeicNotice)).toBe(false);
+      store.targetFormat.set("Png");
+      store.heicBannerDismissed.set(true);
+      expect(get(store.showHeicNotice)).toBe(false);
     });
   });
 
@@ -90,7 +94,7 @@ describe("convert store", () => {
     it("counts done, failed, and pending correctly", () => {
       store.files.set([
         { path: "/a.jpg", name: "a.jpg", size: 100, status: "pending", sourceFormat: "JPG" },
-        { path: "/b.jpg", name: "b.jpg", size: 100, status: "converting", sourceFormat: "JPG" },
+        { path: "/b.jpg", name: "b.jpg", size: 100, status: "pending", sourceFormat: "JPG" },
         {
           path: "/c.jpg",
           name: "c.jpg",
@@ -104,22 +108,6 @@ describe("convert store", () => {
       const s = get(store.summary);
       expect(s.done).toBe(1);
       expect(s.failed).toBe(1);
-      expect(s.pending).toBe(2);
-      expect(s.savedBytes).toBe(120); // 200-80
-    });
-
-    it("clamps savedBytes to 0 when output is larger than input", () => {
-      store.files.set([
-        {
-          path: "/a.jpg",
-          name: "a.jpg",
-          size: 50,
-          status: "done",
-          sourceFormat: "JPG",
-          outputSize: 100,
-        },
-      ]);
-      expect(get(store.summary).savedBytes).toBe(0);
     });
   });
 

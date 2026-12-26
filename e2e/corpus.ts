@@ -70,15 +70,10 @@ export async function timed<T>(label: string, work: () => Promise<T>): Promise<T
   return out;
 }
 
-/** Runs a batch and waits for its "N of M <verb>" header: results land all at once. */
-export async function runBatch(verb: string) {
+/** Runs a batch on Optimize and waits for its end: the results come with a button to see them. */
+export async function runPhotos() {
   await $(".action-btn").click();
-  const done = new RegExp(`\\d+ of \\d+ ${verb}`);
-  await browser.waitUntil(async () => done.test(await $("main").getText()), {
-    timeout: 1_500_000,
-    interval: 1000,
-    timeoutMsg: `the batch never finished (${verb})`,
-  });
+  await $("button=Show files").waitForExist({ timeout: 1_500_000, interval: 1000 });
 }
 export const failedRows = async () =>
   Promise.all(await $$(".file-row.failed").map((r) => r.getText()));
@@ -106,20 +101,20 @@ export async function startScan(folder: string, mode: "Exact copies" | "Similar 
   await goTo("Duplicates");
   await $(`button*=${mode}`).click();
   await pick([folder]);
-  await $(".intro .pick button").click();
+  await $(".action-btn").click();
 }
 
-/** Scans `folder` from the Duplicates page; returns the groups shown and the summary text. */
+/** Scans `folder` from the Duplicates page; returns the groups shown and what the panel says. */
 export async function scanInUi(
   folder: string,
   mode: "Exact copies" | "Similar photos",
   timeout = 120_000,
 ) {
   await startScan(folder, mode);
-  await $(".sum-title").waitForExist({ timeout });
+  await $(".group").waitForExist({ timeout });
   return {
     groups: (await $$(".group")).length,
-    summary: await $(".summary").getText(),
+    summary: await $(".panel .words").getText(),
   };
 }
 

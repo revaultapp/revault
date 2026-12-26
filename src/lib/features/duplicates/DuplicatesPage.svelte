@@ -1,497 +1,496 @@
 <script lang="ts">
-  import { errorMessage, getCurrentWebview, invoke, open } from "#lib/ipc/index.ts";
+  import { getCurrentWebview, open } from "#lib/ipc/index.ts";
   import { onMount, tick } from "svelte";
-  import { Trash2, FolderOpen } from "@lucide/svelte";
-  import ProgressRing from "#lib/ui/ProgressRing.svelte";
-  import RunSummary from "#lib/ui/RunSummary.svelte";
+  import ActionPanel from "#lib/ui/ActionPanel.svelte";
   import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
   import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
-  import Art from "#lib/ui/Art.svelte";
-  import Seal from "#lib/ui/Seal.svelte";
-  import CloudFolders, { skipNote } from "#lib/ui/CloudFolders.svelte";
+  import CloudFolders from "#lib/ui/CloudFolders.svelte";
+  import Dialog from "#lib/ui/Dialog.svelte";
+  import DropZone from "#lib/ui/DropZone.svelte";
+  import FileList from "#lib/ui/FileList.svelte";
+  import Meter from "#lib/ui/Meter.svelte";
+  import Notice from "#lib/ui/Notice.svelte";
+  import ToolLayout from "#lib/ui/ToolLayout.svelte";
   import DuplicateGroupList from "./DuplicateGroupList.svelte";
   import {
-    type DuplicateGroup,
-    duplicateGroups,
-    isScanning,
-    totalFound,
-    scanError,
-    scanComplete,
-    notDownloaded,
-    skippedLibraries,
-    unreadable,
-    scanForDuplicates,
-    cancelScan,
+    baseName,
     clearResults,
-    scanProgress,
-    scanMode,
-    setMode,
-    wastedBytes,
     copiesToTrash,
-    freedBytes,
-    selectedFolders,
     deletedPaths,
+    duplicateGroups,
+    errorRead,
+    freedBytes,
     isMovingToTrash,
+    isScanning,
+    moveToTrash,
+    movingCount,
+    notDownloaded,
+    scanComplete,
+    scanError,
+    scanForDuplicates,
+    scanMode,
+    scanProgress,
+    selectedFolders,
+    setMode,
+    skippedLibraries,
+    totalFound,
+    totalScanned,
+    unreadable,
   } from "./dedupe.ts";
-  import { IMAGE_EXTENSIONS_RE } from "#lib/shared/types.ts";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
+  import { formatBytes, formatCount } from "#lib/shared/utils.ts";
   import { activity } from "#lib/shared/activity.ts";
-  import { t, getLocale } from "#lib/shared/locale.svelte.ts";
+  import { t } from "#lib/shared/locale.svelte.ts";
   import { onOpen } from "#lib/shared/nav.ts";
 
-  let isDragging = $state(false);
-  // The bulk move asks once, in place, before anything goes to the Trash.
+  // Anything that is not a photo is taken as a folder, so "Trip.2024" is not mistaken for a file.
+  const NOT_A_PHOTO = new RegExp(`^(?!.*\\.(${IMAGE_EXTENSIONS.join("|")})$)`, "i");
+
   let confirming = $state(false);
-  let confirmButton = $state<HTMLButtonElement>();
-
-  const count = (n: number) => new Intl.NumberFormat(getLocale()).format(n);
-
-  function remaining(g: DuplicateGroup) {
-    return g.files.filter((f) => !$deletedPaths.has(f.path)).length;
-  }
+  let showUnseen = $state(false);
+  let mainButton = $state<HTMLButtonElement>();
 
   // A group stops being a duplicate group once only the photo that stays is left.
-  let visibleGroups = $derived($duplicateGroups.filter((g) => remaining(g) > 1));
-  let copies = $derived(visibleGroups.reduce((acc, g) => acc + remaining(g) - 1, 0));
-  let wasted = $derived(visibleGroups.reduce((acc, g) => acc + wastedBytes(g, $deletedPaths), 0));
-  let allCleared = $derived(
-    $scanComplete && $duplicateGroups.length > 0 && visibleGroups.length === 0,
+  let groups = $derived(
+    $duplicateGroups.filter((g) => g.files.some((f, i) => i > 0 && !$deletedPaths.has(f.path))),
   );
-  let freed = $derived(freedBytes($duplicateGroups, $deletedPaths));
-  let note = $derived(
+  let copies = $derived(copiesToTrash(groups, $deletedPaths));
+  let similar = $derived($scanMode === "similar");
+  let folder = $derived($selectedFolders.map(baseName).join(", "));
+  let unseen = $derived(
     [
-      $unreadable > 0 &&
-        t($unreadable === 1 ? "analyze.unreadableOne" : "analyze.unreadableOther", {
-          count: count($unreadable),
-        }),
-      skipNote($notDownloaded, $skippedLibraries),
-    ]
-      .filter(Boolean)
-      .join(" · "),
+      [t("analyze.unseenCloud"), $notDownloaded] as const,
+      [t("analyze.unseenLibrary"), $skippedLibraries] as const,
+      [t("analyze.unseenUnreadable"), $unreadable] as const,
+    ].filter(([, count]) => count > 0),
   );
-  let noneTitle = $derived(t($unreadable > 0 ? "analyze.noneReadTitle" : "analyze.noneTitle"));
-  let modes = $derived([
-    { value: "exact" as const, label: t("analyze.exactTitle"), hint: t("analyze.exactDesc") },
-    { value: "similar" as const, label: t("analyze.similarTitle"), hint: t("analyze.similarDesc") },
-  ]);
-
-  let ringPct = $derived(
-    $scanProgress?.phase === "grouping"
-      ? 100
-      : $scanProgress && $scanProgress.total > 0
-        ? Math.round(($scanProgress.current / $scanProgress.total) * 100)
-        : 0,
-  );
-
-  // The scan's controls unmount while it runs; move focus to the outcome heading when it appears.
-  let focusHeadingOnMount = false;
-  $effect(() => {
-    if ($isScanning) focusHeadingOnMount = true;
+  let view = $derived.by(() => {
+    if ($isScanning) return "scanning";
+    if (groups.length > 0) return "results";
+    if ($duplicateGroups.length > 0) return "done";
+    if ($scanError || ($unreadable > 0 && $totalScanned === 0)) return "failed";
+    return $scanComplete ? "none" : "start";
   });
-  function focusAfterScan(el: HTMLElement) {
-    if (!focusHeadingOnMount) return;
-    focusHeadingOnMount = false;
-    el.focus();
+
+  /** The words of the drop zone: nothing searched yet, nothing left, or nothing found. */
+  let drop = $derived.by((): { title: string; sub: string; facts: [string, string][] } => {
+    if (view !== "done" && view !== "none")
+      return {
+        title: t("analyze.dropTitle"),
+        sub: t("analyze.dropSub"),
+        facts: [
+          [t("analyze.factSee"), t("analyze.factSeeSub")],
+          [t("analyze.factTrash"), t("analyze.factTrashSub")],
+        ],
+      };
+    const all =
+      view === "done" && $selectedFolders.length === 1
+        ? t("analyze.doneTitle", { name: folder })
+        : t("analyze.noneTitle");
+    const facts: [string, string][] = [];
+    if (view === "done") {
+      const gone = $deletedPaths.size;
+      facts.push(
+        [
+          t("analyze.factStays"),
+          t(similar ? "analyze.factStaysSimilar" : "analyze.factStaysExact"),
+        ],
+        [
+          t(gone === 1 ? "analyze.trashedOne" : "analyze.trashedOther", {
+            count: formatCount(gone),
+          }),
+          t("analyze.trashedSub"),
+        ],
+      );
+    } else {
+      if (unseen.length === 0) facts.push([t("analyze.factWhere"), t("analyze.factWhereSub")]);
+      if (!similar) facts.push([t("analyze.factOnlyExact"), t("analyze.factOnlyExactSub")]);
+    }
+    return {
+      title: unseen.length > 0 ? t("analyze.nonePartTitle") : all,
+      sub: t("analyze.dropAnother"),
+      facts,
+    };
+  });
+
+  const size = (bytes: number) => {
+    const [figure, unit] = formatBytes(bytes).split(" ");
+    return { figure, unit };
+  };
+
+  type Panel = {
+    title: string;
+    figure?: string;
+    unit?: string;
+    headline?: string;
+    detail?: string;
+    note?: string;
+    label: string;
+    run: () => unknown;
+  };
+
+  /** The green panel: what happened or what to do now, and the one button for it. */
+  let now = $derived.by((): Panel => {
+    const again = { label: t("analyze.newSearch"), run: clearResults };
+    switch (view) {
+      case "scanning": {
+        const { current, total } = $scanProgress ?? { current: 0, total: 0 };
+        return {
+          title: t("analyze.scanning"),
+          ...(total > 0 && {
+            figure: formatCount(current),
+            unit: t("analyze.scanOf", { total: formatCount(total) }),
+            detail: t("analyze.scanUnit"),
+          }),
+          label: t("analyze.cancel"),
+          run: clearResults,
+        };
+      }
+      case "results":
+        // One copy on its way is not worth a new panel, unless it is the last one.
+        if ($isMovingToTrash && $movingCount === copies.length)
+          return {
+            title: t("analyze.movingTitle"),
+            figure: formatCount($movingCount),
+            detail: t("analyze.movingTo"),
+            label: t("analyze.movingButton"),
+            run: () => {},
+          };
+        return {
+          title: t(similar ? "analyze.similarTitle" : "analyze.resultExact"),
+          ...size(copies.reduce((acc, f) => acc + f.size, 0)),
+          detail: t(copies.length === 1 ? "analyze.inPhotosOne" : "analyze.inPhotosOther", {
+            count: formatCount(copies.length),
+          }),
+          note: t("analyze.recoverable"),
+          label: t("analyze.confirmMove"),
+          run: () => (confirming = true),
+        };
+      case "done":
+        return {
+          // The drop zone names the folder, unless there are several or a part was not looked at.
+          title: unseen.length > 0 || $selectedFolders.length > 1 ? folder : t("analyze.done"),
+          ...size(freedBytes($duplicateGroups, $deletedPaths)),
+          detail: t("analyze.doneFree"),
+          ...again,
+        };
+      case "none":
+        return {
+          title: folder,
+          headline: t(unseen.length > 0 ? "analyze.nonePartHeadline" : "analyze.noneHeadline"),
+          note: t("analyze.noneNote"),
+          ...again,
+        };
+      case "failed":
+        return {
+          title: folder,
+          headline: t("analyze.failedTitle"),
+          detail: $scanError ?? t("analyze.failedSub"),
+          ...again,
+        };
+      default:
+        return {
+          title: t("analyze.findTitle"),
+          headline: t("analyze.findHeadline"),
+          note: t("analyze.findNote"),
+          label: t("analyze.chooseFolder"),
+          run: browseFolders,
+        };
+    }
+  });
+
+  /** What a screen reader hears when the search or the move ends. */
+  let outcome = $derived(
+    view === "start"
+      ? ""
+      : [
+          view === "none" ? drop.title : now.title,
+          view !== "scanning" && [now.figure, now.unit, now.detail].filter(Boolean).join(" "),
+          now.headline,
+        ]
+          .filter(Boolean)
+          .join(". "),
+  );
+
+  /** What was pressed may have gone with the old view: the focus goes to the panel's button. */
+  async function keepFocus() {
+    await tick();
+    if (document.activeElement === document.body) mainButton?.focus();
+  }
+  let firstView = true;
+  $effect(() => {
+    // The results take it to their heading.
+    if (view !== "results" && !firstView) void keepFocus();
+    firstView = false;
+  });
+  let searched = false;
+  $effect(() => {
+    if ($isScanning) searched = true;
+  });
+  function focusResults(el: HTMLElement) {
+    if (searched) el.focus();
   }
 
   onMount(() => {
+    // The drop zone takes the folders, except over the results, where they join the search.
     const unlisten = getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type === "over") {
-        isDragging = true;
-      } else if (event.payload.type === "drop") {
-        isDragging = false;
-        // Anything that is not a photo is taken as a folder, so "Trip.2024" is not mistaken for a file.
-        addFolders(event.payload.paths.filter((p: string) => !IMAGE_EXTENSIONS_RE.test(p)));
-      } else {
-        isDragging = false;
-      }
+      if (event.payload.type !== "drop" || view !== "results") return;
+      addFolders(event.payload.paths.filter((path) => NOT_A_PHOTO.test(path)));
     });
     return () => {
-      unlisten.then((fn: () => void) => fn());
+      void unlisten.then((stop) => stop());
     };
   });
   onMount(() => onOpen("duplicates", ({ folders }) => addFolders(folders)));
 
   async function browseFolders() {
     const selected = await open({ directory: true, multiple: true });
-    if (selected) addFolders(Array.isArray(selected) ? selected : [selected]);
+    if (selected) addFolders(selected);
   }
 
   // One step: choosing a folder starts the search.
   function addFolders(folders: string[]) {
     // The backend runs one search at a time; a folder dropped mid-search waits for the result.
-    if ($isScanning) return;
-    const fresh = folders.filter((f) => !$selectedFolders.includes(f));
+    if ($isScanning || $isMovingToTrash) return;
+    const known = view === "results" ? $selectedFolders : [];
+    const fresh = folders.filter((f) => !known.includes(f));
     if (fresh.length === 0) return;
-    $selectedFolders = [...$selectedFolders, ...fresh];
-    void startScan();
+    const all = [...known, ...fresh];
+    clearResults();
+    $selectedFolders = all;
+    void startScan(all);
   }
 
-  async function startScan() {
-    $deletedPaths = new Set();
+  // The folders come as an argument: inside `onOpen`, itself a store callback, `$selectedFolders`
+  // still reads as it was.
+  async function startScan(folders: string[]) {
     confirming = false;
-    await scanForDuplicates($selectedFolders);
+    showUnseen = false;
+    await scanForDuplicates(folders);
     if ($totalFound > 0) activity.add({ type: "analyze", fileCount: $totalFound, savedBytes: 0 });
   }
 
-  function scanCloudFolder(path: string) {
-    $selectedFolders = [];
-    addFolders([path]);
-  }
-
-  function newSearch() {
+  async function moveAll() {
     confirming = false;
-    clearResults();
-  }
-
-  async function stopScan() {
-    await cancelScan();
-    newSearch();
-  }
-
-  async function askToMove() {
-    confirming = true;
-    await tick();
-    confirmButton?.focus();
-  }
-
-  // Every copy at once; the photo that stays in each group is never sent. The backend
-  // still refuses files inside a photo library another app manages (#128).
-  async function moveCopies() {
-    const targets = copiesToTrash(visibleGroups, $deletedPaths);
-    if (targets.length === 0) return;
-    $isMovingToTrash = true;
-    try {
-      const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
-        "delete_files",
-        { paths: targets.map((f) => f.path) },
-      );
-      const moved = results.filter((r) => r.success).map((r) => r.path);
-      $deletedPaths = new Set([...$deletedPaths, ...moved]);
-      const failed = results.find((r) => !r.success);
-      if (failed) scanError.set(failed.error ?? t("analyze.failedToDeleteFile"));
-    } catch (e) {
-      scanError.set(errorMessage(e));
-    } finally {
-      $isMovingToTrash = false;
-      confirming = false;
-    }
+    await moveToTrash(copies.map((f) => f.path));
+    await keepFocus();
   }
 </script>
 
-<p class="visually-hidden" role="status">
-  {$scanComplete
-    ? copies > 0
-      ? t(copies === 1 ? "analyze.resultTitleOne" : "analyze.resultTitleOther", {
-          count: count(copies),
-          size: formatBytes(wasted),
-        })
-      : noneTitle
-    : ""}
-</p>
+<p class="visually-hidden" role="status">{outcome}</p>
 
-{#snippet errorLine()}
-  {#if $scanError}
-    <p class="error" role="alert">{$scanError}</p>
+<ToolLayout>
+  {#if view === "scanning"}
+    <FileList title={folder}>
+      {#snippet sub()}{t("analyze.scanGoesOn")}{/snippet}
+      {#each { length: 6 }}
+        <li class="ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></li>
+      {/each}
+    </FileList>
+  {:else if view === "results"}
+    <FileList title={folder} heading={focusResults}>
+      {#snippet sub()}{t(similar ? "analyze.moveOneHint" : "analyze.exactTitle")}{/snippet}
+      {#snippet actions()}
+        <Button variant="ghost" disabled={$isMovingToTrash} onclick={clearResults}>
+          {t("analyze.newSearch")}
+        </Button>
+      {/snippet}
+      {#snippet notice()}
+        {#if $scanError && !$errorRead}
+          <Notice error>
+            {$scanError}
+            {#snippet action()}
+              <Button variant="ghost" onclick={() => ($errorRead = true)}>
+                {t("analyze.gotIt")}
+              </Button>
+            {/snippet}
+          </Notice>
+        {/if}
+      {/snippet}
+      <DuplicateGroupList {groups} />
+    </FileList>
+  {:else}
+    <DropZone
+      onfiles={addFolders}
+      acceptedExtensions={NOT_A_PHOTO}
+      dropTitle={drop.title}
+      dropSub={drop.sub}
+      rejectedText={t("analyze.dropPhoto")}
+      facts={drop.facts}
+      button={false}
+    />
+    <section class="glass synced"><CloudFolders onpick={(path) => addFolders([path])} /></section>
   {/if}
-{/snippet}
 
-{#if $selectedFolders.length === 0}
-  <div class="center">
-    <section class="intro" class:dragging={isDragging}>
-      <div class="intro-art"><Art kind="duplicates" /></div>
-      <h2 class="intro-title">{t("analyze.title")}</h2>
-      <p class="intro-sub">{t("analyze.sub")}</p>
-      <div class="modes">
+  {#snippet settings()}
+    {#if view === "scanning"}
+      <Card title={t("analyze.lookFor")} grow>
+        <p class="told">
+          {t("analyze.scanWhere", {
+            mode: t(similar ? "analyze.similarTitle" : "analyze.exactTitle"),
+          })}
+        </p>
+      </Card>
+    {:else if view !== "results"}
+      <Card grow>
         <ChoiceGroup
           label={t("analyze.lookFor")}
-          options={modes}
+          options={[
+            { value: "exact", label: t("analyze.exactTitle"), hint: t("analyze.exactDesc") },
+            { value: "similar", label: t("analyze.similarTitle"), hint: t("analyze.similarDesc") },
+          ]}
           value={$scanMode}
           onchange={setMode}
-          row
         />
-      </div>
-      <div class="pick">
-        <Button size="lg" onclick={browseFolders}>
-          <FolderOpen size={16} />
-          {t("analyze.chooseFolder")}
-        </Button>
-      </div>
-      <CloudFolders onpick={scanCloudFolder} />
-      <p class="local"><Seal size={14} />{t("dropZone.localNote")}</p>
-    </section>
-  </div>
-{:else if $isScanning}
-  <div class="scanning">
-    <ProgressRing
-      targetPct={ringPct}
-      label={t("analyze.scanning")}
-      sublabel={$scanProgress && $scanProgress.total > 0
-        ? t("analyze.progress", {
-            current: count($scanProgress.current),
-            total: count($scanProgress.total),
-          })
-        : undefined}
-    />
-    <Button variant="ghost" onclick={stopScan} aria-label={t("analyze.cancelScanAriaLabel")}>
-      {t("analyze.cancel")}
-    </Button>
-  </div>
-{:else if allCleared}
-  <div class="done">
-    <RunSummary
-      title={t("analyze.doneTitle", { size: formatBytes(freed) })}
-      detail={t($deletedPaths.size === 1 ? "analyze.doneDetailOne" : "analyze.doneDetailOther", {
-        count: count($deletedPaths.size),
-      })}
-      actionLabel={t("analyze.newSearch")}
-      onaction={newSearch}
-    />
-    {@render errorLine()}
-  </div>
-{:else if visibleGroups.length === 0}
-  <div class="center">
-    <section class="intro">
-      <div class="intro-art"><Art kind="nodup" /></div>
-      <h2 class="intro-title" tabindex="-1" {@attach focusAfterScan}>
-        {$scanError ? t("home.scanFailed") : noneTitle}
-      </h2>
-      {#if $scanError || $unreadable === 0}
-        <p class="intro-sub">{$scanError ?? t("analyze.noneSub")}</p>
-      {/if}
-      {#if note}<p class="intro-sub">{note}</p>{/if}
-      <div class="pick">
-        <Button onclick={newSearch}>{t("analyze.newSearch")}</Button>
-      </div>
-    </section>
-  </div>
-{:else}
-  <div class="results">
-    <section class="summary">
-      <div class="sum-text">
-        <span class="sum-tag">
-          {$scanMode === "similar" ? t("analyze.similarTitle") : t("analyze.exactTitle")} ·
-          {$selectedFolders.map((f) => f.split(/[\\/]/).pop()).join(", ")}
-        </span>
-        <h2 class="sum-title" tabindex="-1" {@attach focusAfterScan}>
-          {t(copies === 1 ? "analyze.resultTitleOne" : "analyze.resultTitleOther", {
-            count: count(copies),
-            size: formatBytes(wasted),
-          })}
-        </h2>
-        <p class="sum-sub">
-          {confirming
-            ? t($scanMode === "similar" ? "analyze.confirmSimilar" : "analyze.confirmExact")
-            : t("analyze.resultSub")}
-        </p>
-        {#if note}<p class="sum-sub">{note}</p>{/if}
-      </div>
-      <div class="sum-actions">
-        {#if confirming}
-          <Button
-            size="lg"
-            class="confirm-move"
-            loading={$isMovingToTrash}
-            onclick={moveCopies}
-            bind:el={confirmButton}
-          >
-            <Trash2 size={16} />
-            {t("analyze.confirmMove")}
-          </Button>
-          <Button variant="ghost" onclick={() => (confirming = false)}>
-            {t("analyze.cancel")}
-          </Button>
+      </Card>
+    {/if}
+    {#if unseen.length > 0}
+      <Card title={t("analyze.unseenTitle")} grow={view === "results"}>
+        {#if showUnseen}
+          <dl tabindex="-1" {@attach (el) => el.focus()}>
+            {#each unseen as [name, count] (name)}
+              <div>
+                <dt>{name}</dt>
+                <dd>{formatCount(count)}</dd>
+              </div>
+            {/each}
+          </dl>
         {:else}
-          <Button size="lg" class="move-all" onclick={askToMove}>
-            <Trash2 size={16} />
-            {t(copies === 1 ? "analyze.trashAllOne" : "analyze.trashAllOther", {
-              count: count(copies),
-            })}
+          <p class="told">{t("analyze.unseenSub")}</p>
+          <Button
+            variant="ghost"
+            alignSelf="flex-start"
+            style="margin-top: auto"
+            onclick={() => (showUnseen = true)}
+          >
+            {t("analyze.unseenShow")}
           </Button>
-          <Button variant="ghost" onclick={newSearch}>{t("analyze.newSearch")}</Button>
         {/if}
-      </div>
-    </section>
-    {@render errorLine()}
-    <DuplicateGroupList groups={visibleGroups} />
-  </div>
+      </Card>
+    {/if}
+    {@const keeps = t(similar ? "analyze.keepsSimilar" : "analyze.keepsExact")}
+    {#if view === "scanning" || view === "results"}
+      <Card title={t("analyze.keepsTitle")} grow><p class="told">{keeps}</p></Card>
+    {:else if unseen.length === 0}
+      <Card title={t("analyze.keepsTitle")} hint={keeps} />
+    {/if}
+  {/snippet}
+
+  {#snippet panel()}
+    <ActionPanel
+      title={now.title}
+      figure={now.figure}
+      unit={now.unit}
+      headline={now.headline}
+      detail={now.detail}
+      note={now.note}
+    >
+      {#if view === "scanning"}
+        <Meter
+          value={$scanProgress && $scanProgress.total > 0 && $scanProgress.phase !== "grouping"
+            ? $scanProgress.current / $scanProgress.total
+            : null}
+        />
+      {/if}
+      {#snippet actions()}
+        <Button
+          class="action-btn"
+          disabled={$isMovingToTrash}
+          onclick={now.run}
+          bind:el={mainButton}
+        >
+          {now.label}
+        </Button>
+      {/snippet}
+    </ActionPanel>
+  {/snippet}
+</ToolLayout>
+
+{#if confirming}
+  {@const one = copies.length === 1}
+  <Dialog
+    title={t(
+      similar
+        ? one
+          ? "analyze.askSimilarOne"
+          : "analyze.askSimilarOther"
+        : one
+          ? "analyze.askExactOne"
+          : "analyze.askExactOther",
+      { count: formatCount(copies.length) },
+    )}
+    onclose={() => (confirming = false)}
+  >
+    <p>{t(similar ? "analyze.confirmSimilar" : "analyze.confirmExact")}</p>
+    {#snippet actions()}
+      <Button variant="ghost" onclick={() => (confirming = false)}>{t("analyze.cancel")}</Button>
+      <Button class="confirm-move" onclick={moveAll}>{t("analyze.confirmMove")}</Button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 <style>
-  .center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100%;
-  }
-
-  .intro {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    width: min(640px, 100%);
-    padding: 32px 40px;
-    border: 1px solid var(--glass-edge);
-    border-radius: var(--radius-xl);
-    background: var(--bg-card);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: var(--glass-blur);
-    text-align: center;
-    transition:
-      border-color var(--duration-normal) var(--ease-out),
-      box-shadow var(--duration-normal) var(--ease-out);
-  }
-
-  .intro.dragging {
-    border-color: var(--accent);
-    box-shadow:
-      var(--glass-shadow),
-      0 0 0 4px var(--accent-subtle);
-  }
-
-  .intro-art {
-    width: 240px;
-    height: 150px;
-    margin-bottom: 8px;
-  }
-
-  .intro-title {
-    color: var(--text-primary);
-    font-size: 24px;
-    font-weight: 800;
-    line-height: 1.2;
-    letter-spacing: -0.03em;
-    text-wrap: balance;
-  }
-
-  .intro-title:focus {
-    outline: none;
-  }
-
-  .intro-sub {
-    max-width: 440px;
+  .told {
     color: var(--text-secondary);
-    font-size: 15px;
+    font-size: var(--text-xl);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
     text-wrap: pretty;
   }
 
-  .modes {
-    width: 100%;
-    margin: 12px 0 4px;
-    text-align: left;
+  dl {
+    display: grid;
+    gap: 10px;
   }
 
-  .pick {
-    margin: 8px 0 4px;
-  }
-
-  .local {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 4px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .scanning {
+  dl div {
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    height: 100%;
-  }
-
-  .done {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .results {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    height: 100%;
-    min-height: 0;
-  }
-
-  .summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
-    gap: 16px 24px;
-    padding: 20px 24px;
-    border: 1px solid var(--glass-edge);
-    border-radius: var(--radius-xl);
-    background: var(--bg-card);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: var(--glass-blur);
+    gap: 16px;
   }
 
-  .sum-text {
-    display: flex;
-    flex: 1 1 320px;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .sum-tag {
+  dt {
     color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 600;
   }
 
-  .sum-title {
-    color: var(--text-primary);
-    font-size: 24px;
-    font-weight: 800;
-    line-height: 1.2;
-    letter-spacing: -0.03em;
+  dd {
     font-variant-numeric: tabular-nums;
   }
 
-  .sum-title:focus {
-    outline: none;
+  .synced {
+    flex-shrink: 0;
+    padding: 20px 24px 24px;
   }
 
-  .sum-sub {
-    max-width: 560px;
-    color: var(--text-secondary);
-    font-size: 13px;
+  /* No cloud app on this computer. */
+  .synced:not(:has(:global(.cloud-folders))) {
+    display: none;
   }
 
-  .sum-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+  .ghost {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px 12px;
+    padding: 12px 14px 14px;
+    opacity: 0.6;
   }
 
-  .error {
-    color: var(--danger-text);
-    font-size: 13px;
-    font-weight: 600;
+  .ghost + .ghost {
+    border-top: 1px solid var(--border);
   }
 
-  @media (max-height: 700px) {
-    .intro {
-      padding: 20px 32px;
-    }
+  .ghost i {
+    height: 76px;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
 
-    .intro-art {
-      width: 180px;
-      height: 112px;
-      margin-bottom: 0;
-    }
-
-    .intro-title {
-      font-size: 20px;
-    }
+  /* The place of the name. */
+  .ghost i:first-child {
+    grid-column: 1 / -1;
+    width: 110px;
+    height: 14px;
+    border-radius: 7px;
   }
 </style>

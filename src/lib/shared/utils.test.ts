@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeEach } from "vitest";
 import { get, writable } from "svelte/store";
+import { setLocale } from "./locale.svelte.ts";
 import {
   addUniqueByPath,
   formatBytes,
+  formatCount,
+  inPlainWords,
   formatPercent,
   moveByPath,
   persisted,
@@ -21,7 +25,19 @@ describe("formatPercent", () => {
   });
 });
 
+it("formatCount groups four figures in Spanish too", () => {
+  setLocale("es");
+  expect(formatCount(1204)).toBe("1.204");
+  setLocale("en");
+  expect(formatCount(12480)).toBe("12,480");
+});
+
 describe("formatBytes", () => {
+  it("rounds to fewer decimals when asked, and steps up a unit after rounding", () => {
+    expect(formatBytes(48_230_000_000, "en", 1)).toBe("48.2 GB");
+    expect(formatBytes(999_960_000_000, "en", 1)).toBe("1 TB");
+  });
+
   it("uses decimal (SI) units like Finder: 1 MB = 1,000,000 bytes", () => {
     expect(formatBytes(500, "en")).toBe("500 B");
     expect(formatBytes(1_500, "en")).toBe("1.5 KB");
@@ -251,4 +267,19 @@ describe("addUniqueByPath / removeByPath / moveByPath", () => {
     expect(moveByPath(curr, "/c", 1).map((f) => f.path)).toEqual(["/a", "/b", "/c"]);
     expect(moveByPath(curr, "/missing", 1)).toBe(curr);
   });
+});
+
+it("says in plain words that the folder to save in is gone, on every system", () => {
+  // The sentence it looks for is the one the engine writes.
+  expect(readFileSync("src-tauri/core/src/paths.rs", "utf8")).toContain(
+    "Invalid output dir '{}': {}",
+  );
+  const gone = "The folder “Fotos” can’t be found. Choose another one.";
+  for (const message of [
+    "Invalid output dir '/Volumes/USB/Fotos': No such file or directory (os error 2)",
+    "Invalid output dir 'E:\\Fotos\\': El sistema no puede encontrar la ruta especificada. (os error 3)",
+  ])
+    expect(inPlainWords(message)).toBe(gone);
+  const denied = "Invalid output dir '/root/x': Permission denied (os error 13)";
+  expect(inPlainWords(denied)).toBe(denied);
 });

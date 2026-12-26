@@ -50,6 +50,31 @@ describe("ToolShell focus", () => {
   });
 });
 
+it("ToolShell shows no green panel while the page has no action to offer", () => {
+  const empty = createRawSnippet(() => ({ render: () => "<span></span>" }));
+  const props = $state({
+    files: [{ path: "/a.mov", name: "a.mov", status: "pending" }],
+    isProcessing: false,
+    targetPct: 0,
+    progressLabel: "",
+    onfiles: () => {},
+    onbrowse: () => {},
+    onclear: () => {},
+    actionLabel: "",
+    onaction: () => {},
+    headerText: "1 video",
+    showThumbnails: false,
+    fileDetail: empty,
+    fileStatus: empty,
+  });
+  instances.push(mount(ToolShell, { target: document.body, props }));
+  flushSync();
+  expect(document.querySelector(".lit")).toBeNull();
+  props.actionLabel = "Trim clip";
+  flushSync();
+  expect(document.querySelector(".lit .action-btn")).not.toBeNull();
+});
+
 describe("ToolShell thumbnails", () => {
   it("does not walk the whole list again for each thumbnail", async () => {
     // Pinned: the number of thumbnails asked for at once follows the machine's CPUs.

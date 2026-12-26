@@ -392,9 +392,13 @@ pub(crate) fn page_texts(lib_dir: &Path, input: &str) -> Result<Vec<String>, cra
 /// Longest side, in pixels, of an Organize page thumbnail.
 const THUMB_PX: i32 = 240;
 
-/// One JPEG data URI per page, in page order, drawn as the page displays
-/// (its /Rotate applied).
-pub fn page_thumbnails(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate::Error> {
+/// One JPEG data URI for each of `pages`, in page order, drawn as the page
+/// displays (its /Rotate applied).
+pub fn page_thumbnails(
+    lib_dir: &Path,
+    input: &str,
+    pages: PageSelection,
+) -> Result<Vec<String>, crate::Error> {
     use base64::Engine;
     let input = input.to_string();
     on_render_thread(lib_dir, move |pdfium| {
@@ -403,18 +407,20 @@ pub fn page_thumbnails(lib_dir: &Path, input: &str) -> Result<Vec<String>, crate
         let doc = pdfium
             .load_pdf_from_file(&input, None)
             .map_err(map_pdfium_load_err)?;
-        resolve_page_range(PageSelection::All, doc.pages().len() as u32)?;
+        let (start, end) = resolve_page_range(pages, doc.pages().len() as u32)?;
         let config = PdfRenderConfig::new()
             .set_target_width(THUMB_PX)
             .set_maximum_height(THUMB_PX);
-        doc.pages()
-            .iter()
-            .enumerate()
-            .map(|(i, page)| {
+        (start..=end)
+            .map(|n| {
+                let page = doc
+                    .pages()
+                    .get((n - 1) as i32)
+                    .map_err(|e| format!("Cannot read page {n}: {e:?}"))?;
                 let rgb = page
                     .render_with_config(&config)
                     .and_then(|bitmap| bitmap.as_image())
-                    .map_err(|e| format!("Failed to render page {}: {e:?}", i + 1))?
+                    .map_err(|e| format!("Failed to render page {n}: {e:?}"))?
                     .to_rgb8();
                 let jpeg = crate::image::codec::encode_jpeg_bytes(
                     rgb.width() as usize,

@@ -2,75 +2,173 @@
   /* Scrollbars and native controls follow the theme (theme.ts resolves "system" to data-theme). */
   color-scheme: light;
 
-  /* Luz: the vault, lit from within. Frosted white glass over a mint and sky
-     aurora in light mode, dark glass over a green and teal aurora in dark.
-     The sidebar stays dark glass in both themes. Contrast pairs (glass
-     composited over the aurora's brightest point) live in src/contrast.test.ts. */
-  /* The last layer is opaque: at 6% alpha, WebKitGTK's 8-bit rounding turned it into rings. */
+  /* Glass cards over a wall of light: two huge, soft arcs. Contrast pairs live in
+     src/contrast.test.ts. */
+  --wall-y1: -110vmax;
+  --wall-y2: -168vmax;
   --shell-bg:
-    radial-gradient(1100px 640px at 82% -12%, rgba(16, 216, 122, 0.26), transparent 62%),
-    radial-gradient(900px 620px at -4% 112%, rgba(56, 189, 248, 0.18), transparent 62%),
-    radial-gradient(600px 420px at 48% 58%, color-mix(in srgb, #10d87a 6%, #e9f0ed), #e9f0ed 70%);
-  --bg-main: #e9f0ed;
-  /* Glass: translucent, lets the aurora through. Floating layers (dialogs,
-     toasts, popovers) use --bg-solid instead, so nothing reads through them. */
-  --bg-card: rgba(255, 255, 255, 0.64);
+    radial-gradient(
+      circle at 20vw var(--wall-y1),
+      #f4f8f6 0 116vmax,
+      #e2ebe6 138.4vmax,
+      #fff 140vmax,
+      #5fcd9a 140.12vmax,
+      #9fdfc1 143.4vmax,
+      #cbebdb 149vmax,
+      #dfeee6 160vmax,
+      rgba(223, 238, 230, 0) 161vmax
+    ),
+    radial-gradient(
+      circle at 34vw var(--wall-y2),
+      #dfeee6 0 190vmax,
+      #edf4f1 209.7vmax,
+      #fff 210vmax,
+      #b4cfc2 210.12vmax,
+      #d0e2d9 222vmax,
+      #e1ebe6 236vmax
+    );
+  /* The wall as it looks through the glass, for what may not blur: cards with a list. */
+  --mist:
+    radial-gradient(
+      circle at 20vw var(--wall-y1),
+      #f2f8f5 0 116vmax,
+      #eaf3ee 126vmax,
+      #e5efea 132vmax,
+      #e3eee8 134.5vmax,
+      #e0eee6 136vmax,
+      #d5ede1 137.5vmax,
+      #beead5 139vmax,
+      #9fe6c5 140.5vmax,
+      #8ce4bb 142vmax,
+      #8ee4bc 143.5vmax,
+      #9be7c3 145vmax,
+      #aeeacd 147vmax,
+      #bfedd6 149.5vmax,
+      #cbeedd 153vmax,
+      #d9efe4 160vmax,
+      rgba(217, 239, 228, 0) 161vmax
+    ),
+    radial-gradient(
+      circle at 34vw var(--wall-y2),
+      #dcf0e5 0 190vmax,
+      #e3f2eb 200vmax,
+      #e7f3ed 204.5vmax,
+      #e6f2ed 206.5vmax,
+      #e1efe8 208vmax,
+      #d4e8de 209.5vmax,
+      #c5dfd3 211vmax,
+      #bbdacb 212.5vmax,
+      #b9d8c9 214vmax,
+      #bcdacc 216vmax,
+      #c4dfd1 219vmax,
+      #cce4d8 223vmax,
+      #d5e8de 229vmax,
+      #ddebe4 236vmax
+    );
+  --bg-main: #dfeee6;
+
+  /* Glass: `.glass` below paints it. Floating layers (dialogs, sheets) use --bg-solid. */
+  --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.36));
+  --glass-rim: conic-gradient(
+    from 300deg,
+    #fff,
+    rgba(255, 255, 255, 0.5) 22%,
+    #fff 48%,
+    rgba(255, 255, 255, 0.5) 74%,
+    #fff
+  );
+  --glass-shadow:
+    0 0 0 0.5px rgba(11, 21, 18, 0.2), 0 1px 2px rgba(11, 21, 18, 0.06),
+    0 20px 44px -18px rgba(11, 21, 18, 0.26), inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+    inset 0 0 12px rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(26px) saturate(1.35);
   --bg-solid: #f7fbf9;
-  /* The panel's sticky footer: opaque, close to the glass it sits on. */
-  --panel-foot-bg: #f1f8f5;
-  --surface-2: rgba(10, 40, 30, 0.05);
-  --glass-edge: rgba(255, 255, 255, 0.85);
-  --glass-shadow: 0 1px 1px rgba(10, 40, 30, 0.04), 0 18px 40px -22px rgba(10, 50, 35, 0.35);
-  /* Only on a few large, still surfaces (hero, panel, drop card): never on a
-     scrolling list, where WebKitGTK repaints the blur every frame. */
-  --glass-blur: blur(22px) saturate(1.6);
+  /* A quiet block on glass: a note, a tray, the row under the pointer. */
+  --surface-2: rgba(11, 21, 18, 0.055);
+  /* What is chosen, and a plain button: a white key lifted off the glass. */
+  --lift: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.72));
+  --lift-shadow:
+    0 0 0 0.5px rgba(11, 21, 18, 0.16), 0 1px 2px rgba(11, 21, 18, 0.08),
+    0 8px 16px -10px rgba(11, 21, 18, 0.34);
+  /* A hollow in the glass: where you choose, write, read or drop. */
+  --well: rgba(11, 60, 38, 0.075);
+  --well-shadow:
+    inset 0 1px 2px rgba(11, 21, 18, 0.2), inset 0 4px 14px rgba(11, 21, 18, 0.07),
+    0 1px 0 rgba(255, 255, 255, 0.85);
+  /* Emerald: what is on. */
+  --gem:
+    radial-gradient(130% 100% at 8% -10%, rgba(150, 255, 206, 0.38), rgba(150, 255, 206, 0) 56%),
+    linear-gradient(168deg, #0a7f4b, #034d2e);
+  --gem-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -14px 26px -18px rgba(120, 255, 190, 0.5), 0 14px 24px -16px rgba(3, 77, 46, 0.7);
 
-  --accent: #10d87a;
-  --accent-subtle: rgba(16, 216, 122, 0.14);
-  /* Accent as text: #10d87a is 1.9:1 on white; this tint clears AA on glass. */
-  --accent-text: #06663a;
-  /* Dark ink on the lit green: 11.6:1 on --accent. */
-  --text-on-accent: #03130a;
+  --primary-bg: #0b4a30;
+  --primary-hover: #0e5c3c;
+  --primary-shadow: none;
+  /* Ink on --primary-bg and on --accent. */
+  --text-on-accent: #fff;
+  --accent: #0a7f4b;
+  --accent-subtle: rgba(10, 127, 75, 0.12);
+  /* Accent as text, and the focus ring. */
+  --accent-text: #055c34;
 
-  /* The main action is lit: brand green, dark ink and a small halo of its own light. */
-  --primary-bg: #10d87a;
-  --primary-hover: #2fe08e;
-  --primary-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(8, 150, 85, 0.35),
-    0 10px 24px -10px rgba(16, 216, 122, 0.75);
-
-  --navy: #06663a;
-  --navy-bg: rgba(10, 40, 30, 0.05);
-
-  --text-primary: #0b1512;
+  --text-primary: #15251e;
   --text-secondary: #33423c;
-  --text-muted: #566560;
+  --text-muted: #46554f;
 
-  --border: rgba(10, 40, 30, 0.09);
-  --border-strong: rgba(10, 40, 30, 0.16);
-  --toggle-off: rgba(10, 40, 30, 0.18);
-  --knob-fill: #fff;
+  --border: rgba(11, 21, 18, 0.12);
+  /* The outline of a control that has no other edge, 3:1 on its card. */
+  --ring: rgba(11, 21, 18, 0.52);
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  /* Type: one big figure or one sentence per screen; the rest is 15 px. */
+  --text-xs: 13px;
+  --text-base: 15px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 22px;
+  --text-h1: 28px;
+  --text-say: 32px;
+  --text-figure: 50px;
 
-  --shadow-xs: 0 1px 2px rgba(10, 40, 30, 0.05), 0 1px 1px rgba(10, 40, 30, 0.03);
-  --shadow-sm: 0 1px 2px rgba(10, 40, 30, 0.05), 0 8px 20px -12px rgba(10, 50, 35, 0.25);
-  --shadow-md: 0 1px 2px rgba(10, 40, 30, 0.06), 0 18px 36px -18px rgba(10, 50, 35, 0.35);
-  --shadow-lg: 0 2px 6px rgba(10, 40, 30, 0.08), 0 28px 56px -18px rgba(10, 50, 35, 0.4);
-  --overlay-scrim: rgba(5, 12, 9, 0.5);
+  --radius-sm: 9px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 28px;
 
+  --duration-fast: 0.1s;
+  --duration-normal: 0.15s;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* The system's own on macOS, the bundled Inter elsewhere. */
+  --font: -apple-system, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+
+  /* The tag of the photo that stays, in white over any photo. */
+  --keep-bg: #0a5c39;
+
+  --overlay-scrim: rgba(7, 11, 10, 0.44);
+
+  /* The logo's shield (Seal.svelte): the same drawing as the app icon, in both themes. */
+  --seal-body: #12d97d;
+  --seal-door: #0b100e;
+  --glow: drop-shadow(0 0 10px rgba(16, 216, 122, 0.6));
+
+  /* From here down, only what the pages not yet redesigned still use. */
+  --topbar-height: 64px;
+  --bg-card: rgba(255, 255, 255, 0.48);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --navy: var(--accent-text);
+  --navy-bg: var(--surface-2);
+  --shadow-xs: 0 0 0 0.5px rgba(11, 21, 18, 0.16), 0 1px 2px rgba(11, 21, 18, 0.05);
+  --shadow-sm: var(--lift-shadow);
+  --shadow-md: 0 0 0 0.5px rgba(11, 21, 18, 0.16), 0 18px 36px -18px rgba(11, 21, 18, 0.35);
+  --shadow-lg: 0 0 0 1px var(--border), 0 24px 50px -18px rgba(0, 0, 0, 0.5);
   --danger: #f2555a;
   --danger-bg: rgba(242, 85, 90, 0.1);
-  --danger-hover: #dc3e44;
-  --danger-text: #b4262b;
+  --danger-text: #9c1d22;
   --warning: #f5b23d;
   --warning-bg: rgba(245, 178, 61, 0.16);
-  --warning-text: #7a4f0e;
-
-  /* Category hues for chips and tiles; the -text variants are for glyphs and text. */
+  --warning-text: #69420a;
   --cat-blue: #5b9dfb;
   --cat-violet: #b58cfb;
   --cat-amber: #f5b94d;
@@ -81,44 +179,6 @@
   --cat-amber-text: #7f5d22;
   --cat-pink-text: #a35265;
   --cat-cyan-text: #25747f;
-
-  /* Task tiles (Inicio cards, page tiles): one soft tint per tool. */
-  --tint-optimize: rgba(16, 216, 122, 0.16);
-  --tint-privacy: rgba(56, 189, 248, 0.16);
-  --tint-duplicates: rgba(167, 139, 250, 0.18);
-  --tint-video: rgba(251, 113, 133, 0.16);
-  --tint-pdf: rgba(251, 191, 36, 0.18);
-
-  --state-hover: rgba(10, 40, 30, 0.05);
-
-  /* The scan CTA's gradient stops (the only gradient button, see AGENTS.md):
-     --text-on-accent sits on both at 8.6:1 / 6.8:1. */
-  --chart-hero-a: #12c176;
-  --chart-hero-b: #0aab5e;
-  /* The folder-scan stacked bar: one green, stepped lighter per segment. */
-  --chart-4: #15803d;
-  --bar-rest: rgba(10, 60, 40, 0.12);
-
-  --topbar-height: 64px;
-  --duration-fast: 0.1s;
-  --duration-normal: 0.2s;
-  --duration-slow: 0.3s;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-
-  --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-
-  /* Chrome: the sidebar and other always-dark surfaces, the same in both themes. */
-  --chrome-bg: #0b100e;
-  --chrome-text-primary: #f2f7f4;
-  /* 8.1:1 on --chrome-bg. */
-  --chrome-text-muted: #a7b5ae;
-  --chrome-border: rgba(255, 255, 255, 0.08);
-  --chrome-hover-bg: rgba(255, 255, 255, 0.05);
-  --sidebar-bg: rgba(7, 12, 10, 0.9);
-  --sidebar-active-bg: rgba(255, 255, 255, 0.08);
-
-  /* Illustrations (Art.svelte) and the logo's shield (Seal.svelte). */
   --art-card: rgba(255, 255, 255, 0.78);
   --art-line: rgba(8, 90, 55, 0.45);
   --art-sky-a: #cdeef0;
@@ -128,7 +188,6 @@
   --art-hill-1: #3fd894;
   --art-hill-2: #a7ecc9;
   --art-halo: rgba(16, 216, 122, 0.22);
-  --art-orbit: rgba(8, 112, 63, 0.3);
   --art-arrow: rgba(8, 112, 63, 0.55);
   --art-accent: #06663a;
   --art-badge: rgba(255, 255, 255, 0.86);
@@ -136,79 +195,126 @@
   --art-ring: rgba(16, 216, 122, 0.5);
   --art-track: rgba(10, 40, 30, 0.08);
   --art-spark: #ffffff;
-  /* The shield's slit is a dark opening, the same drawing as the app icon, in both themes. */
-  --seal-door: var(--chrome-bg);
-  /* Inicio's hero figure: plain ink in daylight, lit from within in the dark. */
-  --hero-ink: var(--text-primary);
-  --hero-fill: none;
-  /* The logo's light: a soft green glow on the shield, the active page and the done card. */
-  --glow: drop-shadow(0 0 10px rgba(16, 216, 122, 0.6));
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
   --shell-bg:
-    radial-gradient(1100px 640px at 82% -14%, rgba(16, 216, 122, 0.24), transparent 60%),
-    radial-gradient(900px 620px at -6% 112%, rgba(20, 184, 166, 0.16), transparent 62%),
-    radial-gradient(640px 420px at 52% 52%, color-mix(in srgb, #10d87a 5%, #050908), #050908 70%);
-  --bg-main: #070b0a;
-  --bg-card: rgba(255, 255, 255, 0.045);
-  --bg-solid: #111816;
-  --panel-foot-bg: #0e1513;
-  --surface-2: rgba(255, 255, 255, 0.06);
-  --glass-edge: rgba(255, 255, 255, 0.1);
-  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 48px -24px rgba(0, 0, 0, 0.85);
+    radial-gradient(
+      circle at 20vw var(--wall-y1),
+      #0d1814 0 108vmax,
+      #080d0b 138vmax,
+      #0e1a15 139.9vmax,
+      #6fe3ae 140vmax,
+      #0a5c37 140.14vmax,
+      #094028 142.8vmax,
+      #0a271b 148vmax,
+      #0b1814 157vmax,
+      rgba(11, 24, 20, 0) 161vmax
+    ),
+    radial-gradient(
+      circle at 34vw var(--wall-y2),
+      #0b1814 0 190vmax,
+      #0e1a16 209.8vmax,
+      #4b5c54 210vmax,
+      #1b2823 210.14vmax,
+      #0f1714 224vmax
+    );
+  --mist:
+    radial-gradient(
+      circle at 20vw var(--wall-y1),
+      #091611 0 116vmax,
+      #08120e 126vmax,
+      #07100c 132vmax,
+      #070f0c 134.5vmax,
+      #07120d 136vmax,
+      #061a12 137.5vmax,
+      #042a1a 139vmax,
+      #013c22 140.5vmax,
+      #004425 142vmax,
+      #004123 143.5vmax,
+      #003a20 145vmax,
+      #00301c 147vmax,
+      #032819 149.5vmax,
+      #052016 153vmax,
+      #071914 160vmax,
+      rgba(7, 25, 20, 0) 161vmax
+    ),
+    radial-gradient(
+      circle at 34vw var(--wall-y2),
+      #081914 0 190vmax,
+      #091a15 200vmax,
+      #0a1b15 204.5vmax,
+      #0b1c16 206.5vmax,
+      #0e1e19 208vmax,
+      #11221c 209.5vmax,
+      #14251f 211vmax,
+      #15251f 212.5vmax,
+      #14241e 214vmax,
+      #13221c 216vmax,
+      #111e19 219vmax,
+      #0e1915 223vmax,
+      #0d1814 229vmax
+    );
+  --bg-main: #0b1814;
 
-  --accent-text: #3ee496;
-  --accent-subtle: rgba(16, 216, 122, 0.12);
-  --primary-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 1px rgba(16, 216, 122, 0.5),
-    0 10px 28px -8px rgba(16, 216, 122, 0.6);
+  --glass: linear-gradient(180deg, rgba(208, 236, 223, 0.11), rgba(208, 236, 223, 0.055));
+  --glass-rim: conic-gradient(
+    from 300deg,
+    rgba(255, 255, 255, 0.5),
+    rgba(255, 255, 255, 0.1) 22%,
+    rgba(255, 255, 255, 0.34) 48%,
+    rgba(255, 255, 255, 0.1) 74%,
+    rgba(255, 255, 255, 0.5)
+  );
+  --glass-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.7), 0 24px 48px -18px rgba(0, 0, 0, 0.7),
+    inset 0 0 14px rgba(255, 255, 255, 0.035);
+  --bg-solid: #0f1a16;
+  --surface-2: rgba(233, 240, 237, 0.1);
+  --lift: linear-gradient(180deg, rgba(233, 240, 237, 0.22), rgba(233, 240, 237, 0.12));
+  --lift-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 16px -10px rgba(0, 0, 0, 0.8);
+  --well: rgba(0, 0, 0, 0.3);
+  --well-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.7), inset 0 4px 14px rgba(0, 0, 0, 0.3),
+    0 1px 0 rgba(255, 255, 255, 0.1);
+  --gem:
+    radial-gradient(130% 100% at 8% -10%, rgba(150, 255, 206, 0.36), rgba(150, 255, 206, 0) 56%),
+    linear-gradient(168deg, #0c8c53, #04593a);
+  --gem-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -14px 26px -18px rgba(120, 255, 190, 0.45), 0 16px 26px -14px rgba(0, 0, 0, 0.8);
 
-  --navy: #3ee496;
-  --navy-bg: rgba(255, 255, 255, 0.06);
+  --primary-bg: #d3dfd9;
+  --primary-hover: #e4ece8;
+  --text-on-accent: #0f1a16;
+  --accent: #58d19b;
+  --accent-subtle: rgba(88, 209, 155, 0.12);
+  --accent-text: #58d19b;
 
-  --text-primary: #eef4f1;
-  --text-secondary: #b3bfb9;
-  --text-muted: #a3b0aa;
+  --text-primary: #e4ece8;
+  --text-secondary: #c5d0ca;
+  --text-muted: #b4c1ba;
 
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --toggle-off: rgba(255, 255, 255, 0.14);
+  --border: rgba(233, 240, 237, 0.16);
+  --ring: rgba(233, 240, 237, 0.5);
 
+  --bg-card: rgba(208, 236, 223, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.2);
+  --shadow-xs: 0 0 0 0.5px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 20px 40px -18px rgba(0, 0, 0, 0.9);
   --danger-bg: rgba(242, 85, 90, 0.15);
-  --danger-text: #ff8a8e;
+  --danger-text: #ffb0b2;
   --warning-bg: rgba(245, 178, 61, 0.12);
   --warning-text: #fcd27a;
-
   --cat-blue-text: var(--cat-blue);
   --cat-violet-text: var(--cat-violet);
   --cat-amber-text: var(--cat-amber);
   --cat-pink-text: var(--cat-pink);
   --cat-cyan-text: var(--cat-cyan);
-
-  --tint-optimize: rgba(16, 216, 122, 0.14);
-  --tint-privacy: rgba(56, 189, 248, 0.14);
-  --tint-duplicates: rgba(167, 139, 250, 0.16);
-  --tint-video: rgba(251, 113, 133, 0.14);
-  --tint-pdf: rgba(251, 191, 36, 0.14);
-
-  --state-hover: rgba(255, 255, 255, 0.05);
-
-  /* Shadows at about half the light theme's weight: depth comes from the edge light. */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.1);
-  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 24px -14px rgba(0, 0, 0, 0.8);
-  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 20px 40px -18px rgba(0, 0, 0, 0.9);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 28px 56px -18px rgba(0, 0, 0, 0.9);
-
-  --chart-hero-a: #1af395;
-  --chart-hero-b: #0a9d5c;
-  --chart-4: #2e9660;
-  --bar-rest: rgba(255, 255, 255, 0.08);
-
-  --sidebar-bg: rgba(4, 8, 7, 0.55);
-
   --art-card: rgba(255, 255, 255, 0.07);
   --art-line: rgba(190, 255, 224, 0.5);
   --art-sky-a: rgba(45, 212, 191, 0.2);
@@ -218,31 +324,23 @@
   --art-hill-1: rgba(16, 216, 122, 0.62);
   --art-hill-2: rgba(16, 216, 122, 0.28);
   --art-halo: rgba(16, 216, 122, 0.2);
-  --art-orbit: rgba(190, 255, 224, 0.22);
   --art-arrow: rgba(190, 255, 224, 0.6);
   --art-accent: #3ee496;
   --art-badge: rgba(255, 255, 255, 0.09);
   --art-badge-ink: #d6fbe8;
   --art-track: rgba(255, 255, 255, 0.07);
   --art-spark: #c8ffe2;
-  --hero-ink: transparent;
-  --hero-fill: linear-gradient(180deg, #ffffff 35%, #9df3c8);
 }
 
-/* No transparency: solid surfaces, a flat page and no blur. Same layout, same contrast. */
+/* No transparency: solid cards on a flat page. Same layout, same contrast. */
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --shell-bg: var(--bg-main);
-    --bg-card: #fbfdfc;
-    --panel-foot-bg: var(--bg-card);
-    --glass-edge: var(--border);
+    --mist: var(--bg-main);
+    --glass: linear-gradient(var(--bg-solid) 0 0);
     --glass-blur: none;
-    --sidebar-bg: var(--chrome-bg);
-  }
-
-  [data-theme="dark"] {
-    --bg-card: #0f1513;
-    --panel-foot-bg: var(--bg-card);
+    --bg-card: var(--bg-solid);
+    --glass-edge: var(--border);
   }
 }
 
@@ -258,9 +356,9 @@ html,
 body {
   height: 100%;
   font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.6;
-  letter-spacing: -0.01em;
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--text-primary);
   background: var(--bg-main);
   -webkit-font-smoothing: antialiased;
@@ -282,10 +380,95 @@ button {
   cursor: pointer;
 }
 
-/* --accent-text, not --accent: raw accent is ~1.7:1 on the light page (fails 3:1). */
 :focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
+  outline: 3px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+/* A glass card. `still` does not blur: for a card with a list in it, or one that scrolls,
+   where WebKitGTK would repaint the blur every frame. `lit` is the green panel. */
+.glass {
+  position: relative;
+  border-radius: var(--radius-xl);
+  background: var(--glass);
+  box-shadow: var(--glass-shadow);
+  color: var(--text-primary);
+  /* Written out: some WebKit versions drop the filter when it comes from a variable
+     (https://bugs.webkit.org/show_bug.cgi?id=289800). */
+  -webkit-backdrop-filter: blur(26px) saturate(1.35);
+  backdrop-filter: blur(26px) saturate(1.35);
+}
+
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--glass-rim);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.glass.still {
+  background:
+    var(--glass),
+    var(--mist) fixed;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The tokens change, so whatever goes inside stays readable. */
+.glass.lit {
+  --glass: linear-gradient(180deg, #5fe3ac, #3bd394);
+  --text-primary: #052b1a;
+  --text-secondary: #0a3d27;
+  --text-muted: #0a3d27;
+  --accent: #052b1a;
+  --accent-text: #052b1a;
+  --accent-subtle: transparent;
+  --warning-text: #052b1a;
+  --danger-text: #052b1a;
+  --surface-2: rgba(3, 60, 34, 0.15);
+  --primary-bg: #07452b;
+  --primary-hover: #0b5a39;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Emerald at night, so it does not dazzle; the bright green is only on its button. */
+[data-theme="dark"] .glass.lit {
+  --glass: linear-gradient(180deg, #0b7445, #055a35);
+  --text-primary: #e4f4ec;
+  --text-secondary: #cdeedd;
+  --text-muted: #cdeedd;
+  --accent: #e4f4ec;
+  --accent-text: #e4f4ec;
+  --warning-text: #e4f4ec;
+  --danger-text: #e4f4ec;
+  --surface-2: rgba(2, 36, 21, 0.36);
+  --primary-bg: linear-gradient(180deg, #4fdfa3, #2cc886);
+  --primary-hover: linear-gradient(180deg, #6ae7b5, #3bd394);
+  --text-on-accent: #04180e;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.well {
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--well-shadow);
 }
 
 .visually-hidden {
@@ -300,6 +483,28 @@ button {
   border: 0;
 }
 
+/* Out of sight until the keyboard gets to it. */
+.skip-link {
+  position: absolute;
+  z-index: 20;
+  padding: 8px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--primary-bg);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
+/* Something is going on and the app cannot say how much is left. */
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -308,5 +513,64 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* High contrast on Windows takes away shadows and gradients, which draw every edge here. Edges come
+   back as lines, and what is chosen, on or picked takes the system's own colours. */
+@media (forced-colors: active) {
+  .glass,
+  .well,
+  dialog,
+  .notice.error,
+  .btn-primary,
+  .btn-ghost,
+  .toggle {
+    border: 1px solid !important;
+  }
+
+  .well.invalid {
+    border-width: 3px !important;
+  }
+
+  .glass::before,
+  .nav-item::before {
+    display: none;
+  }
+
+  [role="radio"][aria-checked="true"],
+  [role="option"][aria-selected="true"],
+  .nav-item[aria-current],
+  [aria-pressed="true"],
+  .toggle.on {
+    outline-color: CanvasText;
+    background: Highlight !important;
+    color: HighlightText !important;
+    forced-color-adjust: none;
+  }
+
+  /* Its ring is on the ::before that is gone. */
+  .nav-item:focus-visible {
+    outline: 3px solid CanvasText !important;
+    outline-offset: -3px;
+  }
+
+  :is([role="radio"], [role="option"], [aria-pressed]) :is(small, span) {
+    color: inherit !important;
+  }
+
+  .knob {
+    background: ButtonText !important;
+    forced-color-adjust: none;
+  }
+
+  .toggle.on .knob {
+    background: HighlightText !important;
+  }
+
+  input[type="range"],
+  input[type="range"]::-webkit-slider-runnable-track,
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: auto !important;
   }
 }

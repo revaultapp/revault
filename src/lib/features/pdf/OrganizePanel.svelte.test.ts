@@ -32,34 +32,59 @@ function mountThreePages() {
     target.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 }
 
-describe("OrganizePanel focus", () => {
-  it("keeps focus on the moved page, falling back to the other direction at an end", async () => {
-    const button = mountThreePages();
+const settle = async () => {
+  await tick();
+  await tick();
+};
+const chosen = () => document.querySelector("[role=radio][aria-checked=true]");
 
-    button("Move page 2 earlier").focus();
-    button("Move page 2 earlier").click();
-    await tick();
-    await tick();
+describe("OrganizePanel", () => {
+  it("acts on the chosen page and keeps the focus, on the other direction at an end", async () => {
+    const button = mountThreePages();
+    button("Page 2").click();
+    flushSync();
+
+    button("Earlier: move page 2").focus();
+    button("Earlier: move page 2").click();
+    await settle();
 
     expect(get(organizePages).map((p) => p.page)).toEqual([2, 1, 3]);
+    expect(chosen()?.getAttribute("aria-label")).toBe("Page 2");
     // Page 2 is now first, so "earlier" is disabled and focus goes to "later".
-    expect(button("Move page 2 earlier").disabled).toBe(true);
-    expect(document.activeElement).toBe(button("Move page 2 later"));
+    expect(button("Earlier: move page 2").disabled).toBe(true);
+    expect(document.activeElement).toBe(button("Later: move page 2"));
   });
 
-  it("moves focus to the next page after a delete, and the last page cannot be deleted", async () => {
+  it("chooses the next page after a delete, and the last page cannot be deleted", async () => {
     const button = mountThreePages();
+    button("Page 2").click();
+    flushSync();
 
-    button("Delete page 2").click();
-    await tick();
-    await tick();
-    expect(document.activeElement).toBe(button("Delete page 3"));
+    button("Delete the page 2").click();
+    await settle();
+    expect(chosen()?.getAttribute("aria-label")).toBe("Page 3");
 
-    button("Delete page 3").click();
-    await tick();
-    await tick();
+    button("Delete the page 3").focus();
+    button("Delete the page 3").click();
+    await settle();
     // Only page 1 is left: its delete button is disabled, so focus lands on rotate.
-    expect(button("Delete page 1").disabled).toBe(true);
-    expect(document.activeElement).toBe(button("Rotate page 1 left"));
+    expect(get(organizePages).map((p) => p.page)).toEqual([1]);
+    expect(button("Delete the page 1").disabled).toBe(true);
+    expect(document.activeElement).toBe(button("Left: rotate page 1"));
+  });
+
+  it("is one stop for Tab, with the arrows going from page to page", () => {
+    const button = mountThreePages();
+    const stops = () => document.querySelectorAll("[role=radio][tabindex='0']");
+    expect(stops()).toHaveLength(1);
+
+    button("Page 1").focus();
+    button("Page 1").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    flushSync();
+    expect(document.activeElement).toBe(button("Page 2"));
+    expect(chosen()).toBe(button("Page 2"));
+    expect(stops()).toHaveLength(1);
   });
 });

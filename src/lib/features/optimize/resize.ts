@@ -1,29 +1,36 @@
-import { writable, derived } from "svelte/store";
+import { get, writable, derived } from "svelte/store";
 import type { Readable } from "svelte/store";
-import { invoke } from "#lib/ipc/index.ts";
-import type { BaseFile } from "#lib/shared/types.ts";
+import { errorMessage, invoke } from "#lib/ipc/index.ts";
 import { isStringOrNull, persisted } from "#lib/shared/utils.ts";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
-import { photoBatch } from "./photoBatch.ts";
+import { qualityPreset, stripGps } from "./compress.ts";
+import { photoBatch, photoPhase, photoSummary, unrun, type PhotoFile } from "./photoBatch.ts";
 
-export type FileStatus = "pending" | "resizing" | "done" | "error" | "cancelled";
 export type ResizeMode = "Fit" | "Exact";
 
-export interface ResizeFile extends BaseFile {
-  size: number;
-  status: FileStatus;
-  outputPath?: string;
+export interface ResizeFile extends PhotoFile {
   outputWidth?: number;
   outputHeight?: number;
   originalWidth?: number;
   originalHeight?: number;
-  outputSize?: number;
-  error?: string;
+}
+
+interface ResizeResult {
+  input_path: string;
+  output_path: string;
+  original_width: number;
+  original_height: number;
+  new_width: number;
+  new_height: number;
+  original_size: number;
+  resized_size: number;
+  error: string | null;
 }
 
 export const files = writable<ResizeFile[]>([]);
 export const isResizing = writable(false);
-export const resizeBatch = photoBatch("Resize");
+export const batch = photoBatch("Resize");
+export const phase = photoPhase(files, isResizing);
 export const outputDir = persisted<string | null>("resize-output-dir", null, isStringOrNull);
 export const resolvedOutputDir = derived(
   [outputDir, defaultOutputDir],
@@ -54,16 +61,23 @@ export function willUpscale(
   return targetWidth > file.originalWidth && targetHeight > file.originalHeight;
 }
 
-export const summary = derived(files, ($files) => ({
-  done: $files.filter((f) => f.status === "done").length,
-  failed: $files.filter((f) => f.status === "error").length,
-  pending: $files.filter((f) => f.status === "pending" || f.status === "resizing").length,
-}));
+/** The size a photo will have. Mirrors Rust core's `fit_dimensions`. */
+export function targetSize(
+  [w, h]: [number, number],
+  targetWidth: number,
+  targetHeight: number,
+  mode: ResizeMode,
+): [number, number] {
+  if (mode === "Exact") return [targetWidth, targetHeight];
+  const ratio = Math.min(targetWidth / w, targetHeight / h);
+  return [Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio))];
+}
 
-export const upscaleWarning: Readable<boolean> = derived(
-  [files, width, height, resizeMode],
-  ([$files, $width, $height, $resizeMode]) =>
-    $files.some((f) => willUpscale(f, $width, $height, $resizeMode)),
+export const summary = derived(files, photoSummary);
+
+export const dimensionsValid = derived(
+  [width, height],
+  ([$width, $height]) => isValidDimension($width) && isValidDimension($height),
 );
 
 export const upscaleCount: Readable<number> = derived(
@@ -130,4 +144,51 @@ export function removeFile(path: string) {
 export function clearFiles() {
   files.set([]);
   isResizing.set(false);
+}
+
+export const again = () => files.update((all) => all.map(unrun));
+
+export async function start() {
+  const paths = get(files).map((f) => f.path);
+  if (paths.length === 0 || !get(dimensionsValid)) return;
+  isResizing.set(true);
+  again();
+  try {
+    const results = await batch.run<ResizeResult>("resize_images", paths, {
+      tool: "Resize",
+      width: get(width),
+      height: get(height),
+      mode: get(resizeMode),
+      qualityPreset: get(qualityPreset),
+      outputDir: get(resolvedOutputDir),
+      stripGps: get(stripGps),
+    });
+    files.update((all) =>
+      all.map((f) => {
+        const r = results.get(f.path);
+        if (r === undefined) return f;
+        if (r === null) return { ...f, status: "cancelled" as const };
+        if (r.error) return { ...f, status: "error" as const, error: r.error };
+        return {
+          ...f,
+          status: "done" as const,
+          outputPath: r.output_path,
+          outputWidth: r.new_width,
+          outputHeight: r.new_height,
+          originalWidth: r.original_width,
+          originalHeight: r.original_height,
+          size: r.original_size,
+          outputSize: r.resized_size,
+        };
+      }),
+    );
+  } catch (err) {
+    files.update((all) =>
+      all.map((f) =>
+        f.status === "pending" ? { ...f, status: "error" as const, error: errorMessage(err) } : f,
+      ),
+    );
+  } finally {
+    isResizing.set(false);
+  }
 }

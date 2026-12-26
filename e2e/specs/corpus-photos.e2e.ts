@@ -27,7 +27,7 @@ import {
   fresh,
   gpsTags,
   probe,
-  runBatch,
+  runPhotos,
   scanInUi,
   shownSize,
   stage,
@@ -92,9 +92,8 @@ describe("customer corpus: photos, every option", () => {
     await freshApp();
     await goTo("Optimize");
     await addFiles(...job.inputs);
-    await $("details.more summary").click();
     await $('[role=switch][aria-label="Remove location"]').click();
-    await runBatch("compressed");
+    await runPhotos();
     expect(await failedRows()).toEqual([]);
     const outputs = fresh(job);
     expect(outputs).toHaveLength(job.inputs.length);
@@ -117,7 +116,7 @@ describe("customer corpus: photos, every option", () => {
       await chooseMode("Convert");
       await addFiles(...job.inputs);
       await $(`button=${target}`).click();
-      await runBatch("converted");
+      await runPhotos();
       expect(await failedRows()).toEqual([]);
       const out = await waitForOutput(job.dir, job.before);
       expect(path.extname(out)).toBe(target === "PNG" ? ".png" : ".webp");
@@ -133,7 +132,7 @@ describe("customer corpus: photos, every option", () => {
     await chooseMode("Convert");
     await addFiles(...job.inputs);
     await $("button=WebP").click();
-    await runBatch("converted");
+    await runPhotos();
     const outputs = fresh(job);
     expect(outputs).toHaveLength(8);
     for (const out of outputs) {
@@ -149,10 +148,10 @@ describe("customer corpus: photos, every option", () => {
     await goTo("Optimize");
     await chooseMode("Resize");
     await addFiles(...job.inputs, ...huge.inputs);
-    await $("aria/Width").setValue(300);
-    await $("aria/Height").setValue(300);
-    await expect($(".upscale-chip")).toHaveText(expect.stringContaining("1 will upscale"));
-    await timed("resize 10 photos, one of 47 MP", () => runBatch("resized"));
+    await $('input[aria-label="Width"]').setValue(300);
+    await $('input[aria-label="Height"]').setValue(300);
+    await expect($(".files header")).toHaveText(expect.stringContaining("1 will be enlarged"));
+    await timed("resize 10 photos, one of 47 MP", runPhotos);
     expect(await failedRows()).toEqual([]);
     for (const out of fresh(job)) {
       const o = Number(/orientation_(\d)/.exec(out)![1]);
@@ -221,10 +220,10 @@ describe("customer corpus: photos, every option", () => {
     const shown = await scanInUi(lib, "Exact copies");
     expect(shown.groups).toBe(want.exactGroups);
     const { groups } = await findDuplicates(lib, "exact");
-    await $(".move-all").click();
+    await $(".action-btn").click();
     await $(".confirm-move").click();
     const copies = want.exactFiles - want.exactGroups;
-    const error = $(".error[role=alert]");
+    const error = $(".notice.error");
     await browser.waitUntil(
       async () => everything().length === filesBefore.length - copies || (await error.isExisting()),
       { timeout: 120_000, timeoutMsg: "the copies never left the folder, and no error showed" },
@@ -247,15 +246,15 @@ describe("customer corpus: photos, every option", () => {
     const big = expected().bigLibrary;
     if (!big) return this.skip(); // corpus built without --big
     await startScan(corpus(big.folder), "Similar photos");
-    await $(".scanning").waitForExist();
+    await $(".ghost").waitForExist();
     await browser.pause(3000); // well into decoding photos
-    await $('[aria-label="Cancel duplicate scan"]').click();
-    await $(".intro .pick button").waitForExist({ timeout: 30_000 });
+    await $(".action-btn").click(); // Cancel
+    await $(".drop").waitForExist({ timeout: 30_000 });
     // The backend runs one search at a time: a scan still running would hold this one up.
     await $("button*=Exact copies").click();
     await pick([corpus("free-up-space")]);
-    await $(".intro .pick button").click();
-    await $(".sum-title").waitForExist({ timeout: 60_000 });
+    await $(".action-btn").click();
+    await $(".group").waitForExist({ timeout: 60_000 });
     expect(await $$(".group").length).toBe(expected().duplicates.exactGroups);
   });
 
@@ -266,7 +265,7 @@ describe("customer corpus: photos, every option", () => {
     });
     expect(r.status).toBe(0);
     await expect($("aside").$("button*=Duplicates")).toHaveAttribute("aria-current", "page");
-    await $(".sum-title").waitForExist({ timeout: 120_000 });
+    await $(".group").waitForExist({ timeout: 120_000 });
     expect(await $$(".group").length).toBe(expected().duplicates.exactGroups);
   });
 
@@ -277,9 +276,16 @@ describe("customer corpus: photos, every option", () => {
     await freshApp();
     await goTo("Settings");
     await pick(out); // a single-select dialog answers with one path
-    await $('button[aria-label^="Default output folder"]').click();
-    await $('[aria-label="Image quality"]').$("button*=Smallest").click();
-    await $('[aria-label="Video privacy"]').$("button*=Maximum").click();
+    await $('[aria-label="Where to save"]').$("button*=Another folder").click();
+    await $("button=Choose folder").click();
+    for (const [name, value] of [
+      ["Photos", "Smallest"],
+      ["Video privacy", "Maximum"],
+    ]) {
+      await $(`button[aria-label^="${name}:"]`).click();
+      await $(`[role=listbox][aria-label="${name}"]`).$(`button*=${value}`).click();
+      await $(`button[aria-label="${name}: ${value}"]`).waitForExist();
+    }
 
     await goTo("Optimize");
     await addFiles(...job.inputs); // the quality choice shows once a photo is in

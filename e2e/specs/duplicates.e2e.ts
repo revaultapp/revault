@@ -35,13 +35,13 @@ describe("duplicates", () => {
     await $("button*=Similar photos").click();
     // One step: choosing the folder starts the search.
     await pick([dir]);
-    await $(".intro .pick button").click();
+    await $(".action-btn").click();
 
     // One group with all three: the resized file joins the photo and its byte-identical copy.
-    await expect($(".group .g-count")).toHaveText("3 alike", { wait: 60_000 });
-    await expect($(".sum-title")).toHaveText(expect.stringContaining("2 copies take up"));
+    await expect($(".group .head b")).toHaveText("3 alike", { wait: 60_000 });
+    await expect($(".panel .words")).toHaveText(expect.stringContaining("in 2 photos"));
     // By the title (the full path): the visible name may be cut short with an ellipsis.
-    const names = await $$(".group .name").map(async (el) =>
+    const names = await $$(".group .tile").map(async (el) =>
       path.basename((await el.getAttribute("title")) ?? ""),
     );
     expect(names.sort()).toEqual(
@@ -57,13 +57,16 @@ describe("duplicates", () => {
     await goTo("Duplicates");
     await $("button*=Exact copies").click();
     await pick([dir]);
-    await $(".intro .pick button").click();
-    await $(".move-all").waitForExist({ timeout: 60_000 });
-    await $(".move-all").click();
+    await $(".action-btn").click();
+    await $(".group").waitForExist({ timeout: 60_000 });
+    await $(".action-btn").click();
     await $(".confirm-move").click();
 
     // Finder's permission prompt once left this waiting for ever on macOS, with no error.
-    await expect($(".done")).toExist({ wait: 30_000 });
+    await expect($(".panel .words")).toHaveText(
+      expect.stringContaining("free when you empty the Trash"),
+      { wait: 30_000 },
+    );
     expect(readdirSync(dir)).toHaveLength(1);
   });
 });
