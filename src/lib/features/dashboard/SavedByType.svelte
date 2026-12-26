@@ -88,8 +88,13 @@
     margin: 20px 14px 0 0;
   }
 
+  /* A tiny third one still has its line of words, 25 px. */
+  .pair:has(> :nth-child(3)) {
+    --under: 45px;
+  }
+
   .pair li {
-    --h: min((100cqh - 20px) / (1 + var(--third)), 100cqw / 2.05);
+    --h: min((100cqh - 20px) / (1 + var(--third)), 100cqh - var(--under, 20px), 100cqw / 2.05);
     --w: calc((100cqw + var(--h) * 0.18) / (1 + var(--second)));
   }
 
