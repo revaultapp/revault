@@ -172,4 +172,21 @@
   .pair li:nth-child(2) .words {
     left: calc(var(--h) * 0.18 + 12px);
   }
+
+  /* A low card: two lines would come out of the top of a tile, so its words go on one. */
+  @container kinds (max-height: 130px) {
+    .inside .words {
+      bottom: 6px;
+      font-size: var(--text-xs);
+    }
+
+    .inside .words b {
+      display: inline;
+      font-size: var(--text-base);
+    }
+
+    .pair li:nth-child(2) .words {
+      left: calc(var(--h) * 0.18 + 6px);
+    }
+  }
 </style>
