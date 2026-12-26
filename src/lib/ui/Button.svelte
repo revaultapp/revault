@@ -140,17 +140,18 @@
     min-height: 44px;
   }
 
-  .btn-primary:disabled,
-  .btn-ghost:disabled,
-  .btn-quiet:disabled,
-  :global(:is(.glass.lit, dialog, .notice.error)) .btn-ghost:disabled {
+  /* aria-disabled: off for now, but it keeps the focus. */
+  .btn-primary:is(:disabled, [aria-disabled="true"]),
+  .btn-ghost:is(:disabled, [aria-disabled="true"]),
+  .btn-quiet:is(:disabled, [aria-disabled="true"]),
+  :global(:is(.glass.lit, dialog, .notice.error)) .btn-ghost:is(:disabled, [aria-disabled="true"]) {
     background: none;
     box-shadow: inset 0 0 0 1px var(--border);
     color: var(--text-muted);
     cursor: default;
   }
 
-  :global(.glass.lit) .btn-primary:disabled {
+  :global(.glass.lit) .btn-primary:is(:disabled, [aria-disabled="true"]) {
     background: var(--surface-2);
     box-shadow: none;
     color: var(--text-primary);
