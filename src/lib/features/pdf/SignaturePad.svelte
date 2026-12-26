@@ -100,7 +100,7 @@
     display: block;
     width: 100%;
     /* The same shape in every window, so the ink never stretches. */
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 11 / 6;
     border-radius: var(--radius-lg);
     background: var(--paper);
     box-shadow: var(--well-shadow);

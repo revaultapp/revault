@@ -2,7 +2,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 import OcrPanel from "./OcrPanel.svelte";
-import { clearOcr, isRecognizing, ocrModelStatus, ocrProgress, setOcrFile } from "./ocr.ts";
+import {
+  clearOcr,
+  isRecognizing,
+  ocrModelStatus,
+  ocrProgress,
+  ocrResult,
+  setOcrFile,
+} from "./ocr.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
@@ -58,4 +65,15 @@ it("shows the pages of a running job from its own count, while the file cannot b
   flushSync();
   expect(document.querySelectorAll("li[data-page]")).toHaveLength(5);
   expect(document.body.textContent).not.toContain("Opening the pages");
+});
+
+it("promises the name of the text file only if nobody has it", () => {
+  ocrModelStatus.set("ready");
+  setOcrFile("/receipt.jpg");
+  ocrResult.set({ kind: "text", text: "TOTAL 12,50" });
+  instance = mount(OcrPanel, { target: document.body });
+  flushSync();
+  expect(document.body.textContent).toContain(
+    "receipt.txt, next to the photo. If that name is taken, it gets a number.",
+  );
 });

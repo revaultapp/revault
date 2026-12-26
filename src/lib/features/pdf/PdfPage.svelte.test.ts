@@ -10,6 +10,7 @@ import {
   clearMerge,
   clearP2i,
   clearSplit,
+  clearWord,
   files,
   mergeFiles,
   p2iProgress,
@@ -48,6 +49,7 @@ afterEach(async () => {
   clearMerge();
   clearSplit();
   clearP2i();
+  clearWord();
   clearLock();
   clearSign();
   vi.clearAllMocks();
@@ -196,4 +198,13 @@ it("comes back to a running conversion with its pages and its range", async () =
   const pages = [...document.querySelectorAll<HTMLElement>("li[data-page]")];
   expect(pages.map((p) => p.dataset.page)).toEqual(["5", "6", "7", "8", "9"]);
   expect(document.body.textContent).not.toContain("Opening the pages");
+});
+
+it.each([
+  ["merge", "/a.pdf", "a_merged.pdf"],
+  ["wordToPdf", "/report.docx", "report.pdf"],
+])("%s promises a name only if nobody has it", async (mode, path, name) => {
+  await enter(mode, path);
+  expect(document.querySelector(".path")?.textContent).toBe(name);
+  expect(document.body.textContent).toContain("If that name is taken, it gets a number.");
 });
