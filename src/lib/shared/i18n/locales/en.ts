@@ -171,6 +171,8 @@ export const en = {
     waitingOther: "{files} are waiting for you in {pages}.",
     gotIt: "Got it",
     latest: "Latest",
+    latestClear: "Clear",
+    latestCleared: "List cleared.",
     scanTitle: "Analyze a folder",
     scanDesc: "See which photo types take the most space.",
     onThisComputer: "On this computer",

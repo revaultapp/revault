@@ -175,6 +175,8 @@ export const de: Dictionary = {
     waitingOther: "{files} warten auf dich in {pages}.",
     gotIt: "Verstanden",
     latest: "Zuletzt",
+    latestClear: "Leeren",
+    latestCleared: "Liste geleert.",
     scanTitle: "Ordner analysieren",
     scanDesc: "Sieh, welche Fototypen am meisten Platz belegen.",
     onThisComputer: "Auf diesem Computer",

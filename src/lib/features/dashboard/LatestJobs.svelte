@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "#lib/ui/Button.svelte";
   import { history, type Job } from "#lib/shared/history.ts";
   import { formatCount, formatPercent } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
@@ -14,13 +15,30 @@
     const points = job.original > 0 ? Math.round((job.saved / job.original) * 100) : 0;
     return `${points > 0 ? "−" : points < 0 ? "+" : ""}${formatPercent(Math.abs(points))}`;
   }
+
+  let cleared = $state(false);
+
+  function clear() {
+    // The button goes with the list, so the focus waits on the menu's own entry for this page.
+    document.querySelector<HTMLElement>('nav [aria-current="page"]')?.focus();
+    history.clearJobs();
+    cleared = true;
+  }
 </script>
 
 <!-- In the menu, only on Home. The percentages rest until the pointer or the keyboard gets there;
      the news of a version takes this place. -->
+<p class="visually-hidden" role="status">
+  {cleared && $history.jobs.length === 0 ? t("home.latestCleared") : ""}
+</p>
 {#if $history.jobs.length > 0}
   <section aria-labelledby="latest-title">
-    <h2 id="latest-title">{t("home.latest")}</h2>
+    <header>
+      <h2 id="latest-title">{t("home.latest")}</h2>
+      <Button variant="quiet" size="sm" aria-describedby="latest-title" onclick={clear}>
+        {t("home.latestClear")}
+      </Button>
+    </header>
     <!-- Focusable, so the keyboard gets to the percentages too. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <ul role="list" tabindex="0" aria-labelledby="latest-title">
@@ -44,8 +62,20 @@
     display: none;
   }
 
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 2px 6px 14px;
+  }
+
+  /* Taller than the title, without moving it or the list. */
+  header > :global(button) {
+    margin-block: -8px;
+  }
+
   h2 {
-    padding: 0 14px 6px;
     font-size: var(--text-base);
     font-weight: 600;
   }
