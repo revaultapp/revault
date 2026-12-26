@@ -18,10 +18,12 @@ import {
   freshApp,
   goTo,
   hasTool,
+  pdfMode,
   pdfText,
   pick,
   reload,
   run,
+  setPages,
   sha256,
   waitForOutput,
   waitForOutputs,
@@ -35,7 +37,7 @@ import {
   gpsTags,
   pages,
   probe,
-  runBatch,
+  runPhotos,
   shownSize,
   tagsFound,
 } from "./corpus.ts";
@@ -49,13 +51,13 @@ const APP_DATA = path.join(
 );
 /** Every sidebar page and a text that only that page shows. */
 const PAGES = {
-  Home: "Pick a task",
-  Optimize: "Drop photos to make them smaller",
-  Duplicates: "Choose a folder. We show you the copies",
+  Home: "Space recovered",
+  Optimize: "Drop photos here",
+  Duplicates: "Drop a folder here",
   Privacy: "Remove location and other hidden details",
   Video: "Drop videos here",
-  PDF: "Drop PDFs here",
-  Settings: "Default output folder",
+  PDF: "Drop your PDFs here",
+  Settings: "Where to save",
 };
 
 const JEEP = "wikimedia/jeep_gps_samsung.jpg";
@@ -198,9 +200,9 @@ describe("a person's first sitting with ReVault", () => {
     );
     await goTo("Optimize");
     await addFiles(...job.inputs);
-    await $(".estimate-pct").waitForExist({ timeout: 120_000 });
+    await $(".panel .figure").waitForExist({ timeout: 120_000 });
     await shot("optimize-ready");
-    await runBatch("compressed");
+    await runPhotos();
     expect(await failedRows()).toEqual([]);
     const outputs = await waitForOutputs(job.dir, job.before, job.inputs.length);
     await shot("optimize-done");
@@ -219,7 +221,7 @@ describe("a person's first sitting with ReVault", () => {
       await chooseMode("Convert");
       await addFiles(...job.inputs);
       await $(`button=${target}`).click();
-      await runBatch("converted");
+      await runPhotos();
       expect(await failedRows()).toEqual([]);
       const outputs = await waitForOutputs(job.dir, job.before, job.inputs.length);
       await shot(`convert-${target.toLowerCase()}-done`);
@@ -237,7 +239,7 @@ describe("a person's first sitting with ReVault", () => {
     await addFiles(...job.inputs);
     await $("aria/Width").setValue(1280);
     await $("aria/Height").setValue(1280);
-    await runBatch("resized");
+    await runPhotos();
     expect(await failedRows()).toEqual([]);
     const out = await waitForOutput(job.dir, job.before);
     await shot("resize-done");
@@ -299,13 +301,16 @@ describe("a person's first sitting with ReVault", () => {
     await goTo("Duplicates");
     await $("button*=Similar photos").click();
     await pick([dir]);
-    await $(".intro .pick button").click();
-    await expect($(".group .g-count")).toHaveText("2 alike", { wait: 120_000 });
-    expect(await $$(".group .g-count").map((g) => g.getText())).toEqual(["2 alike", "2 alike"]);
+    await $(".action-btn").click();
+    await expect($(".group .head b")).toHaveText("2 alike", { wait: 120_000 });
+    expect(await $$(".group .head b").map((g) => g.getText())).toEqual(["2 alike", "2 alike"]);
     await shot("duplicates-found");
-    await $(".move-all").click();
+    await $(".action-btn").click();
     await $(".confirm-move").click();
-    await expect($(".done")).toExist({ wait: 60_000 });
+    await expect($(".panel .words")).toHaveText(
+      expect.stringContaining("free when you empty the Trash"),
+      { wait: 60_000 },
+    );
     await shot("duplicates-done");
 
     const left = readdirSync(dir);
@@ -405,7 +410,6 @@ describe("a person's first sitting with ReVault", () => {
   it("optimizes a scanned PDF", async () => {
     const job = use(SCAN_PDF);
     await goTo("PDF");
-    await chooseMode("Optimize");
     await addFiles(...job.inputs);
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before, 120_000);
@@ -418,7 +422,7 @@ describe("a person's first sitting with ReVault", () => {
   it("merges a tax form and a scan", async () => {
     const job = use(FORM_PDF, SCAN_PDF);
     await goTo("PDF");
-    await chooseMode("Merge");
+    await pdfMode("merge");
     await addFiles(...job.inputs);
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before, 120_000);
@@ -431,10 +435,9 @@ describe("a person's first sitting with ReVault", () => {
   it("splits two pages out of a tax form", async () => {
     const job = use(FORM_PDF);
     await goTo("PDF");
-    await chooseMode("Split");
+    await pdfMode("split");
     await addFiles(...job.inputs);
-    await $('input[aria-label="To page"]').setValue(3);
-    await $('input[aria-label="From page"]').setValue(2);
+    await setPages(2, 3);
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before);
     await shot("pdf-split-done");
@@ -446,11 +449,12 @@ describe("a person's first sitting with ReVault", () => {
   it("takes a page out of a tax form", async () => {
     const job = use(FORM_PDF);
     await goTo("PDF");
-    await chooseMode("Organize");
+    await pdfMode("organize");
     await addFiles(...job.inputs);
-    await $("aria/Delete page 3").waitForExist({ timeout: 60_000 }); // the page thumbnails
+    await $('[aria-label="Page 3"]').waitForExist({ timeout: 60_000 }); // the page thumbnails
     await shot("pdf-organize-pages");
-    await $("aria/Delete page 3").click();
+    await $('[aria-label="Page 3"]').click();
+    await $('[aria-label="Delete the page 3"]').click();
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before);
     await shot("pdf-organize-done");
@@ -462,11 +466,11 @@ describe("a person's first sitting with ReVault", () => {
   it("signs a tax form with a picture of a signature", async () => {
     const job = use(FORM_PDF);
     await goTo("PDF");
-    await chooseMode("Sign");
+    await pdfMode("sign");
     await addFiles(...job.inputs);
     await $("aria/Import image").click();
     await pick(path.join(FIXTURES, "portrait_orientation6.png"));
-    await $("button=Choose image…").click();
+    await $("button=Choose image").click();
     await $(".action-btn").waitForEnabled();
     await shot("pdf-sign-placed");
     await $(".action-btn").click();
@@ -480,7 +484,7 @@ describe("a person's first sitting with ReVault", () => {
   it("locks a tax form with a password", async () => {
     const job = use(FORM_PDF);
     await goTo("PDF");
-    await chooseMode("Password");
+    await pdfMode("protect");
     await addFiles(...job.inputs);
     await $("#pdf-password").setValue("correct horse");
     await $("#pdf-password-confirm").setValue("correct horse");
@@ -494,7 +498,7 @@ describe("a person's first sitting with ReVault", () => {
   it("turns the pages of a scan into photos", async () => {
     const job = use(SCAN_PDF);
     await goTo("PDF");
-    await chooseMode("PDF → Images");
+    await pdfMode("pdfToImages");
     await addFiles(...job.inputs);
     await $(".action-btn").click();
     const outputs = await waitForOutputs(job.dir, job.before, 6, 120_000);
@@ -506,7 +510,7 @@ describe("a person's first sitting with ReVault", () => {
   it("puts two photos in a PDF", async () => {
     const job = use(JEEP, "real/food/roasted_coffee_beans.jpg");
     await goTo("PDF");
-    await chooseMode("Images → PDF");
+    await pdfMode("imagesToPdf");
     await addFiles(...job.inputs);
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before, 120_000);
@@ -518,7 +522,7 @@ describe("a person's first sitting with ReVault", () => {
   it("turns a Word document into a PDF", async () => {
     const job = use("apache-poi/SampleDoc.docx");
     await goTo("PDF");
-    await chooseMode("Word → PDF");
+    await pdfMode("wordToPdf");
     await addFiles(...job.inputs);
     await $(".action-btn").click();
     const out = await waitForOutput(job.dir, job.before, 120_000);

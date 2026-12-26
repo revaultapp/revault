@@ -70,17 +70,7 @@ export async function timed<T>(label: string, work: () => Promise<T>): Promise<T
   return out;
 }
 
-/** Runs a batch and waits for its "N of M <verb>" header: results land all at once. */
-export async function runBatch(verb: string) {
-  await $(".action-btn").click();
-  const done = new RegExp(`\\d+ of \\d+ ${verb}`);
-  await browser.waitUntil(async () => done.test(await $("main").getText()), {
-    timeout: 1_500_000,
-    interval: 1000,
-    timeoutMsg: `the batch never finished (${verb})`,
-  });
-}
-/** The same on Optimize, where the results come with a button to see them. */
+/** Runs a batch on Optimize and waits for its end: the results come with a button to see them. */
 export async function runPhotos() {
   await $(".action-btn").click();
   await $("button=Show files").waitForExist({ timeout: 1_500_000, interval: 1000 });
