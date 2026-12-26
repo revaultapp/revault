@@ -345,12 +345,6 @@
         />
       </Card>
     {/if}
-    {@const keeps = t(similar ? "analyze.keepsSimilar" : "analyze.keepsExact")}
-    {#if view === "scanning" || view === "results"}
-      <Card title={t("analyze.keepsTitle")} grow><p class="told">{keeps}</p></Card>
-    {:else if unseen.length === 0}
-      <Card title={t("analyze.keepsTitle")} hint={keeps} />
-    {/if}
     {#if unseen.length > 0}
       <Card title={t("analyze.unseenTitle")} grow={view === "results"}>
         {#if showUnseen}
@@ -374,6 +368,12 @@
           </Button>
         {/if}
       </Card>
+    {/if}
+    {@const keeps = t(similar ? "analyze.keepsSimilar" : "analyze.keepsExact")}
+    {#if view === "scanning" || view === "results"}
+      <Card title={t("analyze.keepsTitle")} grow><p class="told">{keeps}</p></Card>
+    {:else if unseen.length === 0}
+      <Card title={t("analyze.keepsTitle")} hint={keeps} />
     {/if}
   {/snippet}
 

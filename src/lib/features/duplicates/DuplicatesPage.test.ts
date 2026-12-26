@@ -306,6 +306,14 @@ describe("Duplicates", () => {
     expect(target.textContent).not.toContain("Not checked");
   });
 
+  it("says what was not checked before the rest: a low window hides the last card", async () => {
+    backend(() => ({ ...found, not_downloaded: 38 }));
+    const target = mountPage();
+    await search(target);
+    const cards = [...target.querySelectorAll(".settings h2")].map((h) => h.textContent);
+    expect(cards).toEqual(["Not checked", "Which photo stays"]);
+  });
+
   it("says that a folder could not be read, not that it has no repeats", async () => {
     backend(() => ({ ...found, groups: [], total_scanned: 0, errors: ["/pics: denied"] }));
     const target = mountPage();
