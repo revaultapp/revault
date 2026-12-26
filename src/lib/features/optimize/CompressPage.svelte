@@ -275,7 +275,6 @@
   onfiles={(paths) => addFiles(paths)}
   onbrowse={browseFiles}
   onclear={handleClear}
-  dropZoneKind="compress"
   dropZoneTitle={t("compress.dropTitle")}
   dropZoneFormatTags={IMAGE_FORMATS}
   actionLabel={t($files.length === 1 ? "compress.actionOne" : "compress.actionOther", {
@@ -322,10 +321,7 @@
             )}
           </span>
         </div>
-        <Meter
-          value={estimatedBanner.wouldGrow ? 1 : 1 - estimatedPctTween.current / 100}
-          warn={estimatedBanner.wouldGrow}
-        />
+        <Meter value={estimatedBanner.wouldGrow ? 1 : 1 - estimatedPctTween.current / 100} />
         <span class="estimate-line">
           {formatBytes(estimatedBanner.totalOriginal)} → {formatBytes(estimatedBytesTween.current)}
         </span>

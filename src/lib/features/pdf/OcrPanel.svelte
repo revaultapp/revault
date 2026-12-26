@@ -98,7 +98,6 @@
 {:else if !$ocrFile}
   <div class="mode-empty">
     <DropZone
-      kind="pdf"
       chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleAdd}
       dropTitle={t("pdf.dropTitleOcr")}

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { isTauri, onOpenRequests } from "#lib/ipc/index.ts";
-  import { routeOpen } from "#lib/shared/nav.ts";
-  import "@fontsource-variable/plus-jakarta-sans";
+  import { activePage, redesigned, routeOpen } from "#lib/shared/nav.ts";
+  import { isMac } from "#lib/shared/platform.ts";
+  import { keepScrollbar } from "#lib/shared/scrollbar.ts";
+  import "@fontsource-variable/inter/opsz.css";
   import "../app.css";
   import { updates } from "#lib/features/updates/updates.ts";
   import Sidebar from "#lib/shell/Sidebar.svelte";
@@ -13,6 +15,7 @@
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let { children } = $props();
+  let ownFrame = $derived(redesigned.has($activePage));
 
   onMount(() => {
     updates.setAdapter(tauriUpdateAdapter);
@@ -43,64 +46,72 @@
   {t("common.skipToContent")}
 </a>
 
-<UpdateDialog />
-
-<div class="shell">
-  <Sidebar />
+<!-- macOS has no title bar here: the edge around the menu and, with no TopBar, the strip around the
+     cards move the window. A bare attribute takes only the presses on the element itself. -->
+<div class="shell" class:own-frame={ownFrame} data-tauri-drag-region={isMac ? "" : undefined}>
+  <Sidebar>
+    {#snippet notice()}<UpdateDialog />{/snippet}
+  </Sidebar>
   <div class="main">
-    <TopBar />
-    <main id="main-content" class="content-area" tabindex="-1">
+    <TopBar nameOnly={ownFrame} />
+    <main
+      id="main-content"
+      class="content-area"
+      tabindex="-1"
+      data-tauri-drag-region={isMac && ownFrame ? "" : undefined}
+      {@attach keepScrollbar}
+    >
       {@render children()}
     </main>
   </div>
 </div>
 
 <style>
+  /* Under the window's three buttons on macOS. */
   .skip-link {
     position: fixed;
-    top: 8px;
-    left: 8px;
-    z-index: 20;
-    padding: 8px 14px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-solid);
-    color: var(--text-primary);
-    font-weight: 600;
-    box-shadow: var(--shadow-md);
-    transform: translateY(-200%);
+    top: 64px;
+    left: 24px;
   }
 
-  .skip-link:focus {
-    transform: none;
-  }
-
-  .content-area:focus {
-    outline: none;
-  }
-
-  /* The aurora paints the whole window, behind the sidebar's dark glass too. */
+  /* The pages not yet redesigned have text straight on the wall: there it is the soft one, with
+     no sharp line behind the words. */
   .shell {
     display: flex;
     width: 100vw;
     height: 100vh;
+    padding: 16px 0 16px 16px;
+    background: var(--mist);
+  }
+
+  .own-frame {
     background: var(--shell-bg);
   }
 
   .main {
-    flex: 1;
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
+    margin: -16px 0;
   }
 
   .content-area {
     flex: 1;
+    min-height: 0;
     padding: 8px 28px 28px;
-    overflow-y: auto;
+    /* No child may push a sideways scroll onto the shell. */
+    overflow: hidden auto;
     overscroll-behavior: contain;
-    /* Defense-in-depth: no child (chart cards, tables, etc.) should ever be
-       able to push horizontal scroll onto the shell — it must stay contained
-       and scroll internally instead of escaping this area. */
-    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+  }
+
+  .own-frame .content-area {
+    padding: 16px;
+  }
+
+  .content-area:focus {
+    outline: none;
   }
 </style>

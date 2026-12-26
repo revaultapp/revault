@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Minimize2, Repeat, Maximize2 } from "@lucide/svelte";
   import { activeTool } from "#lib/shared/nav.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { useToolbar } from "#lib/shared/toolbar.svelte.ts";
@@ -9,9 +8,9 @@
   import ResizePage from "./ResizePage.svelte";
 
   let tools = $derived([
-    { id: "compress", label: t("tools.toolCompress"), icon: Minimize2 },
-    { id: "convert", label: t("tools.toolConvert"), icon: Repeat },
-    { id: "resize", label: t("tools.toolResize"), icon: Maximize2 },
+    { id: "compress", label: t("tools.toolCompress") },
+    { id: "convert", label: t("tools.toolConvert") },
+    { id: "resize", label: t("tools.toolResize") },
   ]);
 
   // The tool switch lives in the toolbar, so the files and controls get the height.

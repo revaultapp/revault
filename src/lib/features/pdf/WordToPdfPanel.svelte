@@ -41,7 +41,6 @@
 {#if !$wordFile}
   <div class="mode-empty">
     <DropZone
-      kind="pdf"
       chooseLabel={t("dropZone.chooseFiles")}
       onfiles={handleWordAdd}
       dropTitle={t("pdf.dropTitleWordToPdf")}

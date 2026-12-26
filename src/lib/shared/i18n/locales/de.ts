@@ -48,18 +48,18 @@ export const de: Dictionary = {
   },
   updates: {
     availableTitle: "Update verfügbar",
-    availableDescription: "ReVault {version} kann heruntergeladen werden.",
-    availableAnnouncement: "Update verfügbar: ReVault {version}.",
+    availableDescription: "Revault {version} kann heruntergeladen werden.",
+    availableAnnouncement: "Update verfügbar: Revault {version}.",
     readyTitle: "Update bereit",
-    readyDescription: "ReVault {version} wurde heruntergeladen und wird beim Neustart installiert.",
-    restartErrorTitle: "ReVault konnte nicht neu gestartet werden",
+    readyDescription: "Revault {version} wurde heruntergeladen und wird beim Neustart installiert.",
+    restartErrorTitle: "Revault konnte nicht neu gestartet werden",
     restartErrorDescription: "Das Update ist installiert. Versuche den Neustart erneut.",
     installingTitle: "Update wird installiert",
-    installingDescription: "ReVault {version} wird installiert und anschließend neu gestartet.",
-    installErrorTitle: "ReVault konnte nicht installiert werden",
+    installingDescription: "Revault {version} wird installiert und anschließend neu gestartet.",
+    installErrorTitle: "Revault konnte nicht installiert werden",
     installErrorDescription:
       "Das Update wurde heruntergeladen, konnte aber nicht installiert werden. Deine aktuelle Version bleibt unverändert.",
-    errorTitle: "ReVault konnte nicht aktualisiert werden",
+    errorTitle: "Revault konnte nicht aktualisiert werden",
     errorDescription:
       "Das Update wurde nicht installiert. Deine aktuelle Version bleibt unverändert.",
     updateNow: "Jetzt aktualisieren",
@@ -70,9 +70,11 @@ export const de: Dictionary = {
     restart: "Zum Aktualisieren neu starten",
     tryAgain: "Erneut versuchen",
     downloadManually: "Manuell herunterladen",
+    busy: "Möglich, sobald der laufende Vorgang fertig ist.",
   },
   common: {
     skipToContent: "Zum Hauptinhalt springen",
+    skipList: "Liste überspringen",
     imagesSelectedOne: "{count} Bild ausgewählt",
     imagesSelectedOther: "{count} Bilder ausgewählt",
     failedSuffix: " · {count} fehlgeschlagen",
@@ -637,7 +639,8 @@ export const de: Dictionary = {
     ocrPreparingTitle: "Texterkennung wird vorbereitet…",
   },
   cloud: {
-    caption: "Oder einen synchronisierten Ordner scannen",
+    caption: "Oder ein Ordner, den du schon synchronisierst",
+    opening: "{name} wird geöffnet",
     scanAriaLabel: "Deinen {name}-Ordner scannen",
     notDownloadedOne:
       "{count} reines Online-Element übersprungen: nicht auf diesen Computer heruntergeladen",
@@ -660,7 +663,6 @@ export const de: Dictionary = {
     navPdf: "PDF",
     navSettings: "Einstellungen",
     primaryNavAriaLabel: "Hauptnavigation",
-    savedLabel: "zurückgewonnen",
   },
   topBar: {
     dashboardTitle: "Start",
@@ -670,12 +672,6 @@ export const de: Dictionary = {
     videoTitle: "Video",
     pdfTitle: "PDF",
     settingsTitle: "Einstellungen",
-  },
-  windowControls: {
-    minimizeAriaLabel: "Minimieren",
-    maximizeAriaLabel: "Maximieren",
-    restoreAriaLabel: "Wiederherstellen",
-    closeAriaLabel: "Schließen",
   },
   dropZone: {
     dropTitle: "Fotos hierher ziehen",

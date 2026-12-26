@@ -8,7 +8,6 @@ import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
 export { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 export { getCurrentWebview } from "@tauri-apps/api/webview";
 export { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-export { getCurrentWindow } from "@tauri-apps/api/window";
 export { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 /**

@@ -81,7 +81,6 @@
       onfiles={handleImagesAdd}
       dropTitle={t("pdf.dropTitleImagesToPdf")}
       formatTags={IMAGE_FORMATS}
-      kind="pdf"
     />
   </div>
 {:else if $imagesResult}
