@@ -53,6 +53,7 @@ it("macOS: a press on a scroll bar scrolls, and beside it drags", () => {
 
 // With no title bar, macOS moves the window only from where the page says.
 it("macOS: the window moves from the edge, the menu and the strip over a page", () => {
+  redesigned.clear();
   instances.push(mount(Layout, { target: document.body, props: { children: text } }));
   flushSync();
   expect(drags(".shell")).toBe("");

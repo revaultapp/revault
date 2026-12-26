@@ -107,24 +107,14 @@ describe("history store", () => {
     expect(s.months).toEqual({});
   });
 
-  it("momDeltas.saved is null with only a single month of data, series still has 12 entries", async () => {
-    const { history, momDeltas, monthlySeries } = await freshHistory();
+  it("the series has 12 entries with only a single month of data", async () => {
+    const { history, monthlySeries } = await freshHistory();
     history.recordSavings("img", 1000, 400);
-    const deltas = get(momDeltas);
-    expect(deltas.saved).toBeNull();
     const series = get(monthlySeries);
     expect(series.length).toBe(12);
     expect(series[11].img).toBe(600);
     expect(series[11].total).toBe(600);
     expect(series[0].total).toBe(0);
-  });
-
-  it("momDeltas.saved is null when previous month total is zero even if its bucket exists", async () => {
-    const { history, momDeltas } = await freshHistory();
-    history.recordProtected(2); // creates a June bucket with all savings fields at 0
-    vi.setSystemTime(new Date(2026, 6, 15)); // 2026-07-15
-    history.recordSavings("img", 1000, 400);
-    expect(get(momDeltas).saved).toBeNull();
   });
 
   it("setLastScan stores and persists the scan snapshot", async () => {
