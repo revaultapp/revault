@@ -199,10 +199,9 @@ export async function moveToTrash(paths: string[]) {
   isMovingToTrash.set(true);
   movingCount.set(copies.length);
   try {
-    const results = await invoke<{ path: string; success: boolean; error?: string }[]>(
-      "delete_files",
-      { copies },
-    );
+    const results = await invoke<
+      { path: string; success: boolean; error?: string; changed?: boolean }[]
+    >("delete_files", { copies });
     const moved = results.filter((r) => r.success).map((r) => r.path);
     if (moved.length > 0) deletedPaths.update((gone) => new Set([...gone, ...moved]));
     const failed = results.filter((r) => !r.success);
@@ -211,7 +210,7 @@ export async function moveToTrash(paths: string[]) {
         t(failed.length === 1 ? "analyze.moveFailedOne" : "analyze.moveFailedOther", {
           count: formatCount(failed.length),
           name: baseName(failed[0].path),
-          error: failed[0].error ?? "",
+          error: failed[0].changed ? t("analyze.changedSince") : (failed[0].error ?? ""),
         }),
       );
   } catch (e) {

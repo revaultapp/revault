@@ -294,6 +294,7 @@ export const de: Dictionary = {
     movingButton: "Läuft",
     moveFailedOne: "{name} ließ sich nicht verschieben: {error}",
     moveFailedOther: "{count} Fotos ließen sich nicht verschieben. {name}: {error}",
+    changedSince: "Dieses Foto oder das, das bleibt, fehlt oder wurde geändert. Suche noch einmal.",
     gotIt: "Verstanden",
     unseenTitle: "Nicht geprüft",
     unseenSub: "Ein Teil wurde ausgelassen.",

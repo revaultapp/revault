@@ -287,6 +287,7 @@ export const en = {
     movingButton: "Moving",
     moveFailedOne: "Couldn’t move {name}: {error}",
     moveFailedOther: "Couldn’t move {count} photos. {name}: {error}",
+    changedSince: "it, or the photo that stays, is gone or has changed. Search again.",
     gotIt: "Got it",
     unseenTitle: "Not checked",
     unseenSub: "Part of it was left out.",

@@ -1158,6 +1158,8 @@ pub struct DeleteResult {
     pub path: String,
     pub success: bool,
     pub error: Option<String>,
+    /// It stayed because it, or the photo that stays, is not as the search found it.
+    pub changed: bool,
 }
 
 /// The only call into the `trash` crate. It never deletes for good: where the OS has no
@@ -1226,6 +1228,7 @@ fn delete_files_with(
             DeleteResult {
                 path: copy.file.path,
                 success: moved.is_ok(),
+                changed: moved.as_ref().is_err_and(|e| e == CHANGED_ERROR),
                 error: moved.err(),
             }
         })
@@ -1946,7 +1949,7 @@ mod tests {
         let refused = results.iter().filter(|r| !r.success);
         let refused = refused
             .map(|r| {
-                assert_eq!(r.error.as_deref(), Some(CHANGED_ERROR));
+                assert!(r.changed);
                 name(Path::new(&r.path))
             })
             .collect();
@@ -2060,7 +2063,7 @@ mod tests {
         let result = delete_one(searched(&file));
         fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
         assert!(!result.success);
-        assert_ne!(result.error.as_deref(), Some(CHANGED_ERROR));
+        assert!(!result.changed);
         assert!(file.exists());
     }
 

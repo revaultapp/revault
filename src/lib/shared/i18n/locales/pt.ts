@@ -291,6 +291,7 @@ export const pt: Dictionary = {
     movingButton: "Movendo",
     moveFailedOne: "Não foi possível mover {name}: {error}",
     moveFailedOther: "Não foi possível mover {count} fotos. {name}: {error}",
+    changedSince: "esta foto, ou a que fica, sumiu ou mudou. Busque de novo.",
     gotIt: "Entendi",
     unseenTitle: "Não verificado",
     unseenSub: "Uma parte ficou de fora.",

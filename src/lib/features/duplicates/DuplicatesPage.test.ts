@@ -195,6 +195,17 @@ describe("Duplicates", () => {
     expect(alert()?.textContent).toContain("copy.jpg");
   });
 
+  it("says in the person's words that a photo changed since the search", async () => {
+    backend(undefined, () => ({ success: false, error: "from the core", changed: true }));
+    const target = mountPage();
+    await search(target);
+    button(target, "Move copy.jpg, in pics, to the Trash")!.click();
+    await settle();
+    const alert = target.querySelector("[role=alert]")?.textContent;
+    expect(alert).toContain("Couldn’t move copy.jpg: it, or the photo that stays, is gone");
+    expect(alert).not.toContain("from the core");
+  });
+
   it("holds an update, and any other search, back until the copies are in the Trash", async () => {
     backend();
     const target = mountPage();
