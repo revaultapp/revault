@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorMessage, invoke } from "#lib/ipc/index.ts";
+  import { invoke } from "#lib/ipc/index.ts";
   import { tick } from "svelte";
   import { scale } from "svelte/transition";
   import { flip } from "svelte/animate";
@@ -7,7 +7,14 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { Trash2, ImageIcon } from "@lucide/svelte";
   import Button from "#lib/ui/Button.svelte";
-  import { type DuplicateGroup, deletedPaths, scanError, scanMode, wastedBytes } from "./dedupe.ts";
+  import {
+    type DuplicateGroup,
+    copiesToTrash,
+    deletedPaths,
+    moveToTrash,
+    scanMode,
+    wastedBytes,
+  } from "./dedupe.ts";
   import { formatBytes, runWithConcurrency } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
@@ -73,16 +80,9 @@
 
   async function deleteDuplicate(filePath: string) {
     confirmingPath = null;
-    try {
-      const [result] = await invoke<{ path: string; success: boolean; error?: string }[]>(
-        "delete_files",
-        { paths: [filePath] },
-      );
-      if (result.success) $deletedPaths = new Set([...$deletedPaths, filePath]);
-      else scanError.set(result.error ?? t("analyze.failedToDeleteFile"));
-    } catch (e) {
-      scanError.set(errorMessage(e));
-    }
+    await moveToTrash(
+      copiesToTrash(groups, $deletedPaths).filter(({ file }) => file.path === filePath),
+    );
   }
 
   const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;

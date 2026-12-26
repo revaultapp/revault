@@ -2,13 +2,13 @@ use image::imageops::{self, FilterType::Triangle};
 use image::{GrayImage, RgbImage};
 use image_hasher::{HashAlg, HasherConfig, ImageHash};
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::cmp::{Ordering as Order, Reverse};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -29,7 +29,7 @@ pub enum ScanMode {
     Similar,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct DuplicateFile {
     pub path: String,
     pub size: u64,
@@ -129,6 +129,16 @@ fn unique_sizes(
     Ok(count.into_keys().collect())
 }
 
+fn modified_secs(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .map(|t| {
+            t.duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+        })
+        .unwrap_or(0)
+}
+
 /// `Ok(None)`: skipped (empty file, a size in `skip_sizes`, or the scan was cancelled; the
 /// caller checks).
 fn hash_file(
@@ -142,14 +152,7 @@ fn hash_file(
         return Ok(None);
     }
     let meta = fs::metadata(&path).map_err(|e| format!("{path}: metadata: {e}"))?;
-    let modified = meta
-        .modified()
-        .map(|t| {
-            t.duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs()
-        })
-        .unwrap_or(0);
+    let modified = modified_secs(&meta);
     let size = meta.len();
     // An empty file is not a photo; any two would be "identical".
     if size == 0 || skip_sizes.contains(&size) {
@@ -351,7 +354,13 @@ where
     let mut files_data: Vec<FileData> = Vec::with_capacity(total);
     for result in hashed {
         match result {
-            Ok(Some(fd)) => files_data.push(fd),
+            Ok(Some(fd)) => {
+                // Its bytes still find identical copies; what it shows was never compared.
+                if similar && fd.decoded.is_none() {
+                    collect_errors.push(format!("{}: could not be decoded", fd.path));
+                }
+                files_data.push(fd);
+            }
             Ok(None) => {}
             Err(e) => collect_errors.push(e),
         }
@@ -1149,6 +1158,8 @@ pub struct DeleteResult {
     pub path: String,
     pub success: bool,
     pub error: Option<String>,
+    /// It stayed because it, or the photo that stays, is not as the search found it.
+    pub changed: bool,
 }
 
 /// The only call into the `trash` crate. It never deletes for good: where the OS has no
@@ -1167,34 +1178,61 @@ pub(crate) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     trash::delete(path)
 }
 
-fn delete_one(path: String) -> DeleteResult {
-    // Defense in depth: scans never list library files, but the IPC takes any path.
-    let checked = crate::paths::validate_input_path(&path, false)
-        .and_then(|c| crate::paths::reject_library_bundle(&c).map(|()| c));
-    match checked {
-        Ok(canonical) => match move_to_trash(&canonical) {
-            Ok(()) => DeleteResult {
-                path,
-                success: true,
-                error: None,
-            },
-            Err(e) => DeleteResult {
-                path,
-                success: false,
-                error: Some(e.to_string()),
-            },
-        },
-        Err(e) => DeleteResult {
-            path,
-            success: false,
-            error: Some(e),
-        },
-    }
+/// A copy to move, and the photo of its group that stays, both as the search found them.
+#[derive(Deserialize)]
+pub struct CopyToTrash {
+    pub file: DuplicateFile,
+    pub kept: DuplicateFile,
 }
 
-/// Moves each file to the OS trash; per-file failures are reported, not fatal.
-pub fn delete_files(paths: Vec<String>) -> Vec<DeleteResult> {
-    paths.into_iter().map(delete_one).collect()
+const CHANGED_ERROR: &str = "changed since the search, search again";
+
+/// Where the file is, if it is still the one the search found.
+fn as_searched(file: &DuplicateFile) -> Option<PathBuf> {
+    let canonical = crate::paths::validate_input_path(&file.path, false).ok()?;
+    // Not followed: a link that took the photo's place is not the photo.
+    let meta = fs::symlink_metadata(&file.path).ok()?;
+    (meta.is_file() && meta.len() == file.size && modified_secs(&meta) == file.modified)
+        .then_some(canonical)
+}
+
+fn move_copy(
+    copy: &CopyToTrash,
+    to_trash: impl Fn(&Path) -> Result<(), trash::Error>,
+) -> Result<(), String> {
+    let path = as_searched(&copy.file).ok_or(CHANGED_ERROR)?;
+    // Without the photo that stays, this copy may be the last one. The same file by two paths
+    // (a folder that became a link) is no copy either.
+    if as_searched(&copy.kept).is_none_or(|kept| kept == path) {
+        return Err(CHANGED_ERROR.into());
+    }
+    // Defense in depth: scans never list library files, but the IPC takes any path.
+    crate::paths::reject_library_bundle(&path)?;
+    to_trash(&path).map_err(|e| e.to_string())
+}
+
+/// Moves each copy to the OS trash, looking again at it and at the photo that stays just before;
+/// per-file failures are reported, not fatal.
+pub fn delete_files(copies: Vec<CopyToTrash>) -> Vec<DeleteResult> {
+    delete_files_with(copies, move_to_trash)
+}
+
+fn delete_files_with(
+    copies: Vec<CopyToTrash>,
+    to_trash: impl Fn(&Path) -> Result<(), trash::Error>,
+) -> Vec<DeleteResult> {
+    copies
+        .into_iter()
+        .map(|copy| {
+            let moved = move_copy(&copy, &to_trash);
+            DeleteResult {
+                path: copy.file.path,
+                success: moved.is_ok(),
+                changed: moved.as_ref().is_err_and(|e| e == CHANGED_ERROR),
+                error: moved.err(),
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1452,6 +1490,18 @@ mod tests {
                 assert!(!file.path.contains("corrupt.png"));
             }
         }
+        // Nobody saw what it shows, so the scan cannot say it has no look-alike.
+        assert_eq!(result.errors.len(), 1);
+        assert!(result.errors[0].contains("corrupt.png"));
+
+        // Exact mode only needs the bytes.
+        let exact = find_duplicates(
+            &[dir.path().to_str().unwrap().to_string()],
+            true,
+            ScanMode::Exact,
+        )
+        .unwrap();
+        assert_eq!(exact.errors, Vec::<String>::new());
     }
 
     #[test]
@@ -1852,11 +1902,127 @@ mod tests {
         );
     }
 
+    /// The file as a search would list it.
+    fn searched(path: &Path) -> DuplicateFile {
+        let meta = fs::metadata(path).unwrap();
+        DuplicateFile {
+            path: path.to_str().unwrap().into(),
+            size: meta.len(),
+            modified: modified_secs(&meta),
+        }
+    }
+
+    /// `file` as a copy of a photo written beside it. This one goes to the real Trash.
+    fn delete_one(file: DuplicateFile) -> DeleteResult {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("kept.jpg");
+        fs::write(&kept, b"kept").unwrap();
+        let kept = searched(&kept);
+        delete_files(vec![CopyToTrash { file, kept }]).remove(0)
+    }
+
+    /// Two groups in `dir`: `a` stays with copies `b` and `c`, `x` stays with its copy `y`.
+    fn two_groups(dir: &Path) -> Vec<CopyToTrash> {
+        for name in ["a", "b", "c", "x", "y"] {
+            fs::write(dir.join(name), b"photo").unwrap();
+        }
+        [("b", "a"), ("c", "a"), ("y", "x")]
+            .map(|(file, kept)| CopyToTrash {
+                file: searched(&dir.join(file)),
+                kept: searched(&dir.join(kept)),
+            })
+            .into()
+    }
+
+    /// The names that went to a Trash of the test's own, and the names refused as changed.
+    fn moved_and_refused(
+        copies: Vec<CopyToTrash>,
+        on_move: impl Fn(&Path),
+    ) -> (Vec<String>, Vec<String>) {
+        let name = |p: &Path| p.file_name().unwrap().to_str().unwrap().to_string();
+        let moved = std::cell::RefCell::new(Vec::new());
+        let results = delete_files_with(copies, |path| {
+            moved.borrow_mut().push(name(path));
+            on_move(path);
+            Ok(())
+        });
+        let refused = results.iter().filter(|r| !r.success);
+        let refused = refused
+            .map(|r| {
+                assert!(r.changed);
+                name(Path::new(&r.path))
+            })
+            .collect();
+        (moved.into_inner(), refused)
+    }
+
     #[test]
-    fn delete_nonexistent_path_returns_error() {
-        let result = delete_one("/nonexistent/path/to/file.txt".to_string());
-        assert!(!result.success);
-        assert!(result.error.is_some());
+    fn copies_stay_when_the_photo_that_stays_is_gone_or_changed() {
+        let nothing = |_: &Path| {};
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("a");
+        let all = moved_and_refused(two_groups(dir.path()), nothing);
+        assert_eq!(all, (vec!["b".into(), "c".into(), "y".into()], vec![]));
+
+        let only_y = (vec!["y".into()], vec!["b".into(), "c".into()]);
+        let copies = two_groups(dir.path());
+        fs::remove_file(&kept).unwrap();
+        assert_eq!(moved_and_refused(copies, nothing), only_y);
+
+        let copies = two_groups(dir.path());
+        fs::write(&kept, b"another photo").unwrap();
+        assert_eq!(moved_and_refused(copies, nothing), only_y);
+
+        // Gone while the copies are being moved: each one looks again.
+        let copies = two_groups(dir.path());
+        let gone = moved_and_refused(copies, |_| drop(fs::remove_file(&kept)));
+        assert_eq!(gone, (vec!["b".into(), "y".into()], vec!["c".into()]));
+    }
+
+    #[test]
+    fn a_copy_that_changed_or_is_gone_stays_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let copies = two_groups(dir.path());
+        // Edited, with the size it had.
+        let edited = fs::File::options()
+            .write(true)
+            .open(dir.path().join("b"))
+            .unwrap();
+        edited
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+            .unwrap();
+        fs::remove_file(dir.path().join("y")).unwrap();
+        assert_eq!(
+            moved_and_refused(copies, |_| {}),
+            (vec!["c".into()], vec!["b".into(), "y".into()])
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_link_to_the_photo_that_stays_is_no_copy() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let (kept, other) = (dir.path().join("kept"), dir.path().join("other"));
+        for folder in [&kept, &other] {
+            fs::create_dir(folder).unwrap();
+            fs::write(folder.join("1.jpg"), b"photo").unwrap();
+        }
+        let copy = || CopyToTrash {
+            file: searched(&other.join("1.jpg")),
+            kept: searched(&kept.join("1.jpg")),
+        };
+        let refused = (vec![], vec!["1.jpg".to_string()]);
+
+        fs::remove_file(other.join("1.jpg")).unwrap();
+        symlink(kept.join("1.jpg"), other.join("1.jpg")).unwrap();
+        assert_eq!(moved_and_refused(vec![copy()], |_| {}), refused);
+
+        // The whole folder is a link now: both paths are the photo that stays.
+        fs::remove_file(other.join("1.jpg")).unwrap();
+        fs::remove_dir(&other).unwrap();
+        symlink(&kept, &other).unwrap();
+        assert_eq!(moved_and_refused(vec![copy()], |_| {}), refused);
     }
 
     #[test]
@@ -1870,7 +2036,7 @@ mod tests {
         let file = dir.path().join(name);
         fs::write(&file, b"trash me").unwrap();
 
-        let result = delete_one(file.to_str().unwrap().to_string());
+        let result = delete_one(searched(&file));
         assert!(result.success, "{:?}", result.error);
         assert!(!file.exists());
 
@@ -1894,19 +2060,19 @@ mod tests {
         fs::write(&file, b"photo").unwrap();
         fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o555)).unwrap();
 
-        let result = delete_one(file.to_str().unwrap().to_string());
+        let result = delete_one(searched(&file));
         fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
         assert!(!result.success);
-        assert!(result.error.is_some());
+        assert!(!result.changed);
         assert!(file.exists());
     }
 
     #[test]
     fn delete_one_rejects_directories() {
         let temp_dir = tempfile::TempDir::new().unwrap();
-        let result = delete_one(temp_dir.path().to_str().unwrap().to_string());
+        let result = delete_one(searched(temp_dir.path()));
         assert!(!result.success);
-        assert!(result.error.unwrap().contains("not a regular file"));
+        assert!(temp_dir.path().exists());
     }
 
     #[test]
@@ -1917,7 +2083,7 @@ mod tests {
         let photo = originals.join("IMG_1.jpg");
         fs::write(&photo, b"original").unwrap();
 
-        let result = delete_one(photo.to_str().unwrap().to_string());
+        let result = delete_one(searched(&photo));
         assert!(!result.success);
         assert!(result.error.unwrap().contains("managed by another app"));
         assert!(photo.exists());

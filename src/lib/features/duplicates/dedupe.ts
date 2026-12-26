@@ -1,5 +1,6 @@
 import { writable, get } from "svelte/store";
-import { cancellable, errorMessage, withListener } from "#lib/ipc/index.ts";
+import { cancellable, errorMessage, invoke, withListener } from "#lib/ipc/index.ts";
+import { t } from "#lib/shared/locale.svelte.ts";
 import { oneOf, persisted } from "#lib/shared/utils.ts";
 
 export interface DuplicateFile {
@@ -145,9 +146,38 @@ export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number
   return copies.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
 }
 
+/** A copy to move, and the photo of its group that stays: the backend looks at both again. */
+export interface CopyToTrash {
+  file: DuplicateFile;
+  kept: DuplicateFile;
+}
+
 /** The copies a bulk move sends to the Trash: never a group's keeper, never one already gone. */
-export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): DuplicateFile[] {
-  return groups.flatMap((g) => g.files.slice(1).filter((f) => !deleted.has(f.path)));
+export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): CopyToTrash[] {
+  return groups.flatMap(({ files: [kept, ...copies] }) =>
+    copies.filter((f) => !deleted.has(f.path)).map((file) => ({ file, kept })),
+  );
+}
+
+/** Moves copies to the Trash, one or all. What could not be moved stays in the results. */
+export async function moveToTrash(copies: CopyToTrash[]) {
+  try {
+    const results = await invoke<
+      { path: string; success: boolean; error?: string; changed?: boolean }[]
+    >("delete_files", { copies });
+    const moved = results.filter((r) => r.success).map((r) => r.path);
+    deletedPaths.update((gone) => new Set([...gone, ...moved]));
+    // Asked twice (a double click), the second finds it gone: it is in the Trash already.
+    const failed = results.find((r) => !r.success && !get(deletedPaths).has(r.path));
+    if (failed)
+      scanError.set(
+        failed.changed
+          ? t("analyze.changedSince")
+          : (failed.error ?? t("analyze.failedToDeleteFile")),
+      );
+  } catch (e) {
+    scanError.set(errorMessage(e));
+  }
 }
 
 /** Bytes freed so far, however the copies were moved (one by one or all at once). */

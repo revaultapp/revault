@@ -243,6 +243,8 @@ export const fr: Dictionary = {
     cancel: "Annuler",
     similarFileConfirm: "C'est un quasi-doublon, pas une copie exacte. Le mettre à la corbeille ?",
     failedToDeleteFile: "Échec de la suppression du fichier",
+    changedSince:
+      "Une copie n’a pas été déplacée : cette photo, ou celle à garder, a disparu ou a changé depuis la recherche. Relancez la recherche.",
     moveToTrashTitle: "Déplacer vers la corbeille",
     moveToTrashAriaLabel: "Déplacer le doublon vers la corbeille",
     title: "Trouvez les photos en double",
@@ -278,9 +280,9 @@ export const fr: Dictionary = {
     doneDetailOther: "{count} copies sont dans la corbeille. Vous pouvez les y récupérer.",
     noneTitle: "Aucune photo en double ici",
     noneSub: "Ce dossier est déjà bien rangé.",
-    noneReadTitle: "Aucune photo en double dans ce qui a pu être lu",
-    unreadableOne: "{count} élément n’a pas pu être lu",
-    unreadableOther: "{count} éléments n’ont pas pu être lus",
+    noneReadTitle: "Aucune photo en double dans ce qui a pu être vérifié",
+    unreadableOne: "{count} élément n’a pas pu être vérifié",
+    unreadableOther: "{count} éléments n’ont pas pu être vérifiés",
   },
   privacy: {
     headerDone: "{done} sur {total} nettoyées",

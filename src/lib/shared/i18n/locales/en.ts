@@ -236,6 +236,8 @@ export const en = {
     cancel: "Cancel",
     similarFileConfirm: "This is a near-duplicate, not an exact copy. Move it to trash?",
     failedToDeleteFile: "Failed to delete file",
+    changedSince:
+      "A copy was not moved: it, or the photo to keep, is gone or has changed since the search. Search again.",
     moveToTrashTitle: "Move to trash",
     moveToTrashAriaLabel: "Move duplicate to trash",
     title: "Find repeated photos",
@@ -268,9 +270,9 @@ export const en = {
     doneDetailOther: "{count} copies are in the Trash. You can get them back from there.",
     noneTitle: "No repeated photos here",
     noneSub: "This folder is already tidy.",
-    noneReadTitle: "No repeated photos in what could be read",
-    unreadableOne: "{count} item could not be read",
-    unreadableOther: "{count} items could not be read",
+    noneReadTitle: "No repeated photos in what could be checked",
+    unreadableOne: "{count} item could not be checked",
+    unreadableOther: "{count} items could not be checked",
   },
   privacy: {
     headerDone: "{done} of {total} cleaned",

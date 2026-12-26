@@ -242,6 +242,8 @@ export const de: Dictionary = {
     similarFileConfirm:
       "Dies ist ein Beinahe-Duplikat, keine exakte Kopie. In den Papierkorb verschieben?",
     failedToDeleteFile: "Datei konnte nicht gelöscht werden",
+    changedSince:
+      "Eine Kopie wurde nicht verschoben: Dieses Foto oder das, das bleibt, fehlt oder wurde seit der Suche geändert. Suche noch einmal.",
     moveToTrashTitle: "In den Papierkorb verschieben",
     moveToTrashAriaLabel: "Duplikat in den Papierkorb verschieben",
     title: "Doppelte Fotos finden",
@@ -276,9 +278,9 @@ export const de: Dictionary = {
     doneDetailOther: "{count} Kopien liegen im Papierkorb. Dort kannst du sie zurückholen.",
     noneTitle: "Keine doppelten Fotos",
     noneSub: "Dieser Ordner ist schon aufgeräumt.",
-    noneReadTitle: "Keine doppelten Fotos in dem, was lesbar war",
-    unreadableOne: "{count} Element konnte nicht gelesen werden",
-    unreadableOther: "{count} Elemente konnten nicht gelesen werden",
+    noneReadTitle: "Keine doppelten Fotos in dem, was geprüft werden konnte",
+    unreadableOne: "{count} Element konnte nicht geprüft werden",
+    unreadableOther: "{count} Elemente konnten nicht geprüft werden",
   },
   privacy: {
     headerDone: "{done} von {total} bereinigt",
