@@ -1,16 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushSync, mount, unmount, type Component } from "svelte";
+import { flushSync, mount, unmount } from "svelte";
 import { get, type Writable } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 
-import CompressPage from "./CompressPage.svelte";
-import ConvertPage from "./ConvertPage.svelte";
-import ResizePage from "./ResizePage.svelte";
+import OptimizePage from "./OptimizePage.svelte";
 import * as compress from "./compress.ts";
 import * as convert from "./convert.ts";
 import * as resize from "./resize.ts";
 import { activity } from "#lib/shared/activity.ts";
 import { history } from "#lib/shared/history.ts";
+import { activeTool } from "#lib/shared/nav.ts";
 import { savings } from "#lib/shared/savings.ts";
 import type { BaseFile } from "#lib/shared/types.ts";
 
@@ -23,6 +22,9 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  getCurrentWebviewWindow: () => ({ onDragDropEvent: async () => () => {} }),
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
@@ -67,41 +69,45 @@ const result = (path: string, error: string | null = null) => ({
   error,
 });
 
-function render(page: Component) {
+function render(tool: "compress" | "convert" | "resize") {
+  activeTool.set(tool);
   target = document.createElement("div");
   document.body.append(target);
-  instance = mount(page, { target });
+  instance = mount(OptimizePage, { target });
   flushSync();
 }
 const click = (selector: string) => {
   target.querySelector<HTMLButtonElement>(selector)!.click();
   flushSync();
 };
-const cancelButton = () => target.querySelector<HTMLButtonElement>(".progress-wrap button")!;
+const cancelButton = () => target.querySelector<HTMLButtonElement>(".cancel-btn")!;
+const panel = () => target.querySelector(".lit")!.textContent!.replace(/\s+/g, " ");
+/** The region that tells a screen reader, always on the page. */
+const said = () => target.querySelector("[role=status]")!.textContent;
 const nextCall = async (count: number) => {
   await vi.waitFor(() => expect(sent).toHaveLength(count));
   flushSync();
 };
 
 describe.each([
-  { tool: "Compress", page: CompressPage, files: compress.files, jobs: [3, 1] },
-  { tool: "Convert", page: ConvertPage, files: convert.files, jobs: [3, 1] },
-  { tool: "Resize", page: ResizePage, files: resize.files, jobs: [] },
-])("$tool batch", ({ tool, page, files, jobs }) => {
+  { tool: "Compress", id: "compress" as const, files: compress.files, jobs: [3, 1] },
+  { tool: "Convert", id: "convert" as const, files: convert.files, jobs: [3, 1] },
+  { tool: "Resize", id: "resize" as const, files: resize.files, jobs: [] },
+])("$tool batch", ({ tool, id, files, jobs }) => {
   const statuses = () => get(files as Writable<BaseFile[]>).map((f) => f.status);
 
   it("counts photos, stops on Cancel, says what happened to each and can start again", async () => {
     history.clearJobs();
     files.set(list as never);
-    render(page as Component);
+    render(id);
     click(".action-btn");
     await nextCall(1);
-    expect(target.textContent).toContain("0 of 3 files");
+    expect(panel()).toContain("0 of 3");
 
     event.emit({ tool, current: 2, total: 3 });
     flushSync();
-    expect(target.textContent).toContain("2 of 3 files");
-    expect(target.querySelector("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("67");
+    expect(panel()).toContain("2 of 3");
+    expect(said()).toContain("50%");
 
     const button = cancelButton();
     expect(button.textContent!.trim()).toBe("Cancel");
@@ -110,20 +116,21 @@ describe.each([
     expect(invoke).toHaveBeenCalledWith("cancel_photo_batch", { tool });
     // The button stays, or keyboard focus would be lost while the last photos finish.
     expect(cancelButton()).toBe(button);
-    expect(button.textContent!.trim()).toBe("Stopping after the current photos…");
+    expect(panel()).toContain("Stopping after the current photos…");
+    expect(said()).toBe("Stopping after the current photos…");
 
     sent[0].answer([result("/a.jpg"), result("/b.jpg", "corrupt file")]);
-    await vi.waitFor(() => expect(target.querySelector(".progress-wrap")).toBeNull());
+    await vi.waitFor(() => expect(target.querySelector(".cancel-btn")).toBeNull());
     flushSync();
     expect(statuses()).toEqual(["done", "error", "cancelled"]);
     const rows = [...target.querySelectorAll(".file-row")].map((r) => r.textContent);
     expect(rows[1]).toContain("corrupt file");
     expect(rows[2]).toContain("Cancelled");
-    expect(target.querySelector(".action-btn svg")).toBeNull();
+    expect(said()).toBe("1 of 3 done, 1 failed");
 
     click(".action-btn");
     await nextCall(2);
-    expect(cancelButton().textContent!.trim()).toBe("Cancel");
+    expect(panel()).not.toContain("Stopping");
     sent[1].answer(names.map((name) => result(`/${name}`)));
     await vi.waitFor(() => expect(statuses()).toEqual(["done", "done", "done"]));
     // Home's latest jobs: only the photos that finished. Resize adds to no total, so to no job.
@@ -135,15 +142,15 @@ describe("export for social media", () => {
   it("finishes each photo in every platform and stops at a cancel", async () => {
     convert.files.set(list);
     convert.selectedPlatforms.set(["youtube", "tiktok"]);
-    render(ConvertPage as Component);
+    render("convert");
     click(".social-export-btn");
     await nextCall(1);
     sent[0].answer([result("/a.jpg")]);
     await nextCall(2);
-    expect(target.textContent).toContain("0 of 3 files");
+    expect(panel()).toContain("0 of 3");
     sent[1].answer([result("/a.jpg")]);
     await nextCall(3);
-    expect(target.textContent).toContain("1 of 3 files");
+    expect(panel()).toContain("1 of 3");
     expect(sent.map(({ args }) => [args.tool, args.paths, args.suffix])).toEqual([
       ["Convert", ["/a.jpg"], "_youtube"],
       ["Convert", ["/a.jpg"], "_tiktok"],
@@ -160,7 +167,7 @@ describe("export for social media", () => {
   it("repeats a cancel that overtook its photo", async () => {
     convert.files.set(list.slice(0, 1));
     convert.selectedPlatforms.set(["youtube"]);
-    render(ConvertPage as Component);
+    render("convert");
     click(".social-export-btn");
     await nextCall(1);
     const cancels = () =>
@@ -189,7 +196,7 @@ describe("export for social media", () => {
     const before = get(savings);
     const activities = get(activity);
     history.clearJobs();
-    render(ConvertPage as Component);
+    render("convert");
     click(".social-export-btn");
     for (const [i, error] of errors.entries()) {
       await nextCall(i + 1);

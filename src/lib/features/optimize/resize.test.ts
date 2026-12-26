@@ -15,66 +15,70 @@ describe("resize store — upscale warning", () => {
     localStorage.clear();
   });
 
-  it("upscaleWarning is false when no files", async () => {
-    const { upscaleWarning } = await import("./resize");
-    expect(get(upscaleWarning)).toBe(false);
+  it("upscaleCount is 0 when no files", async () => {
+    const { upscaleCount } = await import("./resize");
+    expect(get(upscaleCount)).toBe(0);
   });
 
-  it("upscaleWarning is true when target exceeds original dimensions", async () => {
+  it("upscaleCount counts the photo when target exceeds original dimensions", async () => {
     // get_file_sizes → [1000], get_image_dimensions → [800, 600]
     mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([800, 600]);
 
-    const { addFiles, width, height, upscaleWarning } = await import("./resize");
+    const { addFiles, width, height, upscaleCount } = await import("./resize");
     width.set(1920);
     height.set(1080);
 
     await addFiles(["/img/photo.jpg"]);
 
-    expect(get(upscaleWarning)).toBe(true);
+    expect(get(upscaleCount)).toBe(1);
   });
 
-  it("upscaleWarning is false in Fit mode when only one target dimension exceeds original", async () => {
+  it("upscaleCount is 0 in Fit mode when only one target dimension exceeds original", async () => {
     mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([3000, 1000]);
 
-    const { addFiles, width, height, resizeMode, upscaleWarning, upscaleCount } =
-      await import("./resize");
+    const { addFiles, width, height, resizeMode, upscaleCount } = await import("./resize");
     width.set(1920);
     height.set(1080);
     resizeMode.set("Fit");
 
     await addFiles(["/img/panorama.jpg"]);
 
-    expect(get(upscaleWarning)).toBe(false);
     expect(get(upscaleCount)).toBe(0);
   });
 
-  it("upscaleWarning is true in Exact mode when one target dimension exceeds original", async () => {
+  it("upscaleCount counts the photo in Exact mode when one target dimension exceeds original", async () => {
     mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([3000, 1000]);
 
-    const { addFiles, width, height, resizeMode, upscaleWarning, upscaleCount } =
-      await import("./resize");
+    const { addFiles, width, height, resizeMode, upscaleCount } = await import("./resize");
     width.set(1920);
     height.set(1080);
     resizeMode.set("Exact");
 
     await addFiles(["/img/panorama.jpg"]);
 
-    expect(get(upscaleWarning)).toBe(true);
     expect(get(upscaleCount)).toBe(1);
   });
 
-  it("upscaleWarning is false when target is smaller than original", async () => {
+  it("upscaleCount is 0 when target is smaller than original", async () => {
     // get_file_sizes → [1000], get_image_dimensions → [3840, 2160]
     mockInvoke.mockResolvedValueOnce([1000]).mockResolvedValueOnce([3840, 2160]);
 
-    const { addFiles, width, height, upscaleWarning } = await import("./resize");
+    const { addFiles, width, height, upscaleCount } = await import("./resize");
     width.set(1920);
     height.set(1080);
 
     await addFiles(["/img/photo4k.jpg"]);
 
-    expect(get(upscaleWarning)).toBe(false);
+    expect(get(upscaleCount)).toBe(0);
   });
+});
+
+it("targetSize fits the box as Rust does, or takes it as it is", async () => {
+  const { targetSize } = await import("./resize");
+  expect(targetSize([6000, 4000], 1080, 1350, "Fit")).toEqual([1080, 720]);
+  expect(targetSize([4000, 6000], 1080, 1350, "Fit")).toEqual([900, 1350]);
+  expect(targetSize([5000, 2], 100, 100, "Fit")).toEqual([100, 1]);
+  expect(targetSize([6000, 4000], 1080, 1350, "Exact")).toEqual([1080, 1350]);
 });
 
 describe("resize store — thousands of files", () => {

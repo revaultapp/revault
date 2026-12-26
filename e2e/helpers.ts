@@ -50,10 +50,11 @@ export async function pick(paths: string | string[]) {
   }, paths);
 }
 
-/** Picks `paths` through the empty drop zone of the current tool (a multi-select dialog). */
+/** Picks `paths` with the button of the empty tool (a multi-select dialog): in its drop zone or,
+ *  where there is a green panel, in it. */
 export async function addFiles(...paths: string[]) {
   await pick(paths);
-  await $(".drop .pick button").click();
+  await $(".drop .pick button, .pick-btn").click();
 }
 
 /** A fresh temp folder per test: outputs land beside their inputs, so nothing else is touched. */
