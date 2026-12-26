@@ -190,12 +190,42 @@ fn hash_file(
     }))
 }
 
+/// Tells a file by any path to it. A disk can show one file at two places that `canonicalize`
+/// does not join: `/Users` and `/System/Volumes/Data/Users` on macOS, a bind mount on Linux.
+/// A hard link is a file of its own, told by its folder and its name.
+#[cfg(unix)]
+type FileIdentity = (u64, u64, Option<(u64, u64, std::ffi::OsString)>);
+
+#[cfg(unix)]
+fn file_identity(path: &Path) -> std::io::Result<FileIdentity> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::symlink_metadata(path)?;
+    let link = match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) if meta.nlink() > 1 => {
+            let folder = fs::metadata(folder)?;
+            Some((folder.dev(), folder.ino(), name.to_owned()))
+        }
+        _ => None,
+    };
+    Ok((meta.dev(), meta.ino(), link))
+}
+
+/// Windows resolves a path from the open file, so drives, junctions and mounted folders already
+/// come out as one.
+#[cfg(not(unix))]
+type FileIdentity = PathBuf;
+
+#[cfg(not(unix))]
+fn file_identity(path: &Path) -> std::io::Result<FileIdentity> {
+    Ok(path.to_path_buf())
+}
+
 fn collect_images_recursive(
     path: &Path,
     recursive: bool,
     images: &mut Vec<String>,
     errors: &mut Vec<String>,
-    seen: &mut HashSet<std::path::PathBuf>,
+    seen: &mut HashSet<FileIdentity>,
     skipped: &mut Skipped,
     cancel: &AtomicBool,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -246,11 +276,14 @@ fn collect_image(
     path: &Path,
     images: &mut Vec<String>,
     errors: &mut Vec<String>,
-    seen: &mut HashSet<std::path::PathBuf>,
+    seen: &mut HashSet<FileIdentity>,
 ) {
-    match path.canonicalize() {
-        Ok(canonical) => {
-            if seen.insert(canonical.clone()) {
+    let found = path
+        .canonicalize()
+        .and_then(|canonical| Ok((file_identity(&canonical)?, canonical)));
+    match found {
+        Ok((identity, canonical)) => {
+            if seen.insert(identity) {
                 if let Some(s) = canonical.to_str() {
                     images.push(s.to_string());
                 }
@@ -1203,8 +1236,10 @@ fn move_copy(
     let path = as_searched(&copy.file).ok_or(CHANGED_ERROR)?;
     // Without the photo that stays, this copy may be the last one. The same file by two paths
     // (a folder that became a link) is no copy either.
-    if as_searched(&copy.kept).is_none_or(|kept| kept == path) {
-        return Err(CHANGED_ERROR.into());
+    let kept = as_searched(&copy.kept).ok_or(CHANGED_ERROR)?;
+    match (file_identity(&path), file_identity(&kept)) {
+        (Ok(copy), Ok(kept)) if copy != kept => {}
+        _ => return Err(CHANGED_ERROR.into()),
     }
     // Defense in depth: scans never list library files, but the IPC takes any path.
     crate::paths::reject_library_bundle(&path)?;
@@ -1996,6 +2031,60 @@ mod tests {
             moved_and_refused(copies, |_| {}),
             (vec!["c".into()], vec!["b".into(), "y".into()])
         );
+    }
+
+    /// macOS shows every file of the tests twice: here, and under `/System/Volumes/Data`.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn one_file_at_two_places_is_not_a_duplicate_and_never_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let here = dir.path().canonicalize().unwrap();
+        let there = Path::new("/System/Volumes/Data").join(here.strip_prefix("/").unwrap());
+        let search = || {
+            let roots = [&here, &there].map(|p| p.to_str().unwrap().to_string());
+            let found = find_duplicates(&roots, true, ScanMode::Exact).unwrap();
+            let sizes: Vec<usize> = found.groups.iter().map(|g| g.files.len()).collect();
+            (found.total_scanned, sizes)
+        };
+        let copy = |file: &Path, kept: &Path| {
+            let (file, kept) = (searched(file), searched(kept));
+            moved_and_refused(vec![CopyToTrash { file, kept }], |_| {})
+        };
+        let refused = (vec![], vec!["1.jpg".to_string()]);
+        fs::write(here.join("1.jpg"), b"photo").unwrap();
+        assert_ne!(
+            there.join("1.jpg").canonicalize().unwrap(),
+            here.join("1.jpg")
+        );
+
+        assert_eq!(search(), (1, vec![]));
+        assert_eq!(copy(&there.join("1.jpg"), &here.join("1.jpg")), refused);
+
+        // With a hard link there are two files, and each still shows at two places.
+        fs::hard_link(here.join("1.jpg"), here.join("2.jpg")).unwrap();
+        assert_eq!(search(), (2, vec![2]));
+        assert_eq!(copy(&there.join("1.jpg"), &here.join("1.jpg")), refused);
+        let link = copy(&here.join("2.jpg"), &here.join("1.jpg"));
+        assert_eq!(link, (vec!["2.jpg".into()], vec![]));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_file_is_the_same_by_any_path_and_a_hard_link_is_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let (real, link) = (dir.path().join("real"), dir.path().join("link"));
+        fs::create_dir(&real).unwrap();
+        // A second path to the same folder, as a bind mount gives.
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        fs::write(real.join("1.jpg"), b"photo").unwrap();
+        let id = |path: PathBuf| file_identity(&path).unwrap();
+        assert_eq!(id(real.join("1.jpg")), id(link.join("1.jpg")));
+
+        fs::hard_link(real.join("1.jpg"), real.join("2.jpg")).unwrap();
+        fs::hard_link(real.join("1.jpg"), dir.path().join("1.jpg")).unwrap();
+        assert_eq!(id(real.join("1.jpg")), id(link.join("1.jpg")));
+        assert_ne!(id(real.join("1.jpg")), id(real.join("2.jpg")));
+        assert_ne!(id(real.join("1.jpg")), id(dir.path().join("1.jpg")));
     }
 
     #[test]
