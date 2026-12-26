@@ -122,3 +122,18 @@ it("keeps the keyboard's place while it looks and when it ends, whichever way", 
     expect(document.activeElement?.tagName).toBe("H2");
   }
 });
+
+it("rings the heading it moves the focus to only for a person at the keyboard", async () => {
+  await render([]);
+  const ringed = async (how: Event) => {
+    vi.mocked(open).mockResolvedValueOnce("/me/Trip");
+    const button = document.querySelector("button")!;
+    button.dispatchEvent(how);
+    button.click();
+    await settle();
+    expect(document.activeElement?.tagName).toBe("H2");
+    return !document.activeElement!.matches(".by-mouse");
+  };
+  expect(await ringed(new MouseEvent("pointerdown", { bubbles: true }))).toBe(false);
+  expect(await ringed(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))).toBe(true);
+});

@@ -55,6 +55,9 @@
     before = now;
   });
 
+  // WebKit rings what a script focuses after a click, since a click does not focus a button there.
+  let byMouse = $state(false);
+
   let title = $derived.by(() => {
     if ($storage.scanState === "scanning" || $storage.scanState === "error" || total === 0)
       return t("home.scanTitle");
@@ -75,6 +78,11 @@
 
   const percent = (bytes: number) => formatPercent(Math.round((bytes / total) * 100));
 </script>
+
+<svelte:window
+  onpointerdowncapture={() => (byMouse = true)}
+  onkeydowncapture={() => (byMouse = false)}
+/>
 
 <!-- With synced folders on this computer, it asks which; without them, straight to the picker. -->
 {#snippet choose(label: string)}
@@ -100,7 +108,7 @@
 <section class="scan" aria-labelledby={id}>
   <header class:visually-hidden={$storage.scanState === "error"}>
     <div>
-      <h2 {id} tabindex="-1" bind:this={heading}>{title}</h2>
+      <h2 {id} class:by-mouse={byMouse} tabindex="-1" bind:this={heading}>{title}</h2>
       <p>{line}</p>
     </div>
     {#if $storage.scanState !== "scanning" && $storage.scanState !== "error"}
@@ -157,7 +165,7 @@
     overflow-wrap: anywhere;
   }
 
-  h2:focus:not(:focus-visible) {
+  .by-mouse {
     outline: none;
   }
 
