@@ -277,9 +277,16 @@ describe("customer corpus: photos, every option", () => {
     await freshApp();
     await goTo("Settings");
     await pick(out); // a single-select dialog answers with one path
-    await $('button[aria-label^="Default output folder"]').click();
-    await $('[aria-label="Image quality"]').$("button*=Smallest").click();
-    await $('[aria-label="Video privacy"]').$("button*=Maximum").click();
+    await $('[aria-label="Where to save"]').$("button*=Another folder").click();
+    await $("button=Choose folder").click();
+    for (const [name, value] of [
+      ["Photos", "Smallest"],
+      ["Video privacy", "Maximum"],
+    ]) {
+      await $(`button[aria-label^="${name}:"]`).click();
+      await $(`[role=listbox][aria-label="${name}"]`).$(`button*=${value}`).click();
+      await $(`button[aria-label="${name}: ${value}"]`).waitForExist();
+    }
 
     await goTo("Optimize");
     await addFiles(...job.inputs); // the quality choice shows once a photo is in

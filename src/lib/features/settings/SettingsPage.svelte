@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { ArrowDownToLine, RefreshCw, RotateCcw } from "@lucide/svelte";
   import { theme } from "./theme.ts";
   import type { Theme } from "./theme.ts";
   import {
@@ -14,19 +13,15 @@
   import { formatBytes } from "#lib/shared/utils.ts";
   import { browseOutputDir } from "#lib/ipc/index.ts";
   import { getLocale, setLocale, t } from "#lib/shared/locale.svelte.ts";
-  import { updates } from "#lib/features/updates/updates.ts";
+  import { isUpdateProcessing, updates } from "#lib/features/updates/updates.ts";
   import type { Locale } from "#lib/shared/i18n/index.ts";
-  import {
-    AppearanceSystemIcon,
-    ImageDefaultsIcon,
-    LanguageIcon,
-    OutputFolderIcon,
-    ResetIcon,
-    VideoDefaultsIcon,
-  } from "#lib/features/settings/icons/index.ts";
-  import { PrivacyIcon } from "#lib/ui/icons/index.ts";
-  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import ActionPanel from "#lib/ui/ActionPanel.svelte";
   import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import ChoiceGroup from "#lib/ui/ChoiceGroup.svelte";
+  import SegmentedControl from "#lib/ui/SegmentedControl.svelte";
+  import ToolLayout from "#lib/ui/ToolLayout.svelte";
+  import ValueButton from "#lib/ui/ValueButton.svelte";
 
   const REMEMBER = "remember";
   const updateStatus = updates.status;
@@ -34,632 +29,355 @@
   const updateProgress = updates.progress;
   const updateErrorOperation = updates.errorOperation;
 
-  // Screen-reader confirmation of applied changes. Composed exclusively from
-  // existing locale strings ("<row label>: <value label>") — no new i18n keys.
-  let announcement = $state("");
-  let manualUpdateResult = $state(false);
-  function announce(rowLabel: string, valueLabel: string) {
-    announcement = `${rowLabel}: ${valueLabel}`;
-  }
-  function labelOf(segments: readonly { id: string; label: string }[], id: string): string {
-    return segments.find((s) => s.id === id)?.label ?? id;
-  }
+  let remember = $derived({
+    value: REMEMBER,
+    label: t("settings.defaultRememberLast"),
+    hint: t("settings.defaultRememberLastHint"),
+  });
 
-  let outputPickerEl: HTMLButtonElement | undefined = $state();
-  let currentOutputName = $derived(
-    $defaultOutputDir?.split(/[\\/]/).pop() ?? t("common.sameAsInput"),
+  const qualities = (high: string, balanced: string, smallest: string) => [
+    remember,
+    { value: "HighQuality", label: high, hint: t("compress.qualityHigh") },
+    { value: "Balanced", label: balanced, hint: t("compress.qualityBalanced") },
+    { value: "Smallest", label: smallest, hint: t("compress.qualitySmallest") },
+  ];
+
+  // The names are the ones each tool shows.
+  let defaults = $derived([
+    {
+      id: "image",
+      label: t("settings.defaultImagePresetLabel"),
+      options: qualities(
+        t("common.qualityHighQuality"),
+        t("common.qualityBalanced"),
+        t("common.qualitySmallest"),
+      ),
+      value: $defaultImagePreset ?? REMEMBER,
+      set: (v: string) => defaultImagePreset.set(v === REMEMBER ? null : (v as QualityPreset)),
+    },
+    {
+      id: "video",
+      label: t("settings.defaultVideoPresetLabel"),
+      options: qualities(
+        t("video.presetHighQuality"),
+        t("video.presetBalanced"),
+        t("video.presetSmallest"),
+      ),
+      value: $defaultVideoPreset ?? REMEMBER,
+      set: (v: string) => defaultVideoPreset.set(v === REMEMBER ? null : (v as VideoPreset)),
+    },
+    {
+      id: "privacy",
+      label: t("settings.defaultVideoPrivacyLabel"),
+      options: [
+        remember,
+        { value: "off", label: t("video.privacyOff"), hint: t("settings.privacyOffHint") },
+        { value: "smart", label: t("video.privacySmart"), hint: t("settings.privacySmartHint") },
+        {
+          value: "gps_only",
+          label: t("video.privacyGpsOnly"),
+          hint: t("settings.privacyGpsOnlyHint"),
+        },
+        { value: "full", label: t("video.privacyFull"), hint: t("settings.privacyFullHint") },
+      ],
+      value: $defaultVideoPrivacy ?? REMEMBER,
+      set: (v: string) => defaultVideoPrivacy.set(v === REMEMBER ? null : (v as PrivacyMode)),
+    },
+  ]);
+
+  let languages: { value: Locale; label: string }[] = $derived([
+    { value: "en", label: t("settings.languageEnglish") },
+    { value: "es", label: t("settings.languageSpanish") },
+    { value: "fr", label: t("settings.languageFrench") },
+    { value: "de", label: t("settings.languageGerman") },
+    { value: "pt", label: t("settings.languagePortuguese") },
+  ]);
+
+  // The controls say their own value; this says what changes away from the focus.
+  let announcement = $state("");
+
+  // Chosen but with no folder yet: nothing is stored, and files still go next to the originals.
+  let wantsOther = $state(false);
+  let where = $derived($defaultOutputDir || wantsOther ? "other" : "same");
+  let folderHint = $derived(
+    $defaultOutputDir
+      ? t("settings.outputOtherHint", {
+          // The root of a disk ("D:\") has no last part.
+          folder: $defaultOutputDir.split(/[\\/]/).pop() || $defaultOutputDir,
+        })
+      : t("settings.outputSameHint"),
   );
 
   async function pickOutputDir() {
     const dir = await browseOutputDir();
-    if (dir) {
-      defaultOutputDir.set(dir);
-      announce(t("settings.defaultOutputFolderLabel"), dir.split(/[\\/]/).pop() ?? dir);
-    }
+    if (!dir) return;
+    defaultOutputDir.set(dir);
+    announcement = folderHint;
   }
 
-  function resetOutputDir() {
+  function chooseWhere(id: string) {
+    wantsOther = id === "other";
+    if (wantsOther) return;
     defaultOutputDir.set(null);
-    announce(t("settings.defaultOutputFolderLabel"), t("common.sameAsInput"));
-    // The reset button unmounts with {#if $defaultOutputDir} while focused;
-    // park focus on the sibling picker so it doesn't drop to <body>.
-    tick().then(() => outputPickerEl?.focus());
+    announcement = folderHint;
   }
 
-  let themeSegments = $derived([
-    {
-      id: "light",
-      label: t("settings.themeLight"),
-    },
-    {
-      id: "dark",
-      label: t("settings.themeDark"),
-    },
-    {
-      id: "system",
-      label: t("settings.themeSystem"),
-    },
-  ] as const);
-
-  function selectTheme(id: string) {
-    theme.set(id as Theme);
-    announce(t("settings.themeLabel"), labelOf(themeSegments, id));
-  }
-
-  let languageSegments = $derived([
-    { id: "en", label: t("settings.languageEnglish") },
-    { id: "es", label: t("settings.languageSpanish") },
-    { id: "fr", label: t("settings.languageFrench") },
-    { id: "de", label: t("settings.languageGerman") },
-    { id: "pt", label: t("settings.languagePortuguese") },
-  ] as const);
-
-  function selectLanguage(id: string) {
-    setLocale(id as Locale);
-    // t() resolves in the just-chosen locale — announced in the new language.
-    announce(t("settings.language"), labelOf(languageSegments, id));
-  }
-
-  let imagePresetSegments = $derived([
-    { id: REMEMBER, label: t("settings.defaultRememberLast") },
-    { id: "Smallest", label: t("common.qualitySmallest") },
-    { id: "Balanced", label: t("common.qualityBalanced") },
-    { id: "HighQuality", label: t("common.qualityHighQuality") },
-  ] as const);
-
-  let videoPresetSegments = $derived([
-    { id: REMEMBER, label: t("settings.defaultRememberLast") },
-    { id: "Smallest", label: t("video.presetSmallest") },
-    { id: "Balanced", label: t("video.presetBalanced") },
-    { id: "HighQuality", label: t("video.presetHighQuality") },
-  ] as const);
-
-  let videoPrivacySegments = $derived([
-    { id: REMEMBER, label: t("settings.defaultRememberLast") },
-    { id: "off", label: t("video.privacyOff") },
-    { id: "smart", label: t("video.privacySmart") },
-    { id: "gps_only", label: t("video.privacyGpsOnly") },
-    { id: "full", label: t("video.privacyFull") },
-  ] as const);
-
-  function selectImagePreset(id: string) {
-    defaultImagePreset.set(id === REMEMBER ? null : (id as QualityPreset));
-    announce(t("settings.defaultImagePresetLabel"), labelOf(imagePresetSegments, id));
-  }
-
-  function selectVideoPreset(id: string) {
-    defaultVideoPreset.set(id === REMEMBER ? null : (id as VideoPreset));
-    announce(t("settings.defaultVideoPresetLabel"), labelOf(videoPresetSegments, id));
-  }
-
-  function selectVideoPrivacy(id: string) {
-    defaultVideoPrivacy.set(id === REMEMBER ? null : (id as PrivacyMode));
-    announce(t("settings.defaultVideoPrivacyLabel"), labelOf(videoPrivacySegments, id));
-  }
-
-  let settingsUpdateStatus = $derived.by(() => {
-    const version = $pendingUpdate?.version ?? __APP_VERSION__;
-    if ($updateStatus === "available") return t("settings.updateAvailable", { version });
-    if ($updateStatus === "checking") return t("settings.updateChecking");
-    if ($updateStatus === "downloading" && $updateProgress.total > 0) {
-      return t("settings.updateDownloadingProgress", {
-        version,
-        downloaded: formatBytes($updateProgress.downloaded),
-        total: formatBytes($updateProgress.total),
-      });
-    }
-    if ($updateStatus === "downloading") return t("settings.updateDownloading", { version });
-    if ($updateStatus === "installing") return t("settings.updateInstalling", { version });
-    if ($updateStatus === "readyToRestart") return t("settings.updateReady", { version });
-    if ($updateStatus === "error" && $updateErrorOperation === "download") {
-      return t("settings.updateDownloadFailed");
-    }
-    if ($updateStatus === "error" && $updateErrorOperation === "install") {
-      return t("settings.updateInstallFailed");
-    }
-    if (manualUpdateResult && $updateStatus === "upToDate") return t("settings.updateUpToDate");
-    if (manualUpdateResult && $updateStatus === "error") return t("settings.updateCheckFailed");
-    return `${t("settings.versionLabel")} ${__APP_VERSION__}`;
-  });
+  // The check at startup is silent: its result shows only to who asked for one.
+  let askedForUpdate = $state(false);
+  let updateButton: HTMLButtonElement | undefined = $state();
 
   async function checkForUpdates() {
-    manualUpdateResult = false;
+    askedForUpdate = false;
+    announcement = "";
     await updates.manualCheck();
-    manualUpdateResult = true;
-    announce(t("settings.versionLabel"), settingsUpdateStatus);
+    askedForUpdate = true;
+    announcement = version.text;
   }
+
+  // The button is off while it waits, and a browser may drop the focus then.
+  async function runVersion() {
+    await version.run?.();
+    await tick();
+    if (document.activeElement === document.body) updateButton?.focus();
+  }
+
+  /** What the foot of the green panel says, and its button. With no `run`, there is only to wait. */
+  let version = $derived.by((): { text: string; label: string; run?: () => Promise<void> } => {
+    const status = $updateStatus;
+    const failed = status === "error" ? $updateErrorOperation : null;
+    const next = { version: $pendingUpdate?.version ?? __APP_VERSION__ };
+    const wait = t("settings.updateWait");
+    const retry = t("updates.tryAgain");
+
+    if (status === "checking") return { text: t("settings.updateChecking"), label: wait };
+    if (status === "downloading") {
+      const { downloaded, total } = $updateProgress;
+      const text =
+        total > 0
+          ? t("settings.updateDownloadingProgress", {
+              downloaded: formatBytes(downloaded),
+              total: formatBytes(total),
+            })
+          : t("settings.updateDownloading", next);
+      return { text, label: wait };
+    }
+    if (status === "installing") return { text: t("settings.updateInstalling", next), label: wait };
+    if (status === "available") {
+      return {
+        text: t("settings.updateAvailable", next),
+        label: t("updates.updateNow"),
+        run: updates.download,
+      };
+    }
+    if (status === "readyToRestart") {
+      if ($updateErrorOperation === "restart") {
+        return { text: t("updates.restartErrorDescription"), label: retry, run: updates.restart };
+      }
+      return {
+        text: t("settings.updateReady", next),
+        label: t("updates.restart"),
+        run: updates.restart,
+      };
+    }
+    if (failed === "download") {
+      return {
+        text: t("settings.updateDownloadFailed", next),
+        label: retry,
+        run: updates.download,
+      };
+    }
+    if (failed === "install") {
+      return { text: t("settings.updateInstallFailed", next), label: retry, run: updates.restart };
+    }
+    if (askedForUpdate && failed) {
+      return { text: t("settings.updateCheckFailed"), label: retry, run: checkForUpdates };
+    }
+    return {
+      text:
+        askedForUpdate && status === "upToDate"
+          ? t("settings.updateUpToDate")
+          : t("settings.version", { version: __APP_VERSION__ }),
+      label: t("settings.checkForUpdates"),
+      run: checkForUpdates,
+    };
+  });
+
+  // The update store does nothing while a job runs, so the button says so instead of failing silently.
+  let blocked = $derived($isUpdateProcessing && version.run !== undefined);
 </script>
 
-<div class="content-wrap">
-  <div class="sections">
-    <section class="section">
-      <div class="section-header">
-        <h2>{t("settings.generalTitle")}</h2>
-        <p>{t("settings.generalDesc")}</p>
+<ToolLayout>
+  <section class="glass starts">
+    <h2>{t("settings.defaultsTitle")}</h2>
+    <p>{t("settings.defaultsHint")}</p>
+    <!-- The role is for WebKit, which forgets that a list with no markers is one. -->
+    <ul class="well" role="list">
+      {#each defaults as { id, label, options, value, set } (id)}
+        <li>
+          <div>
+            <h3>{label}</h3>
+            <p>{options.find((o) => o.value === value)?.hint}</p>
+          </div>
+          <ValueButton {label} {options} {value} onchange={set} />
+        </li>
+      {/each}
+    </ul>
+  </section>
+
+  <section class="glass where">
+    <div>
+      <h2>{t("settings.outputTitle")}</h2>
+      <p>{folderHint}</p>
+    </div>
+    <div class="folder">
+      <SegmentedControl
+        segments={[
+          { id: "same", label: t("settings.outputSame") },
+          { id: "other", label: t("settings.outputOther") },
+        ]}
+        selected={where}
+        onselect={chooseWhere}
+        label={t("settings.outputTitle")}
+      />
+    </div>
+    <!-- After the choice that brings it, for the keyboard; drawn over it, beside the title. -->
+    {#if where === "other"}
+      <div class="pick">
+        <Button variant="ghost" onclick={pickOutputDir}>
+          {$defaultOutputDir ? t("settings.outputChange") : t("settings.outputChoose")}
+        </Button>
       </div>
-      <div class="workspace-grid">
-        <article class="setting-card">
-          <div class="setting-heading">
-            <span class="setting-icon"><AppearanceSystemIcon /></span>
-            <div class="label">
-              <span class="name">{t("settings.themeLabel")}</span>
-              <span class="desc">{t("settings.themeDesc")}</span>
-            </div>
-          </div>
-          <div class="setting-control">
-            <SegmentedControl
-              segments={themeSegments}
-              selected={$theme}
-              onselect={selectTheme}
-              label={t("settings.themeLabel")}
-            />
-          </div>
-        </article>
+    {/if}
+  </section>
 
-        <article class="setting-card">
-          <div class="setting-heading">
-            <span class="setting-icon"><LanguageIcon /></span>
-            <div class="label">
-              <span class="name">{t("settings.language")}</span>
-              <span class="desc">{t("settings.languageDesc")}</span>
-            </div>
-          </div>
-          <div class="setting-control">
-            <SegmentedControl
-              segments={languageSegments}
-              selected={getLocale()}
-              onselect={selectLanguage}
-              label={t("settings.language")}
-            />
-          </div>
-        </article>
+  {#snippet settings()}
+    <Card title={t("settings.themeLabel")}>
+      <SegmentedControl
+        segments={[
+          { id: "light", label: t("settings.themeLight") },
+          { id: "dark", label: t("settings.themeDark") },
+          { id: "system", label: t("settings.themeSystem") },
+        ]}
+        selected={$theme}
+        onselect={(id) => theme.set(id as Theme)}
+        label={t("settings.themeLabel")}
+      />
+    </Card>
+    <Card grow>
+      <ChoiceGroup
+        label={t("settings.language")}
+        options={languages}
+        value={getLocale()}
+        onchange={setLocale}
+      />
+    </Card>
+  {/snippet}
 
-        <article class="setting-card setting-card--wide">
-          <div class="setting-heading">
-            <span class="setting-icon"><OutputFolderIcon /></span>
-            <div class="label">
-              <span class="name">{t("settings.defaultOutputFolderLabel")}</span>
-              <span class="desc">{t("settings.defaultOutputFolderDesc")}</span>
-            </div>
-          </div>
-          <div class="output-controls">
-            <Button
-              variant="ghost"
-              size="sm"
-              bind:el={outputPickerEl}
-              onclick={pickOutputDir}
-              aria-label={`${t("settings.defaultOutputFolderLabel")}: ${currentOutputName}`}
-            >
-              <OutputFolderIcon size={14} strokeWidth={2} />
-              <span class="output-name">{currentOutputName}</span>
-            </Button>
-            {#if $defaultOutputDir}
-              <Button
-                variant="ghost"
-                size="sm"
-                class="btn-reset"
-                onclick={resetOutputDir}
-                title={t("settings.resetOutputTitle")}
-                aria-label={t("settings.resetOutputTitle")}
-              >
-                <ResetIcon size={14} strokeWidth={2} />
-              </Button>
-            {/if}
-          </div>
-        </article>
-      </div>
-    </section>
+  {#snippet panel()}
+    <ActionPanel
+      title={t("settings.privacyTitle")}
+      headline={t("settings.privacyHeadline")}
+      detail={t("settings.privacyDetail")}
+      note={blocked ? t("updates.busy") : version.text}
+    >
+      {#snippet actions()}
+        <Button bind:el={updateButton} disabled={blocked || !version.run} onclick={runVersion}>
+          {version.label}
+        </Button>
+      {/snippet}
+    </ActionPanel>
+  {/snippet}
+</ToolLayout>
 
-    <section class="section">
-      <div class="section-header">
-        <h2>{t("settings.defaultsTitle")}</h2>
-        <p>{t("settings.defaultsDesc")}</p>
-      </div>
-      <div class="defaults-surface">
-        <article class="default-tile">
-          <div class="setting-heading">
-            <span class="setting-icon"><ImageDefaultsIcon /></span>
-            <div class="label">
-              <span class="name">{t("settings.defaultImagePresetLabel")}</span>
-              <span class="desc">{t("settings.defaultImagePresetDesc")}</span>
-            </div>
-          </div>
-          <div class="setting-control">
-            <SegmentedControl
-              segments={imagePresetSegments}
-              selected={$defaultImagePreset ?? REMEMBER}
-              onselect={selectImagePreset}
-              label={t("settings.defaultImagePresetLabel")}
-            />
-          </div>
-        </article>
-
-        <article class="default-tile">
-          <div class="setting-heading">
-            <span class="setting-icon"><VideoDefaultsIcon /></span>
-            <div class="label">
-              <span class="name">{t("settings.defaultVideoPresetLabel")}</span>
-              <span class="desc">{t("settings.defaultVideoPresetDesc")}</span>
-            </div>
-          </div>
-          <div class="setting-control">
-            <SegmentedControl
-              segments={videoPresetSegments}
-              selected={$defaultVideoPreset ?? REMEMBER}
-              onselect={selectVideoPreset}
-              label={t("settings.defaultVideoPresetLabel")}
-            />
-          </div>
-        </article>
-
-        <article class="default-tile">
-          <div class="setting-heading">
-            <span class="setting-icon"><PrivacyIcon /></span>
-            <div class="label">
-              <span class="name">{t("settings.defaultVideoPrivacyLabel")}</span>
-              <span class="desc">{t("settings.defaultVideoPrivacyDesc")}</span>
-            </div>
-          </div>
-          <div class="setting-control">
-            <SegmentedControl
-              segments={videoPrivacySegments}
-              selected={$defaultVideoPrivacy ?? REMEMBER}
-              onselect={selectVideoPrivacy}
-              label={t("settings.defaultVideoPrivacyLabel")}
-            />
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-header">
-        <h2>{t("settings.aboutTitle")}</h2>
-        <p>{t("settings.aboutDesc")}</p>
-      </div>
-      <div class="about-surface">
-        <div class="privacy-proof">
-          <span class="setting-icon"><PrivacyIcon /></span>
-          <div class="privacy-proof-text">
-            <span class="privacy-proof-title">{t("settings.privacyBadgeTitle")}</span>
-            <span class="privacy-proof-desc">{t("settings.privacyBadgeDesc")}</span>
-          </div>
-        </div>
-        <div class="version-row">
-          <div class="version-copy">
-            <span class="name">{t("settings.versionLabel")}</span>
-            <span class="version-val">{settingsUpdateStatus}</span>
-          </div>
-          <div class="update-actions">
-            {#if $updateStatus === "available"}
-              <Button variant="primary" size="sm" onclick={updates.download}>
-                <ArrowDownToLine size={16} strokeWidth={2} />
-                {t("updates.updateNow")}
-              </Button>
-            {:else if $updateStatus === "error" && $updateErrorOperation === "download"}
-              <Button variant="primary" size="sm" onclick={updates.download}>
-                <RefreshCw size={16} strokeWidth={2} />
-                {t("updates.tryAgain")}
-              </Button>
-            {:else if $updateStatus === "error" && $updateErrorOperation === "install"}
-              <Button variant="primary" size="sm" onclick={updates.restart}>
-                <RefreshCw size={16} strokeWidth={2} />
-                {t("updates.tryAgain")}
-              </Button>
-            {:else if $updateStatus === "readyToRestart"}
-              <Button variant="primary" size="sm" onclick={updates.restart}>
-                <RotateCcw size={16} strokeWidth={2} />
-                {t("updates.restart")}
-              </Button>
-            {:else if !["checking", "downloading", "installing"].includes($updateStatus)}
-              <Button variant="ghost" size="sm" onclick={checkForUpdates}>
-                <RefreshCw size={16} strokeWidth={2} />
-                {t("settings.checkForUpdates")}
-              </Button>
-            {/if}
-          </div>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <div class="visually-hidden" role="status" aria-live="polite">{announcement}</div>
-</div>
+<div class="visually-hidden" role="status">{announcement}</div>
 
 <style>
-  .content-wrap {
-    width: 100%;
-    max-width: 920px;
-    margin: 0 auto;
-    container: settings / inline-size;
-  }
-
-  .sections {
+  .starts {
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
-    gap: 40px;
+    padding: 22px 10px 10px;
   }
 
-  .section {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+  .starts > :is(h2, p) {
+    padding: 0 14px;
   }
 
-  .section-header h2 {
-    font-size: 18px;
-    font-weight: 800;
+  .starts h2 {
+    font-size: var(--text-h1);
+    font-weight: 650;
+    line-height: 1.2;
     letter-spacing: -0.03em;
-    color: var(--text-primary);
   }
 
-  .section-header p {
-    margin-top: 4px;
-    font-size: 13px;
-    color: var(--text-secondary);
-  }
-
-  .workspace-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .setting-card,
-  .about-surface {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 16px 20px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-card);
-    box-shadow: var(--shadow-xs);
-  }
-
-  .setting-card {
-    transition:
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
-  }
-
-  .setting-card:hover,
-  .setting-card:focus-within {
-    --icon-duo: color-mix(in oklch, var(--accent) 18%, transparent);
-    border-color: color-mix(in oklch, var(--accent) 22%, var(--border));
-  }
-
-  .setting-card:focus-within {
-    border-color: var(--accent-text);
-  }
-
-  .setting-heading,
-  .privacy-proof,
-  .version-row,
-  .output-controls {
-    display: flex;
-    align-items: center;
-  }
-
-  .setting-heading,
-  .privacy-proof {
-    gap: 12px;
-  }
-
-  .setting-heading {
-    align-items: flex-start;
-  }
-
-  .setting-icon {
-    display: block;
-    flex: 0 0 auto;
-    margin-top: 2px;
-    color: var(--text-secondary);
-  }
-
-  .setting-card:hover .setting-icon,
-  .setting-card:focus-within .setting-icon,
-  .default-tile:hover .setting-icon,
-  .default-tile:focus-within .setting-icon {
-    color: var(--accent-text);
-  }
-
-  .label,
-  .privacy-proof-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .name,
-  .privacy-proof-title {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text-primary);
-  }
-
-  .desc,
-  .privacy-proof-desc {
-    font-size: 12px;
+  p {
     color: var(--text-muted);
+    text-wrap: pretty;
   }
 
-  .setting-control {
-    min-width: 0;
-  }
-
-  .defaults-surface .setting-control {
+  ul {
     display: flex;
-  }
-
-  /* The subgrid gives every control row the height of its tallest member
-     (video privacy has five options). Stretch the controls into that shared
-     row so their outer tracks finish on the same baseline. */
-  .defaults-surface .setting-control :global(.segmented-control) {
     flex: 1;
-    align-content: center;
+    flex-direction: column;
+    margin-top: 16px;
+    padding: 0 14px;
+    list-style: none;
   }
 
-  .defaults-surface {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-card);
-    box-shadow: var(--shadow-xs);
-    overflow: hidden;
-  }
-
-  .default-tile {
-    position: relative;
-    display: grid;
-    grid-template-rows: auto auto;
-    gap: 16px;
-    min-width: 0;
-    padding: 16px 20px;
-    background: transparent;
-  }
-
-  .default-tile + .default-tile::before {
-    position: absolute;
-    top: 0;
-    right: 20px;
-    left: 20px;
-    height: 1px;
-    background: var(--border);
-    content: "";
-  }
-
-  .default-tile:hover,
-  .default-tile:focus-within {
-    --icon-duo: color-mix(in oklch, var(--accent) 18%, transparent);
-  }
-
-  .default-tile .setting-icon {
-    transition: color var(--duration-fast) var(--ease-out);
-  }
-
-  .output-controls {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  /* Button's sm ghost lands at ~35px — enforce the 36px touch-target floor. */
-  .output-controls :global(.btn-ghost) {
-    min-height: 36px;
-  }
-
-  .output-controls :global(.btn-reset) {
-    min-width: 36px;
-    padding: 6px;
-    justify-content: center;
-  }
-
-  .output-name {
-    max-width: 240px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .about-surface {
-    gap: 16px;
-  }
-
-  .privacy-proof {
-    align-items: flex-start;
-  }
-
-  .privacy-proof .setting-icon {
-    color: var(--accent-text);
-  }
-
-  .privacy-proof-title {
-    font-weight: 600;
-  }
-
-  .version-row {
+  li {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding-top: 16px;
+    min-height: 72px;
+    padding: 8px 0;
+  }
+
+  li + li {
     border-top: 1px solid var(--border);
   }
 
-  .version-copy {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 2px;
+  h3 {
+    font-size: var(--text-xl);
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
   }
 
-  .update-actions {
-    display: flex;
-    flex: 0 0 auto;
+  .where {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 16px;
+    padding: 22px 24px 24px;
   }
 
-  .version-val {
-    font-size: 13px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
+  .where p {
+    overflow-wrap: anywhere;
   }
 
-  @container settings (max-width: 520px) {
-    .version-row {
-      align-items: flex-start;
-      flex-direction: column;
-    }
+  .where h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
   }
 
-  @container settings (min-width: 761px) {
-    .workspace-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .folder {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: min(340px, 100%);
+    margin-left: -14px;
+  }
 
-    .setting-card--wide {
+  .pick {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  @media (max-width: 1080px) {
+    .pick {
+      grid-row: 3;
       grid-column: 1 / -1;
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .setting-card--wide .output-controls {
-      flex: 0 0 auto;
-    }
-  }
-
-  @container settings (min-width: 860px) {
-    .defaults-surface {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-template-rows: auto auto;
-    }
-
-    .default-tile {
-      grid-row: span 2;
-      grid-template-rows: subgrid;
-    }
-
-    .default-tile + .default-tile::before {
-      top: 16px;
-      right: auto;
-      bottom: 16px;
-      left: 0;
-      width: 1px;
-      height: auto;
     }
   }
 </style>
