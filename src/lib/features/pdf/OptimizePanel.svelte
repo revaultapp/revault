@@ -30,6 +30,22 @@
 
   let finished = $derived(!$isProcessing && $files.length > 0 && $summary.pending === 0);
   let first = $derived($files.find((f) => f.outputPath));
+  let stripped = $derived($files.filter((f) => f.stripped).length);
+
+  /** What `say` says of the finished PDFs, if it is the same for all: their runs may differ. */
+  function ofAll(say: (f: PdfFile) => string) {
+    const said = new Set($files.filter((f) => f.outputPath).map(say));
+    return said.size === 1 ? [...said][0] : undefined;
+  }
+  let where = $derived(ofAll((f) => whereIs(f.outputPath!, f.path, "Ending")));
+  let how = $derived(
+    ofAll(
+      (f) =>
+        `${t(f.compacted ? "pdf.fileCompacted" : "pdf.fileSame")} ${t(
+          f.imagesReduced ? "pdf.imagesSmaller" : "pdf.imagesSame",
+        )}`,
+    ),
+  );
   let total = $derived($files.reduce((acc, f) => acc + (f.originalSize ?? 0), 0));
 
   async function start() {
@@ -128,8 +144,7 @@
   >
     {#snippet sub()}
       {#if finished && $summary.done > 0}
-        {$stripMetadata ? plural("hiddenRemoved", $summary.done) : t("pdf.done")}{$summary.failed >
-        0
+        {stripped > 0 ? plural("hiddenRemoved", stripped) : t("pdf.done")}{$summary.failed > 0
           ? t("common.failedSuffix", { count: $summary.failed })
           : ""}
       {:else if total > 0}
@@ -187,17 +202,10 @@
 
   {#snippet settings()}
     {#if finished && first}
-      <Tell
-        title={t("pdf.whereOther")}
-        text={whereIs(first.outputPath!, first.path, "Ending")}
-        path={baseName(first.outputPath!)}
-      />
-      <Tell
-        title={t("pdf.withSettings")}
-        text="{t($compressStreams ? 'pdf.fileCompacted' : 'pdf.fileSame')} {t(
-          $compressImages ? 'pdf.imagesSmaller' : 'pdf.imagesSame',
-        )}"
-      />
+      {#if where}
+        <Tell title={t("pdf.whereOther")} text={where} path={baseName(first.outputPath!)} />
+      {/if}
+      {#if how}<Tell title={t("pdf.withSettings")} text={how} />{/if}
     {:else}
       <Card title={t("pdf.whatToDo")} grow>
         <ul class="options" inert={$isProcessing}>

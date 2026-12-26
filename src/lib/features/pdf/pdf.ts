@@ -31,6 +31,10 @@ export interface PdfFile extends BaseFile {
   originalSize?: number;
   outputSize?: number;
   outputPath?: string;
+  /** What its run did to it: the next one may have other settings. */
+  stripped?: boolean;
+  compacted?: boolean;
+  imagesReduced?: boolean;
   error?: string;
 }
 
@@ -464,6 +468,9 @@ export async function processPdfs(
           originalSize: r.original_size,
           outputSize: r.output_size,
           outputPath: r.output_path,
+          stripped: strip,
+          compacted: compress,
+          imagesReduced: compressImgs,
         };
       }),
     );

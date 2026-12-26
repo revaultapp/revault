@@ -16,7 +16,7 @@
   import { resolvedOutputDir, revealPdfOutput } from "./pdf.ts";
   import {
     lockFile,
-    isLocking,
+    isLockingShown,
     lockResult,
     lockError,
     setLockFile,
@@ -86,7 +86,7 @@
         main: { label: t("pdf.show"), onclick: () => revealPdfOutput(result.outputPath) },
       };
     const headline = t(adding ? "pdf.protectLead" : "pdf.unlockLead");
-    if ($isLocking)
+    if ($isLockingShown)
       return {
         title: t("pdf.savingPdf"),
         headline,
@@ -125,13 +125,13 @@
       sub={$lockFile.size === undefined ? undefined : formatBytes($lockFile.size)}
     >
       {#snippet actions()}
-        {#if !$isLocking}
+        {#if !$isLockingShown}
           <Button variant="ghost" onclick={async () => take(await browse("protect"))}>
             {t("pdf.chooseOther")}
           </Button>
         {/if}
       {/snippet}
-      <div class="well form" inert={$isLocking}>
+      <div class="well form" inert={$isLockingShown}>
         <h3>{t(kind === "protect" ? "pdf.typeNewPassword" : "pdf.typeOldPassword")}</h3>
         <div class="field">
           <Field

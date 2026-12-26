@@ -12,10 +12,12 @@ import {
   clearSplit,
   clearWord,
   files,
+  isRasterizing,
   mergeFiles,
   p2iProgress,
   splitFile,
 } from "./pdf.ts";
+import { p2iOpts } from "./opts.svelte.ts";
 import { clearLock, lockFile } from "./protect.ts";
 import { clearSign } from "./sign.svelte.ts";
 import { activePage, routeOpen } from "#lib/shared/nav.ts";
@@ -198,6 +200,19 @@ it("comes back to a running conversion with its pages and its range", async () =
   const pages = [...document.querySelectorAll<HTMLElement>("li[data-page]")];
   expect(pages.map((p) => p.dataset.page)).toEqual(["5", "6", "7", "8", "9"]);
   expect(document.body.textContent).not.toContain("Opening the pages");
+  expect(document.querySelector<HTMLElement>(".cards")!.inert).toBe(true);
+});
+
+it("draws the sheets of a running conversion by the job's count, not by what was typed", async () => {
+  answers = { pdf_page_preview: new Promise(() => {}) };
+  await enter("pdfToImages", "/menu.pdf");
+  p2iOpts.pages = "range";
+  p2iOpts.end = 3_000; // while nobody knows how many pages there are
+  isRasterizing.set(true);
+  await settle();
+  expect(document.querySelectorAll("li[data-page]")).toHaveLength(0);
+  p2iOpts.pages = "all";
+  isRasterizing.set(false);
 });
 
 it.each([

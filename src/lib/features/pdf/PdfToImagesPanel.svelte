@@ -42,12 +42,15 @@
   );
   let range = $derived(readRange(opts, pages.count));
 
-  // Back here during a job, the engine does not say how many pages there are until it ends.
+  // Back here during a job, the engine does not say how many pages there are until it ends. The
+  // sheets go by the job's own count: what was typed may be any number.
   let underWay = $derived.by(() => {
     if (!$isRasterizing) return 0;
-    if (opts.pages === "all" || !range) return $p2iProgress?.total ?? 0;
-    const [from, to] = range;
-    return Array.from({ length: to - from + 1 }, (_, i) => ({ page: from + i, rotate: 0 }));
+    const from = opts.pages === "range" ? (opts.start ?? 1) : 1;
+    return Array.from({ length: $p2iProgress?.total ?? 0 }, (_, i) => ({
+      page: from + i,
+      rotate: 0,
+    }));
   });
 
   let which = $derived([
@@ -151,31 +154,40 @@
         text={whereIs($p2iResults[0], $p2iFile!.path)}
       />
     {:else}
-      <Card title={t("pdf.p2iPagesLabel")}>
-        <SegmentedControl
-          segments={which}
-          bind:selected={opts.pages}
-          label={t("pdf.p2iPagesLabel")}
-        />
-        {#if $p2iFile && opts.pages === "range"}
-          <RangeFields range={opts} count={pages.count} />
-        {/if}
-      </Card>
-      <Card title={t("pdf.p2iFormatLabel")}>
-        <SegmentedControl
-          segments={formats}
-          bind:selected={$p2iFormat}
-          label={t("pdf.p2iFormatLabel")}
-        />
-      </Card>
-      <Card grow>
-        <ChoiceGroup
-          label={t("pdf.p2iDpiLabel")}
-          options={resolutions}
-          value={String($p2iDpi)}
-          onchange={(dpi) => ($p2iDpi = dpi === "300" ? 300 : 150)}
-        />
-      </Card>
+      <div class="cards" inert={$isRasterizing}>
+        <Card title={t("pdf.p2iPagesLabel")}>
+          <SegmentedControl
+            segments={which}
+            bind:selected={opts.pages}
+            label={t("pdf.p2iPagesLabel")}
+          />
+          {#if $p2iFile && opts.pages === "range"}
+            <RangeFields range={opts} count={pages.count} />
+          {/if}
+        </Card>
+        <Card title={t("pdf.p2iFormatLabel")}>
+          <SegmentedControl
+            segments={formats}
+            bind:selected={$p2iFormat}
+            label={t("pdf.p2iFormatLabel")}
+          />
+        </Card>
+        <Card grow>
+          <ChoiceGroup
+            label={t("pdf.p2iDpiLabel")}
+            options={resolutions}
+            value={String($p2iDpi)}
+            onchange={(dpi) => ($p2iDpi = dpi === "300" ? 300 : 150)}
+          />
+        </Card>
+      </div>
     {/if}
   {/snippet}
 </PdfTool>
+
+<style>
+  /* Only to stop them all at once: the column lays them out. */
+  .cards {
+    display: contents;
+  }
+</style>

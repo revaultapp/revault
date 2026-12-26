@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, tick, unmount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 import ProtectPanel from "./ProtectPanel.svelte";
-import { clearLock, setLockFile } from "./protect.ts";
+import { clearLock, lockPdf, setLockFile } from "./protect.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -143,6 +143,36 @@ describe("ProtectPanel", () => {
     expect(target.textContent).toContain("other.pdf");
     expect(target.textContent).not.toContain("contract_protected.pdf");
     expect(target.textContent).toContain("Type a password");
+  });
+
+  it.each([
+    ["the same PDF arrives again", ["/docs/contract.pdf"]],
+    ["another one does, and then it", ["/docs/other.pdf", "/docs/contract.pdf"]],
+  ])("does not write a second copy while the first is on its way: %s", async (_, arrive) => {
+    let finish!: (r: unknown) => void;
+    mockInvoke.mockImplementation((command) =>
+      command === "protect_pdf" ? new Promise((ok) => (finish = ok)) : Promise.resolve([1200]),
+    );
+    const target = render();
+    for (const f of target.querySelectorAll("input")) type(f, "s3cret");
+    action(target).click();
+    flushSync();
+    for (const path of arrive) {
+      void setLockFile(path);
+      flushSync();
+    }
+    expect(action(target).disabled).toBe(true);
+    expect(target.querySelector<HTMLElement>(".form")!.inert).toBe(true);
+    await lockPdf("protect", "again", null);
+    expect(mockInvoke.mock.calls.filter(([command]) => command === "protect_pdf")).toHaveLength(1);
+
+    finish({ output_path: "/docs/contract_protected.pdf", output_size: 9, page_count: 3 });
+    await vi.waitFor(() => expect(target.textContent).toContain("contract_protected.pdf"));
+    clearLock();
+    void setLockFile("/docs/contract.pdf");
+    flushSync();
+    const fields = [...target.querySelectorAll<HTMLInputElement>("input")];
+    expect(fields.map((f) => f.value)).toEqual(["", ""]);
   });
 
   it("does not say that the original asks for a password: it may only forbid printing", () => {
