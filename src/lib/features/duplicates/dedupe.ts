@@ -77,7 +77,7 @@ function recordLeft() {
     ts: searchedAt,
     mode: get(scanMode),
     copies: left.length,
-    bytes: left.reduce((acc, f) => acc + f.size, 0),
+    bytes: left.reduce((acc, { file }) => acc + file.size, 0),
     old: get(scanError) !== null,
   });
 }
@@ -195,9 +195,8 @@ export function clearResults() {
  */
 export async function moveToTrash(paths: string[]) {
   const wanted = new Set(paths);
-  const gone = get(deletedPaths);
-  const copies = get(duplicateGroups).flatMap(({ files: [kept, ...rest] }) =>
-    rest.filter((f) => wanted.has(f.path) && !gone.has(f.path)).map((file) => ({ file, kept })),
+  const copies = copiesToTrash(get(duplicateGroups), get(deletedPaths)).filter(({ file }) =>
+    wanted.has(file.path),
   );
   if (copies.length === 0 || get(isMovingToTrash)) return;
   const fail = (message: string) => {
@@ -250,9 +249,17 @@ export function wastedBytes(group: DuplicateGroup, deleted: Set<string>): number
   return copies.reduce((acc, f) => (deleted.has(f.path) ? acc : acc + f.size), 0);
 }
 
-/** The copies a bulk move sends to the Trash: never a group's keeper, never one already gone. */
-export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): DuplicateFile[] {
-  return groups.flatMap((g) => g.files.slice(1).filter((f) => !deleted.has(f.path)));
+/** A copy to move, and the photo of its group that stays: the backend looks at both again. */
+export interface CopyToTrash {
+  file: DuplicateFile;
+  kept: DuplicateFile;
+}
+
+/** The copies that can go to the Trash: never a group's keeper, never one already gone. */
+export function copiesToTrash(groups: DuplicateGroup[], deleted: Set<string>): CopyToTrash[] {
+  return groups.flatMap(({ files: [kept, ...copies] }) =>
+    copies.filter((f) => !deleted.has(f.path)).map((file) => ({ file, kept })),
+  );
 }
 
 /** Bytes freed so far, however the copies were moved (one by one or all at once). */

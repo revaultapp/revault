@@ -19,6 +19,7 @@ import {
   copiesToTrash,
   freedBytes,
   deletedPaths,
+  errorRead,
   setMode,
 } from "./dedupe";
 import { history } from "#lib/shared/history.ts";
@@ -338,7 +339,10 @@ describe("dedupe store", () => {
     ];
     // One copy already moved by hand: the bulk move leaves it and every keeper alone.
     const deleted = new Set(["b-copy1"]);
-    expect(copiesToTrash(groups, deleted).map((f) => f.path)).toEqual(["a-copy", "b-copy2"]);
+    expect(copiesToTrash(groups, deleted).map((c) => [c.file.path, c.kept.path])).toEqual([
+      ["a-copy", "a-keep"],
+      ["b-copy2", "b-keep"],
+    ]);
     expect(freedBytes(groups, deleted)).toBe(7);
     expect(freedBytes(groups, new Set(["a-copy", "b-copy1", "b-copy2"]))).toBe(62);
   });
@@ -362,29 +366,54 @@ describe("moveToTrash", () => {
     expect(get(deletedPaths)).toEqual(new Set(["gone", "copy"]));
   });
 
-  it("says each reason why copies stayed once, with how many it kept", async () => {
+  it("says each reason why copies stayed once, and puts it away when the next move works", async () => {
     const file = (path: string) => ({ path, size: 1, modified: 0 });
-    const names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"];
+    const paths = ["a", "b", "c", "d", "e"].map((n) => `/${n}/${n}.jpg`);
     clearResults();
     duplicateGroups.set([
-      { hash: "g", distance: 0, max_distance: 0, files: ["keep", ...names].map(file) },
+      { hash: "g", distance: 0, max_distance: 0, files: ["/keep.jpg", ...paths].map(file) },
     ]);
-    const failed = (path: string, rest: object) => ({ path, success: false, ...rest });
+    const failed = (n: string, rest: object) => ({
+      path: `/${n}/${n}.jpg`,
+      success: false,
+      ...rest,
+    });
     mockInvoke.mockResolvedValueOnce([
-      failed("a.jpg", { error: "“a.jpg” is in use" }),
-      failed("b.jpg", { error: "“b.jpg” is in use" }),
-      failed("c.jpg", { error: "from the core", changed: true }),
-      failed("d.jpg", { error: "from the core", changed: true }),
-      failed("e.jpg", { error: "no Trash on this disk" }),
+      failed("a", { error: "“a.jpg” is in use (/a/a.jpg)" }),
+      failed("b", { error: "“b.jpg” is in use (/b/b.jpg)" }),
+      failed("c", { error: "from the core", changed: true }),
+      failed("d", { error: "from the core", changed: true }),
+      failed("e", { error: "no Trash on this disk" }),
     ]);
-    await moveToTrash(names);
+    await moveToTrash(paths);
     expect(get(scanError)).toBe(
       [
-        "Couldn’t move 2 photos. a.jpg: “a.jpg” is in use",
+        "Couldn’t move 2 photos. a.jpg: “a.jpg” is in use (/a/a.jpg)",
         "Couldn’t move 2 photos. c.jpg: it, or the photo that stays, is gone or has changed. Search again.",
         "Couldn’t move e.jpg: no Trash on this disk",
       ].join(" · "),
     );
+    expect(get(errorRead)).toBe(false);
+
+    mockInvoke.mockResolvedValueOnce([{ path: "/a/a.jpg", success: true }]);
+    await moveToTrash(paths.slice(0, 1));
+    expect(get(errorRead)).toBe(true);
+  });
+
+  it("asked twice for one copy, moves it once and says nothing", async () => {
+    const file = (path: string) => ({ path, size: 1, modified: 0 });
+    clearResults();
+    duplicateGroups.set([
+      { hash: "g", distance: 0, max_distance: 0, files: ["keep", "copy"].map(file) },
+    ]);
+    mockInvoke.mockReset();
+    mockInvoke.mockResolvedValueOnce([{ path: "copy", success: true }]);
+    mockInvoke.mockResolvedValue([{ path: "copy", success: false, changed: true }]);
+    await Promise.all([moveToTrash(["copy"]), moveToTrash(["copy"])]);
+    await moveToTrash(["copy"]);
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+    expect(get(deletedPaths)).toEqual(new Set(["copy"]));
+    expect(get(scanError)).toBeNull();
   });
 });
 

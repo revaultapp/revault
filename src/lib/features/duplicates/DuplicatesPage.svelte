@@ -159,7 +159,7 @@
           };
         return {
           title: t(similar ? "analyze.similarTitle" : "analyze.resultExact"),
-          ...size(copies.reduce((acc, f) => acc + f.size, 0)),
+          ...size(copies.reduce((acc, { file }) => acc + file.size, 0)),
           detail: t(copies.length === 1 ? "analyze.inPhotosOne" : "analyze.inPhotosOther", {
             count: formatCount(copies.length),
           }),
@@ -273,7 +273,7 @@
 
   async function moveAll() {
     confirming = false;
-    await moveToTrash(copies.map((f) => f.path));
+    await moveToTrash(copies.map(({ file }) => file.path));
     await keepFocus();
   }
 </script>
