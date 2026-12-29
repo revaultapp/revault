@@ -254,7 +254,12 @@ describe("customer corpus: photos, every option", () => {
     await $("button*=Exact copies").click();
     await pick([corpus("free-up-space")]);
     await $(".action-btn").click();
-    await $(".group").waitForExist({ timeout: 60_000 });
+    await $(".group")
+      .waitForExist({ timeout: 60_000 })
+      .catch(async (e: Error) => {
+        const shown = await $("main").getText().catch(String);
+        throw new Error(`${e.message}. The page showed:\n${shown.slice(0, 1500)}`, { cause: e });
+      });
     expect(await $$(".group").length).toBe(expected().duplicates.exactGroups);
   });
 
