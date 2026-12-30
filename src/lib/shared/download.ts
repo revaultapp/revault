@@ -1,4 +1,4 @@
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { cancellable, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 
 export type DownloadStatus = "checking" | "needs_download" | "downloading" | "ready";
@@ -28,6 +28,7 @@ export function onDemandDownload(
     status,
     progress,
     async check(): Promise<void> {
+      if (get(status) === "downloading") return; // it would offer the download again meanwhile
       status.set("checking");
       try {
         status.set((await invoke<boolean>(check)) ? "ready" : "needs_download");
