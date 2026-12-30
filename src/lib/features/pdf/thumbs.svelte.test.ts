@@ -31,4 +31,38 @@ describe("ThumbCache", () => {
     await vi.waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledTimes(6));
     cleanup();
   });
+
+  it("makes no picture whose turn comes after its photo, or the page, is gone", async () => {
+    const made: (() => void)[] = [];
+    vi.mocked(invoke)
+      .mockReset()
+      .mockImplementation(
+        (() => new Promise((ready) => made.push(() => ready("data:,")))) as never,
+      );
+    const finish = async () => {
+      for (let i = 0; i < 400; i++) {
+        made.forEach((ready) => ready());
+        await Promise.resolve();
+      }
+    };
+    const lots = Array.from({ length: 200 }, (_, i) => `/${i}.jpg`);
+    let paths = $state(lots);
+    const leave = $effect.root(() => {
+      new ThumbCache(() => paths);
+    });
+    flushSync();
+    await vi.waitFor(() => expect(made.length).toBeGreaterThan(0));
+    const underWay = made.length;
+    paths = []; // Clear
+    flushSync();
+    await finish();
+    expect(made).toHaveLength(underWay);
+
+    paths = lots; // chosen again
+    flushSync();
+    await vi.waitFor(() => expect(made).toHaveLength(2 * underWay));
+    leave();
+    await finish();
+    expect(made).toHaveLength(2 * underWay);
+  });
 });
