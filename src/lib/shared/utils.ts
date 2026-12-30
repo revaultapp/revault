@@ -99,12 +99,18 @@ export function formatBytes(bytes: number, locale: string = getLocale(), maxDeci
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(i) }).format(bytes / 1000 ** i)} ${BYTE_UNITS[i]}`;
 }
 
-/** What the engine says when the folder to save in is not there (moved, or a disk unplugged), in the
- *  person's words; any other message as it is. */
+const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
+
+/** What the engine says when the folder to save in or the file to open is not there (moved, or a
+ *  disk unplugged), in the person's words; any other message as it is. */
 export const inPlainWords = (message: string): string =>
-  message.replace(/Invalid output dir '(.*)': .*\(os error [23]\)/, (_, dir: string) =>
-    t("common.folderMissing", { folder: dir.split(/[\\/]/).findLast(Boolean) ?? dir }),
-  );
+  message
+    .replace(/Invalid output dir '(.*)': .*\(os error [23]\)/, (_, dir: string) =>
+      t("common.folderMissing", { folder: nameOf(dir) }),
+    )
+    .replace(/invalid path '(.*)': .*\(os error [23]\)/, (_, path: string) =>
+      t("common.fileMissing", { name: nameOf(path) }),
+    );
 
 /** A number of files, grouped as "1.204" in Spanish too, which by itself starts at 10.000. */
 export function formatCount(n: number): string {

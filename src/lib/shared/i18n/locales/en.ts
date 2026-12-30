@@ -104,6 +104,7 @@ export const en = {
     totalSize: "{size} in total",
     showFiles: "Show files",
     folderMissing: "The folder “{folder}” can’t be found. Choose another one.",
+    fileMissing: "“{name}” can’t be found.",
   },
   home: {
     dropTitle: "Drop photos, videos or PDFs here",

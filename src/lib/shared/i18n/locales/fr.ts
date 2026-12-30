@@ -109,6 +109,7 @@ export const fr: Dictionary = {
     totalSize: "{size} au total",
     showFiles: "Afficher les fichiers",
     folderMissing: "Le dossier « {folder} » est introuvable. Choisissez-en un autre.",
+    fileMissing: "« {name} » est introuvable.",
   },
   home: {
     dropTitle: "Déposez ici photos, vidéos ou PDF",

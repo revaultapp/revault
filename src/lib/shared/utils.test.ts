@@ -269,17 +269,22 @@ describe("addUniqueByPath / removeByPath / moveByPath", () => {
   });
 });
 
-it("says in plain words that the folder to save in is gone, on every system", () => {
-  // The sentence it looks for is the one the engine writes.
-  expect(readFileSync("src-tauri/core/src/paths.rs", "utf8")).toContain(
-    "Invalid output dir '{}': {}",
-  );
+it("says in plain words that the folder to save in or the file is gone, on every system", () => {
+  // The sentences it looks for are the ones the engine writes.
+  const engine = readFileSync("src-tauri/core/src/paths.rs", "utf8");
+  expect(engine).toContain("Invalid output dir '{}': {}");
+  expect(engine).toContain("invalid path '{}': {}");
   const gone = "The folder “Fotos” can’t be found. Choose another one.";
   for (const message of [
     "Invalid output dir '/Volumes/USB/Fotos': No such file or directory (os error 2)",
     "Invalid output dir 'E:\\Fotos\\': El sistema no puede encontrar la ruta especificada. (os error 3)",
   ])
     expect(inPlainWords(message)).toBe(gone);
+  for (const message of [
+    "invalid path '/trip/it's me.jpg': No such file or directory (os error 2)",
+    "invalid path 'C:\\trip\\it's me.jpg': The system cannot find the file specified. (os error 2)",
+  ])
+    expect(inPlainWords(message)).toBe("“it's me.jpg” can’t be found.");
   const denied = "Invalid output dir '/root/x': Permission denied (os error 13)";
   expect(inPlainWords(denied)).toBe(denied);
 });
