@@ -29,9 +29,13 @@ export type PdfMode =
 /** The job on screen; null: the cover. Kept while the person looks at another section. */
 export const pdfMode = writable<PdfMode | null>(null);
 
+/** A drop left files out of the list on screen. Here, for a drop on the cover, which opens a list. */
+export const rejected = writable(false);
+
 /** Goes to a job, or back to the cover (null), with the focus where the person was heading. */
 export async function goToMode(mode: PdfMode | null, from?: PdfMode) {
   revealError.set(null);
+  rejected.set(false);
   pdfMode.set(mode);
   await tick();
   document.getElementById(mode ? "pdf-mode" : `pdf-${from}`)?.focus();

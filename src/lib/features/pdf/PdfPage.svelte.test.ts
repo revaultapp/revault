@@ -13,6 +13,7 @@ import {
   clearSplit,
   clearWord,
   files,
+  isProcessing,
   isRasterizing,
   mergeFiles,
   p2iProgress,
@@ -132,6 +133,40 @@ it("says what it leaves out of the first drop too", async () => {
   await drop("/a.pdf", "/notes.txt");
   expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf"]);
   expect(alert()?.textContent).toContain("Format not supported");
+});
+
+it("says what a drop on the cover left out, once, on the list it opens", async () => {
+  await drop("/a.pdf", "/notes.txt");
+  expect(heading()?.textContent).toBe("Compress");
+  expect(alert()?.textContent).toContain("Format not supported");
+
+  // Not again the next time that the list is opened.
+  button("Back to PDF").click();
+  await settle();
+  main().click();
+  await settle();
+  expect(heading()?.textContent).toBe("Compress");
+  expect(alert()).toBeNull();
+});
+
+it("does not take to a list the word on a drop that the cover did not take", async () => {
+  await drop("/notes.txt");
+  await enter("merge", "/a.pdf");
+  expect(alert()).toBeNull();
+});
+
+it("says what the cover left out while other PDFs are being compressed", async () => {
+  await addFiles(["/first.pdf"]);
+  isProcessing.set(true);
+  await settle();
+  await drop("/a.pdf", "/notes.txt");
+  expect(alert()?.textContent).toContain("Format not supported");
+  button("Back to PDF").click();
+  await settle();
+  document.getElementById("pdf-merge")!.click();
+  await settle();
+  expect(alert()).toBeNull();
+  isProcessing.set(false);
 });
 
 it("adds what is dropped on a list that has files, and says what it leaves out", async () => {

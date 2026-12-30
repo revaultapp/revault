@@ -26,7 +26,16 @@
   import ToolLayout from "#lib/ui/ToolLayout.svelte";
   import { getCurrentWebviewWindow } from "#lib/ipc/index.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
-  import { accepts, browse, goToMode, inWords, many, say, type PdfMode } from "./modes.ts";
+  import {
+    accepts,
+    browse,
+    goToMode,
+    inWords,
+    many,
+    rejected,
+    say,
+    type PdfMode,
+  } from "./modes.ts";
   import { revealError } from "./pdf.ts";
 
   let {
@@ -85,22 +94,20 @@
       (!go.stage || (mode === "optimize" && go.stage === "done")),
   );
   let dragging = $state(false);
-  let rejected = $state(false);
   $effect(() => {
-    if (!growing) {
-      dragging = rejected = false;
-      return;
-    }
+    if (!growing) return;
     const unlisten = getCurrentWebviewWindow().onDragDropEvent(({ payload }) => {
       dragging = payload.type === "over";
       if (payload.type !== "drop") return;
       const paths = payload.paths.filter((path) => accepts(mode).re.test(path));
-      rejected = paths.length < payload.paths.length;
+      rejected.set(paths.length < payload.paths.length);
       if (paths.length > 0) onfiles(paths);
     });
     // Unlisten via the promise so a listener registered after unmount is still removed.
     return () => {
       unlisten.then((stop) => stop());
+      dragging = false;
+      rejected.set(false);
     };
   });
 
@@ -168,11 +175,11 @@
     {/snippet}
 
     {#if failure}<Notice error>{failure}</Notice>{/if}
-    {#if rejected}
+    {#if $rejected}
       <Notice error>
         {t("dropZone.formatNotSupported")}
         {#snippet action()}
-          <Button variant="ghost" onclick={() => (rejected = false)}>{t("tools.gotIt")}</Button>
+          <Button variant="ghost" onclick={() => rejected.set(false)}>{t("tools.gotIt")}</Button>
         {/snippet}
       </Notice>
     {/if}
@@ -183,7 +190,7 @@
     {:else}
       <DropZone
         {onfiles}
-        onrejectedfiles={() => (rejected = growing)}
+        onrejectedfiles={() => rejected.set(growing)}
         dropTitle={say("drop", mode)}
         dropSub={t(many.has(mode) ? "pdf.dropMany" : "pdf.originalKept")}
         acceptedExtensions={accepts(mode).re}

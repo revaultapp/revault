@@ -5,7 +5,7 @@
   import Meter from "#lib/ui/Meter.svelte";
   import ToolLayout from "#lib/ui/ToolLayout.svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
-  import { browse, goToMode, plural, say, type PdfMode } from "./modes.ts";
+  import { browse, goToMode, pdfMode, plural, rejected, say, type PdfMode } from "./modes.ts";
   import { addFiles, files, isProcessing, PDF_SUPPORTED_RE, summary } from "./pdf.ts";
 
   function compress(paths: string[]) {
@@ -41,6 +41,7 @@
 <ToolLayout>
   <DropZone
     onfiles={compress}
+    onrejectedfiles={() => rejected.set($pdfMode !== null)}
     dropTitle={say("drop", "optimize")}
     dropSub={t("pdf.coverSub")}
     acceptedExtensions={PDF_SUPPORTED_RE}
