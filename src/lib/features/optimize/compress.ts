@@ -180,6 +180,10 @@ export async function estimateSavings(
   }
 }
 
+// Nothing stops an estimate once it is sent, and an AVIF one takes a while: each waits for the one
+// before. Piled up, they closed the debug app: the engine's threads ran out of stack.
+let lastEstimate: Promise<unknown> = Promise.resolve();
+
 /**
  * What compressing the list would save: `undefined` while it is being worked out, `null` when no
  * photo could be tried. The last figure stays until the next one is ready.
@@ -194,9 +198,12 @@ export const estimate = derived<
     if ($phase !== "ready" || $tool !== "compress") return;
     let stale = false;
     // Debounced: each estimate runs real sample compressions in Rust, and files/preset change in bursts.
-    const timer = setTimeout(async () => {
-      const result = await estimateSavings($files, $preset, $format);
-      if (!stale) set(result);
+    const timer = setTimeout(() => {
+      lastEstimate = lastEstimate.then(async () => {
+        if (stale) return;
+        const result = await estimateSavings($files, $preset, $format);
+        if (!stale) set(result);
+      });
     }, 300);
     return () => {
       stale = true;

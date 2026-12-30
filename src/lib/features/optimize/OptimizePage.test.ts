@@ -220,6 +220,37 @@ describe("compress", () => {
     expect(panel()).toContain("From 412 MB to 98.9 MB");
   });
 
+  it("tries one setting at a time, and after a slow one only the last that was asked for", async () => {
+    vi.useFakeTimers();
+    const answers: (() => void)[] = [];
+    vi.mocked(invoke).mockImplementation(
+      ((command: string) =>
+        new Promise((answer) => {
+          if (command === "preview_compress")
+            answers.push(() => answer({ total_original_bytes: 0, sample_results: [] }));
+        })) as never,
+    );
+    compress.files.set([photo("a.jpg")]);
+    render("compress");
+    for (const format of ["Avif", "Webp", "Avif", "Jpeg"] as const) {
+      compress.format.set(format);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    const sent = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([c]) => c === "preview_compress")
+        .map(([, args]) => (args as { format: string }).format);
+    expect(sent()).toEqual(["Avif"]);
+
+    answers[0]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent()).toEqual(["Avif", "Jpeg"]);
+    answers[1]();
+    await vi.advanceTimersByTimeAsync(0);
+    compress.format.set(null);
+  });
+
   it("warns only of photos that would grow, not of those that stay the same", async () => {
     vi.useFakeTimers();
     const sample = (compressed_size: number) => ({
