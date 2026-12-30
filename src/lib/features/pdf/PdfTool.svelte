@@ -24,6 +24,7 @@
   import Meter from "#lib/ui/Meter.svelte";
   import Notice from "#lib/ui/Notice.svelte";
   import ToolLayout from "#lib/ui/ToolLayout.svelte";
+  import { getCurrentWebviewWindow } from "#lib/ipc/index.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import { accepts, browse, goToMode, inWords, many, say, type PdfMode } from "./modes.ts";
   import { revealError } from "./pdf.ts";
@@ -76,6 +77,33 @@
   );
   let failure = $derived($revealError ?? (error && inWords(error)));
 
+  // DropZone takes the drops while the job has no file; a list goes on growing after that. A job on
+  // one file keeps the one it has: another would throw away what was done to its pages.
+  let growing = $derived(
+    go !== undefined &&
+      many.has(mode) &&
+      (!go.stage || (mode === "optimize" && go.stage === "done")),
+  );
+  let dragging = $state(false);
+  let rejected = $state(false);
+  $effect(() => {
+    if (!growing) {
+      dragging = rejected = false;
+      return;
+    }
+    const unlisten = getCurrentWebviewWindow().onDragDropEvent(({ payload }) => {
+      dragging = payload.type === "over";
+      if (payload.type !== "drop") return;
+      const paths = payload.paths.filter((path) => accepts(mode).re.test(path));
+      rejected = paths.length < payload.paths.length;
+      if (paths.length > 0) onfiles(paths);
+    });
+    // Unlisten via the promise so a listener registered after unmount is still removed.
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  });
+
   // A button that is gone or stops working takes the focus with it: it goes back to the button,
   // or to the name of the job, so the keyboard does not start again from the top of the window.
   let heading: HTMLElement;
@@ -124,6 +152,7 @@
 
 <div
   class="tool"
+  class:dragging
   class:ordered={mode === "merge" || mode === "imagesToPdf"}
   class:sheets={mode !== "imagesToPdf" && mode !== "pdfToImages"}
   role="presentation"
@@ -139,6 +168,14 @@
     {/snippet}
 
     {#if failure}<Notice error>{failure}</Notice>{/if}
+    {#if rejected}
+      <Notice error>
+        {t("dropZone.formatNotSupported")}
+        {#snippet action()}
+          <Button variant="ghost" onclick={() => (rejected = false)}>{t("tools.gotIt")}</Button>
+        {/snippet}
+      </Notice>
+    {/if}
     {#if gate}
       {@render gate()}
     {:else if go}
@@ -192,6 +229,12 @@
     box-shadow:
       0 0 0 0.5px rgba(11, 21, 18, 0.24),
       0 6px 12px -8px rgba(11, 21, 18, 0.4);
+  }
+
+  .dragging :global(.file-list) {
+    box-shadow:
+      var(--well-shadow),
+      inset 0 0 0 3px var(--accent-text);
   }
 
   /* Where the order counts, each row carries its number. */

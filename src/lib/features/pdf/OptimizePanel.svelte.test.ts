@@ -7,6 +7,9 @@ import OptimizePanel from "./OptimizePanel.svelte";
 import { addFiles, compressImages, files, isProcessing, outputDir, stripMetadata } from "./pdf.ts";
 import { savings } from "#lib/shared/savings.ts";
 
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn().mockResolvedValue(() => {}) }),
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 

@@ -24,8 +24,14 @@ import { activePage, routeOpen } from "#lib/shared/nav.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
+const drag = vi.hoisted(() => ({ listeners: new Set<(event: unknown) => void>() }));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({
-  getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn().mockResolvedValue(() => {}) }),
+  getCurrentWebviewWindow: () => ({
+    onDragDropEvent: async (listener: (event: unknown) => void) => {
+      drag.listeners.add(listener);
+      return () => drag.listeners.delete(listener);
+    },
+  }),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
@@ -110,6 +116,32 @@ it("opens Password with the PDF that comes from outside, from any job", async ()
 it("takes only the files a job can open", async () => {
   await enter("merge", "/a.pdf", "/photo.jpg", "/B.PDF");
   expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/B.PDF"]);
+});
+
+it("adds what is dropped on a list that has files, and says what it leaves out", async () => {
+  const drop = async (...paths: string[]) => {
+    for (const listener of [...drag.listeners]) listener({ payload: { type: "drop", paths } });
+    await settle();
+  };
+  const alert = () => document.querySelector("[role=alert]");
+  await enter("merge", "/a.pdf");
+  await drop("/b.pdf");
+  expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/b.pdf"]);
+  expect(alert()).toBeNull();
+  await drop("/c.pdf", "/notes.txt");
+  expect(get(mergeFiles)).toHaveLength(3);
+  expect(alert()?.textContent).toContain("Format not supported");
+
+  // The finished PDF stays on screen, with the files it was made of.
+  answers = {
+    merge_pdfs: { output_path: "/a_merged.pdf", output_size: 1, page_count: 3 },
+    pdf_page_preview: { image: "", pageCount: 3 },
+    pdf_page_thumbnails: [],
+  };
+  main().click();
+  await settle();
+  await drop("/d.pdf");
+  expect(get(mergeFiles)).toHaveLength(3);
 });
 
 it("keeps the focus on the buttons that move a file, also at the ends", async () => {
