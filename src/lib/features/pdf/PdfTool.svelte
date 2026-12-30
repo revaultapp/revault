@@ -116,7 +116,7 @@
   let heading: HTMLElement;
   let last: HTMLElement | null = null;
   $effect(() => {
-    void shown;
+    void [shown, $rejected];
     if (!last || document.activeElement !== document.body) return;
     if (last.isConnected && !last.matches(":disabled")) last.focus();
     else heading.focus();

@@ -255,6 +255,16 @@ it("says why it cannot split by half a page", async () => {
   expect(alert()?.textContent).toBe("From 1 to 24");
 });
 
+it("does not lose the keyboard when a word on a drop is put away", async () => {
+  await enter("merge", "/a.pdf");
+  await drop("/notes.txt");
+  button("Got it").focus();
+  button("Got it").click();
+  await settle();
+  expect(alert()).toBeNull();
+  expect(document.activeElement).toBe(heading());
+});
+
 it("splits the whole PDF unless told otherwise, and leaves the field alone while it is rewritten", async () => {
   answers = { pdf_page_preview: { image: "", pageCount: 24 }, pdf_page_thumbnails: [] };
   await enter("split", "/long.pdf");

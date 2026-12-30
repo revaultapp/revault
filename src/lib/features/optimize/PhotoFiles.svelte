@@ -71,7 +71,7 @@
   // The button just pressed often goes away with its phase or its row: the heading takes the focus.
   let heading = $state<HTMLElement>();
   $effect(() => {
-    void [$phase, $files.length];
+    void [$phase, $files.length, rejected];
     if (document.activeElement === document.body) untrack(() => heading)?.focus();
   });
 

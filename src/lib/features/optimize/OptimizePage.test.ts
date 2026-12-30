@@ -597,6 +597,17 @@ describe.each(["compress", "convert", "resize"] as const)("%s, from end to end",
     expect(text(document.querySelector(".files [role=alert]"))).toContain("These do: JPEG, PNG");
   });
 
+  it("does not lose the keyboard when a word on a drop is put away", async () => {
+    add("a.jpg");
+    render(tool);
+    await dropFiles("/trip/notes.txt");
+    button("Got it")!.focus();
+    button("Got it")!.click();
+    flushSync();
+    expect(document.querySelector(".files [role=alert]")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".files h2"));
+  });
+
   it("takes no drop while it works, and starts a new list over a finished one", async () => {
     add("a.jpg");
     render(tool);
