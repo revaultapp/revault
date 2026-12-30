@@ -15,6 +15,7 @@ export const cancelOcr = ocrJob.cancel;
 export const {
   status: ocrModelStatus,
   progress: ocrDownloadProgress,
+  failed: ocrDownloadFailed,
   check: checkOcrModels,
   download: downloadOcrModels,
 } = onDemandDownload("check_ocr_models", "download_ocr_models", "ocr-download-progress", ocrJob);

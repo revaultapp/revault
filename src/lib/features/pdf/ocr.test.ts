@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   OCR_RE,
+  ocrDownloadFailed,
   ocrModelStatus,
   checkOcrModels,
   downloadOcrModels,
@@ -47,13 +48,15 @@ describe("ocr store", () => {
     expect(get(ocrModelStatus)).toBe("ready");
   });
 
-  it("a failed download rejects and offers the download again; a cancel does not reject", async () => {
+  it("a failed download is remembered and offered again; a cancel is no failure", async () => {
     mockInvoke.mockRejectedValueOnce({ kind: "failed", message: "offline" });
-    await expect(downloadOcrModels()).rejects.toBeTruthy();
+    await downloadOcrModels();
+    expect(get(ocrDownloadFailed)).toBe(true);
     expect(get(ocrModelStatus)).toBe("needs_download");
 
     mockInvoke.mockRejectedValueOnce({ kind: "cancelled" });
-    await expect(downloadOcrModels()).resolves.toBeUndefined();
+    await downloadOcrModels();
+    expect(get(ocrDownloadFailed)).toBe(false);
     expect(get(ocrModelStatus)).toBe("needs_download");
 
     mockInvoke.mockResolvedValueOnce(undefined);

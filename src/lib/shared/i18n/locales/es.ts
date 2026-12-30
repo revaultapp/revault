@@ -518,8 +518,6 @@ export const es: Dictionary = {
     headerDone: "{done} de {total} comprimidos",
     videosSelectedOne: "{count} vídeo seleccionado",
     videosSelectedOther: "{count} vídeos seleccionados",
-    gifDownloadErrorMessage:
-      "No hemos podido descargar el componente. Comprueba tu conexión e inténtalo de nuevo más tarde.",
     ffmpegSetupAriaLabel: "Configuración de FFmpeg necesaria",
     unlockHeroTitle: "Compresión de vídeo, desbloqueada",
     ffmpegNeedLine1: "ReVault necesita FFmpeg para comprimir vídeos.",
@@ -575,7 +573,6 @@ export const es: Dictionary = {
     downloadAction: "Descargar",
     downloadingProgress: "Descargando… {done} de {total}",
     downloadingEllipsis: "Descargando…",
-    almostReady: "Casi listo…",
     downloadIncompleteError: "No hemos podido completar la descarga.",
     downloadRetryHint: "Comprueba tu conexión e inténtalo de nuevo. Si persiste, prueba más tarde.",
     retryAction: "Reintentar",

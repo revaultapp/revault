@@ -21,6 +21,7 @@
   import {
     ocrModelStatus,
     ocrDownloadProgress,
+    ocrDownloadFailed,
     checkOcrModels,
     downloadOcrModels,
     ocrFile,
@@ -251,6 +252,7 @@
       <DownloadGate
         status={$ocrModelStatus}
         progress={$ocrDownloadProgress}
+        failed={$ocrDownloadFailed}
         icon={NoIcon}
         ondownload={downloadOcrModels}
         oncancel={cancelOcr}

@@ -516,8 +516,6 @@ export const en = {
     headerDone: "{done} of {total} compressed",
     videosSelectedOne: "{count} video selected",
     videosSelectedOther: "{count} videos selected",
-    gifDownloadErrorMessage:
-      "We couldn't download the component. Check your connection and try again later.",
     ffmpegSetupAriaLabel: "FFmpeg setup required",
     unlockHeroTitle: "Video compression, unlocked",
     ffmpegNeedLine1: "ReVault needs FFmpeg to compress videos.",
@@ -573,7 +571,6 @@ export const en = {
     downloadAction: "Download",
     downloadingProgress: "Downloading… {done} of {total}",
     downloadingEllipsis: "Downloading…",
-    almostReady: "Almost ready…",
     downloadIncompleteError: "We couldn't complete the download.",
     downloadRetryHint: "Check your connection and try again. If it persists, try again later.",
     retryAction: "Retry",

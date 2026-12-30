@@ -32,6 +32,7 @@ import { t } from "#lib/shared/locale.svelte.ts";
 export const {
   status: ffmpegStatus,
   progress: ffmpegDownloadProgress,
+  failed: ffmpegDownloadFailed,
   check: checkFfmpeg,
   download: downloadFfmpeg,
 } = onDemandDownload("check_ffmpeg", "download_ffmpeg", "ffmpeg-download-progress");
@@ -365,6 +366,8 @@ export const gifResult = writable<GifResult | null>(null);
 export const gifError = writable<string | null>(null);
 export const gifskiAvailable = writable<boolean | null>(null);
 export const gifDownloadProgress = writable<{ done: number; total: number } | null>(null);
+/** The last try to download gifski failed. */
+export const gifDownloadFailed = writable(false);
 export const gifSizeEstimate = writable<number | null>(null);
 export const gifProgress = writable<number>(0);
 export const gifPhase = writable<"idle" | "encoding" | "complete">("idle");
@@ -379,6 +382,7 @@ export async function checkGifski(): Promise<void> {
 }
 
 export async function downloadGifski(): Promise<void> {
+  gifDownloadFailed.set(false);
   gifDownloadProgress.set({ done: 0, total: 0 });
   try {
     await withListener<void, DownloadProgress>(
@@ -390,9 +394,9 @@ export async function downloadGifski(): Promise<void> {
     );
     gifDownloadProgress.set(null);
     await checkGifski();
-  } catch (err) {
+  } catch {
     gifDownloadProgress.set(null);
-    throw err;
+    gifDownloadFailed.set(true);
   }
 }
 

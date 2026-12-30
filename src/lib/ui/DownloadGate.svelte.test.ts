@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { flushSync, mount, tick, unmount } from "svelte";
+import { flushSync, mount, unmount } from "svelte";
 import { ScanText } from "@lucide/svelte";
 
 import DownloadGate from "./DownloadGate.svelte";
@@ -35,6 +35,7 @@ function render(props: Record<string, unknown>) {
         progress: { downloaded: 5, total: 10, percent: 50 },
         icon: ScanText,
         text,
+        failed: false,
         ondownload: async () => {},
         ...props,
       } as never,
@@ -45,17 +46,15 @@ function render(props: Record<string, unknown>) {
 }
 
 describe("DownloadGate", () => {
-  it("offers the download and shows the error when it rejects", async () => {
-    const ondownload = vi.fn().mockRejectedValue(new Error("offline"));
+  it("offers the download, and says so when the last try failed", () => {
+    const ondownload = vi.fn();
     const target = render({ status: "needs_download", ondownload });
     expect(target.querySelector('[role="alert"]')).toBeNull();
-
     target.querySelector<HTMLButtonElement>(".btn-download")!.click();
-    await tick();
-    await tick();
-
     expect(ondownload).toHaveBeenCalledOnce();
-    expect(target.querySelector('[role="alert"]')?.textContent).toContain("Download failed");
+
+    const again = render({ status: "needs_download", failed: true });
+    expect(again.querySelector('[role="alert"]')?.textContent).toContain("Download failed");
   });
 
   it("shows progress and a cancel button only when one is given", () => {
