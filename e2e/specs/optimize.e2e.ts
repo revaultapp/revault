@@ -80,10 +80,10 @@ describe("optimize", () => {
       // took 40 to 100 s when Cancel came after the first ones were decoded.
       await $("button=WebP").click();
       await $(".action-btn").click();
-      const cancel = $(".progress-wrap").$("button");
+      const cancel = $(".cancel-btn");
       await cancel.waitForExist();
       await cancel.click();
-      await $(".file-row").waitForExist({ timeout: 60_000 });
+      await cancel.waitForExist({ timeout: 60_000, reverse: true });
 
       const rows = await $$(".file-row").map((row) => row.getText());
       const cancelled = rows.filter((text) => text.includes("Cancelled")).length;
@@ -103,8 +103,8 @@ describe("optimize", () => {
       await goTo("Optimize");
       await chooseMode("Resize");
       await addFiles(input);
-      await $("aria/Width").setValue(640);
-      await $("aria/Height").setValue(360);
+      await $('input[aria-label="Width"]').setValue(640);
+      await $('input[aria-label="Height"]').setValue(360);
       await $(".action-btn").click();
       const output = await waitForOutput(dir, before);
 

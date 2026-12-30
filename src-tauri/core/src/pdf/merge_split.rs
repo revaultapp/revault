@@ -556,7 +556,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         for (path, expected) in inheriting_outputs(dir.path()) {
             let texts = crate::pdf::render::page_texts(lib_dir, &path).unwrap();
-            let thumbs = crate::pdf::render::page_thumbnails(lib_dir, &path).unwrap();
+            let thumbs = crate::pdf::render::page_thumbnails(
+                lib_dir,
+                &path,
+                crate::pdf::render::PageSelection::All,
+            )
+            .unwrap();
             assert_eq!(texts.len(), expected.len(), "{path}");
             for ((found, thumb), (text, rotate)) in texts.iter().zip(&thumbs).zip(expected) {
                 assert_eq!(found.trim(), text, "{path}");

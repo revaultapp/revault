@@ -316,9 +316,13 @@ pub(crate) fn decode_rgb(
     Ok((rgb.width() as usize, rgb.height() as usize, rgb.into_raw()))
 }
 
+/// The most a thumbnail measures on its longest side, whatever the page asks for.
+const MAX_THUMBNAIL: u32 = 512;
+
 pub fn generate_thumbnail(path: &str, max_size: u32) -> Result<String, Box<dyn std::error::Error>> {
     crate::paths::validate_input_path(path, false)
         .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+    let max_size = max_size.clamp(1, MAX_THUMBNAIL);
     // Thumbnail IPC calls arrive concurrently; hold the decode until encoded.
     crate::image::budget::with_interactive_budget(|| {
         let img = crate::image::codec::decode_jpeg_scaled(path, max_size)
@@ -521,6 +525,23 @@ mod tests {
         let result = generate_thumbnail(path.to_str().unwrap(), 80).unwrap();
         assert!(result.starts_with("data:image/jpeg;base64,"));
         assert!(result.len() > 30);
+    }
+
+    #[test]
+    fn a_thumbnail_measures_what_is_asked_up_to_a_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        // PNG decodes whole; JPEG takes the scaled path.
+        for name in ["big.png", "big.jpg"] {
+            let path = dir.path().join(name);
+            image::RgbImage::new(1200, 600).save(&path).unwrap();
+            for (asked, want) in [(0, 1), (80, 80), (400, 400), (u32::MAX, MAX_THUMBNAIL)] {
+                let url = generate_thumbnail(path.to_str().unwrap(), asked).unwrap();
+                let jpeg = base64::engine::general_purpose::STANDARD
+                    .decode(url.strip_prefix("data:image/jpeg;base64,").unwrap())
+                    .unwrap();
+                assert_eq!(image::load_from_memory(&jpeg).unwrap().width(), want);
+            }
+        }
     }
 
     #[test]

@@ -29,7 +29,7 @@ src/
   lib/features/<feature>/  page, panels and store of one feature
                            (dashboard, optimize, duplicates, privacy, video, pdf, settings, updates)
   lib/ui/                  reusable components (Button, DropZone, ToolShell, icons, ...)
-  lib/shell/               app chrome (Sidebar, TopBar, WindowControls)
+  lib/shell/               app chrome (Sidebar, TopBar)
   lib/shared/              i18n, locale, navigation, history, savings, utils, types
   app.css                  design tokens
 ```

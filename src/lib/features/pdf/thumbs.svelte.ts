@@ -10,17 +10,24 @@ export class ThumbCache {
   #requested = new Set<string>();
 
   constructor(paths: () => string[]) {
+    // A picture whose turn comes after its file left the list, or the person the page, is not made.
+    let listed = new Set<string>();
+    $effect(() => () => (listed = new Set()));
     $effect(() => {
-      const pending = paths().filter((path) => !this.#requested.has(path));
+      listed = new Set(paths());
+      const pending = [...listed].filter((path) => !this.#requested.has(path));
       for (const path of pending) this.#requested.add(path);
-      runWithConcurrency(pending, (path) =>
-        invoke<string>("generate_thumbnail", { path }).then(
-          (uri) => {
-            this.uris[path] = uri;
-          },
-          () => {},
-        ),
-      );
+      runWithConcurrency(pending, async (path) => {
+        if (!listed.has(path)) {
+          this.#requested.delete(path);
+          return;
+        }
+        try {
+          this.uris[path] = await invoke<string>("generate_thumbnail", { path });
+        } catch {
+          // The row keeps its plain tile.
+        }
+      });
     });
   }
 

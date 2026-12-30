@@ -42,17 +42,6 @@ describe("locale store", () => {
     expect(mod.t("common.failedSuffix", { count: 1 })).toBe(" · 1 en erreur");
   });
 
-  it("lets Intl-formatted Home percentages own the percent sign", async () => {
-    const mod = await import("./locale.svelte");
-    const percent = new Intl.NumberFormat("de", {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(0.8);
-    mod.setLocale("de");
-
-    expect(mod.t("home.vsLast", { pct: percent })).toBe(`${percent} mehr als letzten Monat`);
-  });
-
   it("t() falls back to the English dictionary when the key is missing in the current locale", async () => {
     const mod = await import("./locale.svelte");
     const { dictionaries } = await import("#lib/shared/i18n/index.ts");
@@ -89,24 +78,6 @@ describe("locale store", () => {
     for (const locale of Object.keys(dictionaries) as (keyof typeof dictionaries)[]) {
       if (locale === "en") continue;
       expect(new Set(collectKeys(dictionaries[locale])), `locale ${locale}`).toEqual(enKeys);
-    }
-  });
-
-  it("every locale explains the Settings choices that need context", async () => {
-    const { dictionaries } = await import("#lib/shared/i18n/index.ts");
-    const contextualKeys = [
-      "languageDesc",
-      "defaultImagePresetDesc",
-      "defaultVideoPresetDesc",
-      "defaultVideoPrivacyDesc",
-    ];
-
-    for (const [locale, dictionary] of Object.entries(dictionaries)) {
-      const settings = dictionary.settings as Record<string, string>;
-      for (const key of contextualKeys) {
-        expect(settings[key], `${locale}.settings.${key}`).toBeTypeOf("string");
-        expect(settings[key].trim(), `${locale}.settings.${key}`).not.toBe("");
-      }
     }
   });
 

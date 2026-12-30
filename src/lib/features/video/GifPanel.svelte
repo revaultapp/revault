@@ -6,7 +6,7 @@
 
   interface Props {
     // Owned by VideoPage so the install/error state survives closing the accordion.
-    gateState: "idle" | "downloading" | "installing" | "error";
+    gateState: "idle" | "downloading" | "error";
     ondownload: () => void;
   }
   let { gateState, ondownload }: Props = $props();
@@ -62,11 +62,6 @@
           {/if}
         </span>
       </div>
-    </div>
-  {:else if gateState === "installing"}
-    <div class="gif-gate" role="status" aria-live="polite">
-      <div class="gif-gate-spinner"></div>
-      <span>{t("video.almostReady")}</span>
     </div>
   {:else if gateState === "error"}
     <div class="gif-gate gif-gate--error" role="alert">
@@ -280,16 +275,6 @@
     font-size: 12px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-  }
-
-  .gif-gate-spinner {
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--border);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    flex-shrink: 0;
   }
 
   .gif-gate-error-text {

@@ -166,13 +166,20 @@ pub async fn split_pdf(
     blocking(move || pdf::merge_split::split_pdf(&input, split_mode, output_dir.as_deref())).await
 }
 
+/// Every page, or only `start` to `end`.
 #[tauri::command]
 pub async fn pdf_page_thumbnails(
     app: tauri::AppHandle,
     input: String,
+    start: Option<u32>,
+    end: Option<u32>,
 ) -> Result<Vec<String>, Error> {
+    let pages = match (start, end) {
+        (Some(start), Some(end)) => pdf::render::PageSelection::Range { start, end },
+        _ => pdf::render::PageSelection::All,
+    };
     let lib_dir = pdfium_lib_dir(&app)?;
-    blocking(move || pdf::render::page_thumbnails(&lib_dir, &input)).await
+    blocking(move || pdf::render::page_thumbnails(&lib_dir, &input, pages)).await
 }
 
 #[tauri::command]

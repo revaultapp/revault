@@ -45,7 +45,7 @@ pub(crate) fn require_ocr_models() -> Result<PathBuf, String> {
     }
     Err(
         "The text recognition models are not installed. Open ReVault, go to PDF, choose \
-         Text (OCR) and install them, then try again. This server never downloads them."
+         Recognize text and install them, then try again. This server never downloads them."
             .into(),
     )
 }

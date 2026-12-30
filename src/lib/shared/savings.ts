@@ -1,5 +1,5 @@
-import { writable } from "svelte/store";
-import { history, type SavingsKind } from "./history";
+import { derived, writable } from "svelte/store";
+import { history, monthlySeries, type SavingsKind } from "./history";
 
 const SAVED_KEY = "revault_saved_bytes";
 const OPS_KEY = "revault_operations_count";
@@ -101,7 +101,8 @@ export { createSavingsStore };
 /**
  * One finished Compress/Convert/PDF batch: all-time totals (Dashboard KPIs,
  * Sidebar badge) plus the monthly history. `saved` defaults to the net delta;
- * callers that clamp per file pass their own.
+ * callers that clamp per file pass their own. With `paths`, the source files,
+ * the batch also joins the latest jobs, with its net delta: what its own page says.
  */
 export function recordResult(
   kind: SavingsKind,
@@ -109,10 +110,26 @@ export function recordResult(
   original: number,
   compressed: number,
   saved = original - compressed,
+  paths: string[] = [],
 ) {
   savings.incrementOps(ops);
   savings.addOriginalBytes(original);
   savings.addCompressedBytes(compressed);
   savings.add(saved);
-  history.recordSavings(kind, original, compressed);
+  history.recordSavings(kind, original, compressed, saved);
+  history.recordJob(kind, paths, original, original - compressed);
 }
+
+/**
+ * The last 12 months, each with `upTo`: everything saved until its end. Counted back from the
+ * all-time total, so the last bar is the total however many older months were dropped. Months
+ * past the last one, stored while the clock ran ahead, count only in that last bar.
+ */
+export const savedUpTo = derived([savings, history, monthlySeries], ([$savings, $h, $series]) =>
+  $series.map((month, i) => {
+    const later = Object.entries($h.months)
+      .filter(([key]) => i < $series.length - 1 && key > month.key)
+      .reduce((acc, [, m]) => acc + m.img + m.vid + m.pdf, 0);
+    return { ...month, upTo: Math.max(0, $savings.totalSavedBytes - later) };
+  }),
+);

@@ -9,7 +9,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(ROOT, "..", "..");
 const FONT = join(
   REPO,
-  "node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
+  "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
 );
 const ICON = join(ROOT, "out/sello-negro/tauri/icon.png"); // the plate has a 1/16 margin: 256 px -> 224 px tile
 

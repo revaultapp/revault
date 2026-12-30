@@ -39,6 +39,7 @@
     videoSummary,
     ffmpegStatus,
     ffmpegDownloadProgress,
+    ffmpegDownloadFailed,
     downloadFfmpeg,
     videoPrivacyMode,
     videoPreviewSummary,
@@ -56,6 +57,7 @@
     gifPhase,
     gifskiAvailable,
     gifDownloadProgress,
+    gifDownloadFailed,
     gifSizeEstimate,
     checkGifski,
     downloadGifski,
@@ -175,13 +177,9 @@
         : t("video.videosSelectedOther", { count: $videoFiles.length }),
   );
 
-  let gifDownloadError = $state<string | null>(null);
-  let isGifInstalling = $state(false);
-
-  let gifGateState = $derived.by<"idle" | "downloading" | "installing" | "error">(() => {
+  let gifGateState = $derived.by<"idle" | "downloading" | "error">(() => {
     if ($gifskiAvailable) return "idle";
-    if (gifDownloadError) return "error";
-    if (isGifInstalling) return "installing";
+    if ($gifDownloadFailed) return "error";
     if ($gifDownloadProgress !== null) return "downloading";
     return "idle";
   });
@@ -201,19 +199,6 @@
       return () => clearTimeout(timer);
     }
   });
-
-  async function handleGifDownload() {
-    gifDownloadError = null;
-    isGifInstalling = false;
-    try {
-      await downloadGifski();
-      isGifInstalling = true;
-    } catch {
-      gifDownloadError = t("video.gifDownloadErrorMessage");
-    } finally {
-      isGifInstalling = false;
-    }
-  }
 
   async function startGifExport() {
     const file = $videoFiles[0];
@@ -371,6 +356,7 @@
   <DownloadGate
     status={$ffmpegStatus}
     progress={$ffmpegDownloadProgress}
+    failed={$ffmpegDownloadFailed}
     icon={Film}
     ondownload={downloadFfmpeg}
     text={{
@@ -484,7 +470,7 @@
           {:else if $videoMode === "audio"}
             <AudioPanel />
           {:else}
-            <GifPanel gateState={gifGateState} ondownload={handleGifDownload} />
+            <GifPanel gateState={gifGateState} ondownload={downloadGifski} />
           {/if}
 
           <!-- Carpeta output — visible in both modes -->

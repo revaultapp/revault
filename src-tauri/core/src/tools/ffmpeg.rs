@@ -61,7 +61,8 @@ pub(crate) fn parse_time_to_secs(time: &str) -> Option<f64> {
     let h: f64 = parts[0].parse().ok()?;
     let m: f64 = parts[1].parse().ok()?;
     let s: f64 = parts[2].parse().ok()?;
-    Some(h * 3600.0 + m * 60.0 + s)
+    // Until the first frame is out FFmpeg 6 prints "-577014:32:22.77": no time yet.
+    Some(h * 3600.0 + m * 60.0 + s).filter(|secs| *secs >= 0.0)
 }
 
 pub(crate) fn ffprobe_path() -> PathBuf {
@@ -299,6 +300,8 @@ mod tests {
         assert_eq!(parse_time_to_secs("00:01:00.00"), Some(60.0));
         assert_eq!(parse_time_to_secs("invalid"), None);
         assert_eq!(parse_time_to_secs("00:00"), None);
+        // What FFmpeg 6 prints until the first frame is out.
+        assert_eq!(parse_time_to_secs("-577014:32:22.77"), None);
     }
 
     #[cfg(unix)]

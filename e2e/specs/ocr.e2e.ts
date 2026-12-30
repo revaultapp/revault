@@ -9,6 +9,7 @@ import {
   freshApp,
   goTo,
   hasTool,
+  pdfMode,
   pdfText,
   run,
   waitForOutput,
@@ -24,10 +25,10 @@ describe("ocr", () => {
     if (!hasTool("qpdf", "--version") || !hasTool("pdftotext", "-v")) return this.skip();
     await freshApp();
     await goTo("PDF");
-    await $("aria/Text (OCR)").click();
+    await pdfMode("ocr");
     // Without the models (~31 MB) the gate offers the download: take it, like a first-time
     // user. CI caches the app's models folder, so this runs only when the pinned models change.
-    const ready = $(".drop .pick button");
+    const ready = $(".drop");
     const download = $(".btn-download");
     await browser.waitUntil(
       async () => (await ready.isExisting()) || (await download.isExisting()),
@@ -53,7 +54,7 @@ describe("ocr", () => {
     const saved = await waitForOutput(dir, before);
     expect(path.basename(saved)).toBe("ocr_page.txt");
     expect(readFileSync(saved, "utf8")).toBe(text);
-    await $("button*=Clear").click();
+    await $("button=Another file").click();
   });
 
   it("makes a scanned PDF searchable", async () => {
@@ -62,14 +63,14 @@ describe("ocr", () => {
 
     // The scan, made the way a user would: Images → PDF. It has no text yet.
     let before = readdirSync(dir);
-    await $("aria/Images → PDF").click();
+    await pdfMode("imagesToPdf");
     await addFiles(image);
     await $(".action-btn").click();
     const scan = await waitForOutput(dir, before);
     expect(pdfText(scan, 1).trim()).toBe("");
 
     before = readdirSync(dir);
-    await $("aria/Text (OCR)").click();
+    await pdfMode("ocr");
     await addFiles(scan);
     await $(".action-btn").click(); // Make searchable
     const output = await waitForOutput(dir, before, 120_000);
@@ -92,8 +93,8 @@ describe("ocr", () => {
     // The previous test leaves its PDF in the panel: start fresh (the models stay installed).
     await freshApp();
     await goTo("PDF");
-    await $("aria/Text (OCR)").click();
-    await $(".drop .pick button").waitForExist({ timeout: 60_000 });
+    await pdfMode("ocr");
+    await $(".drop").waitForExist({ timeout: 60_000 });
     await addFiles(scan);
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before, 120_000);

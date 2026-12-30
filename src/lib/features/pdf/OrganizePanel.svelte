@@ -1,17 +1,17 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { flip } from "svelte/animate";
-  import { prefersReducedMotion } from "svelte/motion";
-  import { ArrowLeft, ArrowRight, RotateCcw, RotateCw, Trash2 } from "@lucide/svelte";
-  import DropZone from "#lib/ui/DropZone.svelte";
   import Button from "#lib/ui/Button.svelte";
-  import { savings } from "#lib/shared/savings.ts";
+  import Card from "#lib/ui/Card.svelte";
   import { t } from "#lib/shared/locale.svelte.ts";
+  import { savings } from "#lib/shared/savings.ts";
+  import FileCard from "./FileCard.svelte";
+  import NewPdf from "./NewPdf.svelte";
   import OutputFolderControl from "./OutputFolderControl.svelte";
-  import OutputList from "./OutputList.svelte";
-  import PdfToolView from "./PdfToolView.svelte";
-  import ResultCard from "./ResultCard.svelte";
-  import { resolvedOutputDir, PDF_SUPPORTED_EXTENSIONS, PDF_SUPPORTED_RE } from "./pdf.ts";
+  import PageGrid from "./PageGrid.svelte";
+  import PdfTool, { type Go } from "./PdfTool.svelte";
+  import Tell from "./Tell.svelte";
+  import { baseName, browse, plural, whereIs } from "./modes.ts";
+  import { resolvedOutputDir, revealPdfOutput } from "./pdf.ts";
   import {
     organizeFile,
     organizeThumbs,
@@ -29,266 +29,213 @@
     organizePdf,
   } from "./organize.ts";
 
-  let grid = $state<HTMLElement>();
-  const rm = $derived(prefersReducedMotion.current);
-  let changed = $derived(
-    $organizePages.length !== $organizeThumbs.length ||
-      $organizePages.some((p, i) => p.page !== i + 1 || p.rotate !== 0),
+  // The buttons are once on the screen, for the page chosen in the grid.
+  let picked = $state(1);
+  let index = $derived(
+    Math.max(
+      0,
+      $organizePages.findIndex((p) => p.page === picked),
+    ),
   );
+  let chosen = $derived($organizePages[index]?.page);
+  let actions = $state<HTMLElement>();
 
-  function handleAdd(paths: string[]) {
-    const valid = paths.filter((p) => PDF_SUPPORTED_RE.test(p));
-    if (valid.length > 0) setOrganizeFile(valid[0]);
+  let changes = $derived.by(() => {
+    const turned = $organizePages.filter((p) => p.rotate).length;
+    const gone = $organizeThumbs.length - $organizePages.length;
+    const moved = $organizePages.some((p, i, all) => i > 0 && p.page < all[i - 1].page);
+    return [
+      turned > 0 && plural("rotated", turned),
+      gone > 0 && plural("deleted", gone),
+      moved && t("pdf.reordered"),
+    ].filter((change) => change !== false);
+  });
+
+  function take([path]: string[]) {
+    if (!path) return;
+    picked = 1;
+    void setOrganizeFile(path);
   }
 
-  // Moving or deleting re-renders tiles, which can drop focus: put it on the
-  // first of `actions` that is still enabled on that page's tile.
-  async function focusTile(page: number, ...actions: string[]) {
+  // A button with nowhere to go stops working and drops the focus: it goes to its other half, or
+  // to the first one that works.
+  async function keepFocus(button: HTMLButtonElement, direction = 0) {
     await tick();
-    for (const action of actions) {
-      const btn = grid?.querySelector<HTMLButtonElement>(
-        `[data-page="${page}"] [data-action="${action}"]`,
-      );
-      if (btn && !btn.disabled) return btn.focus();
-    }
+    if (!button.disabled) return;
+    const half = direction < 0 ? button.nextElementSibling : button.previousElementSibling;
+    const next = half?.matches("button:enabled") ? half : actions?.querySelector("button:enabled");
+    (next as HTMLElement | null)?.focus();
   }
 
-  function move(index: number, page: number, direction: -1 | 1) {
+  function move(e: MouseEvent, direction: -1 | 1) {
     movePage(index, direction);
-    const [same, other] = direction < 0 ? ["earlier", "later"] : ["later", "earlier"];
-    focusTile(page, same, other);
+    void keepFocus(e.currentTarget as HTMLButtonElement, direction);
   }
 
-  function remove(index: number) {
-    deletePage(index);
-    const pages = $organizePages;
-    focusTile(pages[Math.min(index, pages.length - 1)].page, "delete", "left");
+  function remove(e: MouseEvent) {
+    const at = index;
+    deletePage(at);
+    // The next one takes its place, or the last one if it was at the end.
+    picked = $organizePages[Math.min(at, $organizePages.length - 1)].page;
+    void keepFocus(e.currentTarget as HTMLButtonElement);
   }
 
   async function save() {
     await organizePdf($resolvedOutputDir);
     if ($organizeResult) savings.incrementOps(1);
   }
+
+  let go = $derived.by<Go | undefined>(() => {
+    if (!$organizeFile) return undefined;
+    const count = $organizePages.length;
+    const output = $organizeResult;
+    if (output)
+      return {
+        title: t("pdf.pdfSaved"),
+        figure: String(count),
+        detail: plural("pages", count),
+        note: t("pdf.originalIntact"),
+        stage: "done",
+        again: { label: t("pdf.organizeAnother"), onclick: clearOrganize },
+        main: { label: t("pdf.show"), onclick: () => revealPdfOutput(output) },
+      };
+    const words = count > 0 && {
+      figure: String(count),
+      unit: t("pdf.ofTotal", { total: $organizeThumbs.length }),
+      detail: plural("pagesInNew", count),
+    };
+    if ($isOrganizing)
+      return {
+        title: t("pdf.savingPdf"),
+        ...words,
+        part: null,
+        stage: "working",
+        main: { label: t("pdf.moment"), disabled: true },
+      };
+    return {
+      title: t("pdf.modeOrganize"),
+      ...(words || { headline: t("pdf.hintOrganize") }),
+      note: t("pdf.originalKept"),
+      main: {
+        label: t("pdf.organizeAction"),
+        onclick: save,
+        disabled: changes.length === 0 || $isLoadingPages,
+      },
+    };
+  });
 </script>
 
-{#if !$organizeFile}
-  <div class="mode-empty">
-    <DropZone
-      kind="pdf"
-      chooseLabel={t("dropZone.chooseFiles")}
-      onfiles={handleAdd}
-      dropTitle={t("pdf.dropTitleOrganize")}
-      formatTags={["PDF"]}
-      acceptedExtensions={PDF_SUPPORTED_RE}
-      filePickerName={t("pdf.filePickerName")}
-      filePickerExtensions={[...PDF_SUPPORTED_EXTENSIONS]}
-    />
-  </div>
-{:else if $organizeResult}
-  <ResultCard
-    title={t("pdf.filesCreatedOne", { count: 1 })}
-    againLabel={t("pdf.organizeAnotherAction")}
-    onagain={clearOrganize}
-  >
-    <OutputList paths={[$organizeResult]} />
-  </ResultCard>
-{:else}
-  <PdfToolView
-    title={$organizeFile.name}
-    sub={t("pdf.organizeHint")}
-    onclear={clearOrganize}
-    error={$organizeError}
-  >
-    {#if $isLoadingPages}
-      <p class="loading" role="status">{t("pdf.organizeLoading")}</p>
+<PdfTool mode="organize" onfiles={take} {go} error={$organizeError}>
+  {#if $organizeFile && $organizeResult}
+    <NewPdf title={$organizeFile.name} path={$organizeResult} count={$organizePages.length} />
+  {:else if $organizeFile}
+    <FileCard title={$organizeFile.name} sub={t("pdf.organizeHint")}>
+      {#snippet actions()}
+        {#if !$isOrganizing}
+          <Button variant="ghost" onclick={async () => take(await browse("organize"))}>
+            {t("pdf.chooseOther")}
+          </Button>
+        {/if}
+      {/snippet}
+      <PageGrid
+        pages={$organizePages}
+        thumbs={$organizeThumbs}
+        loading={$isLoadingPages}
+        {chosen}
+        onchoose={(page) => (picked = page)}
+      />
+      {#snippet footer()}<OutputFolderControl />{/snippet}
+    </FileCard>
+  {/if}
+
+  {#snippet settings()}
+    {#if $organizeFile && $organizeResult}
+      <Tell
+        title={t("pdf.whereOne")}
+        text={whereIs($organizeResult, $organizeFile.path)}
+        path={baseName($organizeResult)}
+      />
+      <Tell title={t("pdf.whatChanged")} text={changes.join(", ")} />
+    {:else if chosen}
+      {@const n = chosen}
+      <Card title={t("pdf.organizePageLabel", { n })} grow>
+        <div class="actions" bind:this={actions} inert={$isOrganizing}>
+          <p>{t("pdf.rotate")}</p>
+          <Button
+            variant="ghost"
+            aria-label={t("pdf.rotateLeftAriaLabel", { n })}
+            onclick={() => rotatePage(index, -90)}
+          >
+            {t("pdf.rotateLeft")}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={t("pdf.rotateRightAriaLabel", { n })}
+            onclick={() => rotatePage(index, 90)}
+          >
+            {t("pdf.rotateRight")}
+          </Button>
+          <p>{t("pdf.move")}</p>
+          <Button
+            variant="ghost"
+            aria-label={t("pdf.movePageEarlierAriaLabel", { n })}
+            disabled={index === 0}
+            onclick={(e) => move(e, -1)}
+          >
+            {t("pdf.moveEarlier")}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={t("pdf.movePageLaterAriaLabel", { n })}
+            disabled={index === $organizePages.length - 1}
+            onclick={(e) => move(e, 1)}
+          >
+            {t("pdf.moveLater")}
+          </Button>
+          <Button
+            variant="ghost"
+            class="wide"
+            aria-label={t("pdf.deletePageAriaLabel", { n })}
+            disabled={$organizePages.length === 1}
+            onclick={remove}
+          >
+            {t("pdf.deletePage")}
+          </Button>
+        </div>
+      </Card>
+      <Card title={t("pdf.changes")} hint={changes.join(", ") || t("pdf.noChangesYet")}>
+        {#snippet control()}
+          <Button
+            variant="ghost"
+            disabled={changes.length === 0 || $isOrganizing}
+            onclick={resetPages}
+          >
+            {t("pdf.resetPagesAction")}
+          </Button>
+        {/snippet}
+      </Card>
     {:else}
-      <ol class="page-grid" bind:this={grid} aria-label={t("pdf.organizeGridAriaLabel")}>
-        {#each $organizePages as p, i (p.page)}
-          <li class="page-tile" data-page={p.page} animate:flip={{ duration: rm ? 0 : 200 }}>
-            <div class="thumb-frame">
-              <img
-                src={$organizeThumbs[p.page - 1]}
-                alt=""
-                style:transform="rotate({p.rotate}deg)"
-              />
-            </div>
-            <span class="page-label">
-              {t("pdf.organizePageLabel", { n: p.page })}
-              {#if p.rotate}<span class="rotation">{p.rotate}°</span>{/if}
-            </span>
-            <div class="tile-actions">
-              <button
-                class="btn-icon"
-                data-action="left"
-                onclick={() => rotatePage(i, -90)}
-                aria-label={t("pdf.rotateLeftAriaLabel", { n: p.page })}
-              >
-                <RotateCcw size={14} />
-              </button>
-              <button
-                class="btn-icon"
-                data-action="right"
-                onclick={() => rotatePage(i, 90)}
-                aria-label={t("pdf.rotateRightAriaLabel", { n: p.page })}
-              >
-                <RotateCw size={14} />
-              </button>
-              <button
-                class="btn-icon"
-                data-action="earlier"
-                disabled={i === 0}
-                onclick={() => move(i, p.page, -1)}
-                aria-label={t("pdf.movePageEarlierAriaLabel", { n: p.page })}
-              >
-                <ArrowLeft size={14} />
-              </button>
-              <button
-                class="btn-icon"
-                data-action="later"
-                disabled={i === $organizePages.length - 1}
-                onclick={() => move(i, p.page, 1)}
-                aria-label={t("pdf.movePageLaterAriaLabel", { n: p.page })}
-              >
-                <ArrowRight size={14} />
-              </button>
-              <button
-                class="btn-icon danger"
-                data-action="delete"
-                disabled={$organizePages.length === 1}
-                onclick={() => remove(i)}
-                aria-label={t("pdf.deletePageAriaLabel", { n: p.page })}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          </li>
-        {/each}
-      </ol>
+      <Tell title={t("pdf.apartTitle")} text={t("pdf.apartText")} />
     {/if}
-
-    {#snippet controls()}
-      <Button variant="ghost" disabled={!changed || $isOrganizing} onclick={resetPages}>
-        {t("pdf.resetPagesAction")}
-      </Button>
-
-      <OutputFolderControl />
-
-      <Button
-        class="action-btn"
-        loading={$isOrganizing}
-        disabled={!changed || $isLoadingPages}
-        onclick={save}
-      >
-        {t("pdf.organizeAction")}
-      </Button>
-    {/snippet}
-  </PdfToolView>
-{/if}
+  {/snippet}
+</PdfTool>
 
 <style>
-  .mode-empty {
-    height: 100%;
-  }
-
-  .loading {
-    font-size: 13px;
-    color: var(--text-muted);
-  }
-
-  .page-grid {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
+  .actions {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-    align-content: start;
-    gap: 12px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .page-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    padding: 10px;
-    border-radius: var(--radius-md);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
   }
 
-  .thumb-frame {
-    width: 100%;
-    aspect-ratio: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    background: var(--bg-main);
-    overflow: hidden;
-  }
-
-  .thumb-frame img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    transition: transform var(--duration-normal) var(--ease-out);
-  }
-
-  .page-label {
-    display: flex;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .rotation {
+  p {
+    grid-column: 1 / -1;
+    margin-top: 4px;
     color: var(--text-muted);
+    font-size: var(--text-xs);
   }
 
-  .tile-actions {
-    display: flex;
-    gap: 2px;
-  }
-
-  .btn-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4px;
-    border-radius: 4px;
-    color: var(--text-muted);
-    background: none;
-    border: none;
-    cursor: pointer;
-    transition: color var(--duration-normal) var(--ease-out);
-  }
-
-  .btn-icon:hover:not(:disabled) {
-    color: var(--accent);
-  }
-
-  .btn-icon.danger:hover:not(:disabled) {
-    color: var(--danger);
-  }
-
-  .btn-icon:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 1px;
-  }
-
-  .btn-icon:disabled {
-    opacity: 0.3;
-    cursor: not-allowed;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .thumb-frame img,
-    .btn-icon {
-      transition: none;
-    }
+  .actions :global(.wide) {
+    grid-column: 1 / -1;
+    margin-top: 8px;
   }
 </style>

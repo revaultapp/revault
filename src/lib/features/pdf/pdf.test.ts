@@ -114,6 +114,34 @@ describe("pdf store", () => {
     });
   });
 
+  describe("a new list", () => {
+    it("starts when the last one is finished, and grows while one is waiting", async () => {
+      files.set([{ path: "/old.pdf", name: "old.pdf", status: "done" }]);
+      await addFiles(["/a.pdf"]);
+      await addFiles(["/b.pdf"]);
+      expect(get(files).map((f) => f.path)).toEqual(["/a.pdf", "/b.pdf"]);
+    });
+
+    it("keeps out of a running batch what arrives meanwhile", async () => {
+      await addFiles(["/a.pdf"]);
+      const result = { output_path: "/a_private.pdf", original_size: 9, output_size: 5 };
+      mockInvoke.mockImplementation(async (command: string) => {
+        if (command !== "process_pdfs") return [];
+        await addFiles(["/late.pdf"]);
+        return [{ ...result, input_path: "/a.pdf", error: null }];
+      });
+      await processPdfs(null, true, true, false);
+      expect(get(files).map((f) => f.status)).toEqual(["done", "pending"]);
+
+      // The next run is only for the late one: the first is not written, nor counted, twice.
+      await processPdfs(null, true, true, false);
+      expect(mockInvoke).toHaveBeenCalledWith(
+        "process_pdfs",
+        expect.objectContaining({ paths: ["/late.pdf"] }),
+      );
+    });
+  });
+
   describe("removeFile", () => {
     it("removes by path", () => {
       addFiles(["/docs/a.pdf", "/docs/b.pdf"]);

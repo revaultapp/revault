@@ -54,4 +54,17 @@ describe("DropZone", () => {
     await unmount(instance);
     target.remove();
   });
+
+  it("says the page's own words when what is dropped is not for it", async () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const props = { onfiles: () => {}, rejectedText: "That is a photo. Drop its folder." };
+    const instance = mount(DropZone, { target, props });
+    flushSync();
+    emitDrag({ payload: { type: "drop", paths: ["/notes.xyz"] } });
+    await tick();
+    expect(target.querySelector('[role="alert"]')?.textContent?.trim()).toBe(props.rejectedText);
+    await unmount(instance);
+    target.remove();
+  });
 });

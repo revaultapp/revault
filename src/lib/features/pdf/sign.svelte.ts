@@ -125,6 +125,8 @@ export type SignatureInput =
 export const signFile = writable<{ path: string; name: string } | null>(null);
 export const isSigning = writable(false);
 export const signResult = writable<string | null>(null);
+/** The page the last signature is on. */
+export const signedPage = writable(1);
 export const signError = writable<string | null>(null);
 
 export function setSignFile(path: string) {
@@ -173,6 +175,7 @@ export async function signPdf(
       placement,
       outputDir: outDir,
     });
+    signedPage.set(placement.page);
     signResult.set(output);
   } catch (e) {
     signError.set(errorMessage(e));

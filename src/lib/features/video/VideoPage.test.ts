@@ -243,3 +243,85 @@ describe("VideoPage results", () => {
     await vi.waitFor(() => expect(scrolled.map((el) => el.classList[0])).toEqual([card]));
   });
 });
+
+describe("VideoPage errors", () => {
+  it.each([
+    ["trim", "trim_video"],
+    ["audio", "extract_audio"],
+    ["gif", "export_gif"],
+  ] as const)("says in plain words that the video of a %s is gone", async (mode, command) => {
+    Element.prototype.scrollIntoView = () => {};
+    const others = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(((cmd: string, args: never) =>
+      cmd === command
+        ? Promise.reject({
+            kind: "failed",
+            message: "invalid path '/a.mp4': No such file or directory (os error 2)",
+          })
+        : others(cmd, args)) as never);
+    await openPage(mode, "a.mp4");
+    document.querySelector<HTMLButtonElement>(".action-btn")!.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector(".gif-error-card")?.textContent?.trim()).toBe(
+        "“a.mp4” can’t be found.",
+      ),
+    );
+  });
+});
+
+describe("a download that fails while the person is on another page", () => {
+  /** FFmpeg or gifski is missing, and its download waits to be failed. */
+  function missing(tool: "ffmpeg" | "gifski") {
+    const others = vi.mocked(invoke).getMockImplementation()!;
+    let fail = () => {};
+    vi.mocked(invoke).mockImplementation(((cmd: string, args: never) => {
+      if (cmd === `check_${tool}`) return Promise.resolve(false);
+      if (cmd !== `download_${tool}`) return others(cmd, args);
+      return new Promise((_, reject) => {
+        fail = () => reject({ kind: "failed", message: "offline" });
+      });
+    }) as never);
+    return () => fail();
+  }
+  const show = () => instances.push(mount(VideoPage, { target: document.body }));
+  const button = async (selector: string) => {
+    await vi.waitFor(() => expect(document.querySelector(selector)).not.toBeNull());
+    return document.querySelector<HTMLButtonElement>(selector)!;
+  };
+  const leaveAndComeBack = async () => {
+    await unmount(instances.pop()!);
+    show();
+    flushSync();
+  };
+
+  it("says so, and stops saying it when it is asked for again", async () => {
+    const fail = missing("ffmpeg");
+    show();
+    (await button(".btn-download")).click();
+    await vi.waitFor(() => expect(calls("download_ffmpeg")).toBe(1));
+    await leaveAndComeBack();
+    fail();
+    const again = await button(".btn-download");
+    expect(document.querySelector(".download-error")?.getAttribute("role")).toBe("alert");
+
+    again.click();
+    await vi.waitFor(() => expect(calls("download_ffmpeg")).toBe(2));
+    fail();
+    await leaveAndComeBack(); // gone and back, it is still known
+    await vi.waitFor(() => expect(document.querySelector(".download-error")).not.toBeNull());
+  });
+
+  it("says it of the GIF engine too", async () => {
+    const fail = missing("gifski");
+    videoMode.set("gif");
+    videoFiles.set([file("a.mp4")]);
+    show();
+    (await button(".accordion-header")).click();
+    (await button(".gif-gate button")).click();
+    await vi.waitFor(() => expect(calls("download_gifski")).toBe(1));
+    await leaveAndComeBack();
+    fail();
+    (await button(".accordion-header")).click();
+    await vi.waitFor(() => expect(document.querySelector(".gif-gate--error")).not.toBeNull());
+  });
+});

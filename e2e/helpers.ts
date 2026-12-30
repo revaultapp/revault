@@ -1,4 +1,4 @@
-import { $, browser } from "@wdio/globals";
+import { $, $$, browser } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -38,9 +38,34 @@ export async function goTo(page: string) {
   await $("aside").$(`button*=${page}`).click();
 }
 
-/** Picks a mode in the page's first segmented control (Optimize tools, Video and PDF modes). */
+/** Picks a mode in the page's first segmented control (Optimize tools and Video modes). */
 export async function chooseMode(name: string) {
   await $("[role=radiogroup]").$(`aria/${name}`).click();
+}
+
+/** Opens a job from the PDF cover, going back to it first. Compress needs no call: the cover takes its files. */
+export async function pdfMode(
+  id:
+    | "merge"
+    | "split"
+    | "organize"
+    | "imagesToPdf"
+    | "wordToPdf"
+    | "pdfToImages"
+    | "sign"
+    | "protect"
+    | "ocr",
+) {
+  const back = $("button=Back to PDF");
+  if (await back.isExisting()) await back.click();
+  await $(`#pdf-${id}`).click();
+}
+
+/** Fills "From page" and "To page". */
+export async function setPages(from: number, to: number) {
+  const fields = await $$('main input[type="number"]');
+  await fields[1].setValue(to);
+  await fields[0].setValue(from);
 }
 
 /** Presets the answer of the next native file dialog (the `VITE_E2E` seam in src/lib/ipc/). */
@@ -50,10 +75,11 @@ export async function pick(paths: string | string[]) {
   }, paths);
 }
 
-/** Picks `paths` through the empty drop zone of the current tool (a multi-select dialog). */
+/** Picks `paths` with the button of the empty tool (a multi-select dialog): in its drop zone or,
+ *  where there is a green panel, in it. */
 export async function addFiles(...paths: string[]) {
   await pick(paths);
-  await $(".drop .pick button").click();
+  await $(".drop .pick button, .pick-btn, .panel .action-btn").click();
 }
 
 /** A fresh temp folder per test: outputs land beside their inputs, so nothing else is touched. */

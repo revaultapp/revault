@@ -522,11 +522,19 @@ describe("video store", () => {
     );
   });
 
-  it("compressVideoFile reports a missing input with the localized message", async () => {
-    mockInvoke.mockRejectedValueOnce({
-      kind: "failed",
-      message: "Cannot read input file '/gone.mp4': No such file or directory (os error 2)",
-    });
+  it.each([
+    [
+      "Cannot read input file '/gone.mp4': No such file or directory (os error 2)",
+      "“gone.mp4” can’t be found.",
+    ],
+    // The folder to save in, not the video.
+    [
+      "Invalid output dir '/Volumes/USB': No such file or directory (os error 2)",
+      "The folder “USB” can’t be found. Choose another one.",
+    ],
+    ["No space left on device (os error 28)", "No space left on device (os error 28)"],
+  ])("compressVideoFile says what is missing, and only then: %s", async (message, said) => {
+    mockInvoke.mockRejectedValueOnce({ kind: "failed", message });
     const { videoFiles, compressVideoFile } = await import("./video");
     const file = {
       path: "/gone.mp4",
@@ -541,7 +549,7 @@ describe("video store", () => {
 
     await compressVideoFile(file, "Balanced", null);
 
-    expect(get(videoFiles)[0].error).toBe("File not found: /gone.mp4");
+    expect(get(videoFiles)[0].error).toBe(said);
   });
 
   it("compressVideoFile counts every finished file, clamping saved bytes at 0", async () => {

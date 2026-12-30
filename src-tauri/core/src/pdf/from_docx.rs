@@ -10,6 +10,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::error::Error;
 use std::io::{self, BufRead, Cursor, Read};
+use std::path::Path;
 
 /// Real .docx files hold tens of parts; 25,000 tiny entries is a known attack.
 const MAX_ENTRIES: usize = 10_000;
@@ -95,7 +96,7 @@ pub fn docx_to_pdf(
         .map_err(|e| format!("could not convert this Word file: {e}"))?;
     let page_count = lopdf::Document::load_mem(&pdf)?.get_pages().len();
 
-    let output = output_path(&input_path, output_dir, "", "pdf", &mut HashSet::new())?;
+    let output = output_path(Path::new(input), output_dir, "", "pdf", &mut HashSet::new())?;
     write_new(&output, &pdf)?;
     Ok(DocxToPdfResult {
         output_path: output.to_string_lossy().into_owned(),
@@ -109,7 +110,6 @@ mod tests {
     use super::*;
     use std::fs;
     use std::io::Write;
-    use std::path::Path;
     use zip::write::SimpleFileOptions;
 
     const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
@@ -156,7 +156,12 @@ mod tests {
         let input = write(dir.path(), "report.docx", &docx_with(&[], &body));
         let result = docx_to_pdf(&input, None).unwrap();
 
-        assert!(result.output_path.ends_with("report.pdf"));
+        // By the path the person gave: Windows writes the canonical one with `\\?\`, and the page then
+        // takes it for another folder.
+        assert_eq!(
+            Path::new(&result.output_path),
+            dir.path().join("report.pdf")
+        );
         assert_eq!(result.page_count, 2);
         let doc = lopdf::Document::load(&result.output_path).unwrap();
         assert_eq!(doc.get_pages().len(), 2);

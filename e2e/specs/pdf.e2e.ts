@@ -5,13 +5,14 @@ import path from "node:path";
 import {
   FIXTURES,
   addFiles,
-  chooseMode,
   copyInto,
   freshApp,
   goTo,
   hasTool,
+  pdfMode,
   pick,
   run,
+  setPages,
   waitForOutput,
   waitForOutputs,
   workDir,
@@ -39,7 +40,6 @@ describe("pdf", () => {
 
   it("optimizes a PDF: same pages, document metadata stripped", async () => {
     const [dir, pdf, before] = setup();
-    await chooseMode("Optimize");
     await addFiles(pdf);
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
@@ -53,7 +53,7 @@ describe("pdf", () => {
     const [dir, pdf] = setup();
     const second = copyInto(dir, THREE_PAGES, "second.pdf");
     const before = readdirSync(dir);
-    await $("aria/Merge").click();
+    await pdfMode("merge");
     await addFiles(pdf, second);
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
@@ -63,9 +63,10 @@ describe("pdf", () => {
 
   it("organizes a PDF: deleting a page saves a shorter copy", async () => {
     const [dir, pdf, before] = setup();
-    await $("aria/Organize").click();
+    await pdfMode("organize");
     await addFiles(pdf);
-    await $("aria/Delete page 3").click();
+    await $('[aria-label="Page 3"]').click();
+    await $('[aria-label="Delete the page 3"]').click();
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
     run("qpdf", ["--check", output]);
@@ -76,11 +77,11 @@ describe("pdf", () => {
   it("signs a PDF with an imported signature image", async () => {
     const [dir, pdf, before] = setup();
     const signature = path.join(FIXTURES, "portrait_orientation6.png");
-    await $("aria/Sign").click();
+    await pdfMode("sign");
     await addFiles(pdf);
     await $("aria/Import image").click();
     await pick(signature); // a single-select dialog answers with one path
-    await $("button=Choose image…").click();
+    await $("button=Choose image").click();
     await $(".action-btn").waitForEnabled();
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
@@ -90,7 +91,7 @@ describe("pdf", () => {
 
   it("protects a PDF with a password", async () => {
     const [dir, pdf, before] = setup();
-    await $("aria/Password").click();
+    await pdfMode("protect");
     await addFiles(pdf);
     await $("#pdf-password").setValue("e2e-secret");
     await $("#pdf-password-confirm").setValue("e2e-secret");
@@ -103,10 +104,9 @@ describe("pdf", () => {
 
   it("splits out a page range into its own PDF", async () => {
     const [dir, pdf, before] = setup();
-    await chooseMode("Split");
+    await pdfMode("split");
     await addFiles(pdf);
-    await $('input[aria-label="To page"]').setValue(3);
-    await $('input[aria-label="From page"]').setValue(2);
+    await setPages(2, 3);
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
     run("qpdf", ["--check", output]);
@@ -123,7 +123,7 @@ describe("pdf", () => {
     const jpg = copyInto(dir, path.join(FIXTURES, "portrait_orientation6.jpg"));
     const png = copyInto(dir, path.join(FIXTURES, "portrait_orientation6.png"));
     const before = readdirSync(dir);
-    await chooseMode("Images → PDF");
+    await pdfMode("imagesToPdf");
     await addFiles(jpg, png);
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);
@@ -133,7 +133,7 @@ describe("pdf", () => {
 
   it("renders every page of a PDF to a JPEG", async () => {
     const [dir, pdf, before] = setup();
-    await chooseMode("PDF → Images");
+    await pdfMode("pdfToImages");
     await addFiles(pdf);
     await $(".action-btn").click();
     const outputs = await waitForOutputs(dir, before, 3);

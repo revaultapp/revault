@@ -25,23 +25,22 @@
       preparingTitle: string;
       preparingSubtitle: string;
     };
-    /** Rejects on failure; the gate then shows `text.error`. */
-    ondownload: () => Promise<void>;
+    /** The last try failed: `text.error` says so. */
+    failed: boolean;
+    ondownload: () => void;
     oncancel?: () => void;
     cancelLabel?: string;
   }
-  let { status, progress, icon: Icon, text, ondownload, oncancel, cancelLabel }: Props = $props();
-
-  let downloadError = $state(false);
-
-  async function handleDownload() {
-    downloadError = false;
-    try {
-      await ondownload();
-    } catch {
-      downloadError = true;
-    }
-  }
+  let {
+    status,
+    progress,
+    failed,
+    icon: Icon,
+    text,
+    ondownload,
+    oncancel,
+    cancelLabel,
+  }: Props = $props();
 </script>
 
 {#if status === "checking"}
@@ -76,13 +75,13 @@
           <span>{text.trust[2]}</span>
         </div>
       </div>
-      {#if downloadError}
+      {#if failed}
         <div class="download-error" role="alert">
           <CircleAlert size={14} />
           <span>{text.error}</span>
         </div>
       {/if}
-      <button class="btn-download" onclick={handleDownload}>
+      <button class="btn-download" onclick={ondownload}>
         <Download size={18} />
         {text.button}
       </button>

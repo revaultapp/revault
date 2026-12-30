@@ -1,12 +1,15 @@
 <script lang="ts">
+  import Button from "#lib/ui/Button.svelte";
   import { InkPad, type Point } from "./sign.svelte.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   interface Props {
     /** Called after each stroke with the trimmed ink as a PNG data URL, or null when cleared. */
     onchange: (sig: { url: string; aspect: number } | null) => void;
+    /** The signature in use, shown until a new one is drawn: the pad comes and goes with the PDF. */
+    kept: { url: string } | null;
   }
-  let { onchange }: Props = $props();
+  let { onchange, kept }: Props = $props();
 
   const pad = new InkPad();
   let canvas: HTMLCanvasElement;
@@ -14,13 +17,6 @@
   function ctx() {
     return canvas.getContext("2d");
   }
-
-  // Backing store at device resolution so strokes stay crisp on HiDPI screens.
-  $effect(() => {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(canvas.clientWidth * dpr);
-    canvas.height = Math.round(canvas.clientHeight * dpr);
-  });
 
   function point(e: PointerEvent): Point {
     const r = canvas.getBoundingClientRect();
@@ -46,6 +42,13 @@
 
   function onpointerdown(e: PointerEvent) {
     canvas.setPointerCapture(e.pointerId);
+    // The size it has now, at device resolution so strokes stay crisp on HiDPI screens: it may have
+    // been hidden, or the window another size. With ink it stays, since setting it wipes the canvas.
+    if (pad.empty) {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(canvas.clientWidth * dpr);
+      canvas.height = Math.round(canvas.clientHeight * dpr);
+    }
     draw(pad.down(point(e)));
   }
 
@@ -81,55 +84,47 @@
     {onpointerup}
     onpointercancel={onpointerup}
   ></canvas>
-  <div class="pad-footer">
-    <span class="hint">{t("pdf.signPadHint")}</span>
-    <button type="button" class="btn-ghost" disabled={pad.empty} onclick={clear}>
-      {t("pdf.signClear")}
-    </button>
-  </div>
+  {#if pad.empty && kept}<img src={kept.url} alt="" draggable="false" />{/if}
+  <Button variant="ghost" size="sm" disabled={pad.empty && !kept} onclick={clear}>
+    {t("pdf.signClear")}
+  </Button>
 </div>
 
 <style>
   .pad {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    position: relative;
   }
 
+  /* Paper, in both themes: the ink is dark. */
   canvas {
+    display: block;
     width: 100%;
-    height: 140px;
-    background: #fff;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-sm);
+    /* The same shape in every window, so the ink never stretches. */
+    aspect-ratio: 11 / 6;
+    border-radius: var(--radius-lg);
+    background: var(--paper);
+    box-shadow: var(--well-shadow);
     cursor: crosshair;
     touch-action: none;
   }
 
-  .pad-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+  img {
+    position: absolute;
+    inset: 12px;
+    width: calc(100% - 24px);
+    height: calc(100% - 24px);
+    object-fit: contain;
+    pointer-events: none;
   }
 
-  .hint {
-    font-size: 11px;
-    color: var(--text-muted);
+  .pad :global(button) {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    background: var(--bg-solid); /* the usual one lets the paper through, and its words with it */
   }
 
-  .btn-ghost {
-    padding: 4px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    background: none;
-    cursor: pointer;
-  }
-
-  .btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .pad :global(button:disabled) {
+    visibility: hidden;
   }
 </style>

@@ -17,7 +17,7 @@ const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 
 describe("protect store", () => {
   beforeEach(() => {
-    mockInvoke.mockReset();
+    mockInvoke.mockReset().mockResolvedValueOnce([1200]); // the size of the first file
     clearLock();
   });
 
@@ -37,6 +37,7 @@ describe("protect store", () => {
       outputDir: "/out",
     });
     expect(get(lockResult)).toEqual({
+      kind: "protect",
       outputPath: "/out/contract_protected.pdf",
       outputSize: 2048,
       pageCount: 3,
@@ -65,8 +66,8 @@ describe("protect store", () => {
     expect(mockInvoke).not.toHaveBeenCalled();
 
     lockError.set("old");
-    setLockFile("C:\\docs\\a.pdf");
-    expect(get(lockFile)).toEqual({ path: "C:\\docs\\a.pdf", name: "a.pdf" });
+    await setLockFile("C:\\docs\\a.pdf");
+    expect(get(lockFile)).toEqual({ path: "C:\\docs\\a.pdf", name: "a.pdf", size: 1200 });
     expect(get(lockError)).toBeNull();
   });
 });

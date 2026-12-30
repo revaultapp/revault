@@ -13,6 +13,7 @@ import { activity } from "#lib/shared/activity.ts";
 import { recordResult, savings } from "#lib/shared/savings.ts";
 import {
   addUniqueByPath,
+  inPlainWords,
   isStringOrNull,
   oneOf,
   persisted,
@@ -25,13 +26,13 @@ import {
   isVideoPreset,
   isPrivacyMode,
 } from "#lib/features/settings/settings.ts";
-import { t } from "#lib/shared/locale.svelte.ts";
 
 // ── FFmpeg availability ───────────────────────────────────────────────────────
 
 export const {
   status: ffmpegStatus,
   progress: ffmpegDownloadProgress,
+  failed: ffmpegDownloadFailed,
   check: checkFfmpeg,
   download: downloadFfmpeg,
 } = onDemandDownload("check_ffmpeg", "download_ffmpeg", "ffmpeg-download-progress");
@@ -286,10 +287,7 @@ export async function compressVideoFile(
       );
       return;
     }
-    let msg = errorMessage(err);
-    if (msg.includes("os error 2") || msg.includes("No such file")) {
-      msg = t("video.fileNotFound", { path: file.path });
-    }
+    const msg = inPlainWords(errorMessage(err));
     videoFiles.update((all) =>
       all.map((f) => (f.path === file.path ? { ...f, status: "error" as const, error: msg } : f)),
     );
@@ -365,6 +363,8 @@ export const gifResult = writable<GifResult | null>(null);
 export const gifError = writable<string | null>(null);
 export const gifskiAvailable = writable<boolean | null>(null);
 export const gifDownloadProgress = writable<{ done: number; total: number } | null>(null);
+/** The last try to download gifski failed. */
+export const gifDownloadFailed = writable(false);
 export const gifSizeEstimate = writable<number | null>(null);
 export const gifProgress = writable<number>(0);
 export const gifPhase = writable<"idle" | "encoding" | "complete">("idle");
@@ -379,6 +379,7 @@ export async function checkGifski(): Promise<void> {
 }
 
 export async function downloadGifski(): Promise<void> {
+  gifDownloadFailed.set(false);
   gifDownloadProgress.set({ done: 0, total: 0 });
   try {
     await withListener<void, DownloadProgress>(
@@ -390,9 +391,9 @@ export async function downloadGifski(): Promise<void> {
     );
     gifDownloadProgress.set(null);
     await checkGifski();
-  } catch (err) {
+  } catch {
     gifDownloadProgress.set(null);
-    throw err;
+    gifDownloadFailed.set(true);
   }
 }
 

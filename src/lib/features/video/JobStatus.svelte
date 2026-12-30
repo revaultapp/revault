@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CircleCheck, CircleAlert, FolderOpen } from "@lucide/svelte";
-  import { formatBytes } from "#lib/shared/utils.ts";
+  import { formatBytes, inPlainWords } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
   import {
     videoMode,
@@ -50,7 +50,7 @@
 {:else if $videoMode === "gif" && $gifState === "error" && $gifError}
   <div class="gif-error-card" role="alert" {@attach reveal}>
     <CircleAlert size={14} />
-    <span>{$gifError}</span>
+    <span>{inPlainWords($gifError)}</span>
   </div>
 {/if}
 
@@ -78,7 +78,7 @@
 {:else if $videoMode === "trim" && $trimState === "error" && $trimError}
   <div class="gif-error-card" role="alert" {@attach reveal}>
     <CircleAlert size={14} />
-    <span>{$trimError}</span>
+    <span>{inPlainWords($trimError)}</span>
   </div>
 {/if}
 
@@ -115,7 +115,7 @@
 {:else if $videoMode === "audio" && $audioState === "error" && $audioError}
   <div class="gif-error-card" role="alert" {@attach reveal}>
     <CircleAlert size={14} />
-    <span>{$audioError}</span>
+    <span>{inPlainWords($audioError)}</span>
   </div>
 {/if}
 

@@ -8,6 +8,7 @@ import {
   freshApp,
   goTo,
   hasTool,
+  pdfMode,
   pdfText,
   run,
   waitForOutput,
@@ -26,7 +27,7 @@ describe("word to pdf", () => {
     const docx = copyInto(dir, path.join(FIXTURES, "two_pages.docx"));
     const before = readdirSync(dir);
 
-    await $("aria/Word → PDF").click();
+    await pdfMode("wordToPdf");
     await addFiles(docx);
     await $(".action-btn").click();
     const output = await waitForOutput(dir, before);

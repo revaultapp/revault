@@ -16,6 +16,7 @@ describe("BeforeAfterSlider focus", () => {
     const instance = mount(BeforeAfterSlider, {
       target,
       props: {
+        name: "a.jpg",
         beforePath: "/a.jpg",
         afterPath: "/b.jpg",
         beforeSize: 10,
@@ -24,7 +25,9 @@ describe("BeforeAfterSlider focus", () => {
       },
     });
     flushSync();
-    expect(document.activeElement?.classList.contains("slider-close")).toBe(true);
+    expect(document.querySelector("dialog")!.open).toBe(true);
+    // A browser focuses the first thing in a dialog, the slider; jsdom does not.
+    target.querySelector<HTMLElement>("[role=slider]")!.focus();
 
     await unmount(instance);
     expect(document.activeElement).toBe(opener);
@@ -39,6 +42,7 @@ describe("BeforeAfterSlider sides", () => {
     const instance = mount(BeforeAfterSlider, {
       target,
       props: {
+        name: "a.jpg",
         beforePath: "/a.jpg",
         afterPath: "/b.jpg",
         beforeSize: 2_000_000,
@@ -52,18 +56,19 @@ describe("BeforeAfterSlider sides", () => {
     const [before, after] = [...target.querySelectorAll<HTMLImageElement>("img")];
     expect(before.getAttribute("src")).toBe("/a.jpg");
     expect(after.getAttribute("src")).toBe("/b.jpg");
+    // Both are cut: a see-through photo must not show the other one behind it.
+    expect(before.style.clipPath).toBe("inset(0px 50% 0px 0px)");
     expect(after.style.clipPath).toBe("inset(0px 0px 0px 50%)");
-    expect(target.querySelector(".slider-label.left")?.textContent?.trim()).toBe("Original, 2 MB");
-    expect(target.querySelector(".slider-label.right")?.textContent?.trim()).toBe(
-      "Processed, 500 KB",
-    );
+    expect(target.querySelector(".label.left")?.textContent?.trim()).toBe("Before, 2 MB");
+    expect(target.querySelector(".label.right")?.textContent?.trim()).toBe("After, 500 KB");
 
     const slider = target.querySelector<HTMLElement>("[role=slider]")!;
     slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     flushSync();
     expect(slider.getAttribute("aria-valuenow")).toBe("55");
+    expect(before.style.clipPath).toBe("inset(0px 45% 0px 0px)");
     expect(after.style.clipPath).toBe("inset(0px 0px 0px 55%)");
-    expect(target.querySelector<HTMLElement>(".slider-divider")?.style.left).toBe("55%");
+    expect(slider.style.getPropertyValue("--at")).toBe("55%");
 
     await unmount(instance);
     document.body.replaceChildren();

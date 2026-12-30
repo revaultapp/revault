@@ -1,37 +1,39 @@
 <script lang="ts">
-  let { value, warn = false }: { value: number; warn?: boolean } = $props();
-  const fill = $derived(Math.min(Math.max(value, 0), 1));
+  // null: something is going on and there is no figure for it yet.
+  let { value }: { value: number | null } = $props();
+
+  const SQUARES = 27;
+  // Never empty once there is something, however little.
+  const strong = $derived(value ? Math.min(Math.max(Math.round(value * SQUARES), 1), SQUARES) : 0);
+  const line = (from: number, to: number) => (to > from ? `M${from * 10} 4H${to * 10 - 2}` : "");
 </script>
 
-<!-- Decoration: the figure it shows is always in text next to it. -->
-<div class="meter" class:warn aria-hidden="true">
-  <span class="fill" style="--fill: {fill}"></span>
-</div>
+<!-- A strip of small squares. Decoration: the figure it shows is always in text next to it. -->
+<svg
+  class="meter"
+  class:waiting={value === null}
+  viewBox="0 0 {SQUARES * 10 - 2} 8"
+  aria-hidden="true"
+>
+  <path class="rest" d={line(strong, SQUARES)} />
+  <path class="strong" d={line(0, strong)} />
+</svg>
 
 <style>
   .meter {
-    height: 8px;
-    overflow: hidden;
-    border-radius: 4px;
-    background: color-mix(in oklch, var(--accent) 18%, transparent);
-  }
-
-  /* Scaled, not resized: the bar moves on the compositor. */
-  .fill {
     display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--accent);
-    transform: scaleX(var(--fill));
-    transform-origin: left;
-    transition: transform var(--duration-slow) var(--ease-out);
+    width: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 8;
+    stroke-dasharray: 8 2;
   }
 
-  .warn {
-    background: var(--warning-bg);
+  .rest {
+    stroke-opacity: 0.34;
   }
 
-  .warn .fill {
-    background: var(--warning);
+  .waiting {
+    animation: breathe 1.6s ease-in-out infinite alternate;
   }
 </style>

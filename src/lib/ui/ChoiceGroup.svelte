@@ -4,8 +4,8 @@
   interface Option {
     value: V;
     label: string;
-    /** One line on what the choice means. */
-    hint: string;
+    /** One line on what the choice means; it shows once chosen. */
+    hint?: string;
   }
 
   let {
@@ -13,14 +13,11 @@
     options,
     value,
     onchange,
-    row = false,
   }: {
     label: string;
     options: Option[];
     value: V;
     onchange: (value: V) => void;
-    /** Side by side instead of stacked. */
-    row?: boolean;
   } = $props();
 
   const id = $props.id();
@@ -38,7 +35,7 @@
 
 <div class="choice-group">
   <span class="group-label" id="{id}-label">{label}</span>
-  <div class="choices" class:row role="radiogroup" aria-labelledby="{id}-label">
+  <div class="choices well" role="radiogroup" aria-labelledby="{id}-label">
     {#each options as option, i (option.value)}
       <button
         type="button"
@@ -50,8 +47,8 @@
         onclick={() => onchange(option.value)}
         onkeydown={(e) => onkeydown(e, i)}
       >
-        <span class="dot" aria-hidden="true"></span>
-        <span class="text"><b>{option.label}</b><span>{option.hint}</span></span>
+        {option.label}
+        {#if option.hint && value === option.value}<small>{option.hint}</small>{/if}
       </button>
     {/each}
   </div>
@@ -60,78 +57,51 @@
 <style>
   .choice-group {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
 
   .group-label {
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .choices {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 8px;
-  }
-
-  .choices.row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    margin: 0 -14px;
+    padding: 4px;
   }
 
   .choice {
     display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    min-height: 36px;
-    padding: 12px;
-    border: 1px solid var(--border);
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 40px;
+    padding: 6px 10px;
     border-radius: var(--radius-md);
-    background: var(--bg-card);
+    color: var(--text-secondary);
+    line-height: 1.35;
     text-align: left;
-    transition:
-      border-color var(--duration-normal) var(--ease-out),
-      background-color var(--duration-normal) var(--ease-out);
   }
 
   .choice:hover {
-    border-color: var(--border-strong);
+    background: var(--surface-2);
   }
 
-  /* Never colour alone: the filled dot marks the choice too. */
   .choice[aria-checked="true"] {
-    border-color: var(--accent);
-    background: var(--accent-subtle);
-  }
-
-  .dot {
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    border: 2px solid var(--border-strong);
-    border-radius: 50%;
-    background: var(--bg-solid);
-  }
-
-  .choice[aria-checked="true"] .dot {
-    border: 5px solid var(--accent-text);
-  }
-
-  .text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-
-  .text b {
+    background: var(--lift);
+    box-shadow: var(--lift-shadow);
     color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 700;
+    font-weight: 650;
+  }
+
+  small {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.3;
   }
 </style>

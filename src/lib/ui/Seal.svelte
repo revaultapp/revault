@@ -42,7 +42,7 @@
   }
 
   .seal-body {
-    fill: var(--accent);
+    fill: var(--seal-body);
   }
 
   .door {
@@ -51,7 +51,7 @@
 
   .check {
     fill: none;
-    stroke: var(--text-on-accent);
+    stroke: var(--seal-door);
     stroke-width: 6;
     stroke-linecap: round;
     stroke-linejoin: round;

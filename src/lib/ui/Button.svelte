@@ -3,9 +3,10 @@
   import type { HTMLButtonAttributes } from "svelte/elements";
 
   interface Props extends HTMLButtonAttributes {
-    variant?: "primary" | "ghost";
+    /** primary: the one main action; ghost: any other; quiet: words only, for a row or a header. */
+    variant?: "primary" | "ghost" | "quiet";
+    /** 32, 36 or 44 px high. The green panel makes its buttons lg by itself. */
     size?: "sm" | "md" | "lg";
-    danger?: boolean;
     loading?: boolean;
     alignSelf?: string;
     /** Native element ref, for callers that need to manage focus. */
@@ -16,7 +17,6 @@
   let {
     variant = "primary",
     size = "md",
-    danger = false,
     loading = false,
     alignSelf,
     el = $bindable(),
@@ -30,7 +30,6 @@
     [
       "btn-" + variant,
       size === "md" ? "" : "btn-" + size,
-      danger ? "btn-danger" : "",
       loading ? "btn-loading" : "",
       extraClass ?? "",
     ]
@@ -43,126 +42,123 @@
   );
 </script>
 
-<button bind:this={el} class={buttonClass} {style} {...rest} disabled={loading || rest.disabled}>
-  {#if loading}
-    <span class="btn-icon" aria-hidden="true">
-      <span class="spinner"></span>
-    </span>
-  {/if}
+<button
+  bind:this={el}
+  class={buttonClass}
+  {style}
+  {...rest}
+  disabled={loading || rest.disabled}
+  aria-busy={loading || undefined}
+>
   {@render children()}
 </button>
 
 <style>
   .btn-primary,
-  .btn-ghost {
+  .btn-ghost,
+  .btn-quiet {
+    position: relative;
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    min-height: 40px;
-    padding: 0 20px;
-    border-radius: var(--radius-md);
-    font-size: 14px;
-    font-weight: 650;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      transform var(--duration-fast) var(--ease-out),
-      background-color var(--duration-normal) var(--ease-out),
-      box-shadow var(--duration-normal) var(--ease-out),
-      opacity var(--duration-normal) var(--ease-out);
+    min-height: 36px;
+    padding: 6px 16px;
+    border-radius: 22px;
+    font-size: var(--text-base);
+    font-weight: 600;
+    /* One line, unless its place is narrower than the label: German and French ones are long. */
+    line-height: 1.25;
   }
 
-  /* The lit action: brand green with dark ink and a small halo of its own light. Flat, no gradient. */
+  /* 44 px to press, whatever the height it shows. */
+  .btn-primary::after,
+  .btn-ghost::after,
+  .btn-quiet::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
   .btn-primary {
     background: var(--primary-bg);
     color: var(--text-on-accent);
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
-    box-shadow: var(--primary-shadow);
   }
 
   .btn-primary:hover {
     background: var(--primary-hover);
-    transform: translateY(-1px);
   }
 
   .btn-ghost {
-    border: 1px solid var(--border-strong);
-    background: var(--bg-card);
+    background: var(--lift);
+    box-shadow: var(--lift-shadow);
     color: var(--text-primary);
   }
 
   .btn-ghost:hover {
+    background: linear-gradient(var(--surface-2) 0 0), var(--lift);
+  }
+
+  .btn-quiet {
+    padding-inline: 10px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .btn-quiet:hover {
     background: var(--surface-2);
-    transform: translateY(-1px);
+    color: var(--text-primary);
   }
 
-  .btn-primary:active,
-  .btn-ghost:active {
-    transform: translateY(0) scale(0.98);
+  /* On the green panel only the main button stands out. */
+  :global(.glass.lit) .btn-ghost {
+    background: var(--surface-2);
+    box-shadow: none;
   }
 
-  .btn-primary:disabled,
-  .btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    transform: none;
+  :global(.glass.lit) .btn-ghost:hover {
+    background: linear-gradient(var(--surface-2) 0 0), var(--surface-2);
   }
 
-  .btn-danger {
-    /* Dark ink: white on --danger is only 3.2:1. */
-    background: var(--danger);
-    text-shadow: none;
-    box-shadow: var(--shadow-sm);
+  /* On an opaque sheet there is no glass to lift it from. */
+  :global(:is(dialog, .notice.error)) .btn-ghost {
+    background: var(--surface-2);
+    box-shadow: none;
   }
 
-  .btn-danger:hover {
-    background: var(--danger-hover);
+  :global(:is(dialog, .notice.error)) .btn-ghost:hover {
+    background: linear-gradient(var(--surface-2) 0 0), var(--surface-2);
   }
 
   .btn-sm {
-    min-height: 36px;
-    padding: 0 12px;
-    font-size: 13px;
-    font-weight: 600;
+    min-height: 32px;
+    padding-inline: 12px;
   }
 
   .btn-lg {
-    min-height: 48px;
-    padding: 0 24px;
-    font-size: 15px;
+    min-height: 44px;
   }
 
-  .btn-primary.btn-loading {
-    opacity: 0.75;
+  /* aria-disabled: off for now, but it keeps the focus. */
+  .btn-primary:is(:disabled, [aria-disabled="true"]),
+  .btn-ghost:is(:disabled, [aria-disabled="true"]),
+  .btn-quiet:is(:disabled, [aria-disabled="true"]),
+  :global(:is(.glass.lit, dialog, .notice.error)) .btn-ghost:is(:disabled, [aria-disabled="true"]) {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--border);
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  :global(.glass.lit) .btn-primary:is(:disabled, [aria-disabled="true"]) {
+    background: var(--surface-2);
+    box-shadow: none;
+    color: var(--text-primary);
+  }
+
+  .btn-loading {
+    animation: breathe 1.6s ease-in-out infinite alternate;
     cursor: wait;
-  }
-
-  .btn-icon {
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-  }
-
-  .spinner {
-    display: block;
-    width: 14px;
-    height: 14px;
-    border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
-    border-top-color: currentColor;
-    border-radius: 50%;
-    animation: btn-spin 600ms linear infinite;
-  }
-
-  @keyframes btn-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spinner {
-      animation: none;
-    }
   }
 </style>

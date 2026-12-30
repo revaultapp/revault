@@ -1,4 +1,4 @@
-/** macOS draws its own window buttons (traffic lights) over the page; elsewhere the app draws them. */
+/** macOS lays its window buttons over the page; elsewhere the system draws its own title bar. */
 export const isMac =
   typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 

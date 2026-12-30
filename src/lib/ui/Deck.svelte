@@ -4,24 +4,37 @@
   let { children }: { children: Snippet } = $props();
 </script>
 
-<!-- A tool's settings and its one action: a glass side panel. -->
-<div class="deck">{@render children()}</div>
+<!-- The settings of a tool not yet redesigned, in one glass card. New screens use one Card each. -->
+<section class="glass frame">
+  <div class="deck">{@render children()}</div>
+</section>
 
 <style>
+  .frame {
+    display: flex;
+    min-height: 0;
+  }
+
+  /* Beside a ToolLayout's panel it takes the column, and the panel only what its words need. */
+  :global(.settings) > .frame {
+    flex: 1 1 auto;
+  }
+
+  :global(.both:has(.settings > .frame)) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
   .deck {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 20px;
-    min-height: 0;
-    padding: 20px;
-    overflow-y: auto;
+    min-width: 0;
+    padding: 22px 24px;
+    overflow: hidden auto;
     overscroll-behavior: contain;
-    border: 1px solid var(--glass-edge);
-    border-radius: var(--radius-xl);
-    background: var(--bg-card);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: var(--glass-blur);
-    color: var(--text-primary);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
   }
 
   /*
@@ -41,33 +54,26 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .deck :global(.pills) {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 2px;
     padding: 4px;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
+    border-radius: var(--radius-lg);
+    background: var(--well);
+    box-shadow: var(--well-shadow);
   }
 
   .deck :global(.pill) {
     flex: 1 1 auto;
     min-height: 36px;
     padding: 0 8px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 600;
     white-space: nowrap;
-    transition:
-      background-color var(--duration-normal) var(--ease-out),
-      color var(--duration-normal) var(--ease-out),
-      box-shadow var(--duration-normal) var(--ease-out);
   }
 
   .deck :global(.pill:hover) {
@@ -75,15 +81,16 @@
   }
 
   .deck :global(.pill.active) {
-    background: var(--bg-solid);
+    background: var(--lift);
+    box-shadow: var(--lift-shadow);
     color: var(--text-primary);
-    box-shadow: var(--shadow-sm);
+    font-weight: 650;
   }
 
   .deck :global(.control-hint) {
     color: var(--text-muted);
-    font-size: 12px;
-    line-height: 1.5;
+    font-size: var(--text-xs);
+    line-height: 1.35;
   }
 
   .deck :global(.toggle-row) {
@@ -95,8 +102,6 @@
   }
 
   .deck :global(.toggle-row .label) {
-    color: var(--text-primary);
-    font-size: 13px;
     font-weight: 600;
   }
 
@@ -121,16 +126,13 @@
     min-height: 40px;
     padding: 0 12px;
     overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 550;
+    border-radius: 20px;
+    background: var(--lift);
+    box-shadow: var(--lift-shadow);
+    font-weight: 600;
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background-color var(--duration-normal) var(--ease-out);
   }
 
   .deck :global(.btn-ghost:hover) {
@@ -149,8 +151,7 @@
     justify-content: space-between;
     min-height: 36px;
     color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 650;
+    font-weight: 600;
     cursor: pointer;
     list-style: none;
   }

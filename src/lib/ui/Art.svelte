@@ -125,43 +125,6 @@
         [18, 30, 0.6],
       ])}
     </svg>
-  {:else if kind === "duplicates" || kind === "nodup"}
-    <svg viewBox="0 0 240 160" aria-hidden="true">
-      {@render halo(120, 84, 72)}
-      {#if kind === "duplicates"}
-        {@render photo("d1", 46, 40, 104, 78, "c", -10)}
-        {@render photo("d2", 70, 34, 104, 78, "c", -1)}
-      {/if}
-      {@render photo("d3", 94, 40, 104, 78, "c", 8)}
-      {#if kind === "duplicates"}
-        <g class="tag" transform="translate(152 128)">
-          <rect class="tag-bg" x="0" y="-12" width="44" height="22" rx="11" />
-          <text class="tag-text" x="22" y="3" text-anchor="middle">×3</text>
-        </g>
-      {:else}
-        <g transform="translate(176 104)"><Seal size={36} variant="check" /></g>
-      {/if}
-      {@render sparks([
-        [40, 36, 0.7],
-        [214, 40, 0.55],
-      ])}
-    </svg>
-  {:else if kind === "welcome" || kind === "hero"}
-    <svg viewBox="0 0 240 160" aria-hidden="true" class:quiet={kind === "hero"}>
-      {@render halo(120, 80, 78)}
-      <circle class="orbit" cx="120" cy="80" r="62" />
-      {#if kind === "welcome"}
-        {@render photo("w1", 26, 26, 58, 44, "a", -8)}
-        {@render photo("w2", 160, 22, 54, 40, "b", 7)}
-        {@render photo("w3", 168, 104, 50, 38, "c", -5)}
-      {/if}
-      <g class="hero-seal" transform="translate(96 46)"><Seal size={48} variant="door" glow /></g>
-      {@render sparks([
-        [64, 120, 0.7],
-        [204, 82, 0.5],
-        [92, 22, 0.45],
-      ])}
-    </svg>
   {:else if kind === "done"}
     <svg viewBox="0 0 120 120" aria-hidden="true">
       {@render halo(60, 62, 50)}
@@ -255,14 +218,6 @@
     stop-color: var(--art-halo);
   }
 
-  .orbit {
-    fill: none;
-    stroke: var(--art-orbit);
-    stroke-width: 1.5;
-    stroke-dasharray: 2 6;
-    stroke-linecap: round;
-  }
-
   .arrow,
   .leash {
     fill: none;
@@ -349,9 +304,5 @@
     to {
       transform: rotate(360deg);
     }
-  }
-
-  .quiet .halo {
-    stop-color: rgba(16, 216, 122, 0.18);
   }
 </style>

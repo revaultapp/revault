@@ -9,8 +9,10 @@ import {
   chooseMode,
   freshApp,
   goTo,
+  pdfMode,
   pdfText,
   run,
+  setPages,
   sha256,
   waitForOutput,
   waitForOutputs,
@@ -28,7 +30,7 @@ import {
   gpsTags,
   pages,
   probe,
-  runBatch,
+  runPhotos,
   scanInUi,
   stage,
   timed,
@@ -44,7 +46,7 @@ describe("customer corpus", () => {
       const job = stage("photos/formats", IMAGES);
       await goTo("Optimize");
       await addFiles(...job.inputs);
-      await timed(`optimize ${job.inputs.length} formats`, () => runBatch("compressed"));
+      await timed(`optimize ${job.inputs.length} formats`, runPhotos);
       // The one refusal: an animated WebP would lose its frames, so it is not flattened.
       const failed = await failedRows();
       expect(failed).toHaveLength(1);
@@ -67,7 +69,7 @@ describe("customer corpus", () => {
       await freshApp();
       await goTo("Optimize");
       await addFiles(...job.inputs);
-      await runBatch("compressed");
+      await runPhotos();
       const outputs = fresh(job);
       expect(outputs).toHaveLength(8);
       for (const out of outputs) {
@@ -89,8 +91,8 @@ describe("customer corpus", () => {
       await goTo("Optimize");
       await chooseMode("Convert");
       await addFiles(...job.inputs);
-      await $("button=JPEG").click();
-      await timed(`convert ${job.inputs.length} formats to JPEG`, () => runBatch("converted"));
+      await $("button*=JPEG").click();
+      await timed(`convert ${job.inputs.length} formats to JPEG`, runPhotos);
       expect(await failedRows()).toEqual([]);
       const outputs = fresh(job);
       expect(outputs).toHaveLength(job.inputs.length);
@@ -104,7 +106,7 @@ describe("customer corpus", () => {
       await freshApp();
       await goTo("Optimize");
       await addFiles(...job.inputs);
-      await runBatch("compressed");
+      await runPhotos();
       const failed = (await failedRows()).join("\n");
       for (const f of ["empty_0_bytes.jpg", "text_named_as.png"]) expect(failed).toContain(f);
       const names = fresh(job).map((f) => path.basename(f).normalize("NFC"));
@@ -141,8 +143,10 @@ describe("customer corpus", () => {
         scanInUi(library(), "Exact copies"),
       );
       expect(shown.groups).toBe(want.exactGroups);
-      expect(shown.summary).toContain(`${want.exactFiles - want.exactGroups} copies take up`);
-      expect(shown.summary).toContain("2 photo libraries skipped");
+      const copies = (want.exactFiles - want.exactGroups).toLocaleString("en");
+      expect(shown.summary).toContain(`in ${copies} photos`);
+      await $("button*=See details").click();
+      expect(await $(".settings dl").getText()).toMatch(/Libraries of other apps\s+2/);
 
       const result = await findDuplicates(library(), "exact");
       const listed = result.groups.flatMap((g) => g.files.map((f) => f.path.normalize("NFC")));
@@ -289,11 +293,10 @@ describe("customer corpus", () => {
       await goTo("PDF");
     });
 
-    it("shrinks an image-heavy photo album with Compress images and keeps its 5 pages", async () => {
+    it("shrinks an image-heavy photo album with Shrink the images and keeps its 5 pages", async () => {
       const job = stage("documents/pdf", /^photo_album/);
-      await chooseMode("Optimize");
       await addFiles(...job.inputs);
-      await $("aria/Compress images").click(); // off by default (lossy): the photos are the bulk
+      await $('[role=switch][aria-label="Shrink the images"]').click(); // off by default (lossy): the photos are the bulk
       const out = await timed("pdf optimize, photo album", async () => {
         await $(".action-btn").click();
         return waitForOutput(job.dir, job.before, 600_000);
@@ -305,7 +308,7 @@ describe("customer corpus", () => {
 
     it("merges the W-4 form and the 12-page report into 17 pages", async () => {
       const job = stage("documents/pdf", /^(irs_w4_form|report_12_pages)\.pdf$/);
-      await chooseMode("Merge");
+      await pdfMode("merge");
       await addFiles(...job.inputs);
       await $(".action-btn").click();
       const out = await waitForOutput(job.dir, job.before);
@@ -315,10 +318,9 @@ describe("customer corpus", () => {
 
     it("splits pages 4 to 6 out of the report", async () => {
       const job = stage("documents/pdf", /^report_12_pages\.pdf$/);
-      await chooseMode("Split");
+      await pdfMode("split");
       await addFiles(...job.inputs);
-      await $('input[aria-label="To page"]').setValue(6);
-      await $('input[aria-label="From page"]').setValue(4);
+      await setPages(4, 6);
       await $(".action-btn").click();
       const out = await waitForOutput(job.dir, job.before);
       expect(pages(out)).toBe(3);
@@ -328,9 +330,9 @@ describe("customer corpus", () => {
 
     it("removes a known password", async () => {
       const job = stage("documents/pdf", /^protected_password-revault\.pdf$/);
-      await chooseMode("Password");
+      await pdfMode("protect");
       await addFiles(...job.inputs);
-      await $("aria/Remove password").click();
+      await $("button*=Remove password").click();
       await $("#pdf-password").setValue("revault");
       await $(".action-btn").click();
       const out = await waitForOutput(job.dir, job.before);
@@ -340,9 +342,9 @@ describe("customer corpus", () => {
 
     it("renders every page of a 3-page scan to an image", async () => {
       const job = stage("documents/pdf", /^scanned_image_only_3p\.pdf$/);
-      await chooseMode("PDF → Images");
+      await pdfMode("pdfToImages");
       await addFiles(...job.inputs);
-      await $(".action-btn").waitForEnabled(); // enabled once pdfium has read the page count
+      await $(".action-btn").waitForEnabled();
       await $(".action-btn").click();
       const outs = await waitForOutputs(job.dir, job.before, 3, 120_000);
       for (const f of outs) {
@@ -357,7 +359,7 @@ describe("customer corpus", () => {
       for (const docx of job.inputs) {
         await freshApp();
         await goTo("PDF");
-        await chooseMode("Word → PDF");
+        await pdfMode("wordToPdf");
         await addFiles(docx);
         const before = readdirSync(job.dir);
         await $(".action-btn").click();

@@ -1,16 +1,19 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { convertFileSrc } from "#lib/ipc/index.ts";
+  import Button from "#lib/ui/Button.svelte";
+  import Dialog from "#lib/ui/Dialog.svelte";
   import { formatBytes, formatPercent } from "#lib/shared/utils.ts";
   import { t } from "#lib/shared/locale.svelte.ts";
 
   let {
+    name,
     beforePath,
     afterPath,
     beforeSize,
     afterSize,
     onclose,
   }: {
+    name: string;
     beforePath: string;
     afterPath: string;
     beforeSize: number;
@@ -21,21 +24,6 @@
   let position = $state(50);
   let dragging = $state(false);
   let container: HTMLDivElement | undefined = $state();
-  let closeButton: HTMLButtonElement | undefined = $state();
-
-  // Not `autofocus`: Svelte only applies it when <body> has focus, so a keyboard-opened dialog stayed unfocused.
-  onMount(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    closeButton?.focus();
-    return () => opener?.focus();
-  });
-
-  // aria-modal: keep Tab inside the dialog (close button <-> slider).
-  function trapTab(e: KeyboardEvent) {
-    if (e.key !== "Tab") return;
-    e.preventDefault();
-    (document.activeElement === closeButton ? container : closeButton)?.focus();
-  }
 
   function updatePosition(clientX: number) {
     if (!container) return;
@@ -57,146 +45,80 @@
     dragging = false;
   }
 
-  let beforeSrc = $derived(convertFileSrc(beforePath));
-  let afterSrc = $derived(convertFileSrc(afterPath));
-  let savings = $derived(
-    beforeSize > 0 ? Math.round(((beforeSize - afterSize) / beforeSize) * 100) : 0,
+  function onkeydown(e: KeyboardEvent) {
+    const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    position = Math.max(0, Math.min(100, position + step));
+  }
+
+  let saved = $derived(beforeSize > 0 ? Math.round((1 - afterSize / beforeSize) * 100) : 0);
+  let verdict = $derived(
+    saved === 0
+      ? t("beforeAfterSlider.same")
+      : t(saved > 0 ? "beforeAfterSlider.smaller" : "beforeAfterSlider.larger", {
+          pct: formatPercent(Math.abs(saved)),
+        }),
   );
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
-<div
-  class="overlay"
-  role="dialog"
-  tabindex="-1"
-  aria-modal="true"
-  aria-label={t("beforeAfterSlider.dialogAriaLabel")}
-  onkeydown={trapTab}
->
-  <div class="slider-card">
-    <div class="slider-header">
-      <span class="slider-title">{t("beforeAfterSlider.title")}</span>
-      <span class="slider-savings">
-        {t("beforeAfterSlider.savings", { pct: formatPercent(savings) })}
-      </span>
-      <button class="slider-close" bind:this={closeButton} onclick={onclose}>
-        {t("beforeAfterSlider.close")}
-      </button>
-    </div>
-    <div
-      class="slider-container"
-      bind:this={container}
-      role="slider"
-      tabindex="0"
-      aria-valuenow={Math.round(position)}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-label={t("beforeAfterSlider.sliderAriaLabel")}
-      {onpointerdown}
-      {onpointermove}
-      {onpointerup}
-      onpointercancel={onpointerup}
-      onkeydown={(e) => {
-        if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          position = Math.max(0, position - 5);
-        } else if (e.key === "ArrowRight") {
-          e.preventDefault();
-          position = Math.min(100, position + 5);
-        }
-      }}
-    >
-      <img
-        src={beforeSrc}
-        alt={t("beforeAfterSlider.originalAlt")}
-        class="slider-img"
-        draggable="false"
-      />
-      <img
-        src={afterSrc}
-        alt={t("beforeAfterSlider.processedAlt")}
-        class="slider-img"
-        draggable="false"
-        style="clip-path: inset(0 0 0 {position}%);"
-      />
-      <div class="slider-divider" style="left: {position}%;">
-        <div class="slider-handle"></div>
-      </div>
-      <span class="slider-label left">
-        {t("beforeAfterSlider.originalAlt")}, {formatBytes(beforeSize)}
-      </span>
-      <span class="slider-label right">
-        {t("beforeAfterSlider.processedAlt")}, {formatBytes(afterSize)}
-      </span>
-    </div>
+<Dialog title={name} {onclose} wide>
+  <div
+    class="compare"
+    bind:this={container}
+    role="slider"
+    tabindex="0"
+    aria-valuenow={Math.round(position)}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-label={t("beforeAfterSlider.sliderAriaLabel")}
+    style="--at: {position}%"
+    {onpointerdown}
+    {onpointermove}
+    {onpointerup}
+    onpointercancel={onpointerup}
+    {onkeydown}
+  >
+    <!-- Each one cut to its own side: under a see-through photo the other one would show. -->
+    <img
+      src={convertFileSrc(beforePath)}
+      alt={t("beforeAfterSlider.before")}
+      draggable="false"
+      style="clip-path: inset(0 {100 - position}% 0 0)"
+    />
+    <img
+      src={convertFileSrc(afterPath)}
+      alt={t("beforeAfterSlider.after")}
+      draggable="false"
+      style="clip-path: inset(0 0 0 {position}%)"
+    />
+    <span class="line"></span>
+    <span class="label left">{t("beforeAfterSlider.before")}, {formatBytes(beforeSize)}</span>
+    <span class="label right">{t("beforeAfterSlider.after")}, {formatBytes(afterSize)}</span>
   </div>
-</div>
+  {#snippet actions()}
+    <p>{verdict} {t("beforeAfterSlider.hint")}</p>
+    <Button onclick={onclose}>{t("beforeAfterSlider.close")}</Button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--overlay-scrim);
-    backdrop-filter: blur(4px);
-  }
-
-  .slider-card {
-    background: var(--bg-solid);
-    border-radius: var(--radius-xl);
-    border: 1px solid var(--border);
-    padding: 16px;
-    max-width: 800px;
-    width: 90vw;
-    box-shadow: var(--shadow-lg);
-  }
-
-  .slider-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
-
-  .slider-title {
-    font-size: 15px;
-    font-weight: 600;
-  }
-  .slider-savings {
-    font-size: 13px;
-    color: var(--accent-text);
-    font-weight: 500;
-  }
-
-  .slider-close {
-    margin-left: auto;
-    padding: 4px 12px;
-    border-radius: 6px;
-    font-size: 12px;
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-    cursor: pointer;
-  }
-  .slider-close:hover {
-    color: var(--text-primary);
-  }
-
-  .slider-container {
+  .compare {
     position: relative;
-    width: 100%;
-    height: 400px;
-    border-radius: var(--radius-sm);
+    height: min(480px, 60vh);
+    margin-top: 16px;
+    border-radius: 20px;
+    background: var(--surface-2);
     overflow: hidden;
-    cursor: col-resize;
-    user-select: none;
-    -webkit-user-select: none;
-    background: var(--navy-bg);
+    cursor: ew-resize;
+    touch-action: none;
   }
 
-  .slider-img {
+  .compare:focus-visible {
+    outline-offset: 2px;
+  }
+
+  img {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -205,44 +127,52 @@
     pointer-events: none;
   }
 
-  .slider-divider {
+  /* White with a dark edge, to be seen on any photo. */
+  .line {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 3px;
-    background: var(--accent);
-    transform: translateX(-50%);
-    z-index: 2;
+    left: var(--at);
+    width: 2px;
+    margin-left: -1px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4);
   }
 
-  .slider-handle {
+  .line::before {
+    content: "";
     position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
+    top: calc(50% - 28px);
+    left: -5px;
+    width: 12px;
+    height: 56px;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+
+  .label {
+    position: absolute;
+    top: 14px;
+    padding: 5px 12px;
+    border-radius: var(--radius-md);
     background: var(--bg-solid);
-    border: 2px solid var(--accent);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    color: var(--text-primary);
+    font-weight: 600;
+    pointer-events: none;
   }
 
-  .slider-label {
-    position: absolute;
-    top: 8px;
-    z-index: 3;
-    padding: 3px 8px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    background: var(--overlay-scrim);
-    color: #fff;
+  .left {
+    left: 14px;
   }
-  .slider-label.left {
-    left: 8px;
+
+  .right {
+    right: 14px;
   }
-  .slider-label.right {
-    right: 8px;
+
+  p {
+    flex: 1;
+    align-self: center;
+    min-width: 200px;
   }
 </style>

@@ -1,4 +1,4 @@
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { cancellable, invoke, isCancelled, withListener } from "#lib/ipc/index.ts";
 
 export type DownloadStatus = "checking" | "needs_download" | "downloading" | "ready";
@@ -24,10 +24,14 @@ export function onDemandDownload(
 ) {
   const status = writable<DownloadStatus>("checking");
   const progress = writable<DownloadProgress>(NO_PROGRESS);
+  /** The last try failed (a cancel is no failure). Here, for a page that was left meanwhile. */
+  const failed = writable(false);
   return {
     status,
     progress,
+    failed,
     async check(): Promise<void> {
+      if (get(status) === "downloading") return; // it would offer the download again meanwhile
       status.set("checking");
       try {
         status.set((await invoke<boolean>(check)) ? "ready" : "needs_download");
@@ -35,9 +39,9 @@ export function onDemandDownload(
         status.set("needs_download");
       }
     },
-    /** Rejects on failure (not on cancel) so the download gate can show its error. */
     async download(): Promise<void> {
       job?.begin();
+      failed.set(false);
       status.set("downloading");
       progress.set(NO_PROGRESS);
       try {
@@ -49,7 +53,7 @@ export function onDemandDownload(
         status.set("ready");
       } catch (e) {
         status.set("needs_download");
-        if (!isCancelled(e)) throw e;
+        failed.set(!isCancelled(e));
       }
     },
   };

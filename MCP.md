@@ -124,7 +124,7 @@ official Rust SDK, rmcp **3.16**.
   Capture One, Final Cut, iMovie), even inside an allowed folder.
 - It makes no network request and downloads nothing. The video tools use the FFmpeg
   (and, for GIFs, gifski) that the ReVault app installs from its Video page, and the
-  OCR tools the text recognition models it installs from PDF > Text (OCR). When one is
+  OCR tools the text recognition models it installs from PDF > Recognize text. When one is
   missing, the tool says so and asks you to install it from the app.
 
 ## Privacy: what the assistant sees

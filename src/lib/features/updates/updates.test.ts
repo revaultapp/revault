@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get, writable, type Writable } from "svelte/store";
+import { invoke } from "@tauri-apps/api/core";
 import {
   isCompressing as isImageCompressing,
   isEstimating,
 } from "#lib/features/optimize/compress.ts";
+import { clearLock, lockPdf, setLockFile } from "#lib/features/pdf/protect.ts";
 import { trimState } from "#lib/features/video/video.ts";
 import { createUpdateStore, isUpdateProcessing, type UpdateAdapter } from "./updates";
+
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(),
+}));
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -97,6 +104,23 @@ describe("updates store", () => {
     trimState.set("trimming");
     expect(get(isUpdateProcessing)).toBe(true);
     trimState.set("idle");
+    expect(get(isUpdateProcessing)).toBe(false);
+  });
+
+  it("waits for a password copy still being written when another PDF takes its place", async () => {
+    let finish!: (r: unknown) => void;
+    vi.mocked(invoke).mockImplementation((command) =>
+      command === "protect_pdf" ? new Promise((ok) => (finish = ok)) : Promise.resolve([1]),
+    );
+    void setLockFile("/a.pdf");
+    const writing = lockPdf("protect", "s3cret", null);
+    void setLockFile("/b.pdf");
+    expect(get(isUpdateProcessing)).toBe(true);
+    clearLock();
+    expect(get(isUpdateProcessing)).toBe(true);
+
+    finish({ output_path: "/a_protected.pdf", output_size: 1, page_count: 1 });
+    await writing;
     expect(get(isUpdateProcessing)).toBe(false);
   });
 
