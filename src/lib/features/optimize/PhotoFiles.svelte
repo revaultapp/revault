@@ -7,9 +7,11 @@
   import FileRow from "#lib/ui/FileRow.svelte";
   import Notice from "#lib/ui/Notice.svelte";
   import { getLocale, t } from "#lib/shared/locale.svelte.ts";
+  import { dropNews } from "#lib/shared/nav.ts";
   import { IMAGE_EXTENSIONS_RE, IMAGE_FORMATS } from "#lib/shared/types.ts";
   import { inPlainWords, runWithConcurrency } from "#lib/shared/utils.ts";
   import BeforeAfterSlider from "./BeforeAfterSlider.svelte";
+  import { showHeicNotice } from "./convert.ts";
   import type { PhotoFile, PhotoStore } from "./photoBatch.ts";
   import { lastPart, type Row } from "./rows.ts";
 
@@ -68,10 +70,10 @@
     rejected = false;
   });
 
-  // The button just pressed often goes away with its phase or its row: the heading takes the focus.
+  // The button just pressed often goes away with its phase, its row or its notice: the heading takes the focus.
   let heading = $state<HTMLElement>();
   $effect(() => {
-    void [$phase, $files.length, rejected];
+    void [$phase, $files.length, rejected, $showHeicNotice, $dropNews];
     if (document.activeElement === document.body) untrack(() => heading)?.focus();
   });
 

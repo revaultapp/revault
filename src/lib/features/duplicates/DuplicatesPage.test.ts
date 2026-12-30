@@ -185,9 +185,11 @@ describe("Duplicates", () => {
     expect(target.querySelectorAll(".tile")).toHaveLength(2);
     expect(target.textContent).not.toContain("One of each stayed");
 
+    button(target, "Got it")!.focus();
     button(target, "Got it")!.click();
     await settle();
     expect(alert()).toBeNull();
+    expect(document.activeElement).toBe(main(target));
     // Home's figure stays marked as old, and the same failure is said again.
     expect(get(scanError)).toContain("in use");
     button(target, "Move copy.jpg, in pics, to the Trash")!.click();

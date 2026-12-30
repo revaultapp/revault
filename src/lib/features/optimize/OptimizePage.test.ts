@@ -189,9 +189,11 @@ describe("what comes from Home", () => {
     render("compress");
     const notice = () => document.querySelector(".files .notice");
     expect(text(notice())).toContain("2 videos are waiting for you in Video.");
-    clearDropNews();
+    button("Got it")!.focus();
+    button("Got it")!.click();
     flushSync();
     expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".files h2"));
   });
 });
 
@@ -490,9 +492,11 @@ describe("convert", () => {
     convert.targetFormat.set("Webp");
     flushSync();
     expect(text(notice())).toContain("There are HEIC photos");
+    button("Got it")!.focus();
     button("Got it")!.click();
     flushSync();
     expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".files h2"));
   });
 });
 

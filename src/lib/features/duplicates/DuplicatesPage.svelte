@@ -301,7 +301,13 @@
           <Notice error>
             {$scanError}
             {#snippet action()}
-              <Button variant="ghost" onclick={() => ($errorRead = true)}>
+              <Button
+                variant="ghost"
+                onclick={() => {
+                  $errorRead = true;
+                  void keepFocus();
+                }}
+              >
                 {t("analyze.gotIt")}
               </Button>
             {/snippet}
