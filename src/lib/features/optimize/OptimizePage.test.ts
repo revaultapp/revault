@@ -506,6 +506,15 @@ describe.each(["compress", "convert", "resize"] as const)("%s, from end to end",
     expect(text(document.querySelector(".files [role=alert]"))).toContain("These do: JPEG, PNG");
   });
 
+  it("says what it left out of the first drop too, on the empty list", async () => {
+    render(tool);
+    await dropFiles("/trip/a.jpg", "/trip/notes.txt");
+    expect(paths()).toEqual(["/trip/a.jpg"]);
+    await Promise.resolve();
+    flushSync();
+    expect(text(document.querySelector(".files [role=alert]"))).toContain("These do: JPEG, PNG");
+  });
+
   it("takes no drop while it works, and starts a new list over a finished one", async () => {
     add("a.jpg");
     render(tool);

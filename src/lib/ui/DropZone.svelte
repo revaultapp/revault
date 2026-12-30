@@ -66,7 +66,6 @@
           acceptedExtensions.lastIndex = 0;
           (acceptedExtensions.test(path) ? paths : rejected).push(path);
         }
-        if (rejected.length > 0) onrejectedfiles?.(rejected);
         if (paths.length > 0) {
           isInvalid = false;
           clearTimeout(invalidTimer);
@@ -76,6 +75,7 @@
           clearTimeout(invalidTimer);
           invalidTimer = setTimeout(() => (isInvalid = false), 3000);
         }
+        if (rejected.length > 0) onrejectedfiles?.(rejected);
       } else {
         isDragging = false;
       }

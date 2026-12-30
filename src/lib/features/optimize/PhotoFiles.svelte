@@ -112,6 +112,7 @@
   <div class="photo-files">
     <DropZone
       onfiles={onadd}
+      onrejectedfiles={() => (rejected = $files.length > 0)}
       dropTitle={t("tools.dropTitle")}
       dropSub={t("tools.dropSub")}
       button={false}
