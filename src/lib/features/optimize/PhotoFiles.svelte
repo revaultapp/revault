@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, type Snippet } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import { browseOutputDir, getCurrentWebviewWindow, invoke } from "#lib/ipc/index.ts";
   import Button from "#lib/ui/Button.svelte";
   import DropZone from "#lib/ui/DropZone.svelte";
@@ -78,8 +78,12 @@
   let thumbnails = $state<Record<string, string>>({});
   // Not reactive: reading `thumbnails` in the effect would walk the whole list again for each result.
   const requested = new Set<string>();
+  // A picture whose turn comes after its photo left the list, or the person the page, is not made.
+  let listed = new Set<string>();
+  onDestroy(() => (listed = new Set()));
   $effect(() => {
-    const pending = $files.map((f) => f.path).filter((path) => !requested.has(path));
+    listed = new Set($files.map((f) => f.path));
+    const pending = [...listed].filter((path) => !requested.has(path));
     for (const path of pending) requested.add(path);
     if (pending.length === 0) return;
     // Shown in groups: each redraw visits every row, too slow once per photo with thousands.
@@ -91,6 +95,10 @@
     const timer = setInterval(show, 100);
     // Bounded: a 500-file drop must not fire 500 decodes at once.
     runWithConcurrency(pending, async (path) => {
+      if (!listed.has(path)) {
+        requested.delete(path);
+        return;
+      }
       try {
         ready.set(path, await invoke<string>("generate_thumbnail", { path }));
       } catch {

@@ -123,6 +123,52 @@ describe("the tool selector", () => {
   });
 });
 
+describe("the pictures of the rows", () => {
+  const LOTS = 200;
+  let made: (() => void)[];
+  beforeEach(() => {
+    made = [];
+    vi.mocked(invoke).mockImplementation(
+      ((command: string) =>
+        new Promise((ready) => {
+          if (command === "generate_thumbnail") made.push(() => ready("data:,"));
+        })) as never,
+    );
+    compress.files.set(Array.from({ length: LOTS }, (_, i) => photo(`${i}.jpg`)) as never);
+  });
+  /** Lets the ones under way finish, again and again, as the engine does. */
+  const finish = async () => {
+    for (let i = 0; i < 2 * LOTS; i++) {
+      made.forEach((ready) => ready());
+      await Promise.resolve();
+    }
+  };
+
+  it("are no longer made once the person goes to another page", async () => {
+    render("compress");
+    await vi.waitFor(() => expect(made.length).toBeGreaterThan(0));
+    const underWay = made.length;
+    await unmount(instance!);
+    instance = undefined;
+    await finish();
+    expect(made).toHaveLength(underWay);
+  });
+
+  it("are no longer made for the photos taken off the list, and are if they come back", async () => {
+    render("compress");
+    await vi.waitFor(() => expect(made.length).toBeGreaterThan(0));
+    const underWay = made.length;
+    compress.clearFiles();
+    flushSync();
+    await finish();
+    expect(made).toHaveLength(underWay);
+
+    compress.files.set([photo(`${LOTS - 1}.jpg`)] as never);
+    flushSync();
+    await vi.waitFor(() => expect(made).toHaveLength(underWay + 1));
+  });
+});
+
 describe("what comes from Home", () => {
   it("offers to analyze a folder on the empty Compress, and nowhere else", () => {
     render("compress");
