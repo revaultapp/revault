@@ -183,6 +183,7 @@
     {:else}
       <DropZone
         {onfiles}
+        onrejectedfiles={() => (rejected = growing)}
         dropTitle={say("drop", mode)}
         dropSub={t(many.has(mode) ? "pdf.dropMany" : "pdf.originalKept")}
         acceptedExtensions={accepts(mode).re}

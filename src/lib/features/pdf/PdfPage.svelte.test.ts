@@ -118,12 +118,21 @@ it("takes only the files a job can open", async () => {
   expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/B.PDF"]);
 });
 
+const drop = async (...paths: string[]) => {
+  for (const listener of [...drag.listeners]) listener({ payload: { type: "drop", paths } });
+  await settle();
+};
+const alert = () => document.querySelector("[role=alert]");
+
+it("says what it leaves out of the first drop too", async () => {
+  document.getElementById("pdf-merge")!.click();
+  await settle();
+  await drop("/a.pdf", "/notes.txt");
+  expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf"]);
+  expect(alert()?.textContent).toContain("Format not supported");
+});
+
 it("adds what is dropped on a list that has files, and says what it leaves out", async () => {
-  const drop = async (...paths: string[]) => {
-    for (const listener of [...drag.listeners]) listener({ payload: { type: "drop", paths } });
-    await settle();
-  };
-  const alert = () => document.querySelector("[role=alert]");
   await enter("merge", "/a.pdf");
   await drop("/b.pdf");
   expect(get(mergeFiles).map((f) => f.path)).toEqual(["/a.pdf", "/b.pdf"]);
@@ -176,12 +185,11 @@ it.each([
   });
   main().click();
   await settle();
-  const alert = () => document.querySelector("[role=alert]")?.textContent;
-  expect(alert()).toContain(names[1]);
+  expect(alert()?.textContent).toContain(names[1]);
 
   button(`Remove ${names[1]} from the list`).click();
   await settle();
-  expect(alert()).toBeUndefined();
+  expect(alert()).toBeNull();
 });
 
 it("says why it cannot split by half a page", async () => {
@@ -192,7 +200,7 @@ it("says why it cannot split by half a page", async () => {
   from.dispatchEvent(new Event("input", { bubbles: true }));
   await settle();
   expect(main().disabled).toBe(true);
-  expect(document.querySelector("[role=alert]")?.textContent).toBe("From 1 to 24");
+  expect(alert()?.textContent).toBe("From 1 to 24");
 });
 
 it("splits the whole PDF unless told otherwise, and leaves the field alone while it is rewritten", async () => {
@@ -210,7 +218,7 @@ it("splits the whole PDF unless told otherwise, and leaves the field alone while
   expect(to.value).toBe("");
   expect(main().disabled).toBe(true);
   type(to, "30");
-  expect(document.querySelector("[role=alert]")?.textContent).toBe("From 1 to 24");
+  expect(alert()?.textContent).toBe("From 1 to 24");
   expect(main().disabled).toBe(true);
   type(from, "5");
   type(to, "3");
