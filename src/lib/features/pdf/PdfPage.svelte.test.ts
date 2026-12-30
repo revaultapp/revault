@@ -184,6 +184,17 @@ it.each([
   expect(alert()).toBeUndefined();
 });
 
+it("says why it cannot split by half a page", async () => {
+  answers = { pdf_page_preview: { image: "", pageCount: 24 }, pdf_page_thumbnails: [] };
+  await enter("split", "/long.pdf");
+  const [from] = document.querySelectorAll<HTMLInputElement>("input[type=number]");
+  from.value = "1.5";
+  from.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  expect(main().disabled).toBe(true);
+  expect(document.querySelector("[role=alert]")?.textContent).toBe("From 1 to 24");
+});
+
 it("splits the whole PDF unless told otherwise, and leaves the field alone while it is rewritten", async () => {
   answers = { pdf_page_preview: { image: "", pageCount: 24 }, pdf_page_thumbnails: [] };
   await enter("split", "/long.pdf");

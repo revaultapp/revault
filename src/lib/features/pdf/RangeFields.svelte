@@ -22,7 +22,9 @@
   });
 
   const outside = (n: number | null) =>
-    count > 0 && n !== null && (n < 1 || n > count) ? t("pdf.pageLimitError", { count }) : "";
+    count > 0 && n !== null && !(Number.isInteger(n) && n >= 1 && n <= count)
+      ? t("pdf.pageLimitError", { count })
+      : "";
   let backwards = $derived(
     range.start !== null && range.end !== null && range.end < range.start
       ? t("pdf.endPageError")
