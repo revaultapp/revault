@@ -520,6 +520,11 @@ describe.each(["compress", "convert", "resize"] as const)("%s, from end to end",
     await vi.waitFor(() =>
       expect(text(document.querySelector(".lit [role=alert]"))).toBe("it is gone"),
     );
+    vi.mocked(revealItemInDir).mockRejectedValueOnce("No such file or directory (os error 2)");
+    button("Show files")!.click();
+    await vi.waitFor(() =>
+      expect(text(document.querySelector(".lit [role=alert]"))).toBe("“a_new.jpg” can’t be found."),
+    );
     button("Other photos")!.click();
     flushSync();
     expect(paths()).toEqual([]);

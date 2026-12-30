@@ -244,6 +244,31 @@ describe("VideoPage results", () => {
   });
 });
 
+describe("VideoPage errors", () => {
+  it.each([
+    ["trim", "trim_video"],
+    ["audio", "extract_audio"],
+    ["gif", "export_gif"],
+  ] as const)("says in plain words that the video of a %s is gone", async (mode, command) => {
+    Element.prototype.scrollIntoView = () => {};
+    const others = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(((cmd: string, args: never) =>
+      cmd === command
+        ? Promise.reject({
+            kind: "failed",
+            message: "invalid path '/a.mp4': No such file or directory (os error 2)",
+          })
+        : others(cmd, args)) as never);
+    await openPage(mode, "a.mp4");
+    document.querySelector<HTMLButtonElement>(".action-btn")!.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector(".gif-error-card")?.textContent?.trim()).toBe(
+        "“a.mp4” can’t be found.",
+      ),
+    );
+  });
+});
+
 describe("a download that fails while the person is on another page", () => {
   /** FFmpeg or gifski is missing, and its download waits to be failed. */
   function missing(tool: "ffmpeg" | "gifski") {

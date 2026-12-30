@@ -108,9 +108,16 @@ export const inPlainWords = (message: string): string =>
     .replace(/Invalid output dir '(.*)': .*\(os error [23]\)/, (_, dir: string) =>
       t("common.folderMissing", { folder: nameOf(dir) }),
     )
-    .replace(/invalid path '(.*)': .*\(os error [23]\)/, (_, path: string) =>
-      t("common.fileMissing", { name: nameOf(path) }),
+    .replace(
+      /(?:invalid path|Cannot read input file) '(.*)': .*\(os error [23]\)/,
+      (_, path: string) => t("common.fileMissing", { name: nameOf(path) }),
     );
+
+/** Why the file manager did not open. The system does not name the file, nor always say it is gone. */
+export const whyNotShown = (message: string, path: string): string =>
+  /\(os error [23]\)|path doesn't exist/.test(message)
+    ? t("common.fileMissing", { name: nameOf(path) })
+    : message;
 
 /** A number of files, grouped as "1.204" in Spanish too, which by itself starts at 10.000. */
 export function formatCount(n: number): string {

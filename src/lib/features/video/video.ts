@@ -13,6 +13,7 @@ import { activity } from "#lib/shared/activity.ts";
 import { recordResult, savings } from "#lib/shared/savings.ts";
 import {
   addUniqueByPath,
+  inPlainWords,
   isStringOrNull,
   oneOf,
   persisted,
@@ -25,7 +26,6 @@ import {
   isVideoPreset,
   isPrivacyMode,
 } from "#lib/features/settings/settings.ts";
-import { t } from "#lib/shared/locale.svelte.ts";
 
 // ── FFmpeg availability ───────────────────────────────────────────────────────
 
@@ -287,10 +287,7 @@ export async function compressVideoFile(
       );
       return;
     }
-    let msg = errorMessage(err);
-    if (msg.includes("os error 2") || msg.includes("No such file")) {
-      msg = t("video.fileNotFound", { path: file.path });
-    }
+    const msg = inPlainWords(errorMessage(err));
     videoFiles.update((all) =>
       all.map((f) => (f.path === file.path ? { ...f, status: "error" as const, error: msg } : f)),
     );

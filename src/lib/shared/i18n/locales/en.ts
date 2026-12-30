@@ -548,7 +548,6 @@ export const en = {
     pctLarger: "{pct} larger",
     sameSize: "Same size",
     compressionFailedFallback: "Compression failed",
-    fileNotFound: "File not found: {path}",
     revealAriaLabel: "Reveal in file manager",
     removeFileAriaLabel: "Remove from the list",
     calculatingSavings: "Calculating savings…",

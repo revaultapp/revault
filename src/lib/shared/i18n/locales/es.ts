@@ -550,7 +550,6 @@ export const es: Dictionary = {
     pctLarger: "{pct} más grande",
     sameSize: "Mismo tamaño",
     compressionFailedFallback: "Error de compresión",
-    fileNotFound: "Archivo no encontrado: {path}",
     revealAriaLabel: "Mostrar en el gestor de archivos",
     removeFileAriaLabel: "Quitar de la lista",
     calculatingSavings: "Calculando ahorro…",

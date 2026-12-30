@@ -3,6 +3,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { get } from "svelte/store";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import PdfPage from "./PdfPage.svelte";
 import { pdfMode } from "./modes.ts";
 import {
@@ -34,6 +35,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
   }),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 // jsdom has no Web Animations API; animate:flip only needs a cancellable handle.
 Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as never;
@@ -190,6 +192,21 @@ it.each([
   button(`Remove ${names[1]} from the list`).click();
   await settle();
   expect(alert()).toBeNull();
+});
+
+it("says which file is gone when the file manager cannot show it", async () => {
+  vi.mocked(revealItemInDir).mockRejectedValueOnce("path doesn't exist");
+  answers = {
+    merge_pdfs: { output_path: "/out/a_merged.pdf", output_size: 1, page_count: 3 },
+    pdf_page_preview: { image: "", pageCount: 3 },
+    pdf_page_thumbnails: [],
+  };
+  await enter("merge", "/a.pdf", "/b.pdf");
+  main().click();
+  await settle();
+  main().click(); // Show
+  await settle();
+  expect(alert()?.textContent).toContain("“a_merged.pdf” can’t be found.");
 });
 
 it("says why it cannot split by half a page", async () => {

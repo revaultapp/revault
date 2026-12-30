@@ -10,7 +10,7 @@ describe("Open output folder", () => {
     for (const file of ["optimize/OptimizePage.svelte", "pdf/pdf.ts"]) {
       const source = read(`src/lib/features/${file}`);
       expect(source).not.toMatch(/\bopenPath\(/);
-      expect(source).toMatch(/revealError(\.set\(| = )errorMessage\(e\)/);
+      expect(source).toMatch(/revealError(\.set\(| = )whyNotShown\(errorMessage\(e\)/);
     }
   });
 });

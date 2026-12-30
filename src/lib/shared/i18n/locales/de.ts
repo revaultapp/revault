@@ -554,7 +554,6 @@ export const de: Dictionary = {
     pctLarger: "{pct} größer",
     sameSize: "Gleiche Größe",
     compressionFailedFallback: "Komprimierung fehlgeschlagen",
-    fileNotFound: "Datei nicht gefunden: {path}",
     revealAriaLabel: "Im Dateimanager anzeigen",
     removeFileAriaLabel: "Aus der Liste entfernen",
     calculatingSavings: "Ersparnis wird berechnet…",

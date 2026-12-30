@@ -18,6 +18,7 @@ import {
   oneOf,
   persisted,
   removeByPath,
+  whyNotShown,
 } from "#lib/shared/utils.ts";
 import { defaultOutputDir } from "#lib/features/settings/settings.ts";
 
@@ -114,7 +115,7 @@ export async function revealPdfOutput(path: string) {
   try {
     await revealItemInDir(path);
   } catch (e) {
-    revealError.set(errorMessage(e));
+    revealError.set(whyNotShown(errorMessage(e), path));
   }
 }
 

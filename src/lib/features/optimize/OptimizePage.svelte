@@ -14,7 +14,7 @@
   import { t } from "#lib/shared/locale.svelte.ts";
   import { activeTool, onOpen } from "#lib/shared/nav.ts";
   import { IMAGE_EXTENSIONS } from "#lib/shared/types.ts";
-  import { formatBytes, formatCount, formatPercent } from "#lib/shared/utils.ts";
+  import { formatBytes, formatCount, formatPercent, whyNotShown } from "#lib/shared/utils.ts";
   import * as compress from "./compress.ts";
   import * as convert from "./convert.ts";
   import type { Phase, PhotoFile, PhotoStore } from "./photoBatch.ts";
@@ -76,7 +76,7 @@
     try {
       await revealItemInDir(output);
     } catch (e) {
-      revealError = errorMessage(e);
+      revealError = whyNotShown(errorMessage(e), output);
     }
   }
 
