@@ -135,6 +135,7 @@ export const mergeFiles = writable<MergeFile[]>([]);
 export const isMerging = writable(false);
 export const mergeResult = writable<MergeResultInfo | null>(null);
 export const mergeError = writable<string | null>(null);
+mergeFiles.subscribe(() => mergeError.set(null)); // it was about the list as it was
 
 export function addMergeFiles(paths: string[]) {
   mergeFiles.update((curr) => addUniqueByPath(curr, paths, (path, name) => ({ path, name })));
@@ -197,6 +198,7 @@ export const imageFiles = writable<ImageToPdfFile[]>([]);
 export const isBuildingPdf = writable(false);
 export const imagesResult = writable<ImagesToPdfResultInfo | null>(null);
 export const imagesError = writable<string | null>(null);
+imageFiles.subscribe(() => imagesError.set(null)); // as in Merge
 export const pageSize = persisted<PdfPageSize>(
   "revault-pdf-i2p-pagesize",
   "a4",

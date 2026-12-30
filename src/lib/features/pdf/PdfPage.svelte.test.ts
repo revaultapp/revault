@@ -165,6 +165,25 @@ it("does not lose the keyboard when what it was on goes away", async () => {
   expect(document.activeElement).toBe(heading());
 });
 
+it.each([
+  { mode: "merge", command: "merge_pdfs", names: ["a.pdf", "locked.pdf", "b.pdf"] },
+  { mode: "imagesToPdf", command: "images_to_pdf", names: ["a.jpg", "broken.jpg", "b.jpg"] },
+])("$mode puts its error away when the list changes", async ({ mode, command, names }) => {
+  await enter(mode, ...names.map((name) => `/${name}`));
+  vi.mocked(invoke).mockImplementation(async (sent) => {
+    if (sent === command) throw { kind: "failed", message: `${names[1]}: it cannot be read` };
+    return answers[sent];
+  });
+  main().click();
+  await settle();
+  const alert = () => document.querySelector("[role=alert]")?.textContent;
+  expect(alert()).toContain(names[1]);
+
+  button(`Remove ${names[1]} from the list`).click();
+  await settle();
+  expect(alert()).toBeUndefined();
+});
+
 it("splits the whole PDF unless told otherwise, and leaves the field alone while it is rewritten", async () => {
   answers = { pdf_page_preview: { image: "", pageCount: 24 }, pdf_page_thumbnails: [] };
   await enter("split", "/long.pdf");
