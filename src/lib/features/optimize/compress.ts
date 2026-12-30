@@ -49,6 +49,8 @@ export interface SavingsEstimate {
   sampleRatio: number;
   filesMayIncrease: number;
   totalOriginalBytes: number;
+  /** It is about the settings or the photos of before; the one for these is on its way. */
+  old?: boolean;
 }
 
 export const files = writable<CompressFile[]>([]);
@@ -186,16 +188,17 @@ let lastEstimate: Promise<unknown> = Promise.resolve();
 
 /**
  * What compressing the list would save: `undefined` while it is being worked out, `null` when no
- * photo could be tried. The last figure stays until the next one is ready.
+ * photo could be tried. The last figure stays, marked as old, until the next one is ready.
  */
 export const estimate = derived<
   [typeof phase, typeof files, typeof qualityPreset, typeof format, typeof activeTool],
   SavingsEstimate | null | undefined
 >(
   [phase, files, qualityPreset, format, activeTool],
-  ([$phase, $files, $preset, $format, $tool], set) => {
+  ([$phase, $files, $preset, $format, $tool], set, update) => {
     if ($phase !== "ready") set(undefined);
     if ($phase !== "ready" || $tool !== "compress") return;
+    update((last) => (last ? { ...last, old: true } : undefined));
     let stale = false;
     // Debounced: each estimate runs real sample compressions in Rust, and files/preset change in bursts.
     const timer = setTimeout(() => {

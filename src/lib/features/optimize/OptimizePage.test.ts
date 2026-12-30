@@ -220,6 +220,52 @@ describe("compress", () => {
     expect(panel()).toContain("From 412 MB to 98.9 MB");
   });
 
+  it("marks the figure of the older settings while it works out the new one, and says both", async () => {
+    vi.useFakeTimers();
+    const answers: ((size: number) => void)[] = [];
+    vi.mocked(invoke).mockImplementation(
+      ((command: string) =>
+        new Promise((answer) => {
+          if (command === "preview_compress")
+            answers.push((compressed_size) =>
+              answer({
+                total_original_bytes: 412e6,
+                sample_results: [{ original_size: 100, compressed_size }],
+              }),
+            );
+        })) as never,
+    );
+    const settle = async (ms = 0) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      flushSync();
+    };
+    const heard = () => [...document.querySelectorAll("[role=status]")].map(text).join(" ").trim();
+    const waiting = () => document.querySelector(".panel .meter.waiting") !== null;
+    compress.files.set([photo("a.jpg")]);
+    render("compress");
+    await settle(300);
+    answers[0](24);
+    await settle();
+    expect(panel()).toContain("−76 % From 412 MB to 98.9 MB");
+    expect(waiting()).toBe(false);
+    expect(heard()).toBe("Estimated saving: −76 %");
+
+    compress.qualityPreset.set("Smallest");
+    flushSync(); // at once, not when it is sent
+    expect(panel()).toContain("−76 % Trying it on a few photos.");
+    expect(panel()).not.toContain("98.9 MB");
+    expect(waiting()).toBe(true);
+    expect(heard()).toBe("Trying it on a few photos.");
+
+    await settle(300);
+    answers[1](10);
+    await settle();
+    expect(panel()).toContain("−90 % From 412 MB to 41.2 MB");
+    expect(waiting()).toBe(false);
+    expect(heard()).toBe("Estimated saving: −90 %");
+    compress.qualityPreset.set("Balanced");
+  });
+
   it("tries one setting at a time, and after a slow one only the last that was asked for", async () => {
     vi.useFakeTimers();
     const answers: (() => void)[] = [];

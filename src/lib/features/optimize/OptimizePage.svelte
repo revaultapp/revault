@@ -176,12 +176,13 @@
     const title = t("compress.estimateTitle");
     if ($estimate === undefined) return { title, detail: t("compress.testing") };
     if ($estimate === null) return { title: t("compress.title"), headline: t("compress.empty") };
-    const { sampleRatio, totalOriginalBytes: total, filesMayIncrease } = $estimate;
+    const { sampleRatio, totalOriginalBytes: total, filesMayIncrease, old } = $estimate;
     const pct = Math.round((sampleRatio - 1) * 100);
     const mayGrow = filesMayIncrease > 0 && many("compress.mayGrow", {}, filesMayIncrease);
     const figure = `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct)}`;
-    if (pct > 0)
-      return { title: t("compress.wouldGrow"), figure, unit: "%", detail: mayGrow || undefined };
+    const grows = pct > 0 ? { title: t("compress.wouldGrow") } : { title };
+    if (old) return { ...grows, figure, unit: "%", detail: t("compress.testing"), part: null };
+    if (pct > 0) return { ...grows, figure, unit: "%", detail: mayGrow || undefined };
     const change = fromTo(formatBytes(total), formatBytes(Math.round(total * sampleRatio)));
     return {
       title,
@@ -271,6 +272,14 @@
     });
   });
 
+  // The estimate comes by itself, away from the focus: said when it starts and when it is ready.
+  const estimateNews = $derived.by(() => {
+    if ($phase !== "ready" || $activeTool !== "compress" || $estimate === null) return "";
+    if ($estimate === undefined || $estimate.old) return t("compress.testing");
+    const { title, figure, unit } = estimated();
+    return `${title}: ${figure} ${unit}`;
+  });
+
   // --- Sizes with a name.
 
   let networksOpen = $state($selectedPlatforms.length > 0);
@@ -304,6 +313,7 @@
 </script>
 
 <p class="visually-hidden" role="status">{announcement}</p>
+<p class="visually-hidden" role="status">{estimateNews}</p>
 
 {#snippet notice()}
   {#if $activeTool === "compress"}
