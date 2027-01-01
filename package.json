@@ -34,7 +34,7 @@
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.5.3",
-    "@sveltejs/ts-content-mapper": "^0.2.1",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
